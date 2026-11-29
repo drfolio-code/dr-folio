@@ -308,6 +308,9 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
 - **Migración silenciosa** (`migrateDrugCalc`, al llegar `drugs` del servidor, con conexión): pautas sin `calc`, sin `perKg` y sin `calcAuto: false` cuyo texto se entiende sin duda → `calc` + `calcAuto: true`. Escribe solo `regimens` (sin `updatedAt`), lotes ≤ 400, `budget()`/`addQuota()`.
 - Copia: el JSON lleva `calc` tal cual; el .zip pone «Cálculo por peso: …» en la tabla de pautas.
 
+### Línea para el informe (v1.39.8, norma de Adrián)
+- Copiar desde la calculadora o desde una pauta con peso (`calcLine`, `regCalcLine`, `pedLine` en drugped.js) da **solo lo que hay que dar**: «Paracetamol 100 mg/ml sol. oral: 2,3 ml VO cada 6 h». Formato: nombre + presentación: cantidad (`reportDose`: ml, ml/h, comprimidos/sobres…; los mg solo si no hay presentación elegida) + vía + frecuencia (+ «durante …» si la pauta tiene duración). **Nunca** los mg equivalentes entre paréntesis, la dosis por kg, el peso ni «(limitado a la dosis máxima)»: eso se ve en la calculadora. Prueba en `tools/tests/drugped.test.mjs`.
+
 ### Formato del JSON de importación (Vademécum → ⋯ / «Importar»)
 Ejemplo completo en `ejemplos/vademecum-ejemplo.json`. Se acepta `{ "format": "drfolio-vademecum", "version": 1, "drugs": [ … ] }` o directamente la lista `[ … ]`. Claves en inglés o en español:
 

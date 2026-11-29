@@ -78,8 +78,10 @@ export function pedLine(name, r, kg) {
   if (!c) return textLine(name, r, kg); // v1.34.2: sin «Dosis por kg», con lo que diga el texto
   const head = [str(name).trim(), str(r.pres).trim()].filter(Boolean).join(' ');
   const dur = str(r.duration).trim();
-  const parts = [doseText(c), str(r.route).trim(), str(r.freq).trim(), dur ? (/^\d/.test(dur) ? `durante ${dur}` : dur) : ''].filter(Boolean);
-  return `${head}${head ? ': ' : ''}${parts.join(' ')} — ${fmt(c.perKg)} ${c.unit}/kg, peso ${fmt(kg)} kg${c.capped ? ' (dosis máxima)' : ''}`;
+  // v1.39.8: misma norma que calcLine (solo lo que hay que dar, sin mg/kg ni peso)
+  const give = c.vol != null ? `${fmt(c.vol)} ml` : `${fmt(c.dose)} ${c.unit}`;
+  const parts = [give, str(r.route).trim(), str(r.freq).trim(), dur ? (/^\d/.test(dur) ? `durante ${dur}` : dur) : ''].filter(Boolean);
+  return `${head}${head ? ': ' : ''}${parts.join(' ')}`;
 }
 
 // ====================== Cálculo a partir del texto de la dosis (v1.34.2) ======================
@@ -584,17 +586,27 @@ export function doseShort(x) {
   return `${main}${!h && x.freq ? ` c/${fmt(x.freq)} h` : ''}`;
 }
 /** Línea para el informe: «Amoxicilina 250 mg/5 ml susp.: 5,3 ml (533 mg) VO cada 8 h durante 10 días — 80 mg/kg/día, 20 kg» */
-export function calcLine(name, r, c, x, kg) {
+/** v1.39.8: lo que se escribe en el informe: solo lo que hay que dar (ml, comprimidos…); los mg solo si no hay presentación */
+export function reportDose(x) {
+  if (!x) return '';
+  const h = rate(x);
+  if (x.vol != null) return `${fmt(x.volR)} ml${h}`;
+  if (x.units && x.units.ok) return unitsText(x.units);
+  return `${fmt(x.perDose)} ${x.unit}${h}`;
+}
+/**
+ * Línea para el informe (v1.39.8, norma de Adrián): «Paracetamol 100 mg/ml sol. oral: 2,3 ml VO cada 6 h».
+ * Nombre + presentación: lo que hay que dar + vía + frecuencia (+ duración si la pauta la tiene).
+ * Sin los mg equivalentes, sin la dosis por kg, sin el peso y sin avisos (esos se ven en la calculadora).
+ */
+export function calcLine(name, r, c, x, kg) { // eslint-disable-line no-unused-vars
   if (!x || x.noBracket) return '';
   const head = [str(name).trim(), str(x.conc || '').trim()].filter(Boolean).join(' ');
   const route = routeOf(r, c);
   const dur = str(c.duration || r?.duration).trim();
   const when = x.needFreq ? '' : rate(x) ? 'en perfusión' : x.freq ? freqTxt(x.freq) : c.once ? 'dosis única' : '';
-  const parts = [doseMain(x), route, when, dur ? (/^\d/.test(dur) ? `durante ${dur}` : dur) : ''].filter(Boolean);
-  const perTxt = x.bracket ? `tramo ${bracketTxt(x.bracket)}` : x.per === 'dosis fija' ? '' : `${fmt(x.amt)} ${c.unit}/${x.per}`;
-  const tail = [perTxt, needsKg(c) ? `${fmt(kg)} kg` : ''].filter(Boolean).join(', ');
-  const cap = x.cappedDose || x.cappedDay ? ' (limitado a la dosis máxima)' : '';
-  return `${head}${head ? ': ' : ''}${parts.join(' ')}${tail ? ` — ${tail}` : ''}${cap}`;
+  const parts = [reportDose(x), route, when, dur ? (/^\d/.test(dur) ? `durante ${dur}` : dur) : ''].filter(Boolean);
+  return `${head}${head ? ': ' : ''}${parts.join(' ')}`;
 }
 /** Línea de una pauta con el peso y las opciones habituales (botón Copiar de la pauta, lineOf con kg) */
 export function regCalcLine(name, r, kg, presentations = []) {

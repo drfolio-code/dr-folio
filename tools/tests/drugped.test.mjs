@@ -106,8 +106,8 @@ t('línea para el informe', () => {
   const r = { route: 'VO', calc: { amount: { lo: 80 }, unit: 'mg', per: 'kg/día', freqs: [8], freq: 8, duration: '10 días' } };
   const c = calcOf(r);
   const x = doseCalc(c, { kg: 20, pres: '500 mg/5 ml susp. oral' });
-  assert.equal(calcLine('Amoxicilina', r, c, x, 20), 'Amoxicilina 500 mg/5 ml susp. oral: 5,3 ml (533 mg) VO cada 8 h durante 10 días — 80 mg/kg/día, 20 kg');
-  assert.ok(regCalcLine('X', { perKg: '15', max: '100 mg', freq: 'cada 6 h' }, 20).endsWith('(limitado a la dosis máxima)'));
+  assert.equal(calcLine('Amoxicilina', r, c, x, 20), 'Amoxicilina 500 mg/5 ml susp. oral: 5,3 ml VO cada 8 h durante 10 días');
+  assert.equal(regCalcLine('X', { perKg: '15', max: '100 mg', freq: 'cada 6 h' }, 20), 'X: 100 mg cada 6 h'); // tope aplicado, sin coletillas en el informe
 });
 t('compatibilidad v1.32.0 (pedCalc, concOf)', () => {
   const c = pedCalc({ perKg: '15', perKgUnit: 'mg', max: '1 g' }, 20, '100 mg/ml'); near(c.dose, 300); near(c.vol, 3);
@@ -197,3 +197,13 @@ t('perfusión por minuto', () => {
   near(x.perDose, 7); near(x.perHour, 420); near(x.vol, 420 / 80);
 });
 console.log(`\n${n} pruebas correctas`);
+
+// v1.39.8: norma del informe (ejemplo de Adrián)
+{
+  const r = { route: 'VO', text: '60 mg/kg/día cada 6 h' };
+  const c = calcOf(r);
+  const x = doseCalc(c, { kg: 15, freq: 6, pres: presOptions(['100 mg/ml sol. oral'])[0] });
+  const line = calcLine('Paracetamol', r, c, x, 15);
+  if (line !== 'Paracetamol 100 mg/ml sol. oral: 2,3 ml VO cada 6 h') throw new Error('informe: ' + line);
+  console.log('✓ informe: ' + line);
+}
