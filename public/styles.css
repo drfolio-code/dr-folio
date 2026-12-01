@@ -1976,3 +1976,27 @@ button.reg-calc:hover { background: var(--accent-soft); }
 .rform .chk input[type=checkbox] { min-height: 0; width: 22px; height: 22px; flex: none; margin: 0; }
 .reg-oldguide { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: rgba(217, 119, 6, .12); color: #92400e; }
 @media (prefers-color-scheme: dark) { .reg-oldguide { color: #fcd34d; } }
+
+/* v1.42.2: buscadores más vistosos (lupa dentro, píldora, foco de color), en toda la app */
+input[type=search] {
+  --lupa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7a86' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  -webkit-appearance: none; appearance: none;
+  background: var(--panel) var(--lupa) no-repeat 14px 50% / 18px 18px;
+  border: 1.5px solid var(--border); border-radius: 999px;
+  padding: 10px 16px 10px 42px; min-height: 44px; font-size: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+input[type=search]::placeholder { color: var(--muted); opacity: .8; }
+input[type=search]:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+input[type=search]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; width: 18px; height: 18px; cursor: pointer; opacity: .55;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7a86' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 16px no-repeat; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) input[type=search] { --lupa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d9ba5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); box-shadow: none; }
+}
+.find-bar input[type=search] { padding: 13px 18px 13px 46px; font-size: 17px; background-position: 16px 50%; background-size: 20px 20px; }
+.list-tools input[type=search] { min-height: 42px; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .list-tools input[type=search], .find-bar input[type=search] { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+}

@@ -96,7 +96,7 @@ const TREES = {
       noFolders: 'Aún no tienes carpetas. Crea la primera con «＋ Carpeta» (p. ej. Urgencias).',
       onlySubs: 'No hay notas sueltas en esta carpeta (mira en sus subcarpetas).',
       emptyFolder: 'Carpeta vacía. Crea una nota o una subcarpeta.',
-      searchAll: 'Buscar en todas las notas…', searchingAll: 'Buscando en todas las notas', searchAllBtn: 'Buscar en todas',
+      searchAll: 'Busca en tus notas', searchingAll: 'Buscando en todas las notas', searchAllBtn: 'Buscar en todas',
       noMatch: 'No hay notas que coincidan.'
     }
   },
@@ -128,7 +128,7 @@ const TREES = {
       noFolders: 'Aún no tienes carpetas. Crea la primera con «＋ Carpeta» (p. ej. Urgencias).',
       onlySubs: 'No hay prerredactados sueltos en esta carpeta (mira en sus subcarpetas).',
       emptyFolder: 'Carpeta vacía. Crea un prerredactado o una subcarpeta.',
-      searchAll: 'Buscar en todos los prerredactados…', searchingAll: 'Buscando en todos los prerredactados', searchAllBtn: 'Buscar en todos',
+      searchAll: 'Busca un prerredactado', searchingAll: 'Buscando en todos los prerredactados', searchAllBtn: 'Buscar en todos',
       noMatch: 'No hay prerredactados que coincidan.'
     }
   },
@@ -179,7 +179,7 @@ const TREES = {
       noFolders: 'Aún no tienes carpetas. Crea grupos terapéuticos con «＋ Carpeta» (p. ej. Analgésicos › AINE).',
       onlySubs: 'No hay fármacos sueltos en esta carpeta (mira en sus subcarpetas).',
       emptyFolder: 'Carpeta vacía. Crea un fármaco, «Añadir varios» o una subcarpeta.',
-      searchAll: 'Principio activo o nombre comercial…', searchingAll: 'Buscando en todo el Vademécum', searchAllBtn: 'Buscar en todo',
+      searchAll: 'Busca un fármaco o una marca', searchingAll: 'Buscando en todo el Vademécum', searchAllBtn: 'Buscar en todo',
       noMatch: 'No hay fármacos que coincidan.'
     }
   }
@@ -1725,9 +1725,10 @@ function renderList() {
   $('#btn-list-more').classList.toggle('hidden', !T || !(v.type === T.root || v.type === T.folder));
   syncSortSelect(T);
   $('#sort').classList.toggle('hidden', ['recent', 'sused', 'srecent'].includes(v.type) || T?.id === 'drugs'); // el Vademécum va siempre A-Z
-  $('#search').placeholder = T?.id === 'drugs' ? (v.type === 'dtrash' ? 'Buscar en la papelera…' : 'Buscar en todo el Vademécum…  (Ctrl+K)')
-    : T && v.type === T.folder ? `Buscar en «${T.map().get(v.id)?.name || 'carpeta'}»…`
-    : T && v.type === T.root ? `${T.txt.searchAll}  (Ctrl+K)` : 'Buscar…  (Ctrl+K)';
+  // v1.42.2: textos cortos y claros (sin atajos de teclado)
+  $('#search').placeholder = T?.id === 'drugs' ? (v.type === 'dtrash' ? 'Buscar en la papelera' : 'Busca un fármaco o una marca')
+    : T && v.type === T.folder ? `Buscar en ${T.map().get(v.id)?.name || 'esta carpeta'}`
+    : T && v.type === T.root ? T.txt.searchAll : 'Buscar';
   renderCrumbs();
   if (T?.id === 'drugs') { $('#list-trash-bar').classList.add('hidden'); renderDrugView(box, T); return; }
   if (snip) { $('#list-trash-bar').classList.add('hidden'); renderSnippetView(box, T); return; }

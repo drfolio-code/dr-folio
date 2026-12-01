@@ -51,7 +51,7 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
   const pageInput = el('input', { class: 'pdfv-page-in', type: 'text', inputmode: 'numeric', value: '1', 'aria-label': 'Ir a la página' });
   const pageTotal = el('span', { class: 'pdfv-total' }, 'de …');
   const btn = (label, title, onclick, cls = '') => el('button', { class: `icon-btn ${cls}`, type: 'button', title, 'aria-label': title, onclick }, label);
-  const findInput = el('input', { type: 'search', placeholder: 'Buscar en el PDF…', enterkeyhint: 'search', 'aria-label': 'Buscar en el PDF' });
+  const findInput = el('input', { type: 'search', placeholder: 'Buscar en el PDF', enterkeyhint: 'search', 'aria-label': 'Buscar en el PDF' });
   const findCount = el('span', { class: 'pdfv-count' });
   const findBar = el('div', { class: 'pdfv-find', hidden: true },
     findInput, findCount,

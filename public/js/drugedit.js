@@ -124,7 +124,7 @@ export async function editPres(id, { addNew = false } = {}) {
   let openKey = null, q = '';
   const kindOf = (row) => ({ g: row.g || presGroup({ ...d, presInfo: [] }, row.p), f: row.f || presKind(row.p).label });
   const box = el('div', { class: 'pres-ed', 'data-own-enter': '1' });
-  const search = el('input', { type: 'search', class: 'pres-ed-q', placeholder: 'Buscar presentación o marca…', autocomplete: 'off', 'aria-label': 'Buscar presentación' });
+  const search = el('input', { type: 'search', class: 'pres-ed-q', placeholder: 'Buscar presentación o marca', autocomplete: 'off', 'aria-label': 'Buscar presentación' });
   search.addEventListener('input', () => { q = norm(search.value).trim(); render(); });
   const add = (p = '') => { const r = mk(p); rows.push(r); openKey = r.key; q = ''; search.value = ''; render(true); };
   const rowEl = (row) => {

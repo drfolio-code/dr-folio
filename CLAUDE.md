@@ -393,6 +393,10 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 
 - **v1.42.1**: el grupo «General» / «Dosis (Guía de Aragón)» se pinta sin título (la dosis general no es una indicación). Ficha pediátrica con indicaciones antiguas de la guía (esa indicación o textos > 160 caracteres): aviso `.reg-oldguide` para importar «guia-aragon-indicaciones.json» (= `guia-pediatrica-aragon.json` sin `tables`, ≈160 KB; se genera con build.py y se le pasa a Adrián, no se sube). Duraciones largas acortadas en `pautas.txt` (lo extra va a «Mis notas» con `! …`).
 
+### Buscadores (v1.42.2)
+- Sin atajos en los textos (fuera «(Ctrl+K)»; el atajo sigue funcionando). Textos cortos: «Busca un fármaco o una marca», «Busca en tus notas», «Busca un prerredactado», «Buscar en Carpeta», «¿Qué buscas? Notas, fármacos, prerredactados…», «Buscar en el chat».
+- Todos los `input[type=search]` (lista, Buscar, chat, selectores, PDF…): píldora, lupa dentro (SVG en `--lupa`, color según tema), borde que se colorea al pasar y anillo de color al escribir, ✕ propio para borrar.
+
 ## Volver siempre al estado inicial (v1.38.0, app.js)
 - **Al abrir la app** (`resetOnOpen`, antes de `initHistory`) y **al volver a ella** tras ≥ N min en segundo plano (`visibilitychange` → `resumeCheck`; también `pageshow` desde la caché del navegador): Inicio (`#/inicio`), Vademécum **adulto**, sin filtro de etiquetas, sin búsquedas (`S.search`, `S.find`, `S.findFilter`, `S.searchAll`, `S.drugBoth`, `S.contentSearch`), sin peso ni elecciones en la calculadora (`resetDrugCalc`) y sin nota/prerredactado/ficha abierta (se guarda antes; `goHome`). `clearTransient()` = lo que se olvida.
 - **Si estás editando** (`busyEditing`: nota o prerredactado en edición, ficha en «Editar todo» o «Mis notas», un modal o menú abierto, un mensaje del chat a medio escribir o con archivos preparados — `chatDraft()` en chat.js) no se hace nada y queda pendiente (`resetPending`) para la próxima vez que vuelvas.

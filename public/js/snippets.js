@@ -406,7 +406,7 @@ function browseSnippets() {
   let chosen;
   let closeFn = () => {};
   let kb = 0;
-  const search = el('input', { type: 'search', placeholder: 'Buscar en título y texto…', autocomplete: 'off', enterkeyhint: 'search' });
+  const search = el('input', { type: 'search', placeholder: 'Buscar en título y texto', autocomplete: 'off', enterkeyhint: 'search' });
   const crumbs = el('nav', { class: 'crumbs pick-crumbs', 'aria-label': 'Carpeta' });
   const list = el('div', { class: 'pick-list snip-pick' });
 
