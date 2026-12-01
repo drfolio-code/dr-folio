@@ -5,7 +5,8 @@
 #   frecuencia: horas «8», «6-8», «8/12» (= 8 o 12), «única», o texto «cada 20 min (hasta 3 tandas)»
 # Solo lo que dice la guía (texto o tabla). Una ficha sin líneas aquí → la pauta General automática.
 @ Amoxicilina
-Faringoamigdalitis | VO | 250 mg/5 ml | 50 mg/kg/día | 12 | 7 días (10 si hay que asegurar erradicación) | | 1 g
+! Faringoamigdalitis: 10 días (en vez de 7) si interesa asegurar la erradicación (escarlatina, fiebre reumática, inmunosupresión, recurrencias).
+Faringoamigdalitis | VO | 250 mg/5 ml | 50 mg/kg/día | 12 | 7 días | | 1 g
 Neumonía típica (NAC) | VO | 250 mg/5 ml | 90 mg/kg/día | 8 | 7 días | | 4 g
 Infecciones odontológicas | VO | 250 mg/5 ml | 40-50 mg/kg/día | 8 | 5-7 días | | 3 g
 OMA (< 2 años) | VO | 250 mg/5 ml | 80-90 mg/kg/día | 12 | 10 días | | 3 g
@@ -35,7 +36,8 @@ Laringitis aguda leve | VO | 1 mg/ml | 0,15 mg/kg/dosis | única | | |
 Laringitis aguda | VO | 1 mg/ml | 0,3-0,6 mg/kg/dosis | única | | 12 mg |
 Crisis de asma | VO | 1 mg/ml | 0,6 mg/kg/dosis | 24 | 1-2 días | 12 mg |
 @ Prednisolona
-Crisis de asma | VO | 7 mg/ml | 1-2 mg/kg/día | 8/12/24 | 3-5 días o hasta la resolución | | 60 mg
+! Crisis de asma: 3-5 días o hasta la resolución; en crisis grave hasta 2 mg/kg/día (máx 60 mg).
+Crisis de asma | VO | 7 mg/ml | 1-2 mg/kg/día | 8/12/24 | 3-5 días | | 60 mg
 Laringitis aguda (2ª elección) | VO | 7 mg/ml | 1-2 mg/kg/dosis | única | | |
 @ Salbutamol
 Crisis leve (inhalado) | Inhalada | 100 mcg | 2-4 puls | reevaluar a los 15 min | | |
@@ -73,8 +75,9 @@ General | VO | 600 mg | tramos: 25-35=600 mg; >35=900 mg | 12 | | |
 @ Nitrofurantoína
 General | VO | 10 mg/ml | 5-7 mg/kg/día | 8 | | |
 @ Penicilinas (penicilina V y benzatina)
-Faringoamigdalitis estreptocócica · penicilina V | VO | | tramos: <27=250 mg; >27=500 mg | 12 | 7 días (10 si hay que asegurar erradicación) | |
-Faringoamigdalitis estreptocócica · penicilina benzatina | VO | | tramos: <27=8 ml; >27=16 ml | 12 | 7 días (10 si hay que asegurar erradicación) | |
+! 10 días (en vez de 7) si interesa asegurar la erradicación.
+Faringoamigdalitis estreptocócica · penicilina V | VO | | tramos: <27=250 mg; >27=500 mg | 12 | 7 días | |
+Faringoamigdalitis estreptocócica · penicilina benzatina | VO | | tramos: <27=8 ml; >27=16 ml | 12 | 7 días | |
 @ Rifampicina
 Profilaxis de meningococo | VO | 20 mg/ml | 20 mg/kg/día | 12 | 2 días | 600 mg |
 Profilaxis de Haemophilus | VO | 20 mg/ml | 20 mg/kg/día | 24 | 4 días | 600 mg |
@@ -120,7 +123,8 @@ General (dolor moderado-intenso, fiebre que no cede) | VO | 500 mg/ml | 40 mg/kg
 @ Deflazacort
 General | VO | 22,75 mg/ml | 0,25-1,5 mg/kg/día | 24 | | | 60 mg
 @ Prednisona
-Crisis de asma | VO | 30 mg | 1-2 mg/kg/día | 24 | 3-5 días o hasta la resolución | | 60 mg
+! Crisis de asma: 3-5 días o hasta la resolución.
+Crisis de asma | VO | 30 mg | 1-2 mg/kg/día | 24 | 3-5 días | | 60 mg
 Laringitis aguda (2ª elección) | VO | 30 mg | 1-2 mg/kg/dosis | única | | |
 @ Metilprednisolona
 Crisis de asma grave o intolerancia oral | IM/IV | | 1-2 mg/kg/dosis | única | | |

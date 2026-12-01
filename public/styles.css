@@ -1974,3 +1974,5 @@ button.reg-calc:hover { background: var(--accent-soft); }
 .reg-calcs .reg-calc .i { flex: none; align-self: center; }
 .rform .chk { flex-direction: row; justify-content: flex-start; text-align: left; font-weight: normal; }
 .rform .chk input[type=checkbox] { min-height: 0; width: 22px; height: 22px; flex: none; margin: 0; }
+.reg-oldguide { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: rgba(217, 119, 6, .12); color: #92400e; }
+@media (prefers-color-scheme: dark) { .reg-oldguide { color: #fcd34d; } }

@@ -1173,7 +1173,10 @@ function renderRegs() {
     return;
   }
   box.classList.toggle('reading-regs', rd);
-  box.replaceChildren(...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
+  // v1.42.1: ficha pediátrica con las indicaciones antiguas de la Guía de Aragón (párrafos): aviso para importar las nuevas
+  const old = rd && profOf(d) === 'ped' && regs.some((r) => /^Dosis \(Gu[ií]a de Arag[oó]n\)$/.test(str(r.indication).trim()) || str(r.text).length > 160);
+  const oldBox = old ? el('p', { class: 'reg-oldguide small' }, icon('triangle-alert'), ' Indicaciones antiguas de la Guía de Aragón. Importa «guia-aragon-indicaciones.json» (Vademécum ⋯ → Importar) para verlas resumidas, con su dosis en la calculadora.') : null;
+  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
 }
 
 /** Lectura (v1.24.0): las indicaciones seguidas con el mismo título se agrupan y cada pauta es UNA fila
@@ -1200,7 +1203,7 @@ function routeType(route) {
 }
 function regGroupView(name, g) {
   return el('div', { class: 'regg' },
-    g.title ? el('div', { class: 'regg-title' }, g.title) : null,
+    g.title && !/^(general|dosis \(gu[ií]a de arag[oó]n\))$/i.test(g.title.trim()) ? el('div', { class: 'regg-title' }, g.title) : null, // v1.42.1: la dosis general no es una indicación: sin título
     ...g.items.map((r) => regView(name, r)));
 }
 /** Pauta en lectura (v1.28.0): [tipo] dosis bien legible, dosis máxima destacada y un botón Copiar grande
