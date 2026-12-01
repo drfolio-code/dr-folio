@@ -25,10 +25,18 @@ def fichas():
 # (tópicos, vacunas, sueros…) no tienen un principio activo: se saltan.
 SKIP = re.compile(r'tópic|ocular|nasal|ótico|vacuna|sueros? de|fórmulas|probiótic|cámaras|miscelánea|antiacne|antiverrug|antihemorr|'
                   r'inmunomodul|pediculic|lágrimas|higiene|epitelizant|ciclopléj|desimpact|descongest|aine ocular|penicilinas \(', re.I)
-SYN = {'cotrimoxazol': 'sulfametoxazol', 'macrogol': 'macrogol', 'racecadotrilo': 'racecadotrilo', 'flúor': 'fluoruro de sodio',
+SYN = {'cotrimoxazol': 'sulfametoxazol', 'noradrenalina': 'norepinefrina', 'adrenalina': 'epinefrina', 'hidroxicina': 'hidroxizina',
+       'valproato': 'valproico', 'n-acetilciste': 'acetilcisteina', 'carbón activado': 'carbon', 'oxígeno': 'oxigeno', 'enema de fosfatos': 'fosfato',
+       'ácido acetilsalicílico': 'acetilsalicilico', 'bromuro de ipratropio': 'ipratropio', 'cloruro sódico': 'sodio cloruro', 'cloruro potásico': 'potasio cloruro',
+       'sulfato ferroso': 'ferroso sulfato', 'gluconato cálcico': 'calcio gluconato', 'bicarbonato sódico': 'sodio bicarbonato', 'sulfato de magnesio': 'magnesio sulfato',
+       'yoduro potásico': 'potasio yoduro', 'clorazepato': 'clorazepato', 'povidona': 'povidona', 'succinilcolina': 'suxametonio', 'mononitrato de isosorbida': 'isosorbida',
+       'penicilina g benzatina': 'bencilpenicilina', 'hierro carboximaltosa': 'carboximaltosa', 'ácido tranexámico': 'tranexamico', 'ácido alendrónico': 'alendronico',
+       'complejo protrombínico': 'protrombinico', 'peróxido de benzoilo': 'benzoilo', 'ringer': 'ringer', 'insulina regular': 'insulina humana', 'insulina nph': 'insulina humana', 'macrogol': 'macrogol', 'racecadotrilo': 'racecadotrilo', 'flúor': 'fluoruro de sodio',
        'vitamina d3': 'colecalciferol', 'sales de magnesio': 'magnesio', 'parafina líquida': 'parafina', 'hierro': 'ferroso'}
+FORMW = r'\b(colirio|retard|transd[eé]rmic[oa]|rectal|oral|pomada oft[aá]lmica|nasal|t[oó]pic[oa]|inhalad[oa]|nebulizad[oa]|\d+\s*%|\d+\s*m)\b'
 def term(name):
     n = re.sub(r'\(.*?\)', '', name).strip()
+    n = re.sub(FORMW, '', n, flags=re.I).strip()
     for k, v in SYN.items():
         if deacc(k) in deacc(name): return v
     first = re.split(r'\s*[/+]\s*', n)[0]

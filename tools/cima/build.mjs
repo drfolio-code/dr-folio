@@ -18,19 +18,30 @@ const fmtN = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',');
 
 // ---------- Ficha → medicamentos de CIMA (por el principio activo: vtm) ----------
 const SKIP = /topic|ocular|nasal|otico|vacuna|sueros? de|formulas|probiotic|camaras|miscelanea|antiacne|antiverrug|antihemorr|inmunomodul|pediculic|lagrimas|higiene|epitelizant|cicloplej|desimpact|descongest|aine ocular|penicilinas \(/;
-const SYN = [['cotrimoxazol', 'sulfametoxazol'], ['vitamina d3', 'colecalciferol'], ['fluor', 'fluoruro de sodio'], ['sales de magnesio', 'magnesio'], ['parafina liquida', 'parafina'], ['hierro', 'ferroso']];
+const SYN = [['cotrimoxazol', 'sulfametoxazol'], ['noradrenalina', 'norepinefrina'], ['adrenalina', 'epinefrina'], ['hidroxicina', 'hidroxizina'], ['valproato', 'valproico'],
+  ['n-acetilciste', 'acetilcisteina'], ['carbon activado', 'carbon'], ['oxigeno', 'oxigeno'], ['enema de fosfatos', 'fosfato'], ['acido acetilsalicilico', 'acetilsalicilico'],
+  ['bromuro de ipratropio', 'ipratropio'], ['cloruro sodico', 'sodio cloruro'], ['cloruro potasico', 'potasio cloruro'], ['sulfato ferroso', 'ferroso sulfato'],
+  ['gluconato calcico', 'calcio gluconato'], ['bicarbonato sodico', 'sodio bicarbonato'], ['sulfato de magnesio', 'magnesio sulfato'], ['yoduro potasico', 'potasio yoduro'],
+  ['clorazepato', 'clorazepato'], ['povidona', 'povidona'], ['succinilcolina', 'suxametonio'], ['mononitrato de isosorbida', 'isosorbida'], ['penicilina g benzatina', 'bencilpenicilina'],
+  ['hierro carboximaltosa', 'carboximaltosa'], ['acido tranexamico', 'tranexamico'], ['acido alendronico', 'alendronico'], ['complejo protrombinico', 'protrombinico'],
+  ['peroxido de benzoilo', 'benzoilo'], ['ringer', 'ringer'], ['insulina regular', 'insulina humana'], ['insulina nph', 'insulina humana'], ['vitamina d3', 'colecalciferol'], ['fluor', 'fluoruro de sodio'], ['sales de magnesio', 'magnesio'], ['parafina liquida', 'parafina'], ['hierro', 'ferroso']];
+const FORMW = /\b(colirio|retard|transdermic[oa]|rectal|oral|pomada oftalmica|nasal|topic[oa]|inhalad[oa]|nebulizad[oa]|\d+\s*%|\d+\s*m)\b/g;
 function term(name) {
-  const n = deacc(name);
+  const n = deacc(name).replace(/\(.*?\)/g, '').replace(FORMW, '').replace(/\s+/g, ' ').trim();
   for (const [k, v] of SYN) if (n.includes(k)) return v;
-  return deacc(String(name).replace(/\(.*?\)/g, '').split(/\s*[/+]\s*/)[0].trim());
+  return n.split(/\s*[/+]\s*/)[0].trim();
 }
 const cacheFile = (t) => path.join(HERE, 'cache', `${t.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.json`);
 const comps = (s) => deacc(s).replace(/\(.*?\)/g, '').split(/\s*(?:\/|\+|,| y )\s*/).map((x) => x.trim()).filter(Boolean);
 const SALT = /\b(sodic[oa]|potasic[oa]|calcic[oa]|clorhidrato|hidrocloruro|maleato|besilato|fumarato|tartrato|sulfato|fosfato|acetato|bromuro|trometamol|dihidrato|trihidrato|monohidrato|hemihidrato|base|magnesico|succinato|mesilato|citrato|hidrobromuro|dipropionato|propionato|furoato|valerato|xinafoato)\b/g;
 const core = (c) => c.replace(SALT, '').replace(/\s+/g, ' ').trim();
 const sameComp = (a, b) => { a = core(a); b = core(b); return a === b || (a.length > 4 && b.length > 4 && (a.startsWith(b) || b.startsWith(a))); };
+const EQ = [['adrenalina', 'epinefrina'], ['noradrenalina', 'norepinefrina'], ['hidroxicina', 'hidroxizina'], ['valproato', 'acido valproico'], ['succinilcolina', 'suxametonio'],
+  ['n-acetilcisteina', 'acetilcisteina'], ['bromuro de ipratropio', 'bromuro ipratropio'], ['penicilina g benzatina', 'bencilpenicilina benzatina'], ['mononitrato de isosorbida', 'mononitrato de isosorbida'],
+  ['cotrimoxazol', 'sulfametoxazol + trimetoprima'], ['acido acetilsalicilico', 'acido acetilsalicilico']];
+const fixName = (s) => { let n = deacc(s).replace(/\(.*?\)/g, '').replace(FORMW, '').replace(/\s+/g, ' ').trim(); for (const [a, b] of EQ) if (n === a) n = b; return n; };
 function vtmMatch(name, vtm) {
-  const a = comps(name), b = comps(vtm);
+  const a = comps(fixName(name)), b = comps(vtm);
   return a.length === b.length && a.every((x) => b.some((y) => sameComp(x, y)));
 }
 
@@ -41,6 +52,9 @@ const DOSE_RE = new RegExp(`(\\d+(?:[.,]\\d+)*)\\s*${U}(?![a-z])((?:\\s*\\/\\s*(
 const unitN = (u) => ({ microgramo: 'mcg', microgramos: 'mcg', 'µg': 'mcg', 'u.i.': 'UI', ui: 'UI', meq: 'mEq', mmol: 'mmol' }[u.toLowerCase()] || u.toLowerCase());
 /** «250 MG/5 ML» → { text: '250 mg/5 ml', key } (key: cantidad por unidad o concentración por ml, en mg) */
 function parseDose(s) {
+  // «500/125 mg comp» · «160/4,5 mcg»: combinación sin unidad en el primero → la cantidad del primero
+  const cb = /(?:^|\s)(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)(?:\/\d+(?:[.,]\d+)?)*\s*(mg|mcg|g)\b/i.exec(String(s));
+  if (cb) { const f = { g: 1000, mg: 1, mcg: 0.001 }[cb[3].toLowerCase()]; return { text: cb[0].trim(), key: `m:${Math.round(num(cb[1]) * f * 1000) / 1000}`, combo: true }; }
   const m = DOSE_RE.exec(String(s));
   if (!m) return null;
   let v = num(m[1]); let u = unitN(m[2]);
@@ -50,6 +64,7 @@ function parseDose(s) {
   const toMg = { g: 1000, mg: 1, mcg: 0.001 }[u];
   const ml = /\/(\d+(?:[.,]\d+)?)?\s*ml\b/.exec(rest);
   let key = `${u}:${v}`;
+  if (u === '%' && !rest) return { text, key: `c:${Math.round(v * 10 * 1000) / 1000}` }; // 1 % = 10 mg/ml (o 10 mg/g)
   if (toMg) key = ml ? `c:${Math.round((v * toMg) / (ml[1] ? num(ml[1]) : 1) * 1000) / 1000}` : `m:${Math.round(v * toMg * 1000) / 1000}`;
   if (/\/(dosis|pulsación|inhalación)/.test(rest) && toMg) key = `d:${Math.round(v * toMg * 1000) / 1000}`;
   if (/\/(24 h|h|horas|24 horas)/.test(rest) && toMg) key = `h:${Math.round(v * toMg * 1000) / 1000}`;
@@ -192,7 +207,9 @@ for (const f of fichas) {
   if (SKIP.test(deacc(f.name))) { rep.push({ ...row, note: 'Agrupa varios productos (tópicos, vacunas…): no se cruza' }); continue; }
   const file = cacheFile(term(f.name));
   if (!fs.existsSync(file)) { rep.push({ ...row, note: 'Sin datos de CIMA (falta en la caché)' }); continue; }
-  const meds = JSON.parse(fs.readFileSync(file, 'utf8')).filter((x) => x.vtm?.nombre && vtmMatch(f.name, x.vtm.nombre));
+  const rawAll = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const rawNames = rawAll.map((x) => deacc(x.nombre).replace(/\s+/g, ' ')).join('\n');
+  const meds = rawAll.filter((x) => x.vtm?.nombre && vtmMatch(f.name, x.vtm.nombre));
   const cima = cimaPres(meds);
   tot.revisadas++;
   if (!cima.length) { tot.sinCima++; rep.push({ ...row, note: 'Sin medicamentos comercializados de este principio activo en CIMA' }); continue; }
@@ -216,9 +233,14 @@ for (const f of fichas) {
     const best = sameForm.find((c) => variant(c.form) === variant(p)) || sameForm[0] || (auto.f === 'Otras' ? cands[0] : null);
     if (!best) {
       // adulto: se quita si se entiende la dosis y no está comercializada; pediátrico: se queda (manda la guía)
-      if (d && !f.profile) { gone.push(p); continue; }
+      // solo se quita si es una forma oral sólida de dosis clara (comprimidos, cápsulas, sobres) y CIMA tiene esa forma
+      const solid = /^(Comprimidos|Cápsulas|Sobres y granulado)$/.test(auto.f) && /^m:/.test(d?.key || '') && !d?.combo;
+      const many = /\d\s*(,|y)\s*\d/.test(p); // «3, 7 y 14 mg comp»: varias, no se toca
+      const dnum = (/^[\d.,]+\s*\S+/.exec(d?.text || '') || [''])[0];
+      const inRaw = dnum && rawNames.includes(deacc(dnum)); // aparece en algún comercializado (p. ej. con otros componentes)
+      if (d && !f.profile && solid && !many && !inRaw && cima.some((c) => c.label === auto.f)) { gone.push(p); continue; }
       final.push({ text: p, brands: pbrands(p0) });
-      if (d) gone.push(`${p} (se mantiene: guía)`);
+      if (d) gone.push(`${p} (${f.profile ? 'se mantiene: guía' : 'no encontrada en CIMA: se mantiene'})`);
       continue;
     }
     used.add(best); routesM.add(best.group);
@@ -247,7 +269,7 @@ for (const f of fichas) {
   const curBrands = f.brands || [];
   const bMiss = cimaBrands.filter((b) => !curBrands.some((x) => deacc(x) === deacc(b)));
   const bExtra = curBrands.filter((b) => !cimaBrands.some((x) => deacc(x).startsWith(deacc(b)) || deacc(b).startsWith(deacc(x))));
-  const added = f.profile ? 0 : missing.length, removed = f.profile ? 0 : gone.length;
+  const added = f.profile ? 0 : missing.length, removed = f.profile ? 0 : gone.filter((x) => !/se mantiene/.test(x)).length;
   tot.add += added; tot.del += removed; tot.fix += fixed.length;
   const changed = added || removed || fixed.length || final.some((x, i) => JSON.stringify(x.brands) !== JSON.stringify(pbrands((f.presentations || [])[i] || '')));
   if (changed) tot.cambiadas++;
