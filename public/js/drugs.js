@@ -1242,7 +1242,7 @@ function regView(name, r) {
   // v1.42.0 (pediátrico): la fila dice solo lo que se copia: «12 ml cada 8 h · 7 días»; sin peso, la cantidad es la incógnita
   // («¿? ml»). La dosis por kg y el máximo van junto a «Calcular» (una sola vez).
   const pedRow = profOf(dd) === 'ped' && gen && calcs.length === 1 && needsKg(calcs[0].c);
-  let pedMain = null;
+  let pedMain = null, pedDur = null;
   if (pedRow) {
     const e = calcs[0];
     const rc = validKg(kg) ? resolveCalc(dd, { r, key: e.key, c: e.c }) : resolveCalc(dd, { r, key: e.key, c: e.c }, {});
@@ -1252,7 +1252,8 @@ function regView(name, r) {
     const unk = pres?.kind === 'liq' ? 'ml' : pres?.kind === 'unit' ? pres.form : e.c.per === 'tramos' ? (e.c.brackets[0]?.unit || e.c.unit) : e.c.unit;
     const when = ok && x.freq ? `cada ${fmt(x.freq)} h` : calcFreqText(sc, { all: !ok });
     pedMain = [ok ? el('b', {}, reportDose(x)) : el('span', { class: 'dose-x', title: 'Escribe el peso para calcular la cantidad' }, el('b', {}, '¿?'), ` ${unk}`),
-      ...[when, sc.duration].filter(Boolean).map((t) => ` · ${t}`)];
+      ...[when].filter(Boolean).map((t) => ` · ${t}`)];
+    pedDur = sc.duration ? el('div', { class: 'reg-dur' }, icon('clock'), ` ${/^\d/.test(sc.duration) ? `Durante ${sc.duration}` : sc.duration}`) : null; // v1.42.4: la duración en su línea
   }
   const calcBtns = calcs.length ? el('div', { class: 'reg-calcs' }, ...calcs.map((e) => {
     if (pedRow) {
@@ -1279,6 +1280,7 @@ function regView(name, r) {
       el('div', { class: 'reg-main' },
         chip ? el('span', { class: `reg-type ${slug ? `t-${slug}` : ''}` }, chip) : null,
         pedMain ? el('span', { class: 'reg-text' }, ...pedMain) : el('span', { class: 'reg-text' }, markMax(main || line))),
+      pedDur,
       max && !pedRow ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
       calcBtns, tabLine,
       meta.length ? el('div', { class: 'reg-meta' }, meta.join(' · ')) : null,
