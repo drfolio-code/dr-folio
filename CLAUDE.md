@@ -393,6 +393,8 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 
 - **v1.42.1**: el grupo «General» / «Dosis (Guía de Aragón)» se pinta sin título (la dosis general no es una indicación). Ficha pediátrica con indicaciones antiguas de la guía (esa indicación o textos > 160 caracteres): aviso `.reg-oldguide` para importar «guia-aragon-indicaciones.json» (= `guia-pediatrica-aragon.json` sin `tables`, ≈160 KB; se genera con build.py y se le pasa a Adrián, no se sube). Duraciones largas acortadas en `pautas.txt` (lo extra va a «Mis notas» con `! …`).
 
+- **v1.42.3**: fila pediátrica: la calculadora es una píldora en una sola línea «[calculadora] 50 mg/kg/día | máx 1 g/día» (`button.reg-calc.ped`, el máximo en rojo `.rc-max`); Copiar y el lápiz alineados arriba de la fila.
+
 ### Buscadores (v1.42.2)
 - Sin atajos en los textos (fuera «(Ctrl+K)»; el atajo sigue funcionando). Textos cortos: «Busca un fármaco o una marca», «Busca en tus notas», «Busca un prerredactado», «Buscar en Carpeta», «¿Qué buscas? Notas, fármacos, prerredactados…», «Buscar en el chat».
 - Todos los `input[type=search]` (lista, Buscar, chat, selectores, PDF…): píldora, lupa dentro (SVG en `--lupa`, color según tema), borde que se colorea al pasar y anillo de color al escribir, ✕ propio para borrar.

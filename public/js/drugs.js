@@ -1256,9 +1256,12 @@ function regView(name, r) {
   }
   const calcBtns = calcs.length ? el('div', { class: 'reg-calcs' }, ...calcs.map((e) => {
     if (pedRow) {
-      const info = [defDose(e.c) || 'por tramos de peso', max ? `máx ${max}` : ''].filter(Boolean).join(' · ');
-      return el('button', { class: `reg-calc ${validKg(kg) ? '' : 'nokg'} ${calcOpen && calcSel.key === e.key ? 'on' : ''}`, type: 'button', 'data-calc': `reg:${e.key}`,
-        title: 'Calcular la dosis de esta indicación', 'aria-label': `Calcular la dosis: ${info}` }, icon('calculator'), el('span', { class: 'rc-res' }, 'Calcular ', el('span', { class: 'rc-def' }, `· ${info}`)));
+      // v1.42.3: en una línea: [calculadora] 50 mg/kg/día  ·  Máx. 1 g/día en rojo
+      const dose = defDose(e.c) || 'por tramos de peso';
+      return el('div', { class: 'reg-pedcalc' },
+        el('button', { class: `reg-calc ped ${calcOpen && calcSel.key === e.key ? 'on' : ''}`, type: 'button', 'data-calc': `reg:${e.key}`,
+          title: 'Calcular la dosis de esta indicación', 'aria-label': `Calcular la dosis: ${dose}${max ? `, máximo ${max}` : ''}` }, icon('calculator'), el('span', { class: 'rc-res' }, dose),
+          max ? el('span', { class: 'rc-max' }, `máx ${max}`) : null));
     }
     const x = !needsKg(e.c) || validKg(kg) ? resolveCalc(dd, { r, key: e.key, c: e.c }).x : null;
     const capped = x && (x.cappedDose || x.cappedDay);

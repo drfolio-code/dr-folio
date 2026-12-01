@@ -2000,3 +2000,18 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; wid
 @media (max-height: 520px) and (orientation: landscape) {
   .list-tools input[type=search], .find-bar input[type=search] { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
 }
+
+/* v1.42.3: fila pediátrica: calculadora + dosis en una línea, máximo en rojo, Copiar y lápiz arriba */
+.reg-pedcalc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
+button.reg-calc.ped { flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; margin-left: 0;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 999px; color: var(--accent); font-weight: 700; font-size: 14.5px; }
+button.reg-calc.ped .i { font-size: 16px; }
+button.reg-calc.ped .rc-res { font-weight: 700; }
+.reg-max.ped { margin-top: 0; white-space: nowrap; font-size: 13.5px; padding: 2px 9px; border-radius: 999px; background: #fee2e2; color: #b91c1c; }
+@media (prefers-color-scheme: dark) { .reg-max.ped { background: #451a1a; color: #fca5a5; } }
+.reading-regs .reg > .reg-copy, #drug-wrap .reading-regs .reg > .reg-ed { align-self: flex-start; }
+.reading-regs .reg > .reg-copy { margin-top: 2px; }
+#drug-wrap .reading-regs .reg > .reg-ed { margin-top: 6px; }
+button.reg-calc.ped { font-size: 13.5px; gap: 5px; padding: 3px 9px 3px 7px; max-width: 100%; }
+button.reg-calc.ped .rc-max { color: #b91c1c; font-weight: 750; padding-left: 6px; border-left: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+@media (prefers-color-scheme: dark) { button.reg-calc.ped .rc-max { color: #f87171; } }
