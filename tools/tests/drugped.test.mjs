@@ -207,3 +207,26 @@ console.log(`\n${n} pruebas correctas`);
   if (line !== 'Paracetamol 100 mg/ml sol. oral: 2,3 ml VO cada 6 h') throw new Error('informe: ' + line);
   console.log('✓ informe: ' + line);
 }
+
+// v1.40.0: combinaciones (la cantidad del primer componente), texto esquemático y línea sin peso (números de ejemplo)
+{
+  const { calcText, calcPlainLine, structuredCalc } = await import('../../public/js/drugped.js');
+  const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+  eq(concOf('250 mg/62,5 mg/5 ml susp.').perMl, 50, 'combinación 5 ml');
+  eq(concOf('100 mg/12,5 mg/ml susp.').perMl, 100, 'combinación por ml');
+  eq(concOf('8 mg/40 mg/ml susp. oral').perMl, 8, 'combinación primera');
+  eq(presOptions(['500 mg/125 mg comp.'])[0].amount, 500, 'comprimido combinado');
+  eq(presOptions(['250/100 mg comp.'])[0].amount, 250, 'comprimido combinado sin unidad delante');
+  const c = { amount: { lo: 80, hi: 90 }, unit: 'mg', per: 'kg/día', freqs: [8, 12], freq: 8, duration: '10 días', maxDay: '3 g', route: 'VO', presPref: '250 mg/5 ml susp.' };
+  eq(calcText(c), '80-90 mg/kg/día cada 8-12 h, 10 días, máx 3 g/día', 'texto');
+  eq(calcText({ ...c, freqs: [8, 12, 24], freq: null }), '80-90 mg/kg/día cada 8, 12 o 24 h, 10 días, máx 3 g/día', 'texto 3 frecuencias');
+  const r = { route: 'VO', calc: c };
+  eq(structuredCalc(r), true, 'estructurado');
+  eq(structuredCalc({ ...r, calcAuto: true }), false, 'automático no');
+  eq(calcPlainLine('Amoxicilina', r), 'Amoxicilina 250 mg/5 ml susp.: 80-90 mg/kg/día VO cada 8 h durante 10 días', 'sin peso');
+  eq(regCalcLine('Amoxicilina', r, 20, ['250 mg/5 ml susp.']), 'Amoxicilina 250 mg/5 ml susp.: 11,3 ml VO cada 8 h durante 10 días', 'con peso');
+  const t2 = { amount: { lo: 0, hi: 0 }, per: 'tramos', unit: 'ml', freqText: 'cada 20 min', presPref: '5 mg/ml sol.', brackets: [{ fromKg: 0, toKg: 10, lt: true, dose: 0.3, unit: 'ml' }, { fromKg: 10, toKg: null, gt: true, dose: 1, unit: 'ml' }] };
+  eq(calcText(t2), '< 10 kg: 0,3 ml; > 10 kg: 1 ml cada 20 min', 'texto tramos');
+  eq(regCalcLine('X', { route: 'Nebulizado', calc: t2 }, 15, []), 'X 5 mg/ml sol.: 1 ml Nebulizado cada 20 min', 'tramos en ml con la presentación');
+  console.log('✓ v1.40.0: combinaciones, texto y líneas');
+}

@@ -1936,3 +1936,12 @@ button.reg-calc:hover { background: var(--accent-soft); }
 .br-row input { min-height: 34px; padding: 4px 6px; text-align: center; }
 .rv-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fde68a; color: #78350f; font-size: 11.5px; font-weight: 800; margin-left: 6px; }
 
+
+/* v1.40.0: diferencias de la Guía de Aragón (aceptar ficha a ficha) */
+.gd-list { max-height: 50vh; overflow: auto; margin-top: 8px; border-top: 1px solid var(--border); }
+.gd-item { border-bottom: 1px solid var(--border); padding: 6px 0; }
+.gd-item > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.gd-item > summary label { display: inline-flex; align-items: center; gap: 6px; }
+.gd-cols { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 6px 0 4px 26px; }
+.gd-cols ul { margin: 0; }
+@media (min-width: 640px) { .gd-cols { grid-template-columns: 1fr 1fr; } }

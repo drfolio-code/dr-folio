@@ -1,0 +1,253 @@
+# Pautas de la Guía de dosificación pediátrica de Aragón, leídas a mano del texto y de las tablas de cada página.
+# Una línea por indicación:  indicación | vía | presentación preferida | dosis | frecuencia | duración | máx/toma | máx/día
+#   dosis: «80-90 mg/kg/día», «0,6 mg/kg/dosis», «200 mcg/kg» (= por dosis), «10 mg» (fija), «tramos: <10=0,3 ml; 10-20=0,5 ml; >20=1 ml»
+#          o texto libre sin peso («2-4 puls»): entonces no hay cálculo
+#   frecuencia: horas «8», «6-8», «8/12» (= 8 o 12), «única», o texto «cada 20 min (hasta 3 tandas)»
+# Solo lo que dice la guía (texto o tabla). Una ficha sin líneas aquí → la pauta General automática.
+@ Amoxicilina
+Faringoamigdalitis | VO | 250 mg/5 ml | 50 mg/kg/día | 12 | 7 días (10 si hay que asegurar erradicación) | | 1 g
+Neumonía típica (NAC) | VO | 250 mg/5 ml | 90 mg/kg/día | 8 | 7 días | | 4 g
+Infecciones odontológicas | VO | 250 mg/5 ml | 40-50 mg/kg/día | 8 | 5-7 días | | 3 g
+OMA (< 2 años) | VO | 250 mg/5 ml | 80-90 mg/kg/día | 12 | 10 días | | 3 g
+OMA (> 2 años) | VO | 250 mg/5 ml | 80-90 mg/kg/día | 12 | 5-7 días | | 3 g
+@ Amoxicilina/ácido clavulánico
+Mordedura infectada (4:1) | VO | 250 mg/62,5 mg/5 ml susp | 50 mg/kg/día | 8/12 | 5-7 días | |
+Profilaxis de mordeduras de riesgo (4:1) | VO | 250 mg/62,5 mg/5 ml susp | 50 mg/kg/día | 8/12 | 3-5 días | |
+Infecciones cutáneas, odontológicas y urinarias (4:1) | VO | 250 mg/62,5 mg/5 ml susp | 40-50 mg/kg/día | 8/12 | | |
+Celulitis preseptal | VO | 250 mg/62,5 mg/5 ml susp | 45 mg/kg/día | 8/12 | | |
+Celulitis preseptal con sospecha de neumococo (8:1) | VO | 100 mg/12,5 mg/ml susp | 80-90 mg/kg/día | 8/12 | | |
+Infecciones odontológicas tras fracaso de amoxicilina (4:1) | VO | 250 mg/62,5 mg/5 ml susp | 40 mg/kg/día | 8 | | |
+OMA tras amoxicilina, recurrente o grave (8:1) | VO | 100 mg/12,5 mg/ml susp | 80 mg/kg/día | 12 | | |
+@ Azitromicina
+Neumonía atípica (NAC) | VO | 200 mg/5 ml | 10 mg/kg/día | 24 | 3 días | |
+Faringoamigdalitis con alergia grave a betalactámicos | VO | 200 mg/5 ml | 10 mg/kg/día | 24 | 3 días | |
+Tosferina (tratamiento) | VO | 200 mg/5 ml | 10 mg/kg/día | 24 | 5 días | |
+Profilaxis de tosferina (< 6 meses) | VO | 200 mg/5 ml | 10 mg/kg/día | 24 | 5 días | |
+Profilaxis de tosferina (> 6 meses) · día 1 | VO | 200 mg/5 ml | 10 mg/kg/día | 24 | 1 día | | 500 mg
+Profilaxis de tosferina (> 6 meses) · días 2-5 | VO | 200 mg/5 ml | 5 mg/kg/día | 24 | 4 días | | 250 mg
+@ Paracetamol
+General | VO | 100 mg/ml | 60 mg/kg/día | 6 | | |
+Vía rectal (si vómitos) | Rectal | | tramos: 10-20=150 mg; >20=300 mg | 4-6 | | |
+@ Ibuprofeno
+General | VO | 20 mg/ml | 20-30 mg/kg/día | 6-8 | | 400 mg |
+@ Dexametasona
+Laringitis aguda leve | VO | 1 mg/ml | 0,15 mg/kg/dosis | única | | |
+Laringitis aguda | VO | 1 mg/ml | 0,3-0,6 mg/kg/dosis | única | | 12 mg |
+Crisis de asma | VO | 1 mg/ml | 0,6 mg/kg/dosis | 24 | 1-2 días | 12 mg |
+@ Prednisolona
+Crisis de asma | VO | 7 mg/ml | 1-2 mg/kg/día | 8/12/24 | 3-5 días o hasta la resolución | | 60 mg
+Laringitis aguda (2ª elección) | VO | 7 mg/ml | 1-2 mg/kg/dosis | única | | |
+@ Salbutamol
+Crisis leve (inhalado) | Inhalada | 100 mcg | 2-4 puls | reevaluar a los 15 min | | |
+Crisis moderada (inhalado) | Inhalada | 100 mcg | 4-6 puls | cada 20 min (3 tandas en 1 h si es preciso) | | |
+Crisis grave (inhalado) | Inhalada | 100 mcg | 10 puls | cada 20 min (3 tandas) | | |
+Crisis de asma (nebulizado) | Nebulizado | 5 mg/ml | tramos: <10=0,3 ml; 10-20=0,5 ml; >20=1 ml | cada 15-20 min (hasta 3 dosis) | | |
+@ Aciclovir
+General | VO | 400 mg/5 ml | 80 mg/kg/día | 6 | | 800 mg |
+@ Cefaclor
+General | VO | 250 mg/5 ml | 20-40 mg/kg/día | 12 | | 500 mg |
+@ Cefadroxilo
+General | VO | 250 mg/5 ml | 30 mg/kg/día | 12/24 | | | 1 g
+@ Cefixima
+Infección urinaria febril (> 6 meses, 2ª elección) | VO | 100 mg/5 ml | 8 mg/kg/día | 24 | 7-10 días | |
+@ Ceftriaxona
+General | IM | 250 mg | 50 mg/kg/dosis | única | | 1 g |
+@ Cefuroxima axetilo
+Infección urinaria afebril | VO | 250 mg/5 ml | 15 mg/kg/día | 12 | | |
+Infección urinaria febril (> 6 meses, sin ingreso) | VO | 250 mg/5 ml | 30 mg/kg/día | 12 | 7-10 días | 500 mg |
+@ Claritromicina
+General | VO | 25 mg/ml | 15 mg/kg/día | 12 | | |
+@ Clindamicina
+General | VO | 150 mg | 20-30 mg/kg/día | 8 | | |
+@ Cloxacilina
+General | VO | 125 mg/5 ml | 25-50 mg/kg/día | 6 | | |
+@ Eritromicina
+General | VO | 100 mg/ml | 40 mg/kg/día | 12 | | |
+@ Fosfomicina
+Infección urinaria afebril | VO | 250 mg/5 ml | 50-100 mg/kg/día | 8 | | |
+Infección urinaria afebril (> 12 años, trometamol) | VO | 3 g | 3 g | única | | |
+@ Josamicina
+General | VO | 250 mg/5 ml | 50 mg/kg/día | 12 | | |
+@ Midecamicina
+General | VO | 600 mg | tramos: 25-35=600 mg; >35=900 mg | 12 | | |
+@ Nitrofurantoína
+General | VO | 10 mg/ml | 5-7 mg/kg/día | 8 | | |
+@ Penicilinas (penicilina V y benzatina)
+Faringoamigdalitis estreptocócica · penicilina V | VO | | tramos: <27=250 mg; >27=500 mg | 12 | 7 días (10 si hay que asegurar erradicación) | |
+Faringoamigdalitis estreptocócica · penicilina benzatina | VO | | tramos: <27=8 ml; >27=16 ml | 12 | 7 días (10 si hay que asegurar erradicación) | |
+@ Rifampicina
+Profilaxis de meningococo | VO | 20 mg/ml | 20 mg/kg/día | 12 | 2 días | 600 mg |
+Profilaxis de Haemophilus | VO | 20 mg/ml | 20 mg/kg/día | 24 | 4 días | 600 mg |
+@ Trimetoprim/sulfametoxazol (cotrimoxazol)
+General (dosis de trimetoprim) | VO | 8 mg/40 mg/ml | 8 mg/kg/día | 12 | | |
+@ Doxiciclina
+Rickettsiosis (< 8 años o < 45 kg) | VO | 10 mg/ml | 10 kg = 1,1 ml; 20 kg = 2,2 ml; 30 kg = 3,3 ml; 40 kg = 4,4 ml | cada 12 h | 36 h (3 tomas) | |
+Rickettsiosis (> 8 años y > 45 kg) | VO | 100 mg | 100 mg | 12 | 36 h (3 tomas) | |
+Profilaxis de malaria con resistencia a cloroquina (> 8 años y > 45 kg) | VO | 100 mg | 100 mg | 24 | | |
+Acné y rosácea (> 8 años y > 45 kg) | VO | 50 mg | 50-100 mg/día | 12/24 | | |
+@ Metronidazol
+Giardiasis | VO | 125 mg/5 ml | 15 mg/kg/día | 8 | 7 días | |
+@ Fluconazol
+Onicomicosis | VO | 40 mg/ml | 3 mg/kg/día | 24 | 16-26 semanas | |
+Tiña del cuero cabelludo, inguinal o extensa; pitiriasis versicolor | VO | 40 mg/ml | 6 mg/kg/día | 24 | | |
+@ Griseofulvina
+Tiña inguinal y cutánea extensa | VO | 100 mg/ml | 10 mg/kg/día | 24 | | |
+Tiña del cuero cabelludo (Microsporum) | VO | 100 mg/ml | 20 mg/kg/día | 24 | | | 1 g
+@ Itraconazol
+Dermatomicosis extensa y pitiriasis versicolor | VO | 100 mg | 3-5 mg/kg/día | 24 | 7 días | | 200 mg
+Onicomicosis | VO | 100 mg | 3-5 mg/kg/día | 24 | 3-6 meses | | 200 mg
+Tiña del cuero cabelludo | VO | 100 mg | 5-8 mg/kg/día | 24 | 15 días | | 200 mg
+@ Miconazol
+Muguet oral | VO | 20 mg/g | Lactantes: 25 mg; > 2 años: 50 mg | cada 6 h | hasta 2-7 días tras resolución | |
+@ Nistatina
+Muguet oral | VO | 100.000 U/ml | 3 kg: 1 ml; 6 kg: 2 ml; 2-6 años: 2,5 ml; 6-12 años: 5 ml | cada 6 h (4 veces al día) | hasta 2-7 días tras resolución | |
+@ Terbinafina
+Tiña del cuero cabelludo (Trichophyton) | VO | 25 mg/ml | tramos: <25=5 ml; 25-35=7,5 ml; >35=10 ml | 24 | 6 semanas | |
+@ Ivermectina
+Sarna y pediculosis resistente (≥ 15 kg) | VO | | tramos: 15-24=1 comp; 25-35=2 comp; 36-50=3 comp; >50=4 comp | única | | |
+@ Mebendazol
+Oxiuriasis | VO | 20 mg/ml | 100 mg | única | repetir a las 2-4 semanas | |
+Ascaridiasis | VO | 20 mg/ml | 100 mg | 12 | 3 días | |
+@ Pamoato de pirantel
+Oxiuriasis | VO | 250 mg | 10 mg/kg/dosis | única | repetir a los 15 días | |
+@ Isoniacida
+Quimioprofilaxis | VO | 50 mg/ml | 5-10 mg/kg/día | 24 | | | 300 mg
+Tratamiento (con otros antituberculosos) | VO | 50 mg/ml | 10-20 mg/kg/día | 24 | | |
+@ Atovacuona/proguanil
+Quimioprofilaxis de malaria | VO | | tramos: 5-8=0,5 comp ped; 9-10=0,75 comp ped; 11-20=1 comp ped; 21-30=2 comp ped; 31-40=3 comp ped; >40=1 comp adulto | 24 | 1-2 días antes, durante la estancia y 1 semana después | |
+@ Metamizol
+General (dolor moderado-intenso, fiebre que no cede) | VO | 500 mg/ml | 40 mg/kg/día | 6-8 | | |
+@ Deflazacort
+General | VO | 22,75 mg/ml | 0,25-1,5 mg/kg/día | 24 | | | 60 mg
+@ Prednisona
+Crisis de asma | VO | 30 mg | 1-2 mg/kg/día | 24 | 3-5 días o hasta la resolución | | 60 mg
+Laringitis aguda (2ª elección) | VO | 30 mg | 1-2 mg/kg/dosis | única | | |
+@ Metilprednisolona
+Crisis de asma grave o intolerancia oral | IM/IV | | 1-2 mg/kg/dosis | única | | |
+Anafilaxia (nunca en lugar de la adrenalina) | IM/IV | | 1-2 mg/kg/dosis | única | | |
+@ Adrenalina
+Anafilaxia (IM, ampolla 1 mg/ml) | IM | 1 mg/ml | 0,01 mg/kg/dosis | repetir cada 5-15 min si respuesta insuficiente | | 0,5 mg |
+Anafilaxia (autoinyector) | IM | | 15-30 kg: 0,15 mg; 30-50 kg: 0,3 mg; > 50 kg: 0,3-0,5 mg | repetir a los 5-15 min si no mejora | | |
+Laringitis moderada-grave (nebulizada) | Nebulizado | 1 mg/ml | 0,5 mg/kg/dosis | única | | 5 mg |
+@ Dexclorfeniramina
+Urgencia (IV o IM profunda, > 30 meses) | IV/IM | 5 mg/ml | 0,2 mg/kg/dosis | 6-8 | | 5 mg | 20 mg
+@ Diazepam
+Crisis convulsiva (rectal) | Rectal | | tramos: <15=5 mg; >15=10 mg | si no cede, 2ª dosis a los 5 min (< 20 kg) | | 10 mg |
+Dolor muscular severo (oral, > 6 meses) | VO | 2 mg/ml | 0,1-0,3 mg/kg/día | 12/24 | | |
+@ Midazolam
+Crisis convulsiva > 5 min (bucal) | Bucal | | tramos: 6-12=2,5 mg; 13-25=5 mg; 26-35=7,5 mg; >35=10 mg | única | | |
+Crisis convulsiva > 5 min (nasal, > 3 meses) | Intranasal | 15 mg/3 ml | 0,2-0,3 mg/kg/dosis | única | | 10 mg |
+@ Bilastina
+Por edad (no en < 6 años) | VO | 2,5 mg/ml | > 20 kg y > 6 años: 4 ml (10 mg); > 12 años: 1 comp de 20 mg | cada 24 h | | |
+@ Cetirizina
+Por edad (no en < 2 años) | VO | 1 mg/ml | 2-6 años: 2,5 ml c/12 h; 6-12 años: 5 ml c/12 h; > 12 años: 10 ml (1 comp de 10 mg) c/24 h | | | |
+@ Desloratadina
+Por edad (desde 1 año) | VO | 0,5 mg/ml | 1-5 años: 2,5 ml; 6-11 años: 5 ml; > 12 años: 10 ml (1 comp) | cada 24 h | | |
+@ Dexclorfeniramina
+General oral (no en < 2 años) | VO | 2 mg/5 ml | 0,2 mg/kg/día | 6-8 | | |
+Por edad oral | VO | 2 mg/5 ml | 2-6 años: 1,25 ml; 6-12 años: 2,5 ml; > 12 años: 5 ml (1 comp) | 3-4 veces al día | | |
+@ Ebastina
+General (no en < 2 años) | VO | 1 mg/ml | 0,2 mg/kg/día | 24 | | |
+Por edad | VO | 1 mg/ml | 2-6 años: 2,5 ml; 6-12 años: 5 ml; > 12 años: 10 ml (1 comp) | cada 24 h | | |
+@ Hidroxicina
+General (no en < 1 año) | VO | 2 mg/ml | 1-2 mg/kg/día | 8/12 | | |
+@ Ketotifeno
+General (no en < 6 meses) | VO | 0,2 mg/ml | 0,1 mg/kg/día | 12 | | |
+@ Levocetirizina
+General | VO | 0,5 mg/ml | 0,2 mg/kg/día | 12/24 | | |
+Por edad (desde 6 meses) | VO | 0,5 mg/ml | 6 m-2 años: 2,5 ml c/24 h; 2-6 años: 2,5 ml c/12 h; > 6 años: 10 ml c/24 h | | | |
+@ Loratadina
+2-11 años (no en < 2 años) | VO | 1 mg/ml | tramos: <30=5 ml; >30=10 ml | 24 | | |
+> 12 años | VO | 10 mg | 10 mg | 24 | | |
+@ Rupatadina
+2-11 años (no en < 2 años) | VO | 1 mg/ml | tramos: 10-25=2,5 ml; >30=5 ml | 24 | | |
+> 12 años | VO | 1 mg/ml | 10 ml | 24 | | |
+@ Acetilcisteína
+Por edad (no indicado en < 2 años) | VO | 100 mg | 2-7 años: 100 mg c/8 h; > 7 años: 200 mg c/8 h (solución 20 mg/ml: 5 ml y 10 ml) | | | |
+@ Ambroxol
+General (no indicado en < 2 años) | VO | 15 mg/5 ml | 1,5 mg/kg/día | 8/12 | | |
+Por edad | VO | 15 mg/5 ml | 2-5 años: 2,5 ml c/8 h; 6-12 años: 5 ml c/8-12 h; > 12 años: 10 ml c/8-12 h | | | |
+@ Carbocisteína
+Por edad (no indicado en < 2 años) | VO | 20 mg/ml | 2-6 años: 2,5 ml c/6-12 h; 6-12 años: 5-10 ml c/8 h; > 12 años: 10-15 ml c/8 h | | | |
+@ Cloperastina
+Por edad (no en < 2 años) | VO | 17,7 mg/5 ml | 2-6 años: 2,5 ml; 6-12 años: 5 ml; > 12 años: 10 ml | cada 8 h | | |
+@ Dextrometorfano
+Por edad (no en < 2 años) | VO | 15 mg/ml gotas | 2-6 años: 10 gotas; 6-12 años: 20 gotas o 5 ml de jarabe; > 12 años: 40 gotas o 10 ml de jarabe | 2-4 veces al día | | |
+@ Levodropropizina
+General (no en < 2 años) | VO | | tramos: 10-15=2,5 ml; 15-20=3 ml; 20-25=4 ml; 25-30=5 ml; 30-40=6 ml; 40-50=7 ml; >50=10 ml | 8 | máximo 7 días | 10 ml |
+@ Bromuro de ipratropio
+Crisis de asma (inhalado) | Inhalada | 20 mcg | 2-4 puls (40-80 mcg); máx 12 puls/día | cada 4-6 h | solo las primeras 24-48 h | |
+Crisis de asma (nebulizado) | Nebulizado | 250 mcg/ml | tramos: <20=250 mcg; >20=500 mcg | 4-6 | solo las primeras 24-48 h | |
+@ Budesonida
+Mantenimiento del asma (desde 6 meses) | Inhalada | | Dosis bajas ≤ 200 mcg/día; medias 200-400 mcg/día; altas > 400 mcg/día | repartidas en 2 administraciones | | |
+@ Fluticasona
+Mantenimiento del asma (> 12 meses) | Inhalada | | Dosis bajas ≤ 100 mcg/día; medias 100-250 mcg/día; altas > 250 mcg/día | | | |
+@ Formoterol/budesonida
+Mantenimiento 6-12 años | Inhalada | 80/4,5 mcg | 1-2 inh de 80/4,5 mcg o 1 inh de 160/4,5 mcg | cada 12 h | | |
+Mantenimiento > 12 años | Inhalada | 160/4,5 mcg | 2-4 inh de 80/2,25 mcg, 1-2 inh de 80/4,5 mcg, 1-2 inh de 160/4,5 mcg o 1-2 inh de 320/9 mcg | cada 12 h | | |
+Terapia SMART (> 12 años) | Inhalada | 160/4,5 mcg | inhaladores con 4,5 mcg de formoterol a demanda: máx 6 inh por toma y 8-12 inh/día | | | |
+@ Salmeterol/fluticasona
+Asma 4-12 años (aerosol) | Inhalada | 25/50 mcg | 1-2 puls de 25/50 mcg (dosis máx) | cada 12 h | | |
+Asma > 12 años (aerosol) | Inhalada | 25/125 mcg | 2 puls de 25/50 o 25/125 mcg, o 1 puls de 25/250 mcg | cada 12 h | | |
+Asma 4-12 años (polvo) | Inhalada | 50/100 mcg | 1 inh de 50/100 mcg (dosis máx) | cada 12 h | | |
+Asma > 12 años (polvo) | Inhalada | 50/250 mcg | 1 inh de 50/100, 50/250 o 50/500 mcg | cada 12 h | | |
+@ Montelukast
+Por edad | VO | 4 mg | 6 meses-2 años: 1 sobre de 4 mg; 2-5 años: 1 sobre o comp de 4 mg; 6-14 años: 1 comp de 5 mg; > 15 años: 1 comp de 10 mg | cada 24 h (por la noche) | | |
+@ Terbutalina
+Crisis (inhalada) | Inhalada | 500 mcg | 3-12 años: 1 inh (máx 2/toma y 8/día); > 12 años: 1 inh (máx 3/toma y 12/día) | | | |
+@ Desimpactantes (enemas)
+Desimpactación con polietilenglicol (Movicol pediátrico 6,9 g) | VO | | 2-5 años: empezar con 2 sobres y aumentar 2 al día (máx 8 sobres); 5-12 años: empezar con 4 sobres y aumentar 2 al día (máx 12 sobres) | al día | 7 días | |
+@ Lactitol
+Por edad | VO | | 1-6 años: ¼-½ sobre; 6-12 años: ½-1 sobre; 12-16 años: 1-2 sobres | al día | | |
+@ Lactulosa
+Por edad | VO | | < 1 año: 5 ml; 1-6 años: 5-10 ml; 7-14 años: 10-15 ml | al día | | |
+@ Lansoprazol
+General (desde 1 año) | VO | 15 mg comp | tramos: 10-20=15 mg; >30=30 mg | 24 | | |
+@ Sales de magnesio
+Por edad | VO | | 1 día-1 año: 1-2 cucharaditas de café; 1-5 años: 2-4 cucharaditas de café | cada 12 h | | |
+@ Omeprazol
+General | VO | 2 mg/ml | 1 mg/kg/día | 24 | | |
+@ Ondansetrón
+Vómitos de repetición en gastroenteritis (> 6 meses o > 8 kg) | VO | 1 mg/ml | 8-15 kg: 2 mg; 20-30 kg: 4 mg; > 40 kg: 6-8 mg (dosis máx) | dosis única; esperar 15 min para reiniciar tolerancia oral | | |
+@ Parafina líquida
+Por edad | VO | 800 mg/ml | 6-12 años: 2,5-5 ml; > 12 años: 5-10 ml | 1-2 veces al día | | |
+@ Polietilenglicol (macrogol)
+Estreñimiento · macrogol 3350 con electrolitos | VO | 6,9 g | 6 m-2 años: 1 sobre pediátrico; 2-6 años: 1-4 sobres pediátricos; 7-11 años: 2-4 sobres pediátricos; > 12 años: 1-2 sobres adulto | cada 24 h | | |
+Estreñimiento · macrogol 4000 sin electrolitos | VO | 500 mg/ml | 6 m-1 año: 8 ml o 1 sobre de 4 g; 1-4 años: 8-16 ml o 1-2 sobres de 4 g; 4-8 años: 16-32 ml o 2-4 sobres de 4 g; > 8 años: 1-2 sobres de 10 g | cada 24 h | no más de 3 meses | |
+@ Racecadotrilo
+General | VO | 10 mg | 1,5 mg/kg/dosis | | | |
+@ Simeticona
+Por edad | VO | 100 mg/ml | < 2 años: 4-5 gotas; 2-12 años: 8-10 gotas | 4 veces al día | | |
+@ Dimenhidrinato
+Mareo por locomoción (no en < 2 años) | VO | 4 mg/ml | 2-6 años: 3-6 ml, 1 chicle, ½-1 sobre o 1 comp; 6-12 años: 6-12 ml, 1-2 chicles, sobres o comp; > 12 años: 12 ml, 1-3 chicles, 2 sobres o 2 comp | 20-30 min antes del viaje; hasta 3 tomas al día | | |
+@ Lisdenxanfetamina
+TDAH (> 6 años, tras respuesta inadecuada a metilfenidato) | VO |  | 6-10 años: 30 mg; 10-13 años: 50 mg; > 13-14 años: 70 mg | cada 24 h por la mañana (inicio 30 mg/día; máx 70 mg/día) | | |
+@ Melatonina
+Insomnio (> 6 meses) | VO | | > 6 meses y preescolares: 1 mg; niños mayores: 3 mg; adolescentes: 5 mg | 30 min antes de acostarse | | |
+@ Metilfenidato
+Liberación inmediata · dosis inicial | VO | 5 mg comp | 0,5 mg/kg/día | 8/12 | subir 5-10 mg por semana en 2-4 semanas hasta dosis óptima | | 60 mg
+Liberación inmediata | VO | 10 mg | 1 mg/kg/día | 8/12 | | | 60 mg
+Liberación modificada (Equasym, Medikinet) | VO | | 1 mg/kg/día | 24 | | |
+Liberación prolongada (Concerta y similares) | VO | | 15 kg: 18 mg; 20 kg: 18-27 mg; 30 kg: 27-36 mg; 40 kg: 36-54 mg; 50 kg: 54 mg | cada 24 h por la mañana | | |
+@ Desmopresina
+Enuresis nocturna monosintomática (> 5 años) | VO | 120 mcg | 1-2 comp (empezar con 1 y subir a 2 si no hay respuesta) | antes de la cena, restringiendo líquidos | | |
+@ Flúor
+Grupos de riesgo, según el flúor del agua | VO | | Agua 0-0,3 ppm: 1-3 años ¼ comp o 5 gotas; 3-6 años ½ comp o 15 gotas; > 7 años 1 comp o 20 gotas. Agua 0,3-0,6 ppm: 3-6 años ¼ comp o 5 gotas; > 7 años ½ comp o 15 gotas. Agua > 0,6 ppm: no | cada 24 h | | |
+@ Hierro
+Profilaxis (dosis de hierro elemento) | VO | 30 mg/ml | 1-2 mg/kg/día | 24 | | |
+Tratamiento (dosis de hierro elemento) | VO | 30 mg/ml | 2-5 mg/kg/día | 12 | | |
+Tratamiento · sales férricas en viales de 40 mg/15 ml | VO | | 1,5 ml/kg/día | 12 | | |
+@ Ácido tranexámico
+Sangrado menstrual abundante | VO | 500 mg | 2 comp (1 g) | 3 veces al día | máximo 4 días | |
+@ Vitamina D3 (colecalciferol)
+Profilaxis hasta el año | VO | 2000 UI/ml | 400 UI | 24 | hasta aproximadamente el año | |
+@ Sueros de rehidratación oral
+@ Fórmulas hidrolizadas
+@ Probióticos
+Probióticos (Ultra-levura, Megalevure) | VO | 250 mg | Ultra-levura: 1-2 sobres o cáps al día; Megalevure: 1 sobre al día | | | |
+@ Codeína
+@ Descongestivos nasales
+@ Cámaras para inhalación
+@ Glucagón
+@ Formoterol/fluticasona
+@ Vilanterol/fluticasona

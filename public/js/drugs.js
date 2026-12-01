@@ -5,14 +5,14 @@
 import { writeBatch } from '../vendor/libs.js';
 import { db } from './db.js';
 import { store, put, patch, newId, folderPath, childFolders, flatFolders, commitBatch, ref, liveNotes } from './store.js';
-import { el, $, debounce, norm, shortDate, longDate } from './util.js';
+import { el, $, debounce, norm, shortDate, longDate, download } from './util.js';
 import { toast, modal, confirm, menu, picker } from './ui.js';
 import { icon } from './icons.js';
 import { fitTitle } from './viewport.js';
 import { copyText } from './snippets.js';
 import { textToHtml } from './snipbody.js';
 import { sanitize } from './editor.js';
-import { addQuota, budget } from './backup.js';
+import { addQuota, budget, buildBackup } from './backup.js';
 import {
   REG_FIELDS, genLine, lineOf, regSummary, drugMatches, byName, liveDrugs, drugKey, drugByName,
   drugBodyOf, loadDrugBody, writeDrug, deleteDrugDocs, parseDrugImport, mergeList, regKey, hasDetail, EXTRA_LISTS, presBrandsOf,
@@ -31,7 +31,7 @@ import { fileUrl } from './files.js';
 import { tagOk, tagsOf, tagChip, setProfileFn } from './drugtags.js';
 import {
   parseNum, hasPerKg, fmt, validKg, CALC_UNITS, CALC_PER, CALC_FREQS, normCalc, calcFromReg, calcOf, needsKg, presOptions, pickAmount,
-  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor
+  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText
 } from './drugped.js';
 import { formatBytes } from './util.js';
 
@@ -428,9 +428,14 @@ async function runImport(text, fileName, folderId, { template = false } = {}) {
     // v1.25.0: al cargar una versión nueva de la plantilla, las fichas que no has tocado (sin revisar ni editar desde que
     // se importaron) se ponen al día enteras; las que has revisado o editado solo se completan.
     const untouched = (d) => d.reviewed === false && (d.updatedAt || 0) <= (d.importedAt || 0) + 5000;
-    const autoRepl = template ? plan.matched.filter((m) => untouched(m.d)) : [];
+    // v1.40.0 (Guía de Aragón v3): las fichas sin tocar se sustituyen enteras; las que has revisado o editado no se tocan:
+    // si sus indicaciones son distintas de las de la guía, se listan para que aceptes ficha a ficha. Antes, copia de seguridad.
+    const g3 = !template && plan.all.some((it) => it.guideUpdate >= 3);
+    const g3diff = g3 ? plan.matched.filter((m) => m.it.guideUpdate >= 3 && !untouched(m.d) && regsDiffer(m.d.regimens, m.it.regimens)) : [];
+    const autoRepl = template ? plan.matched.filter((m) => untouched(m.d)) : g3 ? plan.matched.filter((m) => m.it.guideUpdate >= 3 && untouched(m.d)) : [];
     const autoIds = new Set(autoRepl.map((m) => m.d.id));
-    const mergeOnly = plan.merge.filter((m) => !autoIds.has(m.d.id));
+    const mergeOnly = g3 ? [] : plan.merge.filter((m) => !autoIds.has(m.d.id));
+    if (g3) guide.length = 0; // la v3 sustituye: no hace falta la limpieza de la v2
     const paths = new Set(items.filter((it) => it.folder.length).map((it) => it.folder.join(' › ')));
     const tops = new Set(items.filter((it) => it.folder.length).map((it) => it.folder[0]));
     const li = (t) => el('li', {}, t);
@@ -440,7 +445,7 @@ async function runImport(text, fileName, folderId, { template = false } = {}) {
     const radio = (v, label, sub) => el('label', { class: 'imp-mode' },
       el('input', { type: 'radio', name: 'imp-mode', value: v, checked: v === 'merge', onchange: () => { mode = v; } }),
       el('span', { class: 'imp-mode-txt' }, el('b', {}, label), el('span', { class: 'muted small' }, sub)));
-    const modeBox = !template && plan.matched.length ? el('div', { class: 'imp-modes' },
+    const modeBox = !template && !g3 && plan.matched.length ? el('div', { class: 'imp-modes' },
       el('p', { class: 'small' }, `${plan.matched.length} ficha(s) ya existen. ¿Qué hago con ellas?`),
       radio('merge', 'Completar', 'añade lo que falte, sin borrar nada'),
       radio('replace', 'Reemplazar', 'presentaciones, indicaciones, sueros, observaciones, contraindicaciones y ámbito quedan como en el archivo; se conservan carpeta, favorito, nombres comerciales, enlaces (se unen) y «Mis notas»')) : null;
@@ -448,25 +453,38 @@ async function runImport(text, fileName, folderId, { template = false } = {}) {
       title: template ? 'Plantilla de carpetas' : 'Importar fichas',
       body: [
         el('p', { class: 'muted small' }, fileName),
+        g3 ? el('p', {}, 'Indicaciones y dosis nuevas de la guía, una por indicación y con el cálculo por peso. Las fichas que no has tocado se sustituyen enteras; las que has revisado o editado no se tocan: si sus indicaciones son distintas, después podrás aceptarlas ficha a ficha. Antes se descarga una copia de seguridad completa.') : null,
         template ? el('p', {}, `${tops.size} grupos, ${paths.size} subcarpetas (las que ya tengas se aprovechan) y ${items.length} fármacos con sus nombres comerciales principales. Lo que hayas revisado o editado no se cambia: solo se le añade lo que falte.`) : null,
         el('table', { class: 'bk-table' }, el('tbody', {},
           el('tr', {}, el('td', {}, 'Fichas nuevas'), el('td', {}, String(plan.create.length))),
-          template ? el('tr', {}, el('td', {}, 'Sin tocar por ti: se actualizan'), el('td', {}, String(autoRepl.length))) : null,
-          el('tr', {}, el('td', {}, template ? 'Revisadas o editadas por ti: solo se completan' : 'Ya existen: se completan'), el('td', {}, String(template ? mergeOnly.length : plan.merge.length))),
+          template || g3 ? el('tr', {}, el('td', {}, g3 ? 'Sin tocar por ti: se sustituyen' : 'Sin tocar por ti: se actualizan'), el('td', {}, String(autoRepl.length))) : null,
+          g3 ? el('tr', {}, el('td', {}, 'Revisadas o editadas por ti, con diferencias: eliges tú'), el('td', {}, String(g3diff.length)))
+            : el('tr', {}, el('td', {}, template ? 'Revisadas o editadas por ti: solo se completan' : 'Ya existen: se completan'), el('td', {}, String(template ? mergeOnly.length : plan.merge.length))),
           el('tr', {}, el('td', {}, 'Ya existen: sin cambios'), el('td', {}, String(plan.same.length))))),
         modeBox,
         list(plan.create, (x) => x.name),
-        plan.merge.length ? el('p', { class: 'small' }, 'Se añade a las fichas que ya tienes (sin borrar ni cambiar nada de lo que hay):') : null,
-        list(plan.merge, (m) => `${m.d.name}: ${[m.added.nb ? `${m.added.nb} nombre(s) comercial(es)` : '', m.added.np ? `${m.added.np} presentación(es)` : '', m.added.nr ? `${m.added.nr} pauta(s)` : '', m.added.notes ? 'notas' : '', m.added.ne ? 'datos de la ficha (sueros, observaciones, enlaces…)' : ''].filter(Boolean).join(', ')}`),
+        !g3 && plan.merge.length ? el('p', { class: 'small' }, 'Se añade a las fichas que ya tienes (sin borrar ni cambiar nada de lo que hay):') : null,
+        g3 ? null : list(plan.merge, (m) => `${m.d.name}: ${[m.added.nb ? `${m.added.nb} nombre(s) comercial(es)` : '', m.added.np ? `${m.added.np} presentación(es)` : '', m.added.nr ? `${m.added.nr} pauta(s)` : '', m.added.notes ? 'notas' : '', m.added.ne ? 'datos de la ficha (sueros, observaciones, enlaces…)' : ''].filter(Boolean).join(', ')}`),
         guide.length ? el('p', { class: 'small' }, `Actualización de la guía: ${guide.filter((g) => g.pres).length} ficha(s) con presentaciones limpias y ${guide.filter((g) => g.notes).length} con «Mis notas» resumida. Lo que hayas cambiado tú no se toca.`) : null,
         nTables ? el('p', { class: 'small' }, `Incluye ${nTables} tabla(s) por peso (imágenes): se guardan en cada ficha (las que ya tengas no se repiten). Hace falta conexión.`) : null,
         el('p', { class: 'bk-warn' }, '⚠ Las fichas nuevas o completadas quedan marcadas «Pendiente de revisar» hasta que pulses «✓ Revisada» en cada una. Comprueba las dosis antes de usarlas.'),
         el('p', { class: 'muted small' }, `Las nuevas van a ${folderId ? `«${DF().get(folderId)?.name || 'carpeta'}»` : 'la raíz del Vademécum'} (o a la carpeta que indique el archivo).`)
       ],
-      actions: [{ label: 'Cancelar' }, { label: 'Importar', primary: true, value: true, onClick: () => (plan.create.length || plan.merge.length || autoRepl.length || mode === 'replace' || nTables || guide.length ? true : (toast('No hay nada nuevo que importar', 'ok'), false)) }]
+      actions: [{ label: 'Cancelar' }, { label: 'Importar', primary: true, value: true, onClick: () => (plan.create.length || plan.merge.length || autoRepl.length || g3diff.length || mode === 'replace' || nTables || guide.length ? true : (toast('No hay nada nuevo que importar', 'ok'), false)) }]
     });
     if (!ok) return;
-    const ops = plan.create.reduce((s, it) => s + 1 + (it.notes.trim() ? 1 : 0), 0) + (mode === 'replace' ? plan.matched.length * 2 : autoRepl.length * 2 + mergeOnly.reduce((s, m) => s + 1 + (m.notes ? 1 : 0), 0)) + 20;
+    const accepted = g3diff.length ? await pickGuideDiffs(g3diff) : [];
+    if (accepted === null) return;
+    if (g3 && (autoRepl.length || accepted.length)) {
+      // copia de seguridad completa antes de sustituir nada (si falla, no se cambia nada)
+      toast('Haciendo copia de seguridad…', '', 6000);
+      try {
+        const { blob } = await buildBackup({ withFiles: true });
+        const t = new Date(), p2 = (x) => String(x).padStart(2, '0');
+        download(`drfolio-copia-antes-de-actualizar-guia-${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}-${p2(t.getHours())}${p2(t.getMinutes())}.json`, blob);
+      } catch (e) { toast(`No se pudo hacer la copia: ${e.message || e}. No se ha cambiado nada.`, 'error', 7000); return; }
+    }
+    const ops = accepted.length + plan.create.reduce((s, it) => s + 1 + (it.notes.trim() ? 1 : 0), 0) + (mode === 'replace' ? plan.matched.length * 2 : autoRepl.length * 2 + mergeOnly.reduce((s, m) => s + 1 + (m.notes ? 1 : 0), 0)) + 20;
     if (budget().w < ops) { toast('Hoy ya casi no quedan escrituras del plan gratuito. Importa mañana.', 'error', 6000); return; }
     let batch = writeBatch(db), n = 0;
     const flush = () => { if (n >= 300) { commitBatch(batch); batch = writeBatch(db); n = 0; } };
@@ -494,9 +512,17 @@ async function runImport(text, fileName, folderId, { template = false } = {}) {
         if ((d.resources || []).length || (it.resources || []).length) light.resources = mergeResources(d.resources, it.resources, { regIds: light.regimens })[0];
         light.tags = importTags(d.tags, it, batch, false);
         const notes = !(d.bodyAt > 0) && it.notes.trim() ? it.notes : '';
-        writeDrug(d.id, light, notes ? bodyFrom(it, notes) : null, batch, { commit: false });
+        // v3: «Mis notas» que no has tocado desde la importación → los puntos clave nuevos (o vacía)
+        const g3notes = g3 && d.bodyAt > 0 && d.bodyAt <= (d.importedAt || 0) + 20000;
+        if (g3) light.brands = [...it.brands];
+        writeDrug(d.id, light, notes ? bodyFrom(it, notes) : g3notes ? (it.notesHtml ? bodyFrom(it, it.notes) : { html: '', text: '' }) : null, batch, { commit: false });
         n += 2; flush();
       }
+    }
+    // v3: indicaciones de la guía aceptadas en fichas tuyas (solo cambian las indicaciones; vuelven a «Pendiente de revisar»)
+    for (const { d, it } of accepted) {
+      writeDrug(d.id, { regimens: [...it.regimens], reviewed: false, importedAt: now, updatedAt: now }, null, batch, { commit: false });
+      n += 1; flush();
     }
     if (mode !== 'replace') for (const m of mergeOnly) {
       const tags = importTags(m.d.tags, m.it, batch, true);
@@ -507,7 +533,8 @@ async function runImport(text, fileName, folderId, { template = false } = {}) {
     addQuota(ops - 20, 0);
     if (guide.length) await guideRefresh(guide);
     await importTables(plan.all.filter((it) => it._id && (it.tables || []).length));
-    toast(`Importado: ${plan.create.length} nueva(s), ${mode === 'replace' ? `${plan.matched.length} reemplazada(s)` : `${autoRepl.length ? `${autoRepl.length} actualizada(s), ` : ''}${mergeOnly.length} completada(s)`}${created.length ? `, ${created.length} carpeta(s)` : ''}`, 'ok', 4500);
+    if (g3) toast(`Guía actualizada: ${plan.create.length} nueva(s), ${autoRepl.length} sustituida(s), ${accepted.length} aceptada(s) de ${g3diff.length} con diferencias`, 'ok', 5000);
+    else toast(`Importado: ${plan.create.length} nueva(s), ${mode === 'replace' ? `${plan.matched.length} reemplazada(s)` : `${autoRepl.length ? `${autoRepl.length} actualizada(s), ` : ''}${mergeOnly.length} completada(s)`}${created.length ? `, ${created.length} carpeta(s)` : ''}`, 'ok', 4500);
     if (template) put('settings', 'vademecum', { templateVersion: TEMPLATE_VERSION, updatedAt: Date.now() });
     if (curId && plan.matched.some((m) => m.d.id === curId)) fillForm(store.drugs.get(curId));
     ctx.renderList(); ctx.renderSidebar();
@@ -524,6 +551,36 @@ function importTags(cur, it, batch, merge) {
   if (merge && !names.length && !(it.scopes || []).length) return null;
   const base = merge ? [...new Set([...(cur || []), ...scopesToTags([], it.scopes, drugProfile(), batch)])] : scopesToTags(cur, it.scopes, drugProfile(), batch);
   return [...new Set([...base, ...tagIdsByName(names, drugProfile(), batch)])];
+}
+
+/** v1.40.0: ¿las indicaciones de una ficha son distintas de las del archivo? (indicación, texto, dosis y cálculo) */
+const regSig = (r) => `${regKey(r)}|${JSON.stringify(normCalc(r?.calc) || null)}`;
+function regsDiffer(a, b) {
+  const x = (a || []).map(regSig).sort().join('\n'), y = (b || []).map(regSig).sort().join('\n');
+  return x !== y;
+}
+/** v1.40.0: diferencias de indicaciones en fichas tuyas: aceptar ficha a ficha. Devuelve las aceptadas ([] = ninguna; null = cancelar). */
+async function pickGuideDiffs(list) {
+  const checks = list.map(() => el('input', { type: 'checkbox' }));
+  const regLi = (r) => el('li', {}, el('b', {}, str(r.indication).trim() || 'Indicación'), ': ', str(r.text).trim() || genLine('', r));
+  const rows = list.map(({ d, it }, i) => el('details', { class: 'gd-item' },
+    el('summary', {}, el('label', { onclick: (e) => e.stopPropagation() }, checks[i], ' ', el('b', {}, d.name)),
+      el('span', { class: 'muted small' }, ` · ahora ${(d.regimens || []).length} · guía ${it.regimens.length}${d.reviewed ? ' · revisada' : ' · editada'}`)),
+    el('div', { class: 'gd-cols' },
+      el('div', {}, el('p', { class: 'small' }, el('b', {}, 'Lo que tienes')), el('ul', { class: 'imp-list' }, (d.regimens || []).map(regLi))),
+      el('div', {}, el('p', { class: 'small' }, el('b', {}, 'Lo que da la guía')), el('ul', { class: 'imp-list' }, it.regimens.map(regLi))))));
+  const all = el('button', { class: 'btn sm', type: 'button', onclick: () => { const on = !checks.every((c) => c.checked); checks.forEach((c) => { c.checked = on; }); } }, 'Marcar / desmarcar todas');
+  const ok = await modal({
+    title: 'Fichas tuyas con indicaciones distintas',
+    body: [
+      el('p', {}, `${list.length} ficha(s) que has revisado o editado tienen indicaciones distintas de las de la guía. No se cambian salvo que las marques. Toca el nombre para ver las diferencias.`),
+      el('p', { class: 'muted small' }, 'Al aceptar, solo se sustituyen las indicaciones (presentaciones, notas, tablas y lo demás no cambian) y la ficha vuelve a «Pendiente de revisar».'),
+      all, el('div', { class: 'gd-list' }, ...rows)
+    ],
+    actions: [{ label: 'Cancelar', value: null }, { label: 'Continuar', primary: true, value: true }]
+  });
+  if (!ok) return null;
+  return list.filter((_, i) => checks[i].checked);
 }
 
 /** v1.34.3: aplica la actualización de un archivo ya importado: presentaciones (si no las cambiaste), «Mis notas»
@@ -1577,11 +1634,11 @@ function calcFields(r, sync, d) {
   const saved = normCalc(r.calc) || (hasPerKg(r) ? calcOf({ ...r, calc: null }) : null);
   const fromTxt = !saved && r.calcAuto !== false ? calcFromReg(r) : null;
   const start = saved || fromTxt?.calc || null;
-  const blank = { lo: '', hi: '', usual: '', unit: 'mg', per: 'kg/día', freqs: [], freq: null, once: false, maxDose: '', maxDay: '', duration: '', route: '', presPref: '', brackets: [] };
+  const blank = { lo: '', hi: '', usual: '', unit: 'mg', per: 'kg/día', freqs: [], freq: null, once: false, maxDose: '', maxDay: '', duration: '', route: '', presPref: '', freqText: '', brackets: [] };
   const fromCalc = (c) => ({
     lo: c.per === 'tramos' ? '' : fmt(c.amount.lo), hi: c.amount.hi > c.amount.lo ? fmt(c.amount.hi) : '', usual: c.amount.usual ? fmt(c.amount.usual) : '',
     unit: c.unit, per: c.per, freqs: [...c.freqs], freq: c.freq, once: !!c.once, maxDose: c.maxDose || '', maxDay: c.maxDay || '', duration: c.duration || '',
-    route: c.route || '', presPref: c.presPref || '',
+    route: c.route || '', presPref: c.presPref || '', freqText: c.freqText || '',
     brackets: (c.brackets || []).map((b) => ({ fromKg: b.fromKg ? fmt(b.fromKg) : '', toKg: b.toKg != null ? fmt(b.toKg) : '', dose: fmt(b.dose), unit: b.unit, freq: b.freq || '' }))
   });
   const cs = start ? fromCalc(start) : { ...blank };
@@ -1590,7 +1647,7 @@ function calcFields(r, sync, d) {
   const box = el('div', { class: 'calc-ed' });
   const prev = el('div', { class: 'calc-prev', 'aria-live': 'polite' });
   const build = () => normCalc({ amount: { lo: cs.lo, hi: cs.hi, usual: cs.usual }, unit: cs.unit, per: cs.per === 'tramos' ? null : cs.per, freqs: cs.freqs, freq: cs.freq, once: cs.once,
-    maxDose: cs.maxDose, maxDay: cs.maxDay, duration: cs.duration, route: cs.route, presPref: cs.presPref,
+    maxDose: cs.maxDose, maxDay: cs.maxDay, duration: cs.duration, route: cs.route, presPref: cs.presPref, freqText: cs.freqText,
     brackets: cs.brackets.map((b) => ({ fromKg: b.fromKg || 0, toKg: b.toKg, dose: b.dose, unit: b.unit || cs.unit, freq: b.freq })) });
   const apply = (touched = true) => {
     const c = build();
@@ -1639,6 +1696,7 @@ function calcFields(r, sync, d) {
         el('label', { class: 'rf' }, rate ? `Máx. por ${cs.per === 'kg/h' ? 'hora' : 'minuto'}` : 'Máx. por toma', inp('maxDose', 'p. ej. 1 g')),
         rate ? null : el('label', { class: 'rf' }, 'Máx. al día', inp('maxDay', 'p. ej. 3 g')),
         el('label', { class: 'rf' }, 'Duración', inp('duration', 'p. ej. 10 días')),
+        rate || cs.freqs.length || cs.once ? null : el('label', { class: 'rf' }, 'Frecuencia (si no es en horas)', inp('freqText', 'p. ej. cada 20 min (3 tandas)', { maxlength: 100 })),
         el('label', { class: 'rf' }, 'Vía', inp('route', 'VO, IV, IM…', { list: 'drug-route-dl' }))),
       (d?.presentations || []).length ? el('label', { class: 'rf' }, 'Presentación preferida', sel('presPref', presList)) : null,
       el('div', { class: 'rf br-box' }, el('span', {}, tramos ? 'Tramos de peso' : 'Tramos de peso (opcional: si el peso cae en un tramo, se usa su dosis)'),
@@ -1667,6 +1725,8 @@ function finishCalc(out, before) {
   const touched = out.calcTouched;
   delete out.calcTouched;
   if (touched) {
+    // v1.40.0: si el texto de la pauta era el generado de los campos, se vuelve a generar con los nuevos
+    if (out.calc && before && str(out.text) === str(before.text) && str(before.text).trim() && str(before.text).trim() === calcText(before.calc)) out.text = calcText(out.calc);
     // sin cálculo a propósito: calcAuto = false para que la migración no lo vuelva a poner
     if (out.calc) { delete out.perKg; delete out.perKgUnit; delete out.calcAuto; } else { delete out.calc; delete out.perKg; delete out.perKgUnit; out.calcAuto = false; }
     return;

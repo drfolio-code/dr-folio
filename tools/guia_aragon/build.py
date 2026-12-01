@@ -161,6 +161,163 @@ def clean_pres(line, brand, title_words):
     t = re.sub(r'\(\s*\)', '', t).strip()
     return t if re.search(r'\d', t) else ''
 
+
+# ====================== v3 (v1.40.0): pautas estructuradas, leídas a mano del texto y las tablas (pautas.txt) ======================
+def load_pautas():
+    out, notes, cur = {}, {}, None
+    for raw in open(os.path.join(HERE, 'pautas.txt'), encoding='utf-8'):
+        l = raw.rstrip('\n')
+        if not l.strip() or l.startswith('#'): continue
+        if l.startswith('@ '): cur = l[2:].strip(); out.setdefault(cur, []); notes.setdefault(cur, []); continue
+        if l.startswith('! '): notes[cur].append(l[2:].strip()); continue
+        f = [x.strip() for x in l.split('|')]
+        f += [''] * (8 - len(f))
+        out[cur].append(dict(zip(['ind', 'route', 'pref', 'dose', 'freq', 'dur', 'maxDose', 'maxDay'], f[:8])))
+    return out, notes
+
+TYPE_OF = {'VO': 'VO', 'IM': 'IM', 'IM/IV': 'IM', 'IV/IM': 'IV', 'IV': 'IV', 'Rectal': 'Rectal', 'Inhalada': 'Inhalado', 'Nebulizado': 'Nebulizado',
+           'Intranasal': 'Intranasal', 'Tópica': 'Tópico', 'Oftálmica': '', 'Nasal': '', 'Ótica': '', 'Bucal': ''}
+UNITS = r'(mg|mcg|μg|µg|g|UI|ml|gotas)'
+def num(x): return float(x.replace('.', '').replace(',', '.')) if re.fullmatch(r'\d{1,3}(\.\d{3})+', x) else float(x.replace(',', '.'))
+def fnum(n):
+    d = 0 if n >= 100 else 1 if n >= 10 else 2 if n >= 1 else 3
+    return ('%.*f' % (d, n)).rstrip('0').rstrip('.').replace('.', ',') if '.' in ('%.*f' % (d, n)) else '%d' % n
+def ucl(u): return 'mcg' if u in ('μg', 'µg') else u
+def parse_dose(t):
+    """«80-90 mg/kg/día» · «0,6 mg/kg/dosis» · «200 mcg/kg» · «100 mg» · «tramos: <10=0,3 ml; …» → calc parcial o None"""
+    m = re.fullmatch(r'(\d[\d.,]*)(?:\s*-\s*(\d[\d.,]*))?\s*' + UNITS + r'\s*/\s*kg(?:\s*/\s*(día|dosis|h|min))?', t)
+    if m:
+        lo, hi = num(m.group(1)), num(m.group(2)) if m.group(2) else num(m.group(1))
+        return {'amount': {'lo': lo, 'hi': hi}, 'unit': ucl(m.group(3)), 'per': 'kg/' + (m.group(4) or 'dosis')}
+    m = re.fullmatch(r'(\d[\d.,]*)(?:\s*-\s*(\d[\d.,]*))?\s*' + UNITS, t)
+    if m:
+        lo, hi = num(m.group(1)), num(m.group(2)) if m.group(2) else num(m.group(1))
+        return {'amount': {'lo': lo, 'hi': hi}, 'unit': ucl(m.group(3)), 'per': 'dosis fija'}
+    if t.startswith('tramos:'):
+        br = []
+        for part in t[7:].split(';'):
+            k, v = [x.strip() for x in part.split('=')]
+            mv = re.fullmatch(r'(\d[\d.,]*)\s*(.+)', v)
+            b = {'dose': num(mv.group(1)), 'unit': ucl(mv.group(2).strip())}
+            if k.startswith('<'): b.update(fromKg=0, toKg=num(k[1:]), lt=True)
+            elif k.startswith('>'): b.update(fromKg=num(k[1:]), toKg=None, gt=True)
+            else: a, z = k.split('-'); b.update(fromKg=num(a), toKg=num(z))
+            br.append(b)
+        return {'amount': {'lo': 0, 'hi': 0}, 'unit': br[0]['unit'], 'per': 'tramos', 'brackets': br}
+    return None
+def parse_freq(t):
+    if not t: return {'freqs': []}
+    if t == 'única': return {'freqs': [], 'once': True}
+    if re.fullmatch(r'\d+(?:-\d+)?', t):
+        a = [int(x) for x in t.split('-')]
+        return {'freqs': a, 'freq': a[0]} if len(a) == 1 else {'freqs': a}
+    if re.fullmatch(r'\d+(?:/\d+)+', t): return {'freqs': [int(x) for x in t.split('/')]}
+    return {'freqs': [], 'freqText': t}
+# Igual que calcText() de public/js/drugped.js (la auditoría comprueba que coinciden)
+def calc_text(c):
+    if c['per'] == 'tramos':
+        a = '; '.join(('> %s' % fnum(b['fromKg']) if b.get('toKg') is None else '%s-%s' % (fnum(b['fromKg']), fnum(b['toKg'])) if b['fromKg'] > 0 else '< %s' % fnum(b['toKg'])) + ' kg: %s %s' % (fnum(b['dose']), b['unit']) for b in c['brackets'])
+    else:
+        lo, hi = c['amount']['lo'], c['amount']['hi']
+        a = fnum(lo) + ('-' + fnum(hi) if hi > lo else '') + ' ' + c['unit'] + ('' if c['per'] == 'dosis fija' else '/' + c['per'])
+    f = '' if c['per'] in ('kg/h', 'kg/min') else 'dosis única' if c.get('once') else ('cada %s h' % ('-'.join(fnum(h) for h in c['freqs']) if len(c['freqs']) <= 2 else ', '.join(fnum(h) for h in c['freqs'][:-1]) + ' o ' + fnum(c['freqs'][-1]))) if c['freqs'] else c.get('freqText', '')
+    mx = (['máx %s/toma' % c['maxDose']] if c.get('maxDose') else []) + (['máx %s/día' % c['maxDay']] if c.get('maxDay') else [])
+    return ', '.join([x for x in [' '.join(x for x in [a, f] if x), c.get('duration', '')] + mx if x])
+
+def find_pres(pref, pres):
+    if not pref: return ''
+    k = nkey(pref)
+    hits = [p for p in pres if nkey(p['text']).startswith(k)] or [p for p in pres if k in nkey(p['text'])]
+    if not hits: print('  ⚠ presentación preferida no encontrada:', pref); return ''
+    return hits[0]['text']
+
+def mk_reg(p, pres, why):
+    route = p['route']
+    pref = find_pres(p['pref'], pres)
+    c = parse_dose(p['dose'])
+    r = {'indication': p['ind'], 'type': TYPE_OF.get(route, ''), 'route': route}
+    if c:
+        c.update(parse_freq(p['freq']))
+        if p['dur']: c['duration'] = p['dur']
+        if p['maxDose']: c['maxDose'] = p['maxDose']
+        if p['maxDay']: c['maxDay'] = p['maxDay']
+        c['route'] = route
+        if pref: c['presPref'] = pref
+        r['calc'] = c
+        r['text'] = calc_text(c)
+    else:
+        # sin cálculo por peso: la dosis tal cual (por edad, en pulsaciones…)
+        r.update({'pres': pref, 'dose': p['dose'], 'freq': ('cada %s h' % p['freq'].replace('/', '-')) if re.fullmatch(r'[\d/-]+', p['freq']) else 'dosis única' if p['freq'] == 'única' else p['freq'],
+                  'duration': p['dur'], 'calcAuto': False, 'noCalc': why(p['dose'])})
+        r['text'] = ', '.join(x for x in [p['dose'] + (' ' + r['freq'] if r['freq'] else ''), p['dur']] if x)
+    return r
+
+def why_nocalc(dose):
+    d = dose.lower()
+    if re.search(r'años|meses|lactantes|preescolar|adolescent|niños mayores', d): return 'Dosis por edad (sin peso)'
+    if re.search(r'puls|inh\b|inhalaci', d): return 'Dosis fija en pulsaciones o inhalaciones'
+    if re.search(r'\d\s*kg', d): return 'Dosis por peso solo en tabla (pesos sueltos o rangos de dosis)'
+    if re.search(r'sobre|comp|gota|cucharad', d): return 'Dosis fija en unidades (sobres, comprimidos, gotas)'
+    return 'Sin dosis por peso'
+
+# Tópicos y vacunas (secciones 8 y 9): una pauta por producto con la posología que da la guía
+POSO_RE = re.compile(r'(\d[\d,-]*\s*(?:gotas?|apl\.?|aplicaci\w*|puls\w*|pulverizaci\w*|cáps\.?|envases?)\b[^.]*?(?:/\s*\d+[\d-]*\s*h(?:oras)?|cada \d[\d-]*\s*h(?:oras)?|al día|\d veces al día|/día|/\s*\d+\s*h)[^.]*|(?:1|2|3)\s*(?:apl\.?|aplicaci\w*)\s*/\s*\d+\s*h|\d[\d-]* veces al día[^.]*)', re.I)
+def topical_regs(d, route):
+    out = []
+    lines = [unicodedata.normalize('NFC', l).replace(' ', ' ').strip() for l in d['text'].split('\n')]
+    lines = [l for l in lines if l and not l.startswith('http') and l != 'Más info']
+    prev = ''
+    for l in lines:
+        m = POSO_RE.search(l)
+        if m and len(out) < 12:
+            before = l[:m.start()].strip(' .,:;-')
+            prod = before if re.search(r'®|\d\s*(mg|%|ml|mcg)', before) else prev
+            prod = re.sub(r'\s*[®™]\s*', ' ', prod).strip(' .,;')
+            prod = re.sub(r'\((?:env|envase)[^)]*\)', '', prod, flags=re.I).strip()
+            dose = m.group(0).strip(' .;')
+            if prod:
+                out.append({'indication': cut(prod, 120), 'type': TYPE_OF.get(route, ''), 'route': route, 'dose': cut(dose, 120), 'text': cut(dose, 160),
+                            'calcAuto': False, 'noCalc': 'Tópico o vacuna: dosis fija'})
+        if '®' in l or re.search(r'\d\s*(mg|%|ml|mcg)', l): prev = l if not m else prev
+    seen, res = set(), []
+    for r in out:
+        k = nkey(r['indication'] + r['dose'])
+        if k not in seen: seen.add(k); res.append(r)
+    return res
+def topical_route(path):
+    s = path.split('/')
+    if s[1].startswith('8-'): return 'IM'
+    sub = s[2] if len(s) > 3 else ''
+    return {'oftalmológicos': 'Oftálmica', 'nasales': 'Nasal', 'óticos': 'Ótica'}.get(sub, 'Tópica')
+
+
+# Presentaciones que la página junta en una línea o escribe de forma que no se puede leer: tal cual las da la guía
+PRES_FIX = {
+    'Amoxicilina/ácido clavulánico': [('100 mg/12,5 mg/ml susp. (8:1)', []), ('125 mg/31,25 mg/5 ml susp. (4:1)', []), ('250 mg/62,5 mg/5 ml susp. (4:1)', []),
+                                      ('250 mg/62,5 mg sobres (4:1)', []), ('500 mg/125 mg comp., sobres (4:1)', []), ('875 mg/125 mg comp.', [])],
+    'Prednisolona': [('7 mg/ml gotas', ['Estilsona']), ('3 mg/ml solución', ['Paidocort'])],
+    'Prednisona': [('2,5 mg comp.', ['Dacortín']), ('5 mg comp.', ['Dacortín']), ('10 mg comp.', []), ('30 mg comp.', ['Dacortín']), ('50 mg comp.', [])],
+    'Lansoprazol': [('15 mg comp. bucodispersables', ['Monolitum Flas', 'Opiren Flas']), ('30 mg comp. bucodispersables', ['Monolitum Flas', 'Opiren Flas'])],
+    'Midazolam': [('2,5 mg solución bucal (jeringa precargada)', ['Buccolam']), ('5 mg solución bucal (jeringa precargada)', ['Buccolam']),
+                  ('7,5 mg solución bucal (jeringa precargada)', ['Buccolam']), ('10 mg solución bucal (jeringa precargada)', ['Buccolam']), ('15 mg/3 ml ampolla (vía nasal)', [])],
+    'Metilprednisolona': [('8 mg ampolla', ['Urbasón']), ('20 mg ampolla', ['Urbasón']), ('40 mg ampolla', ['Urbasón'])],
+    'Levocetirizina': [('0,5 mg/ml sol. oral', ['Xazal']), ('5 mg/ml gotas', ['Xazal']), ('5 mg comp.', [])],
+    'Levodropropizina': [],  # la página copia por error las de dextrometorfano (Romilar): la tabla da ml por toma
+    'Mebendazol': [('20 mg/ml susp.', ['Lomper']), ('100 mg comp.', ['Lomper'])],
+    'Vitamina D3 (colecalciferol)': [('2000 UI/ml gotas', ['Vitamina D3']), ('10.000 UI/ml gotas (1 gota = 200 UI)', ['Deltius']), ('0,1 mg/ml gotas de calcifediol (1 gota = 240 UI)', ['Hidroferol'])],
+    'Desloratadina': [('0,5 mg/ml sol.', ['Aerius']), ('5 mg comp.', ['Aerius'])],
+    'Ceftriaxona': [('250 mg vial IM', ['Ceftriaxona Normon']), ('1 g vial IM', ['Ceftriaxona Normon'])],
+    'Diazepam': [('5 mg rectal', ['Stesolid']), ('10 mg rectal', ['Stesolid']), ('2 mg/ml gotas', ['Diazepan Prodes']), ('2,5 mg comp.', ['Diazepan Prodes'])],
+    'Fluconazol': [('10 mg/ml susp.', ['Diflucan']), ('40 mg/ml susp.', ['Diflucan']), ('50 mg cáps.', ['Diflucan']), ('100 mg cáps.', ['Diflucan']), ('150 mg cáps.', ['Diflucan']), ('200 mg cáps.', ['Diflucan'])],
+    'Dexametasona': [('1 mg/ml jarabe (fórmula magistral)', []), ('1 mg comp.', ['Fortecortín']), ('4 mg comp.', ['Fortecortín']), ('8 mg comp.', ['Fortecortín'])],
+    'Ebastina': [('1 mg/ml sol.', ['Ebastel']), ('10 mg comp.', ['Ebastel']), ('10 mg comp. bucodispersables', ['Ebastel Flas'])],
+    'Loratadina': [('1 mg/ml jarabe', []), ('10 mg comp.', ['Civeran'])],
+    'Ondansetrón': [('1 mg/ml solución', []), ('4 mg películas bucodispersables', ['Setofilm']), ('4 mg liofilizado oral', ['Zofran Zydis']), ('8 mg películas bucodispersables', ['Setofilm']), ('8 mg liofilizado oral', ['Zofran Zydis'])],
+    'Nitrofurantoína': [('10 mg/ml susp.', ['Furantoína']), ('50 mg comp.', ['Furantoína'])],
+    'Desmopresina': [('120 mcg comp. bucodispersables', ['Minurin Flas'])],
+    'Penicilinas (penicilina V y benzatina)': [],
+}
+
 OLD = {}
 def main():
     global OLD
@@ -181,16 +338,11 @@ def main():
         it = drugs.get(name)
         if not it:
             it = drugs[name] = {'name': name, 'profile': 'ped', 'folder': folder_of(d['path'], slug), 'brands': [], 'presentations': [], 'regimens': [],
-                                'tags': ['Guía Aragón'], 'source': {'text': SRC_TEXT, 'url': d['url']}, 'notesHtml': '', 'tables': [], '_pages': [], '_cands': []}
+                                'tags': ['Guía Aragón'], 'source': {'text': SRC_TEXT, 'url': d['url']}, 'notesHtml': '', 'tables': [], '_pages': [], '_cands': [], '_docs': []}
         it['_pages'].append(sec)
         if secn == '10' and 'Urgencias' not in it['tags']: it['tags'].append('Urgencias')
         many = name in ('Adrenalina', 'Midazolam', 'Dexclorfeniramina', 'Metilprednisolona', 'Diazepam', 'Salbutamol')
-        label = f'{sec} · {title}' if many else 'Dosis (Guía de Aragón)'
-        for k, dl in enumerate(x['dose']):
-            it['regimens'].append({'indication': label, 'text': dl, 'type': ''})
-        for r in x['regs']:  # dosis por indicación que da la propia guía (p. ej. Neumonía: 90 mg/kg/día…)
-            if r['text'] not in [q['text'] for q in it['regimens']]: it['regimens'].append({**r, 'type': ''})
-        it['regimens'] = [r for i, r in enumerate(it['regimens']) if r['text'] not in [q['text'] for q in it['regimens'][:i]]]
+        it['_docs'].append(d)
         for b in x['brands']:
             if b not in it['brands']: it['brands'].append(b)
         for m in x['pres']:
@@ -209,24 +361,36 @@ def main():
             it['tables'].append({'title': t, 'key': f'gpa-{h[:16]}', 'source': {'text': SRC_TEXT, 'url': d['url']},
                                  'image': f'data:{mime};base64,{base64.b64encode(raw).decode()}'})
     out = []
+    PAUTAS, PNOTES = load_pautas()
+    for n in PAUTAS:
+        if n not in drugs: raise SystemExit(f'pautas.txt: no hay ficha «{n}»')
     for it in drugs.values():
         pages = it.pop('_pages')
-        # «Mis notas»: solo 2-3 puntos clave de la guía (o nada); el resto del espacio es para ti
-        seen, best = set(), []
+        docs = it.pop('_docs')
+        if it['name'] in PRES_FIX:
+            it['presentations'] = [{'text': t, 'brands': list(b)} for t, b in PRES_FIX[it['name']]]
+            it['brands'] = list(dict.fromkeys([b for _, bs in PRES_FIX[it['name']] for b in bs] + it['brands']))
+        if it['name'] == 'Hierro':  # «170 mg/ml gotas (30 mg/ml de Fe elemento)»: la concentración que cuenta (Fe elemento) primero
+            for q in it['presentations']:
+                q['text'] = re.sub(r'^(\d[\d,]*\s*mg/ml)\s+gotas\s*\((\d[\d,]*\s*mg/ml) de Fe elemento\)', r'\2 de Fe elemento gotas (\1 de sal)', q['text'])
+        # Pautas (v3): una por indicación, con los campos estructurados (pautas.txt); tópicos y vacunas, por producto
+        if it['name'] in PAUTAS:
+            it['regimens'] = [mk_reg(p, it['presentations'], why_nocalc) for p in PAUTAS[it['name']]]
+        elif all(dd['path'].split('/')[1].startswith(('8-', '9-')) for dd in docs):
+            it['regimens'] = [r for dd in docs for r in topical_regs(dd, topical_route(dd['path']))]
+        else:
+            raise SystemExit(f'sin pautas en pautas.txt: {it["name"]}')
+        # «Mis notas»: solo 2-3 puntos clave de la guía (o nada); primero los de las tablas (pautas.txt «! …»)
+        seen, best = set(), [(-1, t) for t in PNOTES.get(it['name'], [])][:3]
         for sc, i, t in sorted(it.pop('_cands'), key=lambda x: -x[0]):
+            if len(best) >= 3: break
             k = nkey(t.split(': ', 1)[-1])
             if k in seen: continue
             seen.add(k); best.append((i, t))
-            if len(best) == 3: break
         it['notesHtml'] = f'<p><b>Puntos clave (Guía de Aragón)</b></p><ul>{"".join(f"<li>{esc(cut(t, 200))}</li>" for _, t in best)}</ul>' if best else ''
-        if not it['regimens']:
-            it['regimens'].append({'indication': 'Dosis (Guía de Aragón)', 'text': 'Ver «Tablas por peso».' if it['tables'] else 'Ver la ficha de la guía (enlace en «Fuente»).'})
         it['presentations'] = [q if q['brands'] else q['text'] for q in it['presentations']]
-        # v2: actualizar lo importado con la v1 (presentaciones y «Mis notas») si no lo has cambiado tú
-        o = OLD.get(it['name'])
-        if o:
-            it['guideUpdate'] = 2
-            it['presOld'] = [q if isinstance(q, str) else q['text'] for q in o['presentations']]
+        # v3: actualizar lo importado antes (las fichas sin tocar se sustituyen; las tuyas, con diferencias para aceptar)
+        it['guideUpdate'] = 3
         out.append(it)
     out.sort(key=lambda x: x['name'].lower())
     doc = {'format': 'drfolio-vademecum', 'version': 1, 'profile': 'ped',

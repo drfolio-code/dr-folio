@@ -18,7 +18,7 @@ import { store, ref, col, commitBatch } from './store.js';
 import { norm } from './util.js';
 import { regType, scopeKey } from './chuletario.js';
 import { normResources, mergeResources, resSearchText } from './drugres.js';
-import { pedLine, normCalc, regCalcLine, calcDesc } from './drugped.js';
+import { pedLine, normCalc, regCalcLine, calcDesc, calcPlainLine, structuredCalc } from './drugped.js';
 
 const str = (x) => (typeof x === 'string' ? x : x == null ? '' : String(x));
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -48,7 +48,9 @@ export function genLine(name, r = {}) {
 }
 /** Texto que se copia (el retocado a mano, o el generado) */
 /** kg (v1.32.0, pediátrico): con peso y pauta por kg, la línea lleva la dosis calculada */
-export const lineOf = (name, r, kg = 0, pres = []) => (kg && (regCalcLine(name, r, kg, pres) || pedLine(name, r, kg))) || (r && r.lineAuto === false && str(r.line).trim() ? str(r.line).trim() : genLine(name, r));
+/** v1.40.0: sin peso, una pauta con cálculo estructurado se copia con sus campos: «Amoxicilina 250 mg/5 ml susp.: 80-90 mg/kg/día VO cada 8 h durante 10 días» (también en adulto) */
+export const lineOf = (name, r, kg = 0, pres = []) => (kg && (regCalcLine(name, r, kg, pres) || pedLine(name, r, kg))) ||
+  (r && r.lineAuto === false && str(r.line).trim() ? str(r.line).trim() : structuredCalc(r) ? calcPlainLine(name, r) : genLine(name, r));
 /** Resumen de una pauta: «Dolor agudo · IV · 50 mg · cada 8 h · máx 150 mg/día» */
 export function regSummary(r = {}) {
   return [r.route, r.dose, r.freq, r.duration, r.max ? `máx ${str(r.max).replace(/^m[aá]x(\.|imo|ima)?\s*/i, '')}` : '']
@@ -273,6 +275,8 @@ export function normRegimen(r, id) {
   // v1.36.0: cálculo por peso (calc / calculo)
   const cc = normCalc(r.calc || r.calculo);
   if (cc) out.calc = cc;
+  // v1.40.0: pauta sin cálculo por peso a propósito (por edad, en pulsaciones, tópico…): no se lee el texto para calcular
+  if (!cc && (r.calcAuto === false || pick(r, 'noCalc', 'sinCalculo'))) { out.calcAuto = false; const nc = cut(pick(r, 'noCalc', 'sinCalculo'), 80); if (nc) out.noCalc = nc; }
   const line = cut(pick(r, 'line', 'linea', 'línea', 'informe'), 500);
   out.lineAuto = !line;
   out.line = line;

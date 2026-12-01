@@ -29,7 +29,8 @@ export function parseAmount(text) {
 }
 /** Concentración de una presentación: «100 mg/ml» · «250 mg/5 ml» · «1 g/10 ml» → {perMl, unit} */
 export function concOf(pres) {
-  const m = str(pres).match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\s*\/\s*(\d+(?:[.,]\d+)?)?\s*m[lL]\b/i);
+  // v1.40.0: combinaciones «250 mg/62,5 mg/5 ml», «8 mg/40 mg/ml» → la del PRIMER componente (antes salía la del segundo)
+  const m = str(pres).match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\s*(?:\/\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|ug|g)\s*)?\/\s*(\d+(?:[.,]\d+)?)?\s*m[lL]\b/i);
   if (!m) return null;
   const amount = parseNum(m[1]);
   const ml = m[3] ? parseNum(m[3]) : 1;
@@ -170,6 +171,8 @@ export function normCalc(c) {
   for (const k of ['maxDose', 'maxDay', 'duration']) { const v = str(c[k]).replace(/\s+/g, ' ').trim().slice(0, 60); if (v) out[k] = v; }
   const route = str(c.route).replace(/\s+/g, ' ').trim().slice(0, 30); if (route) out.route = route;
   const pp = str(c.presPref).replace(/\s+/g, ' ').trim().slice(0, 160); if (pp) out.presPref = pp;
+  // v1.40.0: frecuencia que no son horas («cada 20 min (3 tandas)», «repetir a los 5-15 min»): solo se muestra y se copia
+  const ft = str(c.freqText).replace(/\s+/g, ' ').trim().slice(0, 100); if (ft && !out.freq && !out.once) out.freqText = ft;
   if (brackets.length) out.brackets = brackets;
   return out;
 }
@@ -396,6 +399,7 @@ export const needsKg = (c) => !!c && c.per !== 'dosis fija';
 /** Por qué una pauta no se puede calcular (para el informe y la ficha). '' si se calcula o no es por peso. */
 export function noCalcReason(r) {
   if (!r || calcListOf(r).length) return '';
+  if (str(r.noCalc).trim()) return str(r.noCalc).trim(); // v1.40.0: motivo guardado (Guía de Aragón: por edad, en pulsaciones…)
   const t = deacc([regText(r), r.freq].join(' '));
   const m = deacc(r.max);
   if (/\/\s*m\s*[2²]\b|\bm2\b|superficie corporal/.test(t)) return 'Dosis por superficie corporal (mg/m²)';
@@ -418,7 +422,9 @@ export function presOptions(list) {
   for (const p of (Array.isArray(list) ? list : [])) {
     const conc = concOf(p);
     if (conc) { out.push({ p, kind: 'liq', perMl: conc.perMl, unit: conc.unit === 'ui' ? 'UI' : conc.unit }); continue; }
-    const m = str(p).match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|g|UI)\b(?!\s*\/)/i);
+    // v1.40.0: «500 mg/125 mg comp.», «250/100 mg comp.» → la cantidad del PRIMER componente
+    const mc = str(p).match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|g|UI)?\s*\/\s*\d+(?:[.,]\d+)?\s*(mg|mcg|µg|μg|g|UI)\b(?!\s*\/)/i);
+    const m = mc ? [mc[0], mc[1], mc[2] || mc[3]] : str(p).match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|g|UI)\b(?!\s*\/)/i);
     const form = str(p).toLowerCase();
     const solid = form.match(/\b(comp|comprimidos?|cáps|caps|cápsulas?|capsulas?|sobres?|sup|supositorios?|grageas?|tabletas?)\b/);
     if (m && solid) {
@@ -601,10 +607,11 @@ export function reportDose(x) {
  */
 export function calcLine(name, r, c, x, kg) { // eslint-disable-line no-unused-vars
   if (!x || x.noBracket) return '';
-  const head = [str(name).trim(), str(x.conc || '').trim()].filter(Boolean).join(' ');
+  // v1.40.0: dosis en ml (tramos de salbutamol nebulizado…): la presentación preferida, que es la que dice los ml
+  const head = [str(name).trim(), str(x.conc || (unitKey(x.unit) === 'ml' ? c.presPref : '') || '').trim()].filter(Boolean).join(' ');
   const route = routeOf(r, c);
   const dur = str(c.duration || r?.duration).trim();
-  const when = x.needFreq ? '' : rate(x) ? 'en perfusión' : x.freq ? freqTxt(x.freq) : c.once ? 'dosis única' : '';
+  const when = x.needFreq ? '' : rate(x) ? 'en perfusión' : x.freq ? freqTxt(x.freq) : c.once ? 'dosis única' : c.freqText || '';
   const parts = [reportDose(x), route, when, dur ? (/^\d/.test(dur) ? `durante ${dur}` : dur) : ''].filter(Boolean);
   return `${head}${head ? ': ' : ''}${parts.join(' ')}`;
 }
@@ -616,3 +623,44 @@ export function regCalcLine(name, r, kg, presentations = []) {
   const x = doseCalc(c, { kg, freq: c.freq, pres: rankPres(c, opts, { kg })[0] || null });
   return x && !x.needFreq ? calcLine(name, r, c, x, kg) : '';
 }
+
+// ---------- v1.40.0: texto esquemático de una pauta y línea sin peso ----------
+const rng = (a) => `${fmt(a.lo)}${a.hi > a.lo ? `-${fmt(a.hi)}` : ''}`;
+const bkTxt = (b) => `${b.toKg == null ? `> ${fmt(b.fromKg)}` : b.fromKg > 0 ? `${fmt(b.fromKg)}-${fmt(b.toKg)}` : `< ${fmt(b.toKg)}`} kg: ${fmt(b.dose)} ${b.unit}`;
+/** Dosis de un cálculo: «80-90 mg/kg/día» · «0,6 mg/kg/dosis» · «100 mg» · «< 10 kg: 0,3 ml; 10-20 kg: 0,5 ml; > 20 kg: 1 ml» */
+export function calcAmountText(c) {
+  c = c && c.amount && Array.isArray(c.freqs) ? c : normCalc(c);
+  if (!c) return '';
+  if (c.per === 'tramos') return c.brackets.map(bkTxt).join('; ');
+  return `${rng(c.amount)} ${c.unit}${c.per === 'dosis fija' ? '' : `/${c.per}`}`;
+}
+/** «6-8» (dos) · «8, 12 o 24» (más) */
+const hoursList = (l) => (l.length <= 2 ? l.map(fmt).join('-') : `${l.slice(0, -1).map(fmt).join(', ')} o ${fmt(l[l.length - 1])}`);
+/** Frecuencia: «cada 12 h» (la habitual) · «cada 6-8 h» · «dosis única» · el texto libre */
+export function calcFreqText(c, { all = false } = {}) {
+  if (!c || c.per === 'kg/h' || c.per === 'kg/min') return '';
+  if (c.once) return 'dosis única';
+  if (c.freq && !all) return `cada ${fmt(c.freq)} h`;
+  if (c.freqs.length) return `cada ${hoursList(c.freqs)} h`;
+  return c.freqText || '';
+}
+/** Texto corto de la pauta (lo que se ve en la ficha), solo con los campos: «80-90 mg/kg/día cada 8-12 h, 10 días, máx 3 g/día» */
+export function calcText(c) {
+  c = c && c.amount && Array.isArray(c.freqs) ? c : normCalc(c);
+  if (!c) return '';
+  const mx = [c.maxDose ? `máx ${c.maxDose}/toma` : '', c.maxDay ? `máx ${c.maxDay}/día` : ''].filter(Boolean);
+  return [[calcAmountText(c), calcFreqText(c, { all: true })].filter(Boolean).join(' '), c.duration || '', ...mx].filter(Boolean).join(', ');
+}
+/**
+ * Línea para el informe SIN peso (v1.40.0): «Amoxicilina 250 mg/5 ml susp.: 80-90 mg/kg/día VO cada 8 h durante 10 días».
+ * Nombre + presentación preferida: dosis + vía + frecuencia (la habitual o las permitidas) + duración. Sin máximas.
+ */
+export function calcPlainLine(name, r, c = calcOf(r)) {
+  if (!c) return '';
+  const head = [str(name).trim(), str(c.presPref || r?.pres).trim()].filter(Boolean).join(' ');
+  const dur = str(c.duration || r?.duration).trim();
+  const parts = [calcAmountText(c), routeOf(r, c), calcFreqText(c), dur ? (/^\d/.test(dur) ? `durante ${dur}` : dur) : ''].filter(Boolean);
+  return `${head}${head ? ': ' : ''}${parts.join(' ')}`;
+}
+/** ¿La pauta tiene un cálculo estructurado (guardado y revisado, no leído del texto)? Entonces se copia con calcPlainLine. */
+export const structuredCalc = (r) => !!r && r.calcAuto !== true && !!normCalc(r.calc);
