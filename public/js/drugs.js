@@ -17,7 +17,7 @@ import {
   REG_FIELDS, genLine, lineOf, regSummary, drugMatches, byName, liveDrugs, drugKey, drugByName,
   drugBodyOf, loadDrugBody, writeDrug, deleteDrugDocs, parseDrugImport, mergeList, regKey, hasDetail, EXTRA_LISTS, presBrandsOf,
   baseKey, drugByBase, withForm, duplicateGroups, mergeGroupLight, mergePres, presByGroup,
-  DEFAULT_TAGS, scopeTagId, profOf, scopesToTags, tagIdsByName, drugProfile, setDrugProfile, profileView, tablesOf, presGroup, presSubgroups, presSplit, presInfoOf
+  DEFAULT_TAGS, scopeTagId, profOf, scopesToTags, tagIdsByName, drugProfile, setDrugProfile, profileView, tablesOf, presGroup, presSubgroups, presSplit, presInfoOf, presAmount
 } from './drugbody.js';
 import {
   SCOPES, scopeName, FLUIDS, REG_TYPES, regType, typeSlug, parseChuletario, CHULETARIO_SOURCE
@@ -31,9 +31,10 @@ import { fileUrl } from './files.js';
 import { tagOk, tagsOf, tagChip, setProfileFn } from './drugtags.js';
 import {
   parseNum, hasPerKg, fmt, validKg, CALC_UNITS, CALC_PER, CALC_FREQS, normCalc, calcFromReg, calcOf, needsKg, presOptions, pickAmount,
-  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText
+  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc
 } from './drugped.js';
 import { formatBytes } from './util.js';
+import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 
 const str = (x) => (x == null ? '' : String(x));
 let ctx = null;          // ayudas de app.js
@@ -409,6 +410,8 @@ export async function importTemplate() {
 }
 
 async function runImport(text, fileName, folderId, { template = false } = {}) {
+  // v1.41.0: archivo «Actualizar presentaciones» (CIMA): solo presentaciones, marcas, vía y forma
+  if (!template) { let raw = null; try { raw = JSON.parse(text); } catch { /* lo dice parseDrugImport */ } if (isPresUpdate(raw)) { await runPresUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) fillForm(store.drugs.get(curId)); ctx.renderList(); } }); return; } }
   {
     let items;
     try { items = parseDrugImport(text, regId); } catch (e) { toast(e.message, 'error', 6000); return; }
@@ -1080,9 +1083,14 @@ function renderPres() {
       const b = presBrandsOf(d, o);
       const shown = presShort(p, d.name, b);
       const k = norm(shown).replace(/[.,;:]/g, ' ').replace(/\s+/g, ' ').trim(); // «200 mg, sobres» = «200 mg sobres»
-      const prev = out.find((x) => x.k === k);
-      if (prev) { for (const x of b) if (!prev.b.includes(x)) prev.b.push(x); if (!prev.full.includes(o)) prev.full.push(o); continue; }
-      out.push({ k, p: shown, b: [...b], full: [o] });
+      // v1.40.1: «500 mg comp.» y «500 mg cáps.» → un solo chip «500 mg comp./cáps.» (misma dosis, se da igual)
+      const cc = /^(\S+ \S+) (comp|caps)$/.exec(k);
+      const prev = out.find((x) => x.k === k) || (cc ? out.find((x) => x.cc && x.cc[1] === cc[1] && x.cc[2] !== cc[2]) : null);
+      if (prev) {
+        if (prev.k !== k && !prev.both) { prev.both = true; prev.p = `${prev.cc[1]} comp./cáps.`; }
+        for (const x of b) if (!prev.b.includes(x)) prev.b.push(x); if (!prev.full.includes(o)) prev.full.push(o); continue;
+      }
+      out.push({ k, cc, p: shown, b: [...b], full: [o] });
     }
     return out.map(chip);
   };
@@ -1093,7 +1101,11 @@ function renderPres() {
     // v1.39.1: dentro de cada vía, por forma (jarabes, comprimidos, sobres…) y de menor a mayor dosis; el subtítulo
     // de la forma solo sale si en esa vía hay más de una
     list.replaceChildren(...groups.map((g) => {
-      const subs = presSubgroups(g.items, view);
+      const subs0 = presSubgroups(g.items, view);
+      // v1.40.1: comprimidos y cápsulas juntos (a igual dosis se dan igual): un solo apartado, de menor a mayor dosis
+      const ci = subs0.findIndex((x) => x.label === 'Comprimidos'), ki = subs0.findIndex((x) => x.label === 'Cápsulas');
+      const subs = ci >= 0 && ki >= 0 ? subs0.filter((_, i) => i !== ki).map((x, i) => (i === ci ? { label: 'Comprimidos y cápsulas',
+        items: [...x.items, ...subs0[ki].items].map((p, j) => ({ p, j, a: presAmount(p) })).sort((u, v) => u.a - v.a || u.j - v.j).map((u) => u.p) } : x)) : subs0;
       return el('div', { class: 'pres-group' }, el('div', { class: 'pres-glabel' }, g.group),
         // v1.39.2: el subtítulo de la forma sale siempre que se sabe (p. ej. Rectal → Supositorios)
         ...(subs.length > 1 || (subs[0] && subs[0].label !== 'Otras')
@@ -1203,15 +1215,20 @@ function regView(name, r) {
     return (x && !x.needFreq && !x.noBracket && calcLine(dd?.name, r, e.c, x, kg)) || lineOf(dd?.name, r);
   };
   const line = copyTxt();
+  // v1.40.1: en el pediátrico, una pauta por peso solo se copia con el peso (la dosis que hay que dar, como en adulto)
+  const needW = () => profOf(dd) === 'ped' && calcs.length && needsKg(calcs[0].c) && !validKg(kg);
   const type = r.type || '';
   const route = str(r.route).trim();
   const perKgTxt = !str(r.dose).trim() && hasPerKg(r) ? `${fmt(parseNum(r.perKg))} ${str(r.perKgUnit) || 'mg'}/kg` : '';
-  const main = str(r.text).trim() || [r.dose || perKgTxt, r.freq, r.duration].map((x) => str(x).trim()).filter(Boolean).join(' · ') || calcDesc(normCalc(r.calc)) || route;
+  // v1.40.1: pauta con cálculo estructurado y texto generado → como en adulto: «80-90 mg/kg/día · cada 12 h · 10 días» y el máximo aparte
+  const sc = structuredCalc(r) ? normCalc(r.calc) : null;
+  const gen = !!sc && str(r.text).trim() === calcText(sc);
+  const main = gen ? [calcAmountText(sc), calcFreqText(sc, { all: true }), sc.duration].filter(Boolean).join(' · ') : str(r.text).trim() || [r.dose || perKgTxt, r.freq, r.duration].map((x) => str(x).trim()).filter(Boolean).join(' · ') || calcDesc(normCalc(r.calc)) || route;
   const brands = r.pres ? presBrandsOf(dd, r.pres) : [];
   const chip = type || (route.length <= 14 ? route : routeType(route) || route.split(/[\s(/,]+/)[0]);
   const nr = norm(route), nc = norm(chip);
   const routeSaid = !route || main === route || nr === nc || (nr.includes(nc.slice(0, 6)) && route.split(/\s+/).length <= 2);
-  const max = maxText(r, main);
+  const max = gen ? [sc.maxDose ? `${sc.maxDose}/toma` : '', sc.maxDay ? `${sc.maxDay}/día` : ''].filter(Boolean).join(' · ') : maxText(r, main);
   const meta = [
     routeSaid ? '' : route,
     brands.length ? `${r.pres}: ${brands.join(' · ')}` : ''
@@ -1225,7 +1242,8 @@ function regView(name, r) {
     return el('button', { class: `reg-calc ${x ? '' : 'nokg'} ${capped ? 'capped' : ''} ${calcOpen && calcSel.key === e.key ? 'on' : ''}`, type: 'button', 'data-calc': `reg:${e.key}`,
       title: 'Calcular la dosis de esta indicación', 'aria-label': `Calcular la dosis${e.label ? ` (${e.label})` : ''}` },
     icon('calculator'), calcs.length > 1 && e.label ? el('span', { class: 'rc-lbl' }, e.label) : null,
-    x ? el('span', { class: 'rc-res' }, `→ ${doseShort(x)}`, capped ? el('span', { class: 'cap-warn' }, ' · máx.') : null) : calcs.length > 1 ? null : el('span', { class: 'rc-res' }, 'Calcular'));
+    x ? el('span', { class: 'rc-res' }, `→ ${doseShort(x)}`, capped ? el('span', { class: 'cap-warn' }, ' · máx.') : null)
+      : el('span', { class: 'rc-res' }, calcs.length > 1 ? '' : 'Calcular', defDose(e.c) ? el('span', { class: 'rc-def', title: 'Dosis que usa la calculadora: la tuya (☆), la habitual de la guía o la media del rango' }, `${calcs.length > 1 ? '' : ' · '}${defDose(e.c)}`) : null));
   })) : null;
   const tabs = !calcs.length && tableOnly(r) ? tablesOf(dd).filter((t) => !t.regId || t.regId === r.id) : [];
   const tabLine = tabs.length ? el('button', { class: 'reg-tabline', type: 'button', onclick: () => ctx.openImage(tabs[0].fileId, tabs[0].title) },
@@ -1242,9 +1260,15 @@ function regView(name, r) {
     ...regResLinks(r),
     el('button', {
       class: 'reg-copy big', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`,
-      onclick: (e) => copyLine(copyTxt(), e.currentTarget)
+      onclick: (e) => (needW() ? askWeight(calcs[0].key) : copyLine(copyTxt(), e.currentTarget))
     }, icon('copy'), el('span', {}, 'Copiar')),
     el('button', { class: 'icon-btn reg-ed sec-ed', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta indicación', 'aria-label': 'Editar esta indicación' }, icon('pencil')));
+}
+/** v1.40.1: dosis que usará la calculadora por defecto: «85 mg/kg/día» (☆ si es la tuya); nada en tramos */
+function defDose(c) {
+  if (!c || c.per === 'tramos') return '';
+  const v = pickAmount(c, defaultLevel(c));
+  return `${fmt(v)} ${c.unit}${c.per === 'dosis fija' ? '' : `/${c.per}`}${c.userDef ? ' ☆' : ''}`;
 }
 /** Dosis máxima de la pauta: el campo «máx» (si la dosis no la dice ya) */
 const MAX_RE = /\b(m[aá]x(?:\.|imo|ima)?)(\s*:?\s*)([^;\n)]+)/gi;
@@ -1422,6 +1446,13 @@ function calcAction(a) {
   });
 }
 function refreshCalc(d) { renderCalc(d); renderRegs(); }
+/** v1.40.1 (pediátrico): Copiar una pauta por peso sin peso → abre la calculadora en esa indicación y pide el peso */
+function askWeight(key) {
+  calcSel = { key }; calcOpen = false;
+  calcAction(`reg:${key}`);
+  requestAnimationFrame(() => $('#drug-calc .dc-weight input')?.focus());
+  toast('Escribe el peso para copiar la dosis', '', 3000);
+}
 function renderCalc(d) {
   const box = $('#drug-calc');
   const list = d.trashed || !isRd() ? [] : calcRegs(d);

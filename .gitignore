@@ -9,3 +9,7 @@ tools/node_modules/
 tools/guia_aragon/out/
 tools/guia_aragon/g.html
 tools/guia_aragon/*.json
+
+# CIMA (AEMPS): caché de consultas y archivo de importación (se regeneran con tools/cima/)
+tools/cima/cache/
+tools/cima/*.json
