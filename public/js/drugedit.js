@@ -5,10 +5,11 @@ import { store } from './store.js';
 import { el, norm } from './util.js';
 import { toast, modal, confirm, undoToast } from './ui.js';
 import { icon } from './icons.js';
-import { REG_FIELDS, lineOf, hasDetail, mergeList, presBrandsOf, profOf, tablesOf, presInfoOf, presGroup, presKind, presSubgroups, PRES_GROUPS, FORM_LABELS } from './drugbody.js';
+import { lineOf, mergeList, presBrandsOf, profOf, tablesOf, presInfoOf, presGroup, presKind, presSubgroups, PRES_GROUPS, FORM_LABELS } from './drugbody.js';
 import { saveFile, compressImage, fileUrl } from './files.js';
-import { FLUIDS, regType, typeSlug } from './chuletario.js';
+import { FLUIDS, typeSlug } from './chuletario.js';
 import { liveTags, tagChip, newTag, EXAMPLES } from './drugtags.js';
+import { normCalc, calcOf, calcFromReg, calcText, calcPlainLine, fmt, parseNum, freqHours, hasPerKg, CALC_UNITS } from './drugped.js';
 import { fixRegIds, resFileIds } from './drugres.js';
 
 let api = null; // { ctx, cur, refresh, regId, write, resEditor, cleanResList, purgeNew }
@@ -19,7 +20,6 @@ const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
 const one = (x) => str(x).replace(/\s+/g, ' ').trim();
 const lines = (t) => str(t).split('\n').map(one).filter(Boolean);
 const csv = (t) => str(t).split(/[,;\n]+/).map((v) => one(v.replace(/[®™]/g, ''))).filter(Boolean);
-const QUICK_TYPES = ['Bolo', 'Perfusión', 'IV', 'IM', 'SC', 'VO', 'Intranasal', 'Nebulizado'];
 
 /**
  * Guarda unos campos de la ficha y ofrece «Deshacer» unos segundos (vuelve a dejar los campos como estaban).
@@ -217,63 +217,151 @@ export async function editPres(id, { addNew = false } = {}) {
 
 // ====================== Una pauta (indicación) ======================
 /** Editor de una sola pauta. regIdx = posición; null = nueva. Vista previa en directo de la línea que se copia. */
+// ====================== Una indicación (v1.42.0: formulario simple, igual en adulto y pediátrico) ======================
+const FREQ_CHIPS = [6, 8, 12, 24];
+const FREQ_MORE = [1, 2, 3, 4, 48];
+const DUR_CHIPS = ['3 días', '5 días', '7 días', '10 días'];
+const UNITS = ['mg', 'mcg', 'g', 'UI', 'mEq', 'mmol', 'ml', 'gotas', 'comp', 'cáps', 'sobres', 'sup', 'puls', 'inh', 'amp', 'aplic'];
+const PERS = [['kg/día', 'por kg/día'], ['kg/dosis', 'por kg/dosis'], ['dosis fija', 'fija']];
+const PERS_MORE = [['kg/h', 'por kg/h (perfusión)'], ['kg/min', 'por kg/min (perfusión)'], ['tramos', 'solo tramos de peso']];
+const ROUTE_OF = { Oral: 'VO', Sublingual: 'SL', 'Intravenosa (IV)': 'IV', 'IV / IM': 'IV', 'IV / SC': 'IV', 'IV / IM / SC': 'IV', 'Intramuscular (IM)': 'IM', 'IM / SC': 'IM',
+  'Subcutánea (SC)': 'SC', Inhalada: 'Inhalado', Nebulizada: 'Nebulizado', Intranasal: 'Intranasal', Tópica: 'Tópico', Rectal: 'Rectal', Oftálmica: 'Oftálmica', Ótica: 'Ótica',
+  Vaginal: 'Vaginal', Transdérmica: 'Transdérmico' };
+const n2 = (x) => { const v = parseNum(x); return v > 0 ? v : null; };
+/** Estado del formulario a partir de una pauta (cálculo guardado, perKg, el texto si se entiende o los campos de la plantilla) */
+function regForm(r) {
+  const f = { ind: str(r.indication), pres: '', lo: '', hi: '', unit: 'mg', per: 'kg/día', freqs: [], freq: null, once: false, freqText: '', dur: '', maxDose: '', maxDay: '',
+    route: str(r.route), brackets: [], lineAuto: r.lineAuto !== false, line: str(r.line), text: str(r.text), textManual: false, def: str(r.calcDef?.['0'] ?? ''), fromText: false };
+  let c = normCalc(r.calc) || (hasPerKg(r) ? calcOf({ ...r, calc: null }) : null);
+  if (!c && r.calcAuto !== false) { const t = calcFromReg(r); if (t?.calc) { c = t.calc; f.fromText = true; } }
+  if (c) {
+    Object.assign(f, { lo: c.per === 'tramos' ? '' : fmt(c.amount.lo), hi: c.amount.hi > c.amount.lo ? fmt(c.amount.hi) : '', unit: c.unit, per: c.per, freqs: [...c.freqs], freq: c.freq,
+      once: !!c.once, freqText: c.freqText || '', dur: c.duration || '', maxDose: c.maxDose || '', maxDay: c.maxDay || '', route: c.route || f.route, pres: c.presPref || str(r.pres),
+      brackets: (c.brackets || []).map((b) => ({ fromKg: b.fromKg ? fmt(b.fromKg) : '', toKg: b.toKg != null ? fmt(b.toKg) : '', dose: fmt(b.dose), unit: b.unit })) });
+  } else {
+    const m = /^(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*([a-záéíóúµ]+)\.?$/i.exec(one(r.dose));
+    if (m && UNITS.includes(m[3].toLowerCase().replace('caps', 'cáps'))) Object.assign(f, { lo: m[1], hi: m[2] || '', unit: m[3].toLowerCase().replace('caps', 'cáps'), per: 'dosis fija' });
+    const fh = freqHours(str(r.freq));
+    if (fh.length) f.freqs = fh; else if (/dosis [uú]nica/i.test(str(r.freq))) f.once = true; else f.freqText = str(r.freq);
+    Object.assign(f, { dur: str(r.duration), maxDose: str(r.max).replace(/^m[aá]x(\.|imo|ima)?\s*/i, ''), pres: str(r.pres) });
+  }
+  return f;
+}
+/** Pauta que sale del formulario: { calc | null, dose, freq… } */
+function regBuild(f, d) {
+  const route = one(f.route) || ROUTE_OF[f.pres ? presGroup(d, f.pres) : ''] || '';
+  const tramos = f.per === 'tramos';
+  const calcUnit = CALC_UNITS.includes(f.unit) || ['UI', 'mEq'].includes(f.unit);
+  const freq = f.freqs.includes(f.freq) ? f.freq : f.freqs.length === 1 ? f.freqs[0] : null;
+  let c = null;
+  if ((tramos && f.brackets.length) || (n2(f.lo) && calcUnit)) {
+    c = normCalc({ amount: { lo: tramos ? '' : f.lo, hi: f.hi }, unit: f.unit, per: tramos ? null : f.per, freqs: f.freqs, freq, once: f.once, freqText: f.freqText,
+      duration: one(f.dur), maxDose: one(f.maxDose), maxDay: one(f.maxDay), route, presPref: f.pres,
+      brackets: f.brackets.map((b) => ({ fromKg: b.fromKg || 0, toKg: b.toKg, dose: b.dose, unit: b.unit || f.unit })) });
+  }
+  const dose = n2(f.lo) ? `${one(f.lo)}${n2(f.hi) ? `-${one(f.hi)}` : ''} ${f.unit}` : '';
+  const freqTxt = f.once ? 'dosis única' : f.freqs.length ? `cada ${f.freqs.map(fmt).join('-')} h` : one(f.freqText);
+  const max = [one(f.maxDose) ? `máx ${one(f.maxDose)}/toma` : '', one(f.maxDay) ? `máx ${one(f.maxDay)}/día` : ''].filter(Boolean).join(', ');
+  const text = c ? calcText(c) : [[dose, freqTxt].filter(Boolean).join(' '), one(f.dur), max].filter(Boolean).join(', ');
+  return { c, route, dose, freqTxt, max, text };
+}
 export async function editReg(id, regIdx = null) {
   const d = store.drugs.get(id);
   if (!d) return;
   const isNew = regIdx == null;
-  const r = isNew ? { id: api.regId(), indication: '', type: '', text: '', pres: '', route: '', dose: '', freq: '', duration: '', max: '', line: '', lineAuto: true }
-    : clone(d.regimens[regIdx]);
+  const r = isNew ? { id: api.regId(), indication: '', type: '', text: '', pres: '', route: '', lineAuto: true, line: '' } : clone(d.regimens[regIdx]);
   if (!r) return;
   const name = d.name || '';
+  const f = regForm(r);
+  f.textManual = !!one(f.text) && one(f.text) !== regBuild(f, d).text;
+  const tables = tablesOf(d).map((t) => ({ id: t.id, title: t.title, on: t.regId === r.id }));
   const preview = el('div', { class: 'line-preview', 'aria-live': 'polite' });
-  const lineBox = el('textarea', { class: 'reg-line-edit hidden', rows: 2, placeholder: 'Línea para el informe' });
-  const auto = el('button', { class: 'btn sm', type: 'button' });
-  const typeRow = el('div', { class: 'type-quick' });
-  const extra = api.extraFields?.(r, () => sync(), d) || null; // v1.36.0: «Cálculo por peso»
+  const warn = el('p', { class: 'rform-warn small hidden' });
+  const regObj = (b) => ({ ...r, indication: one(f.ind), pres: f.pres, route: b.route, type: '', text: f.textManual ? f.text : b.text, calc: b.c || undefined, calcAuto: b.c ? undefined : false,
+    dose: b.c ? '' : b.dose, freq: b.c ? '' : b.freqTxt, duration: b.c ? '' : one(f.dur), max: b.c ? '' : b.max, lineAuto: f.lineAuto, line: f.line });
   const sync = () => {
-    const custom = r.lineAuto === false;
-    const line = custom ? str(r.line) : api.genLine(name, r);
-    preview.replaceChildren(el('span', { class: 'lp-lbl' }, icon('copy'), custom ? ' Se copiará (retocada a mano):' : ' Se copiará:'), el('span', { class: 'lp-txt' }, line || '—'));
-    lineBox.classList.toggle('hidden', !custom);
-    auto.textContent = custom ? '↺ Volver a la automática' : '✎ Retocar a mano';
-    for (const b of typeRow.children) b.classList.toggle('on', b.dataset.t === r.type);
+    const b = regBuild(f, d);
+    const ro = regObj(b);
+    const line = !f.lineAuto ? one(f.line) : b.c ? calcPlainLine(name, ro) : (b.dose || f.textManual ? api.genLine(name, ro) : '');
+    preview.replaceChildren(el('span', { class: 'lp-lbl' }, icon('copy'), f.lineAuto ? ' Se copiará:' : ' Se copiará (retocada a mano):'),
+      line ? el('span', { class: 'lp-txt' }, line) : el('span', { class: 'lp-txt lp-empty' }, 'Escribe la dosis para ver lo que se copiará'));
+    const msg = [f.textManual ? 'El texto de la dosis está escrito a mano (Más opciones): no cambia al tocar los campos.' : '',
+      f.fromText ? 'Rellenado leyendo el texto de la dosis: revísalo antes de guardar.' : '',
+      n2(f.lo) && !b.c && !['comp', 'cáps', 'sobres', 'sup', 'puls', 'inh', 'amp', 'aplic', 'gotas'].includes(f.unit) ? '' : ''].filter(Boolean).join(' ');
+    warn.textContent = msg; warn.classList.toggle('hidden', !msg);
+    autoRoute.textContent = one(f.route) ? '' : b.route ? `Automática: ${b.route}` : '';
   };
-  auto.addEventListener('click', () => {
-    if (r.lineAuto === false) { r.lineAuto = true; r.line = ''; }
-    else { r.lineAuto = false; r.line = api.genLine(name, r); lineBox.value = r.line; setTimeout(() => lineBox.focus(), 0); }
-    sync();
-  });
-  lineBox.value = r.lineAuto === false ? str(r.line) : '';
-  lineBox.addEventListener('input', () => { r.line = lineBox.value; sync(); });
-  const mk = ([k, label, ph], attrs = {}) => {
-    const inp = el('input', { type: 'text', value: r[k] || '', placeholder: ph, autocomplete: 'off', maxlength: k === 'indication' ? 200 : 120, ...attrs });
-    inp.addEventListener('input', () => { r[k] = inp.value; sync(); });
-    return el('label', { class: `rf rf-${k}` }, label, inp);
+  const ph = (t) => `p. ej. ${t}`;
+  const inp = (k, placeholder, attrs = {}) => { const i = el('input', { type: 'text', value: f[k], placeholder, autocomplete: 'off', maxlength: 80, ...attrs }); i.addEventListener('input', () => { f[k] = i.value; sync(); }); return i; };
+  const num = (k, placeholder) => inp(k, placeholder, { inputmode: 'decimal', class: 'rf-num', maxlength: 10 });
+  const row = (label, ...ctrl) => el('div', { class: 'rf rform-row' }, el('span', { class: 'rf-lbl' }, label), ...ctrl);
+  // Presentación
+  const presSel = el('select', { 'aria-label': 'Presentación' }, el('option', { value: '' }, '— sin presentación —'), ...(d.presentations || []).map((p) => el('option', { value: p }, p)));
+  if (f.pres && !(d.presentations || []).includes(f.pres)) presSel.append(el('option', { value: f.pres }, f.pres));
+  presSel.value = f.pres;
+  presSel.addEventListener('change', () => { f.pres = presSel.value; sync(); });
+  // Dosis
+  const unitSel = el('select', { 'aria-label': 'Unidad' }, ...[...new Set([...UNITS, f.unit])].map((u) => el('option', { value: u }, u)));
+  unitSel.value = f.unit;
+  unitSel.addEventListener('change', () => { f.unit = unitSel.value; sync(); });
+  const perSel = el('select', { 'aria-label': 'Por' }, ...PERS.map(([v, l]) => el('option', { value: v }, l)), el('optgroup', { label: 'Otras' }, ...PERS_MORE.map(([v, l]) => el('option', { value: v }, l))));
+  perSel.value = f.per;
+  perSel.addEventListener('change', () => { f.per = perSel.value; sync(); drawMore(); });
+  // Posología
+  const fqBox = el('div', { class: 'dc-chips rform-chips' });
+  const drawFq = () => fqBox.replaceChildren(...FREQ_CHIPS.map((h) => chipBtn(`c/${h} h`, f.freqs.includes(h), () => togFq(h))),
+    chipBtn('Dosis única', f.once, () => { f.once = !f.once; if (f.once) { f.freqs = []; f.freq = null; } drawFq(); sync(); }));
+  const togFq = (h) => { f.once = false; f.freqs = f.freqs.includes(h) ? f.freqs.filter((x) => x !== h) : [...f.freqs, h].sort((a, b) => a - b); drawFq(); drawMore(); sync(); };
+  const chipBtn = (label, on, onclick) => el('button', { type: 'button', class: `chip toggle big ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick }, label);
+  // Duración
+  const durIn = inp('dur', ph('14 días'), { class: 'rf-dur', 'aria-label': 'Otra duración' });
+  if (DUR_CHIPS.includes(one(f.dur))) durIn.value = ''; // la de un chip no se repite en el campo libre
+  const durBox = el('div', { class: 'dc-chips rform-chips' });
+  const drawDur = () => durBox.replaceChildren(...DUR_CHIPS.map((t) => chipBtn(t.replace(' días', ' d'), one(f.dur) === t, () => { f.dur = one(f.dur) === t ? '' : t; durIn.value = ''; drawDur(); sync(); })), durIn);
+  durIn.addEventListener('input', drawDur);
+  // Más opciones
+  const autoRoute = el('span', { class: 'muted small' });
+  const more = el('div', { class: 'rform-more' });
+  const drawMore = () => {
+    const bRow = (b, i) => {
+      const x = (k, p, w) => { const e = el('input', { type: 'text', inputmode: k === 'unit' ? 'text' : 'decimal', value: b[k], placeholder: p, autocomplete: 'off', maxlength: 12, style: `width:${w}`, 'aria-label': p }); e.addEventListener('input', () => { b[k] = e.value.trim(); sync(); }); return e; };
+      return el('div', { class: 'br-row' }, 'de', x('fromKg', '0', '56px'), 'a', x('toKg', '∞', '56px'), 'kg →', x('dose', 'dosis', '64px'), x('unit', f.unit, '60px'),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Quitar este tramo', onclick: () => { f.brackets.splice(i, 1); drawMore(); sync(); } }, icon('trash-2')));
+    };
+    const lineTa = el('textarea', { rows: 2, placeholder: ph('Amoxicilina 250 mg/5 ml: …') }); lineTa.value = f.line;
+    lineTa.addEventListener('input', () => { f.line = lineTa.value; sync(); });
+    const textTa = el('textarea', { rows: 2, placeholder: ph('0,6-1 mg IV cada 3-5 min') }); textTa.value = f.textManual ? f.text : '';
+    textTa.addEventListener('input', () => { f.text = textTa.value; f.textManual = !!one(textTa.value); sync(); });
+    more.replaceChildren(...[
+      row('Tramos de peso', ...f.brackets.map(bRow), el('button', { class: 'btn sm', type: 'button', onclick: () => { const l = f.brackets[f.brackets.length - 1]; f.brackets.push({ fromKg: l?.toKg || '', toKg: '', dose: '', unit: f.unit }); drawMore(); sync(); } }, '＋ Tramo'),
+        el('span', { class: 'muted small' }, 'Si el peso cae en un tramo, se usa su dosis.')),
+      row('Otras frecuencias', el('div', { class: 'dc-chips' }, ...FREQ_MORE.map((h) => chipBtn(`c/${h} h`, f.freqs.includes(h), () => togFq(h)))),
+        f.freqs.length > 1 ? el('div', { class: 'dc-chips' }, el('span', { class: 'muted small' }, 'Habitual:'), ...f.freqs.map((h) => chipBtn(`c/${h} h`, f.freq === h, () => { f.freq = f.freq === h ? null : h; drawMore(); sync(); }))) : null,
+        f.freqs.length || f.once ? null : inp('freqText', ph('cada 20 min, 3 tandas'))),
+      row('Vía', inp('route', ph('VO'), { list: 'drug-route-dl', maxlength: 30 }), autoRoute),
+      row('Línea para copiar retocada a mano', el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: !f.lineAuto || null, onchange: (e) => { f.lineAuto = !e.target.checked; if (!f.lineAuto && !one(f.line)) { f.line = preview.querySelector('.lp-txt:not(.lp-empty)')?.textContent || ''; } drawMore(); sync(); } }), ' Escribirla yo'),
+        f.lineAuto ? null : lineTa),
+      row('Texto de la dosis escrito a mano', textTa, el('span', { class: 'muted small' }, 'Vacío = se genera de los campos.')),
+      tables.length ? row('Tablas por peso de esta indicación', ...tables.map((t) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: t.on || null, onchange: (e) => { t.on = e.target.checked; } }), ` ${t.title}`))) : null,
+      f.per === 'dosis fija' || f.per === 'tramos' ? null : row('Dosis predeterminada (la que usa la calculadora)', el('div', { class: 'ped-row' }, num('def', ph('85')), el('span', { class: 'muted' }, `${f.unit}/${f.per}`)))].filter(Boolean));
   };
-  const typeIn = el('input', { type: 'text', value: r.type || '', placeholder: 'Bolo, Perfusión, IM…', list: 'drug-type-dl', autocomplete: 'off', maxlength: 30 });
-  typeIn.addEventListener('input', () => { r.type = regType(typeIn.value) || typeIn.value.trim(); sync(); });
-  typeRow.append(...QUICK_TYPES.map((t) => el('button', { type: 'button', class: `reg-type t-${typeSlug(t)} tq`, 'data-t': t,
-    onclick: () => { r.type = r.type === t ? '' : t; typeIn.value = r.type; sync(); } }, t)));
-  const textIn = el('textarea', { rows: 2, placeholder: 'Dosis tal cual (p. ej. 0,6-1 mg IV cada 3-5 min, máx 3 mg)' });
-  textIn.value = r.text || '';
-  textIn.addEventListener('input', () => { r.text = textIn.value; sync(); });
-  const dl = el('datalist', { id: 'dedit-pres-dl' }, ...(d.presentations || []).map((p) => el('option', { value: p })));
-  const [indF, presF, ...rest] = REG_FIELDS;
+  drawFq(); drawDur(); drawMore();
   sync();
   const res = await sheet(isNew ? 'Nueva indicación' : 'Editar indicación', [
-    el('div', { class: 'line-box' }, preview, lineBox, el('div', { class: 'reg-actions' }, auto)),
-    mk(indF),
-    el('div', { class: 'rf' }, 'Tipo', typeRow, typeIn),
-    el('label', { class: 'rf' }, hasDetail(r) && !str(r.text).trim() ? 'Dosis (texto; esta pauta usa los campos detallados de abajo)' : 'Dosis', textIn),
-    extra,
-    mk(presF, { list: 'dedit-pres-dl' }), dl,
-    el('details', { class: 'reg-more', open: hasDetail(r) }, el('summary', {}, 'Campos detallados (opcional): vía, dosis, frecuencia, máx…'),
-      el('div', { class: 'reg-grid' }, rest.map((f) => mk(f, f[0] === 'route' ? { list: 'drug-route-dl' } : f[0] === 'freq' ? { list: 'drug-freq-dl' } : {}))))
+    el('div', { class: 'line-box' }, preview, warn),
+    el('div', { class: 'rform' },
+      row('Indicación', inp('ind', ph('OMA'), { maxlength: 200 })),
+      row('Presentación', presSel),
+      row('Dosis', el('div', { class: 'rform-dose' }, num('lo', ph('80')), el('span', { class: 'muted' }, '–'), num('hi', ph('90')), unitSel, perSel)),
+      row('Posología', fqBox),
+      row('Duración', durBox),
+      row('Máximo (opcional)', el('div', { class: 'rform-dose' }, inp('maxDose', ph('1 g por toma')), inp('maxDay', ph('3 g al día')))),
+      el('details', { class: 'reg-more rform-moresec', open: (f.brackets.length || !f.lineAuto || f.textManual || one(f.def)) ? true : null }, el('summary', {}, 'Más opciones'), more))
   ], {
     autofocus: isNew ? undefined : false,
     saveLabel: isNew ? 'Añadir' : 'Guardar',
     danger: isNew ? null : { label: 'Eliminar', onClick: async () => confirm('Eliminar indicación', `¿Eliminar «${d.regimens[regIdx].indication || 'esta pauta'}»? Podrás deshacerlo.`, { okLabel: 'Eliminar', danger: true }) },
-    onSave: () => { if (!one(r.indication) && !one(r.text) && !hasDetail(r) && !api.hasExtra?.(r)) { toast('Escribe al menos la indicación o la dosis', 'error'); return false; } return true; }
+    onSave: () => { const b = regBuild(f, d); if (!one(f.ind) && !b.dose && !b.c && !f.textManual) { toast('Escribe al menos la indicación o la dosis', 'error'); return false; } return true; }
   });
   const cur = store.drugs.get(id);
   if (!cur) return;
@@ -286,12 +374,22 @@ export async function editReg(id, regIdx = null) {
     return;
   }
   if (res !== 'ok') return;
-  const out = { ...r, indication: one(r.indication), text: str(r.text).trim(), line: r.lineAuto === false ? str(r.line) : '' };
-  api.finishCalc?.(out, isNew ? null : d.regimens[regIdx]); // v1.36.0: cálculo por peso
+  const b = regBuild(f, d);
+  const out = { ...regObj(b), text: f.textManual ? one(f.text) : b.text, line: f.lineAuto ? '' : one(f.line), type: (one(f.route) === one(r.route) && r.type) || TYPE_OF_ROUTE[b.route] || r.type || '' };
+  delete out.perKg; delete out.perKgUnit;
+  if (b.c) delete out.calcAuto; else { delete out.calc; out.calcAuto = false; }
+  for (const k of ['dose', 'freq', 'duration', 'max']) if (!out[k]) delete out[k];
+  const dv = n2(f.def);
+  if (b.c && dv && b.c.per !== 'dosis fija' && b.c.per !== 'tramos') out.calcDef = { 0: dv }; else delete out.calcDef;
   const i = regs.findIndex((x) => x.id === r.id);
   if (i >= 0) regs[i] = out; else regs.push(out);
-  saveFields(id, { regimens: regs }, isNew ? 'Indicación añadida ✓' : 'Guardado ✓');
+  const patch = { regimens: regs };
+  if (tables.some((t) => t.on !== (tablesOf(cur).find((x) => x.id === t.id)?.regId === r.id))) {
+    patch.tables = (cur.tables || []).map((t) => { const x = tables.find((y) => y.id === t.id); if (!x) return t; const n = { ...t }; if (x.on) n.regId = r.id; else if (n.regId === r.id) delete n.regId; return n; });
+  }
+  saveFields(id, patch, isNew ? 'Indicación añadida ✓' : 'Guardado ✓');
 }
+const TYPE_OF_ROUTE = { VO: 'VO', IV: 'IV', IM: 'IM', SC: 'SC', SL: 'SL', Intranasal: 'Intranasal', Nebulizado: 'Nebulizado', Inhalado: 'Inhalado', Rectal: 'Rectal', Tópico: 'Tópico', Transdérmico: 'Transdérmico', 'IM/IV': 'IM', 'IV/IM': 'IV' };
 
 /** Lápiz de la sección Indicaciones: ordenar, quitar o abrir cada una */
 export async function editRegs(id) {

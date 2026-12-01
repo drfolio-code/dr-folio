@@ -1945,3 +1945,32 @@ button.reg-calc:hover { background: var(--accent-soft); }
 .gd-cols { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 6px 0 4px 26px; }
 .gd-cols ul { margin: 0; }
 @media (min-width: 640px) { .gd-cols { grid-template-columns: 1fr 1fr; } }
+
+/* v1.42.0: fila pediátrica: cantidad desconocida sin peso */
+.reg-text .dose-x { display: inline-flex; align-items: baseline; gap: 4px; padding: 0 6px; border: 1.5px dashed var(--muted, #8a96a3); border-radius: 6px; color: var(--muted, #8a96a3); }
+.reg-text .dose-x b { color: inherit; }
+
+/* v1.42.0: editor de una indicación (formulario simple) */
+.rform { display: flex; flex-direction: column; gap: 12px; }
+.rform-row { display: flex; flex-direction: column; gap: 6px; }
+.rform-row > .rf-lbl { font-weight: 600; font-size: 14px; }
+.rform input, .rform select, .rform textarea { font-size: 16px; min-height: 44px; }
+.rform input:placeholder-shown, .rform textarea:placeholder-shown { background: var(--panel); }
+.rform input::placeholder, .rform textarea::placeholder { color: var(--muted); opacity: .45; font-style: italic; }
+.rform-dose { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rform-dose .rf-num { width: 92px; flex: 0 0 auto; }
+.rform-dose select { flex: 1 1 110px; }
+.rform-dose input:not(.rf-num) { flex: 1 1 140px; }
+.rform-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rform .chip.big { min-height: 40px; padding: 6px 14px; font-size: 15px; }
+.rform-chips .rf-dur { flex: 1 1 120px; min-width: 110px; }
+.rform-moresec > summary { font-weight: 600; padding: 8px 0; }
+.rform-more { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; }
+.rform .chk { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.line-preview .lp-empty { color: var(--muted); font-style: italic; }
+.rform-warn { margin: 4px 0 0; color: #b45309; }
+@media (prefers-color-scheme: dark) { .rform-warn { color: #fbbf24; } }
+.reg-calcs .reg-calc { display: inline-flex; align-items: baseline; gap: 6px; text-align: left; }
+.reg-calcs .reg-calc .i { flex: none; align-self: center; }
+.rform .chk { flex-direction: row; justify-content: flex-start; text-align: left; font-weight: normal; }
+.rform .chk input[type=checkbox] { min-height: 0; width: 22px; height: 22px; flex: none; margin: 0; }

@@ -31,7 +31,7 @@ import { fileUrl } from './files.js';
 import { tagOk, tagsOf, tagChip, setProfileFn } from './drugtags.js';
 import {
   parseNum, hasPerKg, fmt, validKg, CALC_UNITS, CALC_PER, CALC_FREQS, normCalc, calcFromReg, calcOf, needsKg, presOptions, pickAmount,
-  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc
+  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc, reportDose
 } from './drugped.js';
 import { formatBytes } from './util.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
@@ -1236,7 +1236,27 @@ function regView(name, r) {
   const slug = chip ? typeSlug(type || routeType(route)) : '';
   // v1.39.0: icono de calculadora en cada pauta calculable (abre el asistente con esa indicación) y, con el peso,
   // el resultado con lo habitual en gris: «→ 5,3 ml c/8 h»
+  // v1.42.0 (pediátrico): la fila dice solo lo que se copia: «12 ml cada 8 h · 7 días»; sin peso, la cantidad es la incógnita
+  // («¿? ml»). La dosis por kg y el máximo van junto a «Calcular» (una sola vez).
+  const pedRow = profOf(dd) === 'ped' && gen && calcs.length === 1 && needsKg(calcs[0].c);
+  let pedMain = null;
+  if (pedRow) {
+    const e = calcs[0];
+    const rc = validKg(kg) ? resolveCalc(dd, { r, key: e.key, c: e.c }) : resolveCalc(dd, { r, key: e.key, c: e.c }, {});
+    const x = validKg(kg) ? rc.x : null;
+    const ok = x && !x.needFreq && !x.noBracket;
+    const pres = rc.pres;
+    const unk = pres?.kind === 'liq' ? 'ml' : pres?.kind === 'unit' ? pres.form : e.c.per === 'tramos' ? (e.c.brackets[0]?.unit || e.c.unit) : e.c.unit;
+    const when = ok && x.freq ? `cada ${fmt(x.freq)} h` : calcFreqText(sc, { all: !ok });
+    pedMain = [ok ? el('b', {}, reportDose(x)) : el('span', { class: 'dose-x', title: 'Escribe el peso para calcular la cantidad' }, el('b', {}, '¿?'), ` ${unk}`),
+      ...[when, sc.duration].filter(Boolean).map((t) => ` · ${t}`)];
+  }
   const calcBtns = calcs.length ? el('div', { class: 'reg-calcs' }, ...calcs.map((e) => {
+    if (pedRow) {
+      const info = [defDose(e.c) || 'por tramos de peso', max ? `máx ${max}` : ''].filter(Boolean).join(' · ');
+      return el('button', { class: `reg-calc ${validKg(kg) ? '' : 'nokg'} ${calcOpen && calcSel.key === e.key ? 'on' : ''}`, type: 'button', 'data-calc': `reg:${e.key}`,
+        title: 'Calcular la dosis de esta indicación', 'aria-label': `Calcular la dosis: ${info}` }, icon('calculator'), el('span', { class: 'rc-res' }, 'Calcular ', el('span', { class: 'rc-def' }, `· ${info}`)));
+    }
     const x = !needsKg(e.c) || validKg(kg) ? resolveCalc(dd, { r, key: e.key, c: e.c }).x : null;
     const capped = x && (x.cappedDose || x.cappedDay);
     return el('button', { class: `reg-calc ${x ? '' : 'nokg'} ${capped ? 'capped' : ''} ${calcOpen && calcSel.key === e.key ? 'on' : ''}`, type: 'button', 'data-calc': `reg:${e.key}`,
@@ -1252,8 +1272,8 @@ function regView(name, r) {
     el('div', { class: 'reg-body' },
       el('div', { class: 'reg-main' },
         chip ? el('span', { class: `reg-type ${slug ? `t-${slug}` : ''}` }, chip) : null,
-        el('span', { class: 'reg-text' }, markMax(main || line))),
-      max ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
+        pedMain ? el('span', { class: 'reg-text' }, ...pedMain) : el('span', { class: 'reg-text' }, markMax(main || line))),
+      max && !pedRow ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
       calcBtns, tabLine,
       meta.length ? el('div', { class: 'reg-meta' }, meta.join(' · ')) : null,
       r.lineAuto === false && str(r.line).trim() ? el('div', { class: 'reg-meta reg-custom' }, icon('copy'), ` ${str(r.line).trim()}`) : null),
@@ -1655,118 +1675,6 @@ function onWeight({ keep = false } = {}) {
   if (d && isRd()) { refreshCalc(d); renderScopes(); }
 }
 
-/** Editor de la pauta → «Cálculo por peso» (v1.39.0, formulario guiado; antes v1.36.0): dosis o rango + la habitual, unidad,
- *  por kg/día · kg/dosis · kg/h · kg/min · fija · solo tramos, frecuencias permitidas (casillas) y la habitual, dosis única,
- *  máx por toma y por día, duración, vía, presentación preferida y tramos de peso («de … a … kg → dosis»), con vista previa
- *  en directo y un peso de ejemplo editable. Escribe r.calc (null = sin cálculo). Lo rellenado desde el texto queda
- *  marcado «Revisar» hasta que se guarda. */
-function calcFields(r, sync, d) {
-  // lo guardado; si no, perKg (v1.32.0); si no, lo leído del texto (marcado «Revisar» hasta guardar)
-  const saved = normCalc(r.calc) || (hasPerKg(r) ? calcOf({ ...r, calc: null }) : null);
-  const fromTxt = !saved && r.calcAuto !== false ? calcFromReg(r) : null;
-  const start = saved || fromTxt?.calc || null;
-  const blank = { lo: '', hi: '', usual: '', unit: 'mg', per: 'kg/día', freqs: [], freq: null, once: false, maxDose: '', maxDay: '', duration: '', route: '', presPref: '', freqText: '', brackets: [] };
-  const fromCalc = (c) => ({
-    lo: c.per === 'tramos' ? '' : fmt(c.amount.lo), hi: c.amount.hi > c.amount.lo ? fmt(c.amount.hi) : '', usual: c.amount.usual ? fmt(c.amount.usual) : '',
-    unit: c.unit, per: c.per, freqs: [...c.freqs], freq: c.freq, once: !!c.once, maxDose: c.maxDose || '', maxDay: c.maxDay || '', duration: c.duration || '',
-    route: c.route || '', presPref: c.presPref || '', freqText: c.freqText || '',
-    brackets: (c.brackets || []).map((b) => ({ fromKg: b.fromKg ? fmt(b.fromKg) : '', toKg: b.toKg != null ? fmt(b.toKg) : '', dose: fmt(b.dose), unit: b.unit, freq: b.freq || '' }))
-  });
-  const cs = start ? fromCalc(start) : { ...blank };
-  let exKg = 20;
-  let review = !!((r.calcAuto && !r.calcTouched && saved) || fromTxt); // leído del texto: «Revisar» hasta guardar
-  const box = el('div', { class: 'calc-ed' });
-  const prev = el('div', { class: 'calc-prev', 'aria-live': 'polite' });
-  const build = () => normCalc({ amount: { lo: cs.lo, hi: cs.hi, usual: cs.usual }, unit: cs.unit, per: cs.per === 'tramos' ? null : cs.per, freqs: cs.freqs, freq: cs.freq, once: cs.once,
-    maxDose: cs.maxDose, maxDay: cs.maxDay, duration: cs.duration, route: cs.route, presPref: cs.presPref, freqText: cs.freqText,
-    brackets: cs.brackets.map((b) => ({ fromKg: b.fromKg || 0, toKg: b.toKg, dose: b.dose, unit: b.unit || cs.unit, freq: b.freq })) });
-  const apply = (touched = true) => {
-    const c = build();
-    if (touched) { r.calc = c; r.calcAuto = false; r.calcTouched = true; }
-    const opts = presOptions(d?.presentations || []).filter((o) => unitOk(o, c || { unit: cs.unit }));
-    const pres = c ? (rankPres(c, opts, { kg: exKg })[0] || null) : null;
-    const x = c ? doseCalc(c, { kg: exKg, pres }) : null;
-    const txt = !c ? 'Escribe la dosis (o añade tramos de peso).' : !x ? '—' : x.noBracket ? `${fmt(exKg)} kg no está en ningún tramo` : x.needFreq ? `${doseMain(x)} · marca una frecuencia para repartirlo`
-      : `${doseMain(x)}${x.freq && x.per !== 'kg/h' && x.per !== 'kg/min' ? ` cada ${fmt(x.freq)} h` : c.once ? ' (dosis única)' : ''}${x.cappedDose || x.cappedDay ? ' (limitado a la máxima)' : ''}`;
-    prev.replaceChildren(el('span', { class: 'lp-lbl' }, icon('calculator'), ' Vista previa con ',
-      el('input', { type: 'text', inputmode: 'decimal', value: fmt(exKg), class: 'ex-kg', 'aria-label': 'Peso de ejemplo', oninput: (e) => { const v = parseNum(e.target.value); if (validKg(v)) { exKg = v; apply(false); } } }), ' kg:'),
-    el('span', { class: 'lp-txt' }, txt),
-    x && !x.noBracket ? el('span', { class: 'muted small' }, x.steps.join(' ')) : null);
-    if (touched) sync();
-  };
-  const inp = (k, ph, attrs = {}) => { const i = el('input', { type: 'text', value: cs[k], placeholder: ph, autocomplete: 'off', maxlength: 60, ...attrs }); i.addEventListener('input', () => { cs[k] = i.value.trim(); apply(); }); return i; };
-  const sel = (k, opts) => { const s = el('select', {}, ...opts.map(([v, l]) => el('option', { value: v }, l))); s.value = cs[k]; s.addEventListener('change', () => { cs[k] = s.value; apply(); draw(); }); return s; };
-  const draw = () => {
-    const tramos = cs.per === 'tramos';
-    const rate = cs.per === 'kg/h' || cs.per === 'kg/min';
-    const fq = el('div', { class: 'dc-chips' }, ...CALC_FREQS.map((h) => {
-      const on = cs.freqs.includes(h);
-      return el('button', { type: 'button', class: `chip toggle ${on ? 'on' : ''} ${cs.freq === h ? 'hab' : ''}`, 'aria-pressed': String(on), title: on ? 'Permitida. Toca para quitar' : 'Permitir esta frecuencia',
-        onclick: () => { cs.once = false; if (on) { cs.freqs = cs.freqs.filter((x) => x !== h); if (cs.freq === h) cs.freq = cs.freqs.length === 1 ? cs.freqs[0] : null; } else { cs.freqs = [...cs.freqs, h].sort((a, b) => a - b); if (!cs.freq && cs.freqs.length === 1) cs.freq = h; } apply(); draw(); } }, `c/${h} h`);
-    }), el('button', { type: 'button', class: `chip toggle ${cs.once ? 'on' : ''}`, 'aria-pressed': String(cs.once), onclick: () => { cs.once = !cs.once; if (cs.once) { cs.freqs = []; cs.freq = null; } apply(); draw(); } }, 'Dosis única'));
-    const hab = cs.freqs.length > 1 ? el('div', { class: 'dc-row' }, el('span', { class: 'dc-lbl' }, 'Habitual'), el('div', { class: 'dc-chips' },
-      el('button', { type: 'button', class: `chip toggle ${!cs.freq ? 'on' : ''}`, onclick: () => { cs.freq = null; apply(); draw(); } }, 'Ninguna'),
-      ...cs.freqs.map((h) => el('button', { type: 'button', class: `chip toggle ${cs.freq === h ? 'on' : ''}`, onclick: () => { cs.freq = h; apply(); draw(); } }, `c/${h} h`)))) : null;
-    const presList = [['', '— la más fácil de medir —'], ...(d?.presentations || []).map((p) => [p, p])];
-    const bRow = (b, i) => {
-      const f = (k, ph, w) => { const x = el('input', { type: 'text', inputmode: k === 'unit' ? 'text' : 'decimal', value: b[k], placeholder: ph, autocomplete: 'off', maxlength: 12, class: `br-${k}`, 'aria-label': ph, style: `width:${w}` });
-        x.addEventListener('input', () => { b[k] = x.value.trim(); apply(); }); return x; };
-      return el('div', { class: 'br-row' }, 'de', f('fromKg', '0', '58px'), 'a', f('toKg', '∞', '58px'), 'kg →', f('dose', 'dosis', '70px'), f('unit', cs.unit, '62px'), 'c/', f('freq', 'h', '44px'), 'h',
-        el('button', { class: 'icon-btn', type: 'button', title: 'Quitar este tramo', 'aria-label': 'Quitar este tramo', onclick: () => { cs.brackets.splice(i, 1); apply(); draw(); } }, icon('trash-2')));
-    };
-    box.replaceChildren(...[
-      review ? el('p', { class: 'dc-auto small calc-review' }, el('span', { class: 'rv-pill' }, 'Revisar'), ' Rellenado desde el texto de la dosis: compruébalo. Al guardar, queda como revisado.') : null,
-      el('div', { class: 'calc-grid' },
-        el('label', { class: 'rf' }, 'Por', sel('per', [...CALC_PER.map((p) => [p, p === 'dosis fija' ? 'dosis fija (sin peso)' : p]), ['tramos', 'solo tramos de peso']])),
-        el('label', { class: 'rf' }, 'Unidad', sel('unit', CALC_UNITS.map((u) => [u, u])))),
-      tramos ? null : el('div', { class: 'calc-grid' },
-        el('label', { class: 'rf' }, 'Dosis', el('div', { class: 'ped-row' }, inp('lo', 'p. ej. 80', { inputmode: 'decimal' }), el('span', { class: 'muted' }, '–'), inp('hi', 'hasta (opcional)', { inputmode: 'decimal' }))),
-        el('label', { class: 'rf' }, 'Habitual (si es un rango)', inp('usual', 'opcional', { inputmode: 'decimal' }))),
-      rate ? null : el('div', { class: 'rf' }, 'Frecuencias permitidas', fq), rate ? null : hab,
-      el('div', { class: 'calc-grid' },
-        el('label', { class: 'rf' }, rate ? `Máx. por ${cs.per === 'kg/h' ? 'hora' : 'minuto'}` : 'Máx. por toma', inp('maxDose', 'p. ej. 1 g')),
-        rate ? null : el('label', { class: 'rf' }, 'Máx. al día', inp('maxDay', 'p. ej. 3 g')),
-        el('label', { class: 'rf' }, 'Duración', inp('duration', 'p. ej. 10 días')),
-        rate || cs.freqs.length || cs.once ? null : el('label', { class: 'rf' }, 'Frecuencia (si no es en horas)', inp('freqText', 'p. ej. cada 20 min (3 tandas)', { maxlength: 100 })),
-        el('label', { class: 'rf' }, 'Vía', inp('route', 'VO, IV, IM…', { list: 'drug-route-dl' }))),
-      (d?.presentations || []).length ? el('label', { class: 'rf' }, 'Presentación preferida', sel('presPref', presList)) : null,
-      el('div', { class: 'rf br-box' }, el('span', {}, tramos ? 'Tramos de peso' : 'Tramos de peso (opcional: si el peso cae en un tramo, se usa su dosis)'),
-        ...cs.brackets.map(bRow),
-        el('button', { class: 'btn sm', type: 'button', onclick: () => { const last = cs.brackets[cs.brackets.length - 1]; cs.brackets.push({ fromKg: last?.toKg || '', toKg: '', dose: '', unit: cs.unit, freq: '' }); draw(); } }, '＋ Tramo')),
-      el('p', { class: 'muted small' }, 'Dosis y máximas solo si las dice la ficha, la guía o la tabla: si no hay máxima, la calculadora lo avisa.'),
-      prev,
-      el('div', { class: 'reg-actions' },
-        el('button', { class: 'btn sm', type: 'button', onclick: () => {
-          const t = calcFromReg(r);
-          if (!t) { toast('El texto de la dosis no dice una dosis por kg ni tramos de peso', 'error'); return; }
-          Object.assign(cs, fromCalc(t.calc), { duration: t.calc.duration || cs.duration, route: cs.route, presPref: cs.presPref });
-          review = true;
-          apply(); draw(); toast(t.sure ? 'Rellenado desde el texto: revísalo' : 'Rellenado con dudas: revisa sobre todo la frecuencia y las máximas', t.sure ? 'ok' : 'error', 3500);
-        } }, '↧ Rellenar desde el texto'),
-        el('button', { class: 'btn sm', type: 'button', onclick: () => { Object.assign(cs, { ...blank, unit: cs.unit, per: cs.per, brackets: [] }); review = false; apply(); draw(); } }, 'Quitar cálculo'))].filter(Boolean));
-  };
-  draw();
-  apply(false);
-  // nueva indicación (sin texto ni nada): el formulario abierto
-  const fresh = !start && !str(r.text).trim() && !str(r.indication).trim() && !str(r.dose).trim();
-  return el('details', { class: 'reg-more calc-sec', open: !!start || fresh || null }, el('summary', {}, 'Cálculo por peso (calculadora)', review ? el('span', { class: 'rv-pill' }, 'Revisar') : null), box);
-}
-/** Al guardar la pauta: si se tocó «Cálculo por peso», calc nuevo (sin perKg); si no y era automático y cambió el texto, se vuelve a leer */
-function finishCalc(out, before) {
-  const touched = out.calcTouched;
-  delete out.calcTouched;
-  if (touched) {
-    // v1.40.0: si el texto de la pauta era el generado de los campos, se vuelve a generar con los nuevos
-    if (out.calc && before && str(out.text) === str(before.text) && str(before.text).trim() && str(before.text).trim() === calcText(before.calc)) out.text = calcText(out.calc);
-    // sin cálculo a propósito: calcAuto = false para que la migración no lo vuelva a poner
-    if (out.calc) { delete out.perKg; delete out.perKgUnit; delete out.calcAuto; } else { delete out.calc; delete out.perKg; delete out.perKgUnit; out.calcAuto = false; }
-    return;
-  }
-  if (out.calcAuto && before && str(before.text) !== str(out.text)) {
-    const t = calcFromReg(out);
-    if (t?.sure) out.calc = t.calc; else { delete out.calc; delete out.calcAuto; }
-  }
-}
 
 // ---------- Migración silenciosa (v1.36.0): `calc` desde el texto, solo si se entiende sin duda ----------
 let calcMigrating = false;
@@ -2022,9 +1930,6 @@ export function initDrugs(appCtx) {
       }
       return parent;
     },
-    extraFields: (r, sync, d) => calcFields(r, sync, d), // v1.36.0: «Cálculo por peso» (adulto y pediátrico)
-    hasExtra: (r) => hasPerKg(r) || !!normCalc(r.calc),
-    finishCalc,
     write: (id, light) => writeDrug(id, light),
     refresh: refreshDrug,
     purgeNew: (id) => {
