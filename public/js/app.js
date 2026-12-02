@@ -1730,6 +1730,8 @@ function renderList() {
     : T && v.type === T.folder ? `Buscar en ${T.map().get(v.id)?.name || 'esta carpeta'}`
     : T && v.type === T.root ? T.txt.searchAll : 'Buscar';
   renderCrumbs();
+  // v1.42.5: buscando en el Vademécum la búsqueda es global: la cabecera no enseña la carpeta abierta (parecía buscar solo ahí)
+  if (T?.id === 'drugs' && S.search.trim() && v.type !== 'dtrash') { $('#list-title').textContent = 'Vademécum'; $('#crumbs').classList.add('hidden'); }
   if (T?.id === 'drugs') { $('#list-trash-bar').classList.add('hidden'); renderDrugView(box, T); return; }
   if (snip) { $('#list-trash-bar').classList.add('hidden'); renderSnippetView(box, T); return; }
   $('#list-trash-bar').classList.toggle('hidden', v.type !== 'trash' || !notesForView().length);
@@ -1910,11 +1912,11 @@ function renderDrugSearch(box, T) {
   const m = T.map();
   const folders = flatFolders(null, m).map((f) => m.get(f.id)).filter((f) => f && matchesWords(f.name, words));
   const scopeTxt = S.drugBoth ? 'Buscando en todo el Vademécum (adulto y pediátrico)'
-    : `Buscando en todo el Vademécum${p === 'ped' ? ' pediátrico' : ''}`;
+    : `Buscando en todo el Vademécum ${p === 'ped' ? 'pediátrico' : 'adulto'}`;
   const wrap = el('div', { class: `fx ${S.layout === 'grid' ? 'grid' : ''}` });
   wrap.append(el('div', { class: 'fx-scope' }, el('span', {}, scopeTxt),
-    (S.drugBoth || liveDrugs(other).length) ? el('button', { class: 'btn sm', type: 'button', onclick: () => { S.drugBoth = !S.drugBoth; renderList(); } },
-      S.drugBoth ? `Solo ${p === 'ped' ? 'pediátrico' : 'adulto'}` : `Incluir ${other === 'ped' ? 'pediátrico' : 'adulto'}`) : null));
+    el('button', { class: 'btn sm', type: 'button', onclick: () => { S.drugBoth = !S.drugBoth; renderList(); } },
+      S.drugBoth ? `Solo ${p === 'ped' ? 'pediátrico' : 'adulto'}` : `Incluir ${other === 'ped' ? 'pediátrico' : 'adulto'}`)));
   if (folders.length) {
     const totals = folderTotals(T);
     wrap.append(el('div', { class: 'fx-sec' }, el('span', {}, `Carpetas · ${folders.length}`)),
