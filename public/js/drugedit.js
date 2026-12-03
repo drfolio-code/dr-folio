@@ -9,7 +9,7 @@ import { lineOf, mergeList, presBrandsOf, profOf, tablesOf, presInfoOf, presGrou
 import { saveFile, compressImage, fileUrl } from './files.js';
 import { FLUIDS, typeSlug } from './chuletario.js';
 import { liveTags, tagChip, newTag, EXAMPLES } from './drugtags.js';
-import { normCalc, calcOf, calcFromReg, calcText, calcPlainLine, fmt, parseNum, freqHours, hasPerKg, CALC_UNITS } from './drugped.js';
+import { normCalc, calcOf, calcFromReg, calcText, calcPlainLine, fmt, parseNum, freqHours, hasPerKg, CALC_UNITS, presParse, showUnit } from './drugped.js';
 import { fixRegIds, resFileIds } from './drugres.js';
 import { indGroups, indKey } from './drugind.js';
 
@@ -120,7 +120,7 @@ export async function editPres(id, { addNew = false } = {}) {
   // muchas, «＋ Añadir» arriba y «Pegar varias» (una por línea). El orden lo pone la ficha (por forma y dosis).
   const brands = d.brands || [];
   let seq = 0;
-  const mk = (p = '', b = [], g = '', f = '') => ({ key: ++seq, p, b, g, f });
+  const mk = (p = '', b = [], g = '', f = '') => ({ key: ++seq, p, b, g, f, orig: p });
   const rows = (d.presentations || []).map((p) => { const o = presInfoOf(d, p); return mk(p, [...presBrandsOf(d, p)], o.g, o.f); });
   let openKey = null, q = '';
   const kindOf = (row) => ({ g: row.g || presGroup({ ...d, presInfo: [] }, row.p), f: row.f || presKind(row.p).label });
@@ -150,6 +150,7 @@ export async function editPres(id, { addNew = false } = {}) {
       selG.addEventListener('change', () => { row.g = selG.value; render(); });
       selF.addEventListener('change', () => { row.f = selF.value; render(); });
       parts.push(el('div', { class: 'pres-row-kind' }, el('label', {}, el('span', { class: 'muted small' }, 'Vía'), selG), el('label', {}, el('span', { class: 'muted small' }, 'Forma'), selF)));
+      if (isInjectable(row.p)) parts.push(amountFields(row, inp));
       if (brands.length) parts.push(el('div', { class: 'pres-row-brands' }, el('span', { class: 'muted small' }, 'Marcas:'), ...brands.map((b) => {
         const on = row.b.includes(b);
         return el('button', { type: 'button', class: `chip toggle ${on ? 'on' : ''}`, 'aria-pressed': String(on),
@@ -210,10 +211,65 @@ export async function editPres(id, { addNew = false } = {}) {
       : el('p', { class: 'muted small' }, 'Para indicar de qué marca es cada presentación, añade antes los nombres comerciales (lápiz junto al nombre).')
   ], { onOpen: (b) => { if (addNew) setTimeout(() => b.querySelector('.pres-ed-row.open input')?.focus(), 60); } });
   if (r !== 'ok') return;
-  const clean = rows.map((x) => ({ p: one(x.p), b: x.b.filter((b) => brands.includes(b)), g: x.g || '', f: x.f || '' })).filter((x) => x.p);
+  const clean = rows.map((x) => ({ p: one(x.p), b: x.b.filter((b) => brands.includes(b)), g: x.g || '', f: x.f || '', orig: x.orig })).filter((x) => x.p);
   const [presentations] = mergeList([], clean.map((x) => x.p));
-  saveFields(id, { presentations, presBrands: clean.filter((x) => x.b.length).map(({ p, b }) => ({ p, b })),
-    presInfo: clean.filter((x) => x.g || x.f).map(({ p, g, f }) => ({ p, g, f })) });
+  const patch = { presentations, presBrands: clean.filter((x) => x.b.length).map(({ p, b }) => ({ p, b })),
+    presInfo: clean.filter((x) => x.g || x.f).map(({ p, g, f }) => ({ p, g, f })) };
+  // v1.46.0: si cambió el texto de una presentación, las pautas (y la dilución guardada) que apuntaban a ella la siguen
+  const ren = new Map(clean.filter((x) => x.orig && x.orig !== x.p).map((x) => [x.orig, x.p]));
+  if (ren.size) {
+    const cur = store.drugs.get(id) || d;
+    let ch = false;
+    const regs = (cur.regimens || []).map((r) => {
+      const np = ren.get(r.pres), pp = r.calc && ren.get(r.calc.presPref);
+      if (!np && !pp) return r;
+      ch = true;
+      return { ...r, ...(np ? { pres: np } : {}), ...(pp ? { calc: { ...r.calc, presPref: pp } } : {}) };
+    });
+    if (ch) patch.regimens = regs;
+    if (cur.infusion?.pres && ren.get(cur.infusion.pres)) patch.infusion = { ...cur.infusion, pres: ren.get(cur.infusion.pres) };
+  }
+  saveFields(id, patch);
+}
+
+/** v1.46.0: ampollas, viales, jeringas… (inyectables con cantidad y volumen) */
+const INJ_RE = /\b(amp(olla)?s?|amp\.|vial(es)?|jeringas?|plumas?|bolsas?|carpule|iny|inyect\w*)\b/i;
+const isInjectable = (p) => INJ_RE.test(norm(p)) && !/autoinyector/i.test(norm(p));
+const AMT_UNITS = ['mg', 'mcg', 'g', 'UI', 'mEq', 'mmol'];
+/** «Cantidad» y «Volumen» de una ampolla/vial con la equivalencia en directo; reescribe el texto («500 mg/10 ml amp») */
+function amountFields(row, mainInp) {
+  const x = presParse(row.p) || {};
+  const amt = el('input', { type: 'text', inputmode: 'decimal', value: x.amount > 0 ? fmt(x.amount) : '', placeholder: 'p. ej. 500', maxlength: 9, autocomplete: 'off', 'aria-label': 'Cantidad de fármaco en el envase' });
+  const unit = el('select', { 'aria-label': 'Unidad' }, ...AMT_UNITS.map((u) => el('option', { value: u }, showUnit(u))));
+  unit.value = AMT_UNITS.includes(x.unit === 'ui' ? 'UI' : x.unit === 'meq' ? 'mEq' : x.unit) ? (x.unit === 'ui' ? 'UI' : x.unit === 'meq' ? 'mEq' : x.unit) : 'mg';
+  const vol = el('input', { type: 'text', inputmode: 'decimal', value: x.ml > 0 ? fmt(x.ml) : '', placeholder: 'p. ej. 10', maxlength: 7, autocomplete: 'off', 'aria-label': 'Volumen del envase en mL' });
+  const eq = el('div', { class: 'pres-eq small' });
+  const show = () => {
+    const y = presParse(row.p);
+    eq.textContent = y?.liquid && y.ml > 0 && y.container ? `= ${y.text}` : y?.liquid ? `${y.text} · falta el volumen del envase` : 'Falta el volumen: escribe los mL para que la calculadora dé el volumen.';
+    eq.classList.toggle('warn', !(y?.liquid && y.ml > 0));
+  };
+  const rebuild = () => {
+    const a = parseNum(amt.value), v = parseNum(vol.value);
+    if (!(a > 0)) { show(); return; }
+    const cont = (row.p.match(/\b(amp(?:olla)?s?\.?|vial(?:es)?|jeringas?(?:\s+precargadas?)?|plumas?|bolsas?|carpule)\b/i) || [])[1] || 'amp';
+    const rest = row.p
+      .replace(/\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|ug|g|UI|mEq|mmol|%)(?:\s*\/\s*\d*(?:[.,]\d+)?\s*m[lL])?\b/gi, ' ')
+      .replace(/\d+(?:[.,]\d+)?\s*m[lL]\b/gi, ' ')
+      .replace(/\b(amp(olla)?s?|vial(es)?|jeringas?(\s+precargadas?)?|plumas?|bolsas?|carpule)\b\.?/gi, ' ')
+      .replace(/^[\s/·,;:-]+|[\s/·,;:-]+$/g, '').replace(/\s*[/·,]\s*(?=[/·,]|$)/g, '').replace(/\s+/g, ' ').trim();
+    const u = unit.value;
+    row.p = `${fmt(a)} ${u}${v > 0 ? `/${fmt(v)} ml` : ''} ${cont}${rest ? ` ${rest}` : ''}`;
+    mainInp.value = row.p;
+    show();
+  };
+  for (const i of [amt, vol]) { i.addEventListener('input', rebuild); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); i.blur(); } }); }
+  unit.addEventListener('change', rebuild);
+  show();
+  return el('div', { class: 'pres-amt' },
+    el('label', {}, el('span', { class: 'muted small' }, 'Cantidad'), el('span', { class: 'pres-amt-in' }, amt, unit)),
+    el('label', {}, el('span', { class: 'muted small' }, 'Volumen'), el('span', { class: 'pres-amt-in' }, vol, el('span', { class: 'small' }, 'mL'))),
+    eq);
 }
 
 // ====================== Una pauta (indicación) ======================

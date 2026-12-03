@@ -27,11 +27,72 @@ export function parseAmount(text) {
   if (!m) return null;
   return { v: parseNum(m[1]), unit: unitKey(m[2]) === 'u' ? 'ui' : unitKey(m[2]) };
 }
+const CONC_RE = /(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\s*(?:\/\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|ug|g)\s*)?\/\s*(\d+(?:[.,]\d+)?)?\s*m[lL]\b/i;
+const AMT_G = /(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\b(?!\s*\/)/gi;
+const VOL_G = /(?<![\/\d.,])(\d+(?:[.,]\d+)?)\s*m[lL]\b/g;
+const P_CONT = [[/\bamp(olla)?s?\b|\bamp\./, 'ampolla'], [/\bvial(es)?\b/, 'vial'], [/\bjeringas?\b/, 'jeringa'], [/\bplumas?\b/, 'pluma'], [/\bbolsas?\b/, 'bolsa'],
+  [/\bautoinyector/, 'autoinyector'], [/\bcarpule/, 'carpule'], [/\bfrascos?\b/, 'frasco']];
+const P_SOLID = [[/\bcomp(rimidos?)?\b|\bcomp\./, 'comprimido'], [/\bc[aá]ps(ulas?)?\b/, 'cápsula'], [/\bsobres?\b/, 'sobre'], [/\bsup(ositorios?)?\b/, 'supositorio'], [/\bparches?\b/, 'parche']];
+const P_LIQ = /\b(amp|ampollas?|vial(es)?|jeringas?|plumas?|bolsas?|carpule|autoinyector|frascos?|sol|soluci[oó]n|susp|suspensi[oó]n|jarabe|gotas|inyect\w*|perfus\w*|iny|ml)\b/;
+/** Unidad para mostrar, como el Chuletario: µg, UI, mEq, mL */
+export const showUnit = (u) => ({ mcg: 'µg', 'µg': 'µg', ug: 'µg', ui: 'UI', u: 'UI', meq: 'mEq', mmol: 'mmol', ml: 'mL', g: 'g', mg: 'mg', ng: 'ng' }[unitKey(u)] || str(u));
+/**
+ * Cantidad y volumen de una presentación (v1.46.0). Entiende «15 mg/3 ml amp», «amp. 500 mg/10 ml», «ampolla 10 ml 500 mg»,
+ * «1 ampolla = 10 mL = 50 mg, 1 mL = 5 mg», «Ampollas 10 mL con 5 mg… (1 mL = 0,5 mg)», «jeringa 40 mg/0,4 ml», «lidocaína 2 % amp 10 ml»,
+ * «100 mg/ml sol. oral» (solo concentración) y «vial 1 g» (inyectable sin volumen: noVol). Nunca inventa un volumen.
+ * → { liquid, container, ml (volumen del envase, 0 si no se sabe), amount (en el envase o null), unit, perMl, noVol, text }
+ */
+export function presParse(p) {
+  const t = str(p).replace(/μ/g, 'µ');
+  const n = deacc(t);
+  if (!t.trim()) return null;
+  const container = P_CONT.find(([re]) => re.test(n))?.[1] || '';
+  const solid = P_SOLID.find(([re]) => re.test(n))?.[1] || '';
+  const liquidish = !solid && P_LIQ.test(n);
+  let perMl = 0, unit = '', ml = 0, amount = null;
+  const m = t.match(CONC_RE);
+  if (m) {
+    const a = parseNum(m[1]), v = m[3] ? parseNum(m[3]) : 0;
+    unit = unitKey(m[2]);
+    if (a > 0) {
+      perMl = a / (v > 0 ? v : 1);
+      if (v > 0 && (v !== 1 || /\/\s*1\s*m[lL]/.test(m[0]))) { ml = v; amount = a; }
+      else { // «X mg/ml»: volumen del envase solo si está escrito aparte («… amp 10 ml»)
+        const rest = t.replace(m[0], ' ');
+        const vv = [...rest.matchAll(VOL_G)].map((x) => parseNum(x[1])).filter((x) => x > 0);
+        if (vv.length && container) { ml = vv[0]; amount = perMl * ml; }
+      }
+    }
+  }
+  if (!perMl && !solid) {
+    const pc = n.match(/(\d+(?:[.,]\d+)?)\s*%/);
+    const vols = [...t.matchAll(VOL_G)].map((x) => parseNum(x[1])).filter((x) => x > 0);
+    const amts = [...t.matchAll(AMT_G)].map((x) => ({ v: parseNum(x[1]), u: unitKey(x[2]) })).filter((x) => x.v > 0);
+    if (amts.length && vols.length && liquidish) { amount = amts[0].v; unit = amts[0].u; ml = vols[0]; perMl = amount / ml; }
+    else if (pc && vols.length && liquidish && parseNum(pc[1]) > 0) { perMl = parseNum(pc[1]) * 10; unit = 'mg'; ml = vols[0]; amount = perMl * ml; }
+    else if (pc && liquidish && !amts.length && parseNum(pc[1]) > 0) { perMl = parseNum(pc[1]) * 10; unit = 'mg'; } // «2% amp» = 20 mg/mL (sin el volumen del envase)
+    else if (amts.length && container) return { liquid: false, noVol: true, container, amount: amts[0].v, unit: amts[0].u, ml: 0, perMl: 0, text: '' };
+  }
+  if (perMl > 0) {
+    const U = showUnit(unit);
+    const small = unit === 'g' && perMl < 1; // «1 g/100 ml» → «1 mL = 10 mg» (no «0,01 g»)
+    const one = `1 mL = ${fmt(small ? perMl * 1000 : perMl)} ${small ? 'mg' : U}`;
+    const text = container && ml > 0 ? `1 ${container} = ${fmt(ml)} mL = ${fmt(amount)} ${U}${ml !== 1 ? `, ${one}` : ''}`
+      : ml > 1 ? `${fmt(ml)} mL = ${fmt(amount)} ${U}, ${one}` : one;
+    return { liquid: true, container, ml, amount, unit, perMl, noVol: false, text };
+  }
+  if (solid) {
+    const mc = t.match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|ug|g|UI)?\s*\/\s*\d+(?:[.,]\d+)?\s*(mg|mcg|µg|ug|g|UI)\b/i); // «875/125 mg» → el primero
+    const a = mc ? [mc[0], mc[1], mc[2] || mc[3]] : t.match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|ug|g|UI)\b/i);
+    if (a) return { liquid: false, noVol: false, container: solid, amount: parseNum(a[1]), unit: unitKey(a[2]), ml: 0, perMl: 0, text: `1 ${solid} = ${fmt(parseNum(a[1]))} ${showUnit(a[2])}` };
+  }
+  return null;
+}
 /** Concentración de una presentación: «100 mg/ml» · «250 mg/5 ml» · «1 g/10 ml» → {perMl, unit} */
 export function concOf(pres) {
   // v1.40.0: combinaciones «250 mg/62,5 mg/5 ml», «8 mg/40 mg/ml» → la del PRIMER componente (antes salía la del segundo)
-  const m = str(pres).match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\s*(?:\/\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|ug|g)\s*)?\/\s*(\d+(?:[.,]\d+)?)?\s*m[lL]\b/i);
-  if (!m) return null;
+  const m = str(pres).match(CONC_RE);
+  if (!m) { const x = presParse(pres); return x?.liquid && x.perMl > 0 ? { perMl: x.perMl, unit: unitKey(x.unit) } : null; } // v1.46.0: «ampolla 10 ml 500 mg», «1 ampolla = 3 mL = 15 mg», «2 %»
   const amount = parseNum(m[1]);
   const ml = m[3] ? parseNum(m[3]) : 1;
   if (!(amount > 0) || !(ml > 0)) return null;

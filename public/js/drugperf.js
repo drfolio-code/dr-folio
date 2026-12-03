@@ -1,45 +1,44 @@
 // Pestaña «Dosis» (v1.45.0): equivalencias de cada presentación («1 ampolla = 3 ml = 15 mg · 1 ml = 5 mg») y calculadora
 // de perfusiones como el Chuletario (fármaco en la dilución, volumen, velocidad → ml/h, concentración, necesidades,
 // goteo, tiempo total y equivalencias). Sin DOM ni Firebase: pruebas en tools/tests/drugperf.test.mjs.
-import { parseNum, fmt, convert, concOf, calcListOf } from './drugped.js';
+import { parseNum, fmt, convert, calcListOf, presParse, showUnit } from './drugped.js';
 
 const str = (x) => (x == null ? '' : String(x));
 const nrm = (s) => str(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const uk = (u) => { const k = str(u).trim().toLowerCase().replace('μ', 'µ'); return k === 'µg' || k === 'ug' || k === 'mcg' ? 'mcg' : k === 'ui' ? 'UI' : k; };
 
 // ---------- Equivalencias de una presentación ----------
-const CONTAINERS = [[/\bamp(olla)?s?\b/, 'ampolla'], [/\bvial(es)?\b/, 'vial'], [/\bjeringa/, 'jeringa'], [/\bpluma/, 'pluma'], [/\bbolsa/, 'bolsa'],
-  [/\bautoinyector/, 'autoinyector'], [/\bcarpule/, 'carpule']];
-const SOLIDS = [[/\bcomp/, 'comprimido'], [/\bc[aá]ps/, 'cápsula'], [/\bsobres?\b/, 'sobre'], [/\bsup(ositorio)?s?\b/, 'supositorio'], [/\bparche/, 'parche']];
 /**
- * «15 mg/3 ml amp» → { container: 'ampolla', ml: 3, amount: 15, unit: 'mg', perMl: 5, text: '1 ampolla = 3 ml = 15 mg · 1 ml = 5 mg' }
- * «250 mg/5 ml susp.» → '5 ml = 250 mg · 1 ml = 50 mg' · «500 mg comp.» → '1 comprimido = 500 mg'
+ * Como el Chuletario: «15 mg/3 ml amp» → { container: 'ampolla', ml: 3, amount: 15, unit: 'mg', perMl: 5, text: '1 ampolla = 3 mL = 15 mg, 1 mL = 5 mg' }
+ * «250 mg/5 ml susp.» → '5 mL = 250 mg, 1 mL = 50 mg' · «500 mg comp.» → '1 comprimido = 500 mg' · «vial 1 g» → noVol (sin texto)
+ * (lector: presParse en drugped.js, v1.46.0)
  */
-export function presEquiv(p) {
-  const t = str(p), n = nrm(t);
-  const conc = concOf(t);
-  const cont = CONTAINERS.find(([re]) => re.test(n))?.[1] || '';
-  if (conc) {
-    const unit = conc.unit === 'ui' ? 'UI' : conc.unit;
-    // volumen del envase: el de «15 mg/3 ml» (si no es 1) o un «… 10 ml» suelto («1 mg/ml amp 1 ml», «amp de 10 ml»)
-    const m = t.match(/\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\s*(?:\/\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|g)\s*)?\/\s*(\d+(?:[.,]\d+)?)\s*m[lL]\b/i);
-    let ml = m ? parseNum(m[1]) : 0;
-    if (!(ml > 1)) {
-      const rest = t.replace(/\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\s*(?:\/\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|g)\s*)?\/\s*(\d+(?:[.,]\d+)?)?\s*m[lL]\b/i, ' ');
-      const v = rest.match(/(\d+(?:[.,]\d+)?)\s*m[lL]\b/);
-      ml = v ? parseNum(v[1]) : (m && parseNum(m[1]) > 0 ? parseNum(m[1]) : 0); // sin volumen escrito no se supone el del envase
-    }
-    const amount = ml > 0 ? conc.perMl * ml : null;
-    const one = `1 ml = ${fmt(conc.perMl)} ${unit}`;
-    const text = cont && ml > 0 ? `1 ${cont} = ${fmt(ml)} ml = ${fmt(amount)} ${unit}${ml !== 1 ? ` · ${one}` : ''}`
-      : ml > 1 ? `${fmt(ml)} ml = ${fmt(amount)} ${unit} · ${one}` : one;
-    return { container: cont, ml, amount, unit, perMl: conc.perMl, liquid: true, text };
+/** v1.46.0: inyectables (ampollas, viales, jeringas…). Los autoinyectores van por dosis fija: no cuentan */
+const INJ = /\b(amp(olla)?s?|vial(es)?|jeringas?|plumas?|carpule|iny|inyect\w*)\b/;
+const deac = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export const isInjectablePres = (p) => INJ.test(deac(p).replace(/amp\./g, 'amp ')) && !/autoinyector/.test(deac(p));
+/**
+ * v1.46.0: presentaciones inyectables que hay que completar (nunca se inventa el volumen):
+ * [{ p, why: 'novol' (sin volumen: «vial 1 g») | 'nocont' (solo «5 mg/ml»: da los mL pero no las ampollas) | 'unknown' }]
+ */
+export function presIssues(list = []) {
+  const out = [];
+  for (const p of list || []) {
+    if (!isInjectablePres(p)) continue;
+    const x = presParse(p);
+    if (!x) out.push({ p, why: 'unknown' });
+    else if (x.noVol || !x.liquid) out.push({ p, why: 'novol' });
+    else if (!(x.ml > 0 && x.container)) out.push({ p, why: 'nocont' });
   }
-  const solid = SOLIDS.find(([re]) => re.test(n))?.[1];
-  const a = t.match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|g|UI)\b/i);
-  if (solid && a) return { container: solid, amount: parseNum(a[1]), unit: uk(a[2]), liquid: false, text: `1 ${solid} = ${fmt(parseNum(a[1]))} ${uk(a[2])}` };
-  return null;
+  return out;
 }
+export const ISSUE_TXT = { novol: 'falta el volumen', nocont: 'falta el volumen del envase', unknown: 'no se entiende' };
+export function presEquiv(p) {
+  const x = presParse(p);
+  if (!x || x.noVol) return null;
+  return { ...x, unit: x.unit === 'ui' ? 'UI' : x.unit };
+}
+export { presParse, showUnit };
 
 // ---------- Perfusiones ----------
 export const RATE_UNITS = ['mg/kg/h', 'mcg/kg/min', 'mcg/kg/h', 'mg/kg/min', 'mg/h', 'mg/min', 'mcg/min', 'mcg/h', 'UI/kg/h', 'UI/h', 'UI/min'];
@@ -108,5 +107,7 @@ export function perfCalc({ amount, amountUnit = 'mg', vol, rate, rateUnit = 'mg/
 }
 /** Las unidades de velocidad que tienen sentido para esa masa (mg/mcg ↔; UI aparte) */
 export const rateUnitsFor = (unit) => (/^UI/.test(unit) ? RATE_UNITS.filter((u) => u.startsWith('UI')) : RATE_UNITS.filter((u) => !u.startsWith('UI')));
+/** Unidad de velocidad para mostrar (µg en vez de mcg) */
+export const rateLabel = (u) => String(u).replace(/mcg/g, 'µg');
 /** Volúmenes de dilución habituales */
 export const DIL_VOLS = [20, 50, 100, 250, 500];
