@@ -70,7 +70,12 @@ let calcOpen = false;    // v1.45.0: pestaña «Dosis» abierta (antes: asistent
 let doseMode = '';       // v1.45.0: 'bolo' | 'perf' (Bolos · Perfusiones en la pestaña Dosis)
 let perfSel = {};        // v1.45.0: perfusión: { key (id de la pauta), pres, amount, amountUnit, vol, rate, rateUnit }
 /** v1.38.0: olvida peso y elecciones de la calculadora (al volver a la app) */
-export function resetDrugCalc() { kg = 0; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
+let kgAuto = false;      // v1.48.0: el peso es el predeterminado del adulto (75 kg), no escrito
+let kgNoAuto = false;    // v1.48.0: se borró a mano: no se vuelve a poner 75 hasta abrir otra ficha
+let kgSrc = '';          // v1.48.0: de dónde sale el peso pediátrico («aproximado · Preescolar», «estimado por edad · 3 años»)
+let pedPick = '';        // v1.48.0: opción abierta en pediatría: '' | 'est' | 'approx'
+export const ADULT_KG = 75;
+export function resetDrugCalc() { kg = 0; kgAuto = false; kgNoAuto = false; kgSrc = ''; pedPick = ''; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
 const isPed = (d) => profOf(d) === 'ped';
 const profExtra = () => (drugProfile() === 'ped' ? { profile: 'ped' } : {});
 export const currentDrug = () => curId;
@@ -707,7 +712,7 @@ export function openDrug(id, { push = false, focusTitle = false, fromHash = fals
   // v1.32.0: cada ficha se abre en su perfil (enlaces desde notas, Buscar en los dos perfiles)
   if (profOf(d) !== drugProfile()) { setDrugProfile(profOf(d)); ctx.onProfile?.(); }
   const same = curId === id;
-  if (!same) { saveSoon.flush(); calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; } // v1.39.0: el peso se conserva (mismo paciente)
+  if (!same) { saveSoon.flush(); calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; kgNoAuto = false; pedPick = ''; if (kgAuto && isPed(d)) { kg = 0; kgAuto = false; } } // v1.39.0: el peso se conserva (mismo paciente)
   curId = id;
   if (!same || focusTitle) {
     dirtyLight = false; dirtyBody = false;
@@ -917,7 +922,7 @@ function renderScopes() {
   box.classList.toggle('hidden', !!d.trashed && !cur.length && !validKg(kg));
   // v1.39.0: el peso del paciente (el mismo en todas las fichas) como chip: tocar = asistente; × = borrar
   const kgChip = validKg(kg) ? el('span', { class: 'kg-chip' },
-    el('button', { class: 'kg-chip-main', type: 'button', 'data-calc': 'open', title: 'Peso del paciente (para todas las fichas). Toca para calcular' }, `Peso ${fmt(kg)} kg`),
+    el('button', { class: 'kg-chip-main', type: 'button', 'data-calc': 'open', title: kgAuto ? 'Peso predeterminado del adulto. Toca para cambiarlo' : 'Peso del paciente (para todas las fichas). Toca para calcular' }, `Peso ${fmt(kg)} kg${kgAuto ? ' (adulto)' : ''}`),
     el('button', { class: 'kg-chip-x', type: 'button', 'data-calc': 'kg-clear', title: 'Borrar el peso', 'aria-label': 'Borrar el peso' }, '×')) : null;
   // v1.39.0: ficha idéntica en adulto y pediátrico (sin etiqueta «Pediátrico»: solo cambia el selector Adulto/Pediátrico)
   box.replaceChildren(...[kgChip, ...cur.map((t) => tagChip(t)),
@@ -1464,7 +1469,7 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
 function calcAction(a) {
   const d = store.drugs.get(curId);
   if (!d) return;
-  if (a === 'kg-clear') { kg = 0; refreshCalc(d); renderScopes(); return; }
+  if (a === 'kg-clear') { kg = 0; kgAuto = false; kgSrc = ''; kgNoAuto = true; refreshCalc(d); renderScopes(); return; }
   const was = calcOpen;
   if (a === 'tab:ficha') calcOpen = false;
   else if (a === 'tab:dosis' || a === 'open') calcOpen = true;
@@ -1510,10 +1515,14 @@ function renderCalc(d) {
   const tg = $('#drug-calc-btn');
   tg.classList.toggle('hidden', !any);
   if (!any || !calcOpen) { box.replaceChildren(); return; }
+  // v1.48.0: adulto sin peso → 75 kg (predeterminado); en pediatría nunca se arrastra ese 75
+  if (isPed(d) && kgAuto) { kg = 0; kgAuto = false; requestAnimationFrame(renderScopes); }
+  if (!isPed(d) && !validKg(kg) && !kgNoAuto) { kg = ADULT_KG; kgAuto = true; kgSrc = ''; requestAnimationFrame(renderScopes); }
   if (doseMode === 'perf' && !perfs.length) doseMode = '';
   if (doseMode === 'bolo' && !list.length) doseMode = '';
   if (!doseMode) doseMode = list.length ? 'bolo' : 'perf';
   const anyKg = list.some((x) => needsKg(x.c)) || perfs.some((x) => /\/kg\//.test(x.rate.unit));
+  queueMicrotask(() => renderWeightPick(d, anyKg));
   if (!box.querySelector('.dc-weight')) {
     const inp = el('input', { type: 'text', inputmode: 'decimal', enterkeyhint: 'done', placeholder: '—', maxlength: 6, autocomplete: 'off', 'aria-label': 'Peso en kg' });
     inp.addEventListener('input', () => onWeight());
@@ -1525,6 +1534,7 @@ function renderCalc(d) {
           el('button', { class: 'w-step', type: 'button', 'aria-label': 'Restar 0,5 kg', onclick: () => step(-0.5) }, '−'), inp,
           el('button', { class: 'w-step', type: 'button', 'aria-label': 'Sumar 0,5 kg', onclick: () => step(0.5) }, '＋'), el('span', {}, 'kg')),
         el('span', { class: 'muted small w-share' }, 'para todas las fichas')),
+      el('div', { class: 'dc-wpick' }),
       el('div', { class: 'dc-modes' }), el('div', { class: 'dc-pres-box' }), el('div', { class: 'dc-steps-box' }), el('div', { class: 'dc-out' }), el('div', { class: 'dc-perf' }));
   }
   // Bolos · Perfusiones
@@ -1962,8 +1972,72 @@ function unitsLong(un) {
   if (!half) return `${whole} ${un.form}`;
   return whole ? `${whole} ${un.form} y medio` : `½ ${un.form}`;
 }
+// ---------- v1.48.0: peso en pediatría: conocido · estimado (por edad) · aproximado (por tipo de paciente) ----------
+// Peso aproximado por tipo de paciente: el de la app «Urgencias pediátricas GIDEP/WEST» (capturas de Adrián)
+export const PED_TYPES = [
+  ['Neonato', '1-28 días o 3-5 kg', 4], ['Lactante pequeño', '1-6 meses o 6-7 kg', 6.5], ['Lactante', '7-11 meses o 8-9 kg', 8.5],
+  ['Preescolar pequeño', '1 año o 10-11 kg', 10.5], ['Preescolar', '2-3 años o 12-14 kg', 13], ['Niño pequeño', '4-5 años o 15-18 kg', 16.5],
+  ['Niño', '6-7 años o 19-23 kg', 21], ['Niño grande', '8-9 años o 24-29 kg', 26.5], ['Prepúber', '10 años o 30-36 kg', 33],
+  ['(Pre)adolescente', '11-14 años; 37-50 kg', 43.5]];
+/** Peso por edad (fórmulas APLS): 0-12 meses 0,5 × meses + 4 · 1-5 años 2 × años + 8 · 6-12 años 3 × años + 7 */
+export function kgByAge(years, months = 0) {
+  const m = (Number(years) || 0) * 12 + (Number(months) || 0);
+  if (!(m >= 0) || m > 12 * 12 + 11) return 0;
+  if (m <= 12) return Math.round((0.5 * m + 4) * 10) / 10;
+  const y = Math.floor(m / 12);
+  return y <= 5 ? 2 * y + 8 : 3 * y + 7;
+}
+function setKg(v, src, d) {
+  kg = validKg(v) ? v : 0; kgAuto = false; kgSrc = kg ? src : ''; pedPick = '';
+  const inp = $('#drug-calc .dc-weight input'); if (inp) inp.value = kg ? fmt(kg) : '';
+  refreshCalc(d); renderScopes();
+}
+function renderWeightPick(d, anyKg) {
+  const box = $('#drug-calc .dc-wpick');
+  if (!box) return;
+  const w = $('#drug-calc .dc-weight');
+  const note = w?.querySelector('.w-share');
+  if (note) note.textContent = kgAuto ? `predeterminado del adulto (${ADULT_KG} kg) · cámbialo si lo sabes` : kgSrc || 'para todas las fichas';
+  w?.classList.toggle('auto', kgAuto);
+  note?.classList.toggle('show', kgAuto || !!kgSrc);
+  if (!isPed(d) || !anyKg || doseMode === 'perf' && !anyKg) { box.replaceChildren(); return; }
+  const opt = (k, ic, t, sub) => el('button', { type: 'button', class: `wp-opt ${pedPick === k ? 'on' : ''}`, 'aria-pressed': String(pedPick === k),
+    onclick: () => { if (k === 'known') { pedPick = ''; renderWeightPick(d, anyKg); $('#drug-calc .dc-weight input')?.focus(); return; } pedPick = pedPick === k ? '' : k; renderWeightPick(d, anyKg); } },
+    icon(ic), el('span', { class: 'wp-t' }, el('b', {}, t), el('small', {}, sub)));
+  const opts = el('div', { class: 'wp-opts' },
+    opt('known', 'check', 'Peso conocido', 'Lo sé: lo escribo'),
+    opt('est', 'calculator', 'Peso estimado', 'Por la edad'),
+    opt('approx', 'list', 'Peso aproximado', 'Por tipo de paciente'));
+  const parts = [opts];
+  if (pedPick === 'approx') parts.push(el('div', { class: 'wp-list' }, ...PED_TYPES.map(([n, r, v]) => el('button', {
+    type: 'button', class: `wp-type ${kg === v && /aproximado/.test(kgSrc) ? 'on' : ''}`, onclick: () => setKg(v, `aproximado · ${n}`, d)
+  }, el('span', {}, el('b', {}, n), el('small', {}, ` (${r})`)), el('span', { class: 'wp-kg' }, `${fmt(v)} kg`))),
+  el('div', { class: 'muted small' }, 'Pesos de la app «Urgencias pediátricas GIDEP/WEST».')));
+  if (pedPick === 'est') {
+    const ya = el('input', { type: 'text', inputmode: 'numeric', maxlength: 2, placeholder: 'p. ej. 3', 'aria-label': 'Años', autocomplete: 'off' });
+    const mo = el('input', { type: 'text', inputmode: 'numeric', maxlength: 2, placeholder: 'p. ej. 6', 'aria-label': 'Meses', autocomplete: 'off' });
+    const res = el('div', { class: 'wp-res' });
+    const use = el('button', { class: 'btn sm primary', type: 'button', disabled: '' }, 'Usar este peso');
+    let v = 0;
+    const upd = () => {
+      const y = parseNum(ya.value) || 0, m = parseNum(mo.value) || 0;
+      v = (ya.value || mo.value) ? kgByAge(y, m) : 0;
+      res.textContent = v ? `Peso estimado: ${fmt(v)} kg` : (ya.value || mo.value) ? 'Solo de 0 a 12 años' : 'Escribe la edad';
+      if (v) use.removeAttribute('disabled'); else use.setAttribute('disabled', '');
+    };
+    for (const i of [ya, mo]) { i.addEventListener('input', upd); i.addEventListener('keydown', (e) => { if (e.key === 'Enter' && v) use.click(); }); }
+    use.addEventListener('click', () => { const y = parseNum(ya.value) || 0, m = parseNum(mo.value) || 0; setKg(v, `estimado por edad · ${y ? `${fmt(y)} a` : ''}${y && m ? ' ' : ''}${m ? `${fmt(m)} m` : ''}`, d); });
+    upd();
+    parts.push(el('div', { class: 'wp-est' },
+      el('div', { class: 'wp-age' }, el('label', {}, ya, el('span', {}, 'años')), el('label', {}, mo, el('span', {}, 'meses'))),
+      res, use,
+      el('div', { class: 'muted small' }, 'Fórmulas APLS: < 1 año 0,5 × meses + 4 · 1-5 años 2 × años + 8 · 6-12 años 3 × años + 7. Es menos exacta que el peso real: pésalo o pregunta a los padres en cuanto puedas.')));
+  }
+  box.replaceChildren(...parts);
+}
 function onWeight({ keep = false } = {}) {
   if (!keep) { const v = parseNum($('#drug-calc .dc-weight input').value); kg = validKg(v) ? v : 0; }
+  kgAuto = false; kgSrc = ''; if (!kg) kgNoAuto = true;
   const d = store.drugs.get(curId);
   if (d && isRd()) { refreshCalc(d); renderScopes(); }
 }

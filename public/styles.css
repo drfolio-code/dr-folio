@@ -2189,3 +2189,27 @@ details.dsec > summary > :not(h3) { flex: none; }
 .pa-iss.nocont em { color: var(--muted); }
 /* v1.47.0: el peso siempre a mano en la pestaña Dosis (se queda arriba al desplazarse) */
 .drug-dose .dc-weight { position: sticky; top: 0; z-index: 5; box-shadow: 0 4px 10px -6px rgba(0, 0, 0, .25); }
+/* ===== v1.48.0: peso predeterminado del adulto y opciones de peso en pediatría ===== */
+.drug-dose .dc-weight.auto input { color: var(--muted); font-style: italic; }
+.dc-wpick:empty { display: none; }
+.dc-wpick { display: flex; flex-direction: column; gap: 8px; }
+.wp-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.wp-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); font: inherit; color: inherit; cursor: pointer; text-align: center; }
+.wp-opt .i { width: 22px; height: 22px; color: var(--accent); }
+.wp-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.wp-t { display: flex; flex-direction: column; line-height: 1.2; }
+.wp-t b { font-size: 14px; }
+.wp-t small { font-size: 12px; color: var(--muted); }
+.wp-list { display: flex; flex-direction: column; gap: 4px; }
+.wp-type { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.wp-type small { color: var(--muted); }
+.wp-type.on { border-color: var(--accent); background: var(--accent-soft); }
+.wp-kg { font-weight: 800; white-space: nowrap; color: var(--accent); }
+.wp-est { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.wp-age { display: flex; gap: 10px; }
+.wp-age label { display: flex; align-items: center; gap: 6px; }
+.wp-age input { width: 4.5em; font-size: 18px; font-weight: 700; text-align: center; }
+.wp-res { font-weight: 750; font-size: 17px; }
+.wp-est .btn { align-self: flex-start; }
+@media (max-width: 379px) { .wp-t small { display: none; } }
+@media (max-width: 639px) { .w-share.show { display: block; flex-basis: 100%; } }
