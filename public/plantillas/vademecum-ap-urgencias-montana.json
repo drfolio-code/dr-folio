@@ -4833,8 +4833,7 @@
    "folder": "Cardiovascular › Antiarrítmicos y vasoactivos",
    "presentations": [
     "60 mg comp",
-    "120 mg cáps retard",
-    "25 mg vial"
+    "120 mg cáps retard"
    ],
    "regimens": [
     {
@@ -4849,13 +4848,14 @@
     },
     {
      "indication": "FA rápida (urgencias)",
-     "presentation": "25 mg vial",
+     "presentation": "",
      "route": "IV en 2 min",
      "dose": "0,25 mg/kg",
      "frequency": "repetir 0,35 mg/kg a los 15 min",
      "duration": "",
      "max": "",
-     "type": "IV"
+     "type": "IV",
+     "note": "Sin presentación comercializada en España"
     }
    ],
    "observations": [],
@@ -5538,7 +5538,7 @@
    "folder": "Respiratorio",
    "presentations": [
     "500 mcg/inh Turbuhaler",
-    "0,5 mg/ml amp"
+    "0,3 mg/ml sol. oral"
    ],
    "regimens": [
     {
@@ -5553,13 +5553,14 @@
     },
     {
      "indication": "Crisis asmática grave sin respuesta",
-     "presentation": "0,5 mg/ml amp",
+     "presentation": "",
      "route": "SC",
      "dose": "0,25-0,5 mg",
      "frequency": "repetir a los 20 min",
      "duration": "",
      "max": "",
-     "type": "SC"
+     "type": "SC",
+     "note": "Sin presentación comercializada en España"
     }
    ],
    "scopes": [
@@ -5798,7 +5799,7 @@
    "folder": "Endocrino y metabolismo",
    "presentations": [
     "100 mg/2 ml vial (reconstituido)",
-    "500 mg vial",
+    "373 mg vial (= 500 mg de hidrocortisona fosfato)",
     "20 mg comp",
     "1% crema",
     "2,5% loción"
@@ -7987,7 +7988,7 @@
     "5 mg cáps",
     "10 mg cáps",
     "15 mg cáps",
-    "50 mg vial"
+    "20 mg/2 ml vial (reconstituido)"
    ],
    "regimens": [
     {
@@ -8002,7 +8003,7 @@
     },
     {
      "indication": "Agitación / abstinencia (urgencias)",
-     "presentation": "50 mg vial",
+     "presentation": "20 mg/2 ml vial (reconstituido)",
      "route": "IM o IV lenta",
      "dose": "20-50 mg",
      "frequency": "repetir según respuesta",

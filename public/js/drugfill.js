@@ -37,22 +37,51 @@ export const PRES_FILL = {
 const k = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const FILL = new Map(Object.entries(PRES_FILL).map(([n, m]) => [drugKey(n), new Map(Object.entries(m).map(([a, b]) => [k(a), b]))]));
 
-/** Cambios para una ficha adulta: { patch, pairs: [[antes, después]] } o null */
+/** v1.56.0: presentaciones que no existen en España según CIMA (2026-12).
+ *  Texto nuevo = la comercializada; `null` = no hay ninguna comercializada por esa vía: se quita y sus pautas
+ *  quedan sin presentación con una nota (la indicación y la dosis no se tocan). */
+export const PRES_SWAP = {
+ "Hidrocortisona": { "500 mg vial": "373 mg vial (= 500 mg de hidrocortisona fosfato)" },
+ "Clorazepato dipotásico": { "50 mg vial": "20 mg/2 ml vial (reconstituido)" },
+ "Diltiazem": { "25 mg vial": null },
+ "Terbutalina": { "0,5 mg/ml amp": null }
+};
+/** Comercializadas que faltaban (se añaden si no están) */
+export const PRES_ADD = { "Terbutalina": ["0,3 mg/ml sol. oral"] };
+export const NO_PRES_NOTE = 'Sin presentación comercializada en España';
+const SWAP = new Map(Object.entries(PRES_SWAP).map(([n, m]) => [drugKey(n), new Map(Object.entries(m).map(([a, b]) => [k(a), b]))]));
+const ADD = new Map(Object.entries(PRES_ADD).map(([n, l]) => [drugKey(n), l]));
+
+/** Cambios para una ficha adulta: { patch, pairs: [[antes, después | null]] } o null */
 export function planFill(d) {
-  const m = FILL.get(drugKey(d.name));
-  if (!m) return null;
+  const key = drugKey(d.name);
+  const m = new Map([...(FILL.get(key) || []), ...(SWAP.get(key) || [])]);
+  const add = ADD.get(key) || [];
+  if (!m.size && !add.length) return null;
   const pairs = [];
-  const to = (p) => { const n = m.get(k(p)); return n && n !== p ? n : null; };
-  const presentations = (d.presentations || []).map((p) => { const n = to(p); if (n) pairs.push([p, n]); return n || p; });
+  const has = (p) => m.has(k(p)) && m.get(k(p)) !== p;
+  const to = (p) => (has(p) ? m.get(k(p)) : p); // null = se quita
+  const presentations = [];
+  for (const p of d.presentations || []) { if (has(p)) pairs.push([p, m.get(k(p))]); const n = to(p); if (n) presentations.push(n); }
+  const now = new Set(presentations.map(k));
+  for (const p of add) if (!now.has(k(p))) { presentations.push(p); now.add(k(p)); pairs.push([null, p]); }
   if (!pairs.length) return null;
-  const ren = (p) => to(p) || p;
   const patch = { presentations };
-  if ((d.presBrands || []).length) patch.presBrands = d.presBrands.map((e) => ({ ...e, p: ren(e.p) }));
-  if ((d.presInfo || []).length) patch.presInfo = d.presInfo.map((e) => ({ ...e, p: ren(e.p) }));
-  if ((d.regimens || []).some((r) => r && (to(r.pres) || to(r.calc?.presPref)))) {
-    patch.regimens = d.regimens.map((r) => !r ? r : { ...r, ...(to(r.pres) ? { pres: to(r.pres) } : {}), ...(r.calc && to(r.calc.presPref) ? { calc: { ...r.calc, presPref: to(r.calc.presPref) } } : {}) });
+  if ((d.presBrands || []).length) patch.presBrands = d.presBrands.map((e) => ({ ...e, p: to(e.p) })).filter((e) => e.p);
+  if ((d.presInfo || []).length) patch.presInfo = d.presInfo.map((e) => ({ ...e, p: to(e.p) })).filter((e) => e.p);
+  if ((d.regimens || []).some((r) => r && (has(r.pres) || has(r.calc?.presPref)))) {
+    patch.regimens = d.regimens.map((r) => {
+      if (!r) return r;
+      const x = { ...r };
+      if (has(r.pres)) {
+        x.pres = to(r.pres) || '';
+        if (!x.pres && !String(r.note || '').includes(NO_PRES_NOTE)) x.note = [String(r.note || '').trim(), NO_PRES_NOTE].filter(Boolean).join(' · ');
+      }
+      if (r.calc && has(r.calc.presPref)) x.calc = { ...r.calc, presPref: to(r.calc.presPref) || '' };
+      return x;
+    });
   }
-  if (d.infusion?.pres && to(d.infusion.pres)) patch.infusion = { ...d.infusion, pres: to(d.infusion.pres) };
+  if (d.infusion?.pres && has(d.infusion.pres)) patch.infusion = to(d.infusion.pres) ? { ...d.infusion, pres: to(d.infusion.pres) } : null;
   return { patch, pairs };
 }
 
@@ -72,11 +101,11 @@ async function write(list) {
 export async function runFill(refresh = () => {}) {
   const plans = liveDrugs('adult').filter((d) => !d.trashed).map((d) => ({ d, p: planFill(d) })).filter((x) => x.p);
   if (!plans.length) { toast('No hay volúmenes de CIMA por completar en tus fichas ✓', 'ok'); return false; }
-  const rows = plans.flatMap(({ d, p }) => p.pairs.map(([a, b], i) => el('tr', {}, el('td', {}, i ? '' : d.name), el('td', { class: 'muted' }, a), el('td', {}, el('b', {}, b)))));
+  const rows = plans.flatMap(({ d, p }) => p.pairs.map(([a, b], i) => el('tr', {}, el('td', {}, i ? '' : d.name), el('td', { class: 'muted' }, a || '(nueva)'), el('td', {}, b ? el('b', {}, b) : el('em', {}, 'se quita: no comercializada')))));
   const ok = await modal({
-    title: 'Completar volúmenes (CIMA)',
+    title: 'Presentaciones según CIMA',
     body: [
-      el('p', {}, `${plans.length} ficha(s). Volúmenes tomados de la ficha técnica de CIMA (AEMPS). En los polvos, el volumen es el de reconstitución que indica la ficha técnica. Solo cambia el texto de la presentación: las dosis no se tocan.`),
+      el('p', {}, `${plans.length} ficha(s). Datos de CIMA (AEMPS): volúmenes de la ficha técnica (en los polvos, el de reconstitución) y presentaciones que no se comercializan en España cambiadas por las que sí. Las dosis no se tocan; si una pauta se queda sin presentación, lleva la nota «Sin presentación comercializada en España».`),
       el('div', { class: 'pa-list' }, el('table', { class: 'bk-table' }, el('tbody', {}, ...rows)))],
     actions: [{ label: 'Cancelar', value: false }, { label: 'Completar', value: true, primary: true }]
   });
@@ -85,7 +114,7 @@ export async function runFill(refresh = () => {}) {
   const prev = plans.map(({ d, p }) => [d.id, Object.fromEntries(Object.keys(p.patch).map((f) => [f, d[f] ?? null]))]);
   await write(plans.map(({ d, p }) => [d.id, p.patch]));
   for (const { d } of plans) refresh(d.id);
-  undoToast(`${plans.length} ficha(s) con el volumen completado ✓`, async () => {
+  undoToast(`${plans.length} ficha(s) con las presentaciones de CIMA ✓`, async () => {
     await write(prev);
     for (const [id] of prev) refresh(id);
     toast('Deshecho ✓', 'ok', 1600);
