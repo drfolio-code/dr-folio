@@ -1297,7 +1297,7 @@
     "875/125 mg comp",
     "500/125 mg comp",
     "1 g/200 mg/20 ml vial IV (reconstituido)",
-    "2 g/200 mg vial IV"
+    "2 g/200 mg/20 ml vial IV (reconstituido; diluir en 100 ml)"
    ],
    "regimens": [
     {
@@ -1317,7 +1317,7 @@
     },
     {
      "indication": "Fractura abierta grado III",
-     "presentation": "2 g/200 mg vial IV",
+     "presentation": "2 g/200 mg/20 ml vial IV (reconstituido; diluir en 100 ml)",
      "route": "IV en 100 ml SSF (30-40 min)",
      "dose": "2 g/200 mg",
      "type": "IV"
@@ -1649,12 +1649,12 @@
    "folder": "Digestivo",
    "presentations": [
     "20 mg cáps",
-    "40 mg vial IV"
+    "40 mg/100 ml vial IV (perfusión, reconstituido)"
    ],
    "regimens": [
     {
      "indication": "Profilaxis de úlcera de estrés (paciente grave)",
-     "presentation": "40 mg vial IV",
+     "presentation": "40 mg/100 ml vial IV (perfusión, reconstituido)",
      "route": "IV en 100 ml SSF/SG5% (20-30 min)",
      "dose": "40 mg",
      "frequency": "cada 24 h",
@@ -1662,7 +1662,7 @@
     },
     {
      "indication": "Hemorragia digestiva alta",
-     "presentation": "40 mg vial IV",
+     "presentation": "40 mg/100 ml vial IV (perfusión, reconstituido)",
      "route": "IV en 100 ml SSF/SG5% (5-15 min)",
      "dose": "80 mg en bolo, después 8 mg/h en perfusión",
      "duration": "72 h",
@@ -2387,7 +2387,7 @@
    "folder": "Neurología y psiquiatría › Psiquiatría",
    "presentations": [
     "5 mg y 10 mg comp bucodispersables",
-    "10 mg vial IM"
+    "10 mg/2 ml vial IM (reconstituido, 5 mg/ml)"
    ],
    "regimens": [
     {
@@ -3607,12 +3607,12 @@
    "brands": [],
    "folder": "Sangre y anticoagulación",
    "presentations": [
-    "20 mcg/ml amp IV (uso hospitalario)"
+    "50 mcg/0,5 ml amp IV (uso hospitalario)"
    ],
    "regimens": [
     {
      "indication": "Congelación grave (< 48 h, en hospital)",
-     "presentation": "20 mcg/ml amp IV (uso hospitalario)",
+     "presentation": "50 mcg/0,5 ml amp IV (uso hospitalario)",
      "route": "Perfusión IV",
      "dose": "0,5-2 ng/kg/min",
      "frequency": "6 h al día",
@@ -4055,7 +4055,7 @@
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
     "0,25% amp 10 ml (25 mg/10 ml)",
-    "0,5% amp"
+    "0,5% amp 10 ml (50 mg/10 ml)"
    ],
    "regimens": [
     {
@@ -7580,7 +7580,7 @@
    "folder": "Sueros y electrolitos",
    "presentations": [
     "600 mg cáps (8 mEq)",
-    "2 mEq/ml amp"
+    "2 mEq/ml amp 10 ml (20 mEq/10 ml)"
    ],
    "regimens": [
     {
@@ -7595,7 +7595,7 @@
     },
     {
      "indication": "Hipopotasemia (urgencias)",
-     "presentation": "2 mEq/ml amp",
+     "presentation": "2 mEq/ml amp 10 ml (20 mEq/10 ml)",
      "route": "IV diluido",
      "dose": "10-20 mEq/h",
      "frequency": "",
