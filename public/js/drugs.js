@@ -1106,7 +1106,7 @@ function renderPres() {
   if (rd) {
     const groups = presByGroup(view);
     list.classList.toggle('grouped', groups.length > 0);
-    // La vía se indica siempre, también si solo hay una (v1.26.1)
+    // v1.47.0: las vías inyectables (IV, IM, SC…) van juntas en «Inyectable»; títulos solo si hay más de una vía o forma
     // v1.39.1: dentro de cada vía, por forma (jarabes, comprimidos, sobres…) y de menor a mayor dosis; el subtítulo
     // de la forma solo sale si en esa vía hay más de una
     list.replaceChildren(...groups.map((g) => {
@@ -1115,9 +1115,11 @@ function renderPres() {
       const ci = subs0.findIndex((x) => x.label === 'Comprimidos'), ki = subs0.findIndex((x) => x.label === 'Cápsulas');
       const subs = ci >= 0 && ki >= 0 ? subs0.filter((_, i) => i !== ki).map((x, i) => (i === ci ? { label: 'Comprimidos y cápsulas',
         items: [...x.items, ...subs0[ki].items].map((p, j) => ({ p, j, a: presAmount(p) })).sort((u, v) => u.a - v.a || u.j - v.j).map((u) => u.p) } : x)) : subs0;
-      return el('div', { class: 'pres-group' }, el('div', { class: 'pres-glabel' }, g.group),
+      // v1.47.0: con una sola vía y una sola forma (p. ej. solo ampollas) no hay títulos: los chips ya lo dicen
+      const bare = groups.length === 1 && subs.length === 1;
+      return el('div', { class: 'pres-group' }, bare ? null : el('div', { class: 'pres-glabel' }, g.group),
         // v1.39.2: el subtítulo de la forma sale siempre que se sabe (p. ej. Rectal → Supositorios)
-        ...(subs.length > 1 || (subs[0] && subs[0].label !== 'Otras')
+        ...(!bare && (subs.length > 1 || (subs[0] && subs[0].label !== 'Otras'))
           ? subs.map((sg) => el('div', { class: 'pres-sub' }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items))))
           : [el('div', { class: 'pres-gitems' }, ...chips(subs[0]?.items || g.items))]));
     }));
@@ -1471,10 +1473,14 @@ function calcAction(a) {
   else if (a === 'mode:bolo' || a === 'mode:perf') doseMode = a.slice(5);
   else calcOpen = !calcOpen;
   refreshCalc(d);
-  if (calcOpen !== was) requestAnimationFrame(() => {
+  if (calcOpen && (calcOpen !== was || !/^(tab|mode):/.test(a))) requestAnimationFrame(() => {
+    // v1.47.0: al abrir la calculadora se sube hasta las pestañas: el peso queda a la vista (y luego se queda fijo arriba)
     const tabs = $('#drug-tabs');
     const sc = $('#drug-scroll');
-    if (tabs && sc && tabs.offsetTop < sc.scrollTop + 4) sc.scrollTop = Math.max(0, tabs.offsetTop - 8);
+    if (tabs && sc && !tabs.classList.contains('hidden')) {
+      const y = tabs.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 8;
+      if (y < sc.scrollTop) sc.scrollTop = Math.max(0, y);
+    }
     const inp = $('#drug-calc .dc-weight input');
     if (calcOpen && inp && !validKg(kg) && matchMedia('(pointer: fine)').matches) inp.focus();
   });

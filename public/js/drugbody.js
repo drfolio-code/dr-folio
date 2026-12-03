@@ -655,11 +655,17 @@ export function presSubgroups(items, d = null) {
     .sort((x, y) => x.a - y.a || x.v - y.v || x.i - y.i).map((x) => x.p); // v1.39.5: de menor a mayor dosis (a igual dosis, la normal primero)
   return out.map(({ label, items }) => ({ label, items }));
 }
-/** Presentaciones agrupadas por vía: [{ group, items: [texto] }] en el orden de PRES_GROUPS */
+/**
+ * v1.47.0: una ampolla, un vial o una jeringa es la misma presentación se ponga IV, IM o SC: para verlas, todas las vías
+ * inyectables van juntas en «Inyectable» (como el Chuletario). presGroup sigue dando la vía (la usa la calculadora).
+ */
+const PAREN = new Set(['Intravenosa (IV)', 'IV / IM', 'IV / SC', 'IV / IM / SC', 'Intramuscular (IM)', 'IM / SC', 'Subcutánea (SC)', 'Inyectable', 'Infiltración', 'Intraarticular']);
+export const presGroupView = (g) => (PAREN.has(g) ? 'Inyectable' : g);
+/** Presentaciones agrupadas por vía para verlas: [{ group, items: [texto] }] en el orden de PRES_GROUPS */
 export function presByGroup(d) {
   const m = new Map();
   for (const p of arr(d?.presentations)) {
-    const g = presGroup(d, p);
+    const g = presGroupView(presGroup(d, p));
     if (!m.has(g)) m.set(g, []);
     m.get(g).push(p);
   }

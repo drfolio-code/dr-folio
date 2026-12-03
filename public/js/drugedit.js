@@ -5,7 +5,7 @@ import { store } from './store.js';
 import { el, norm } from './util.js';
 import { toast, modal, confirm, undoToast } from './ui.js';
 import { icon } from './icons.js';
-import { lineOf, mergeList, presBrandsOf, profOf, tablesOf, presInfoOf, presGroup, presKind, presSubgroups, PRES_GROUPS, FORM_LABELS } from './drugbody.js';
+import { lineOf, mergeList, presBrandsOf, profOf, tablesOf, presInfoOf, presGroup, presGroupView, presKind, presSubgroups, PRES_GROUPS, FORM_LABELS } from './drugbody.js';
 import { saveFile, compressImage, fileUrl } from './files.js';
 import { FLUIDS, typeSlug } from './chuletario.js';
 import { liveTags, tagChip, newTag, EXAMPLES } from './drugtags.js';
@@ -123,7 +123,7 @@ export async function editPres(id, { addNew = false } = {}) {
   const mk = (p = '', b = [], g = '', f = '') => ({ key: ++seq, p, b, g, f, orig: p });
   const rows = (d.presentations || []).map((p) => { const o = presInfoOf(d, p); return mk(p, [...presBrandsOf(d, p)], o.g, o.f); });
   let openKey = null, q = '';
-  const kindOf = (row) => ({ g: row.g || presGroup({ ...d, presInfo: [] }, row.p), f: row.f || presKind(row.p).label });
+  const kindOf = (row) => ({ g: presGroupView(row.g || presGroup({ ...d, presInfo: [] }, row.p)), f: row.f || presKind(row.p).label });
   const box = el('div', { class: 'pres-ed', 'data-own-enter': '1' });
   const search = el('input', { type: 'search', class: 'pres-ed-q', placeholder: 'Buscar presentación o marca', autocomplete: 'off', 'aria-label': 'Buscar presentación' });
   search.addEventListener('input', () => { q = norm(search.value).trim(); render(); });
