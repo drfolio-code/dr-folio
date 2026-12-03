@@ -2275,9 +2275,31 @@ ul.pf-eqref { margin: 8px 0 0; padding: 10px 12px 10px 28px; border: 1px solid v
 
 /* v1.54.0: vía de cada fila en una etiqueta neutra (sin colores ni leyenda) */
 .pres-chip .pc-conc { font-weight: 500; color: var(--muted); font-size: .9em; }
-.reg-rt { display: inline-block; min-width: 3.4em; margin-right: 8px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px;
+.reg-rt { --rc: var(--muted); display: inline-block; min-width: 3.4em; margin-right: 8px; padding: 0 6px; border: 1px solid color-mix(in srgb, var(--rc) 45%, transparent); border-radius: 6px;
+  background: color-mix(in srgb, var(--rc) 13%, transparent);
   font-size: .68em; line-height: 1.7; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; text-align: center;
-  color: var(--muted); vertical-align: .15em; white-space: nowrap; }
+  color: var(--rc); vertical-align: .15em; white-space: nowrap; }
+/* v1.55.0: un color por vía (sin leyenda): IV rojo · perfusión morado · IM naranja · SC marrón · IN turquesa · oral verde · inhalada azul · rectal/vaginal rosa · tópicas gris */
+.reg-rt.rt-IV, .reg-rt.rt-IO { --rc: #c62828; }
+.reg-rt.rt-PERF { --rc: #7b3fc4; }
+.reg-rt.rt-IM { --rc: #d4570f; }
+.reg-rt.rt-SC { --rc: #9a6a00; }
+.reg-rt.rt-IN { --rc: #0b8293; }
+.reg-rt.rt-VO, .reg-rt.rt-SL { --rc: #2e7d32; }
+.reg-rt.rt-INH, .reg-rt.rt-NEB { --rc: #1f5fd1; }
+.reg-rt.rt-REC, .reg-rt.rt-VAG { --rc: #c2185b; }
+.reg-rt.rt-TOP, .reg-rt.rt-OFT, .reg-rt.rt-OT, .reg-rt.rt-TD { --rc: #5b6b78; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) .reg-rt.rt-IV, :root:not([data-theme=light]) .reg-rt.rt-IO { --rc: #ff7a72; }
+  :root:not([data-theme=light]) .reg-rt.rt-PERF { --rc: #c4a1ff; }
+  :root:not([data-theme=light]) .reg-rt.rt-IM { --rc: #ffa463; }
+  :root:not([data-theme=light]) .reg-rt.rt-SC { --rc: #e3b54a; }
+  :root:not([data-theme=light]) .reg-rt.rt-IN { --rc: #4fd1e0; }
+  :root:not([data-theme=light]) .reg-rt.rt-VO, :root:not([data-theme=light]) .reg-rt.rt-SL { --rc: #7fd685; }
+  :root:not([data-theme=light]) .reg-rt.rt-INH, :root:not([data-theme=light]) .reg-rt.rt-NEB { --rc: #86aefc; }
+  :root:not([data-theme=light]) .reg-rt.rt-REC, :root:not([data-theme=light]) .reg-rt.rt-VAG { --rc: #f48fb8; }
+  :root:not([data-theme=light]) .reg-rt.rt-TOP, :root:not([data-theme=light]) .reg-rt.rt-OFT, :root:not([data-theme=light]) .reg-rt.rt-OT, :root:not([data-theme=light]) .reg-rt.rt-TD { --rc: #a9b6c0; }
+}
 .dc-sh .reg-rt { font-size: 11px; margin-left: 8px; }
 #drug-wrap .reading-regs .regg > .reg.reg-simple { border-left: 0; padding: 6px 0; margin-top: 2px; }
 #drug-wrap .reading-regs .regg > .reg.reg-simple + .reg.reg-simple { border-top: 1px dashed var(--border); }

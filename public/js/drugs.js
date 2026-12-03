@@ -1248,12 +1248,15 @@ function regGroupView(name, g) {
 function catBlocks(name, items) {
   return catOrder(items).map(({ r, c }) => regView(name, r, c));
 }
-/** v1.54.0: etiqueta corta de la vía de una pauta ({ t: texto, n: nombre completo }) */
-const RT_SHORT = { IV: 'Bolo IV', IO: 'IO', PERF: 'Perfusión', IM: 'IM', SC: 'SC', IN: 'IN', VO: 'VO', SL: 'SL', REC: 'Rectal', INH: 'Inhalada', NEB: 'Nebulizada', TOP: 'Tópica', OFT: 'Oftálmica', OT: 'Ótica', VAG: 'Vaginal', TD: 'Parche' };
-function routeTag(c) {
-  if (c.rk === 'OTRA') { const t = str(c.label).trim(); return t ? { t: t.length > 12 ? `${t.slice(0, 11)}…` : t, n: t } : null; }
-  return { t: RT_SHORT[c.rk] || c.rk, n: c.rk === 'IV' ? 'Bolo intravenoso' : c.rk === 'PERF' ? 'Perfusión IV continua' : RT[c.rk]?.name || c.rk };
+/** v1.54.0: etiqueta corta de la vía de una pauta ({ t: texto, n: nombre completo, k: clave de color }).
+ *  v1.55.0: en la ficha IV = «IV» (sin «Bolo»); en la pestaña Dosis (`dose`) «Bolo IV». Color por vía (.rt-CLAVE), sin leyenda. */
+const RT_SHORT = { IV: 'IV', IO: 'IO', PERF: 'Perfusión', IM: 'IM', SC: 'SC', IN: 'IN', VO: 'VO', SL: 'SL', REC: 'Rectal', INH: 'Inhalada', NEB: 'Nebulizada', TOP: 'Tópica', OFT: 'Oftálmica', OT: 'Ótica', VAG: 'Vaginal', TD: 'Parche' };
+function routeTag(c, { dose = false } = {}) {
+  if (c.rk === 'OTRA') { const t = str(c.label).replace(dose ? /^$/ : /\bbolos?\b\s*/gi, '').trim(); return t ? { t: t.length > 12 ? `${t.slice(0, 11)}…` : t, n: t, k: 'OTRA' } : null; }
+  const t = dose && c.rk === 'IV' ? 'Bolo IV' : RT_SHORT[c.rk] || c.rk;
+  return { t, n: c.rk === 'IV' ? (dose ? 'Bolo intravenoso' : 'Intravenosa') : c.rk === 'PERF' ? 'Perfusión IV continua' : RT[c.rk]?.name || c.rk, k: c.rk };
 }
+const rtTag = (tag, extra = '') => el('span', { class: `reg-rt rt-${tag.k}${extra}`, title: tag.n }, tag.t);
 /** Lo que la vía de la pauta añade a la etiqueta («IV lenta» → «lenta»; «Intranasal (atomizador)» → «atomizador») */
 const ROUTE_WORDS = /^(bolo|iv|ev|intravenosa?|io|intraosea?|im|intramuscular|sc|subcutanea?|in|intranasal|nasal|vo|oral|sl|sublingual|perfusion|continua|rectal|nebulizad[ao]|inhalad[ao]|topica?|via|por)$/;
 function routeExtra(route) {
@@ -1291,7 +1294,6 @@ function regView(name, r, cat = regCat(r)) {
   const gen = !!sc && str(r.text).trim() === calcText(sc);
   const main = gen ? [calcAmountText(sc), calcFreqText(sc, { all: true }), sc.duration].filter(Boolean).join(' · ') : str(r.text).trim() || [r.dose || perKgTxt, r.freq, r.duration].map((x) => str(x).trim()).filter(Boolean).join(' · ') || calcDesc(normCalc(r.calc)) || route;
   const brands = r.pres ? presBrandsOf(dd, r.pres) : [];
-  // la vía en la fila (bolos): «IV:»; lo que la vía de la pauta añade («lenta», «(atomizador)») va debajo en gris
   // v1.54.0: la vía va en la etiqueta de la fila; debajo, en gris, solo lo que añade («lenta», «atomizador»)
   const tag = routeTag(cat);
   const extra = routeExtra(route);
@@ -1305,7 +1307,7 @@ function regView(name, r, cat = regCat(r)) {
     el('div', { class: 'reg-body' },
       note ? el('div', { class: 'reg-note' }, note) : null,
       el('div', { class: 'reg-main' },
-        tag ? el('span', { class: 'reg-rt', title: tag.n }, tag.t) : null,
+        tag ? rtTag(tag) : null,
         el('span', { class: 'reg-text' }, markMax(main || line))),
       max ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
       tabLine,
@@ -1608,10 +1610,10 @@ function renderCalc(d) {
     g.items.push(y);
   }
   const curG = groups.find((g) => g.items.includes(cur));
-  const viaOf = (y) => [routeTag(regCat(y.r))?.t || viaLabel(y.r), routeTag(regCat(y.r)) ? str(y.r.note).trim() : '', calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ') || 'Pauta';
+  const viaOf = (y) => [routeTag(regCat(y.r), { dose: true })?.t || viaLabel(y.r), routeTag(regCat(y.r), { dose: true }) ? str(y.r.note).trim() : '', calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ') || 'Pauta';
   // 1 · Indicación (v1.53.0: con una sola vía, la vía va aquí con su color y no hay paso «Vía»)
   const oneVia = curG.items.length === 1;
-  const viaPill = (y) => el('span', { class: 'reg-rt' }, viaOf(y));
+  const viaPill = (y) => { const tg = routeTag(regCat(y.r), { dose: true }); return el('span', { class: `reg-rt rt-${tg?.k || 'OTRA'}` }, viaOf(y)); };
   rows.push(stepRow(++n, 'Indicación', groups.length > 1 ? '' : curG.title,
     groups.length > 1 ? choose(groups.map((g) => ({ v: g.k, label: g.title, on: g === curG })), (k) => {
       const g = groups.find((x) => x.k === k);
