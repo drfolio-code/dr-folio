@@ -27,8 +27,8 @@ export function parseAmount(text) {
   if (!m) return null;
   return { v: parseNum(m[1]), unit: unitKey(m[2]) === 'u' ? 'ui' : unitKey(m[2]) };
 }
-const CONC_RE = /(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\s*(?:\/\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|ug|g)\s*)?\/\s*(\d+(?:[.,]\d+)?)?\s*m[lL]\b/i;
-const AMT_G = /(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\b(?!\s*\/)/gi;
+const CONC_RE = /(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\s*(?:\/\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|ug|g)\s*)?\/\s*(\d+(?:[.,]\d+)?)?\s*m[lL]\b/i;
+const AMT_G = /(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|ug|g|UI|mEq|mmol)\b(?!\s*\/)/gi;
 const VOL_G = /(?<![\/\d.,])(\d+(?:[.,]\d+)?)\s*m[lL]\b/g;
 const P_CONT = [[/\bamp(olla)?s?\b|\bamp\./, 'ampolla'], [/\bvial(es)?\b/, 'vial'], [/\bjeringas?\b/, 'jeringa'], [/\bplumas?\b/, 'pluma'], [/\bbolsas?\b/, 'bolsa'],
   [/\bautoinyector/, 'autoinyector'], [/\bcarpule/, 'carpule'], [/\bfrascos?\b/, 'frasco']];

@@ -25,6 +25,7 @@ export function presIssues(list = []) {
   const out = [];
   for (const p of list || []) {
     if (!isInjectablePres(p)) continue;
+    if (/\bpluma/.test(deac(p)) && !/\/\s*ml/.test(deac(p))) continue; // v1.54.0: plumas de dosis fija (semaglutida 1 mg): no hace falta el volumen
     const x = presParse(p);
     if (!x) out.push({ p, why: 'unknown' });
     else if (x.noVol || !x.liquid) out.push({ p, why: 'novol' });

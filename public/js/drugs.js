@@ -27,10 +27,11 @@ import {
 } from './drugres.js';
 import { saveFile } from './files.js';
 import { initDrugEdit, editHead, editTags, editPres, editReg, editRegs, editList, editRes, editTables, saveFields, renameInd } from './drugedit.js';
-import { indGroups, indKey, isGeneralInd, regCat, catOrder, VIA_NAMES, ROUTES as RT, groupRouteKey } from './drugind.js';
+import { indGroups, indKey, isGeneralInd, regCat, catOrder, VIA_NAMES, ROUTES as RT } from './drugind.js';
 import { presEquiv, presParse, showUnit, rateLabel, presIssues, ISSUE_TXT, isPerf, perfRateOf, perfCalc, rateIn, rateUnitsFor, fmtHours, DIL_VOLS } from './drugperf.js';
 import { openUnify, unifyWanted, dismissUnify, initUnify } from './drugunify.js';
 import { fileUrl } from './files.js';
+import { runFill, fillPending } from './drugfill.js';
 import { tagOk, tagsOf, tagChip, setProfileFn } from './drugtags.js';
 import {
   parseNum, hasPerKg, fmt, validKg, CALC_UNITS, CALC_PER, CALC_FREQS, normCalc, calcFromReg, calcOf, needsKg, presOptions, pickAmount,
@@ -1124,7 +1125,7 @@ function renderPres() {
         items: [...x.items, ...subs0[ki].items].map((p, j) => ({ p, j, a: presAmount(p) })).sort((u, v) => u.a - v.a || u.j - v.j).map((u) => u.p) } : x)) : subs0;
       // v1.47.0: con una sola vía y una sola forma (p. ej. solo ampollas) no hay títulos: los chips ya lo dicen
       const bare = groups.length === 1 && subs.length === 1;
-      return el('div', { class: `pres-group rt-${groupRouteKey(g.group)}` }, bare ? null : el('div', { class: 'pres-glabel' }, el('span', { class: 'rt-dot', 'aria-hidden': 'true' }), g.group),
+      return el('div', { class: 'pres-group' }, bare ? null : el('div', { class: 'pres-glabel' }, g.group),
         // v1.39.2: el subtítulo de la forma sale siempre que se sabe (p. ej. Rectal → Supositorios)
         ...(!bare && (subs.length > 1 || (subs[0] && subs[0].label !== 'Otras'))
           ? subs.map((sg) => el('div', { class: 'pres-sub' }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items))))
@@ -1140,10 +1141,11 @@ function presLabel(p, name = '', brands = []) {
   const x = presParse(p);
   if (x?.liquid && x.container && x.container !== 'frasco' && x.ml > 0 && x.amount > 0) {
     const u = showUnit(x.unit);
-    const pct = /(\d+(?:[.,]\d+)?)\s*%/.exec(str(p));
+    const pc0 = /(\d+(?:[.,]\d+)?)\s*%/.exec(str(p)); // solo si es la concentración de esta presentación (no «con lidocaína 1%»)
+    const pct = pc0 && x.unit === 'mg' && Math.abs(Number(pc0[1].replace(',', '.')) * 10 - x.perMl) < 0.01 * x.perMl + 1e-9 ? pc0 : null;
     const per = /1 mL = (.+)$/.exec(x.text)?.[1] || `${fmt(x.perMl)} ${u}`;
     const main = x.ml === 1 ? `${fmt(x.amount)} ${u}/mL` : `${fmt(x.amount)} ${u}/${fmt(x.ml)} mL`;
-    const sub = [pct ? `${pct[1]} %` : '', x.ml === 1 ? '' : `${per}/mL`].filter(Boolean).join(' · ');
+    const sub = [pct ? `${pct[1]} %` : '', x.ml === 1 ? '' : `${per}/mL`, /reconstitu/i.test(str(p)) ? 'reconstituido' : ''].filter(Boolean).join(' · ');
     return { main, sub };
   }
   return { main: (name ? presShort(p, name, brands) : str(p)).replace(/(\d)\s*ml\b/gi, '$1 mL'), sub: '' };
@@ -1209,19 +1211,9 @@ function renderRegs() {
   const old = rd && profOf(d) === 'ped' && regs.some((r) => /^Dosis \(Gu[ií]a de Arag[oó]n\)$/.test(str(r.indication).trim()) || str(r.text).length > 160);
   const oldBox = old ? el('p', { class: 'reg-oldguide small' }, icon('triangle-alert'), ' Indicaciones antiguas de la Guía de Aragón. Importa «guia-aragon-indicaciones.json» (Vademécum ⋯ → Importar) para verlas resumidas, con su dosis en la calculadora.') : null;
   const uni = rd ? unifyBanner(d) : null;
-  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(rd ? [routeLegend(regs)] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
+  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
 }
 
-/** v1.53.0: leyenda de colores de las vías de la ficha (solo las que hay; con una sola vía no hace falta) */
-function routeLegend(regs) {
-  const order = ['IV', 'IO', 'IM', 'SC', 'IN', 'VO', 'SL', 'NEB', 'INH', 'REC', 'TOP', 'OFT', 'OT', 'VAG', 'TD', 'OTRA', 'PERF'];
-  const seen = new Map();
-  for (const r of regs) { const c = regCat(r); if (c.rk !== 'OTRA' && !seen.has(c.rk)) seen.set(c.rk, c.label || RT[c.rk].short); }
-  const ks = [...seen.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  if (ks.length < 2) return null;
-  return el('div', { class: 'rt-legend small', 'aria-label': 'Vías de administración' },
-    ...ks.map((k) => el('span', { class: `rt-li rt-${k}`, title: RT[k].name }, el('span', { class: 'rt-dot', 'aria-hidden': 'true' }), el('b', {}, seen.get(k)))));
-}
 /** Lectura (v1.44.0, como el Chuletario): una tarjeta por indicación (aunque sus pautas no estén seguidas) y dentro una
  *  fila por pauta [tipo] vía dosis … [copiar][lápiz]. Antes (v1.24.0) solo se juntaban las seguidas. */
 const groupRegs = (regs) => indGroups(regs);
@@ -1251,21 +1243,25 @@ function regGroupView(name, g) {
     gen ? el('button', { class: 'icon-btn sec-ed regg-ed regg-ed-gen', type: 'button', 'data-ed': `indm:${first}`, title: 'Editar', 'aria-label': 'Editar estas dosis' }, icon('pencil')) : null,
     ...catBlocks(name, g.items));
 }
-/** v1.45.0: dentro de la indicación, un bloque por categoría como el Chuletario: BOLO (IV, IM, IN… cada una en su fila),
- *  otras vías (VO, inhalado…) y PERFUSIÓN al final. La etiqueta de color sale una vez por bloque. */
+/** v1.54.0: dentro de la indicación, una fila por pauta ordenadas por vía (bolo IV, IM, SC, IN, VO… perfusión al final).
+ *  Sin bloques ni colores: cada fila lleva delante una etiqueta corta y neutra con su vía («Bolo IV», «IM», «Perfusión»). */
 function catBlocks(name, items) {
-  const out = [];
-  let cur = null;
-  for (const { r, c } of catOrder(items)) {
-    const k = c.cat === 'other' ? `o:${c.rk}:${c.rk === 'OTRA' ? norm(c.label) : ''}` : c.cat;
-    if (!cur || cur.k !== k) {
-      // v1.53.0: cada vía con su color (leyenda arriba); Bolo = solo IV/IO
-      cur = { k, box: el('div', { class: `regc rt-${c.rk}` }, c.label ? el('span', { class: 'reg-type regc-type' }, c.label) : null) };
-      out.push(cur.box);
-    }
-    cur.box.append(regView(name, r, c));
-  }
-  return out;
+  return catOrder(items).map(({ r, c }) => regView(name, r, c));
+}
+/** v1.54.0: etiqueta corta de la vía de una pauta ({ t: texto, n: nombre completo }) */
+const RT_SHORT = { IV: 'Bolo IV', IO: 'IO', PERF: 'Perfusión', IM: 'IM', SC: 'SC', IN: 'IN', VO: 'VO', SL: 'SL', REC: 'Rectal', INH: 'Inhalada', NEB: 'Nebulizada', TOP: 'Tópica', OFT: 'Oftálmica', OT: 'Ótica', VAG: 'Vaginal', TD: 'Parche' };
+function routeTag(c) {
+  if (c.rk === 'OTRA') { const t = str(c.label).trim(); return t ? { t: t.length > 12 ? `${t.slice(0, 11)}…` : t, n: t } : null; }
+  return { t: RT_SHORT[c.rk] || c.rk, n: c.rk === 'IV' ? 'Bolo intravenoso' : c.rk === 'PERF' ? 'Perfusión IV continua' : RT[c.rk]?.name || c.rk };
+}
+/** Lo que la vía de la pauta añade a la etiqueta («IV lenta» → «lenta»; «Intranasal (atomizador)» → «atomizador») */
+const ROUTE_WORDS = /^(bolo|iv|ev|intravenosa?|io|intraosea?|im|intramuscular|sc|subcutanea?|in|intranasal|nasal|vo|oral|sl|sublingual|perfusion|continua|rectal|nebulizad[ao]|inhalad[ao]|topica?|via|por)$/;
+function routeExtra(route) {
+  const words = str(route).replace(/[()]/g, ' ').split(/[\s,;/·]+/).filter(Boolean);
+  let i = 0;
+  while (i < words.length && ROUTE_WORDS.test(norm(words[i]))) i++;
+  const t = words.slice(i).join(' ').trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : '';
 }
 /** v1.44.0: aviso en la ficha si sus indicaciones se pueden agrupar (Unificar indicaciones) */
 function unifyBanner(d) {
@@ -1296,10 +1292,9 @@ function regView(name, r, cat = regCat(r)) {
   const main = gen ? [calcAmountText(sc), calcFreqText(sc, { all: true }), sc.duration].filter(Boolean).join(' · ') : str(r.text).trim() || [r.dose || perKgTxt, r.freq, r.duration].map((x) => str(x).trim()).filter(Boolean).join(' · ') || calcDesc(normCalc(r.calc)) || route;
   const brands = r.pres ? presBrandsOf(dd, r.pres) : [];
   // la vía en la fila (bolos): «IV:»; lo que la vía de la pauta añade («lenta», «(atomizador)») va debajo en gris
-  const via = cat.via === 'IO' ? 'IO' : ''; // v1.53.0: el bloque ya dice la vía (Bolo IV, IM, Intranasal…); solo se marca IO
-  const nr = norm(route);
-  const extra = route && !(cat.via && (nr === norm(cat.via) || nr === norm(VIA_NAMES[cat.via] || '') || nr === `${norm(cat.via)} bolo` || nr === `bolo ${norm(cat.via)}`))
-    && !(cat.cat === 'perf' && /^perfusion( iv| continua)?$/.test(nr)) && !(cat.cat === 'other' && norm(cat.label) === nr) ? route : '';
+  // v1.54.0: la vía va en la etiqueta de la fila; debajo, en gris, solo lo que añade («lenta», «atomizador»)
+  const tag = routeTag(cat);
+  const extra = routeExtra(route);
   const max = gen ? [sc.maxDose ? `${sc.maxDose}/toma` : '', sc.maxDay ? `${sc.maxDay}/día` : ''].filter(Boolean).join(' · ') : maxText(r, main);
   const meta = [extra, brands.length ? `${r.pres}: ${brands.join(' · ')}` : ''].filter(Boolean);
   const note = str(r.note).trim();
@@ -1310,7 +1305,7 @@ function regView(name, r, cat = regCat(r)) {
     el('div', { class: 'reg-body' },
       note ? el('div', { class: 'reg-note' }, note) : null,
       el('div', { class: 'reg-main' },
-        via ? el('abbr', { class: 'reg-via', title: VIA_NAMES[via] || via }, via) : null, via ? el('span', { class: 'reg-colon' }, ': ') : null,
+        tag ? el('span', { class: 'reg-rt', title: tag.n }, tag.t) : null,
         el('span', { class: 'reg-text' }, markMax(main || line))),
       max ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
       tabLine,
@@ -1613,10 +1608,10 @@ function renderCalc(d) {
     g.items.push(y);
   }
   const curG = groups.find((g) => g.items.includes(cur));
-  const viaOf = (y) => [viaLabel(y.r), calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ') || 'Pauta';
+  const viaOf = (y) => [routeTag(regCat(y.r))?.t || viaLabel(y.r), routeTag(regCat(y.r)) ? str(y.r.note).trim() : '', calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ') || 'Pauta';
   // 1 · Indicación (v1.53.0: con una sola vía, la vía va aquí con su color y no hay paso «Vía»)
   const oneVia = curG.items.length === 1;
-  const viaPill = (y) => { const k = regCat(y.r); return el('span', { class: `rt-pill rt-${k.rk}` }, viaOf(y)); };
+  const viaPill = (y) => el('span', { class: 'reg-rt' }, viaOf(y));
   rows.push(stepRow(++n, 'Indicación', groups.length > 1 ? '' : curG.title,
     groups.length > 1 ? choose(groups.map((g) => ({ v: g.k, label: g.title, on: g === curG })), (k) => {
       const g = groups.find((x) => x.k === k);
@@ -1626,7 +1621,7 @@ function renderCalc(d) {
   // 2 · Vía / tipo (las pautas de esa indicación)
   if (oneVia) rows[rows.length - 1].querySelector('.dc-sh').append(viaPill(cur));
   if (!oneVia) rows.push(stepRow(++n, 'Vía', '',
-    choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : ''), on: y.key === cur.key, cls: `rt-${regCat(y.r).rk}` })), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía')));
+    choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : ''), on: y.key === cur.key})), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía')));
   // 2 · Dosis (v1.39.7): editable como en el Chuletario. Viene la de la guía (o tu predeterminada); se puede escribir
   // otra, usar Mín · Habitual · Máx o el deslizador si hay rango, guardarla como tu predeterminada para esta indicación
   // (★) o volver a la de la guía (↺). Tramos de peso: el tramo; sin edición.
@@ -1758,7 +1753,10 @@ export async function openPresAudit() {
     onOpen: (b, c) => { close = c; },
     body: [
       el('p', {}, `${items.length} ficha(s): ${n('novol')} sin volumen, ${n('nocont')} sin el volumen del envase y ${n('unknown')} que no se entienden.`),
-      el('p', { class: 'muted small' }, 'Con la cantidad y el volumen («500 mg/10 ml amp») la calculadora da los mL del bolo y las ampollas. Abre la ficha → lápiz de «Presentaciones» → flecha → Cantidad y Volumen.'),
+      fillPending() ? el('div', { class: 'pa-fill' },
+        el('button', { class: 'btn primary', type: 'button', onclick: async () => { close?.(); if (await runFill((id) => refreshDrug(id))) setTimeout(() => openPresAudit(), 600); } }, icon('check'), ` Completar ${fillPending()} ficha(s) con datos de CIMA`),
+        el('span', { class: 'muted small' }, 'Volumen de la ficha técnica (AEMPS). Verás la lista antes de aplicar.')) : null,
+      el('p', { class: 'muted small' }, 'Lo que quede no tiene un volumen fijo en CIMA (varios envases, o la ficha no lo dice): complétalo a mano si lo sabes. Abre la ficha → lápiz de «Presentaciones» → flecha → Cantidad y Volumen.'),
       el('div', { class: 'pa-list' }, ...rows)],
     actions: [{ label: 'Cerrar', value: 'ok' }]
   });

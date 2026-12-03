@@ -384,13 +384,13 @@
    ],
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
-    "1% amp (10 mg/ml)",
-    "2% amp (20 mg/ml)"
+    "1% amp 10 ml (100 mg/10 ml)",
+    "2% amp 10 ml (200 mg/10 ml)"
    ],
    "regimens": [
     {
      "indication": "Infiltración local (suturas)",
-     "presentation": "1% amp (10 mg/ml)",
+     "presentation": "1% amp 10 ml (100 mg/10 ml)",
      "route": "Infiltración SC",
      "dose": "según la herida",
      "frequency": "",
@@ -1221,8 +1221,8 @@
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [
-    "40 mg vial",
-    "125 mg vial",
+    "40 mg/2 ml vial (reconstituido)",
+    "125 mg/2 ml vial (reconstituido)",
     "4 mg comp",
     "0,1% crema",
     "0,1% pomada"
@@ -1230,7 +1230,7 @@
    "regimens": [
     {
      "indication": "Crisis asmática grave / anafilaxia (adyuvante)",
-     "presentation": "40 mg vial",
+     "presentation": "40 mg/2 ml vial (reconstituido)",
      "route": "IV o IM",
      "dose": "1-2 mg/kg (habitual 40-80 mg)",
      "frequency": "dosis única, repetir según evolución",
@@ -1296,13 +1296,13 @@
    "presentations": [
     "875/125 mg comp",
     "500/125 mg comp",
-    "1 g/200 mg vial IV",
+    "1 g/200 mg/20 ml vial IV (reconstituido)",
     "2 g/200 mg vial IV"
    ],
    "regimens": [
     {
      "indication": "Infección moderada-grave (vía IV)",
-     "presentation": "1 g/200 mg vial IV",
+     "presentation": "1 g/200 mg/20 ml vial IV (reconstituido)",
      "route": "IV lenta 2-5 min",
      "dose": "1 g/200 mg",
      "frequency": "cada 8 h",
@@ -1310,7 +1310,7 @@
     },
     {
      "indication": "Mordedura humana o animal",
-     "presentation": "1 g/200 mg vial IV",
+     "presentation": "1 g/200 mg/20 ml vial IV (reconstituido)",
      "route": "IV en 100 ml SSF (30-40 min)",
      "dose": "1 g/200 mg",
      "type": "IV"
@@ -1431,14 +1431,14 @@
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
-    "1 g vial IV",
-    "1 g vial IM",
-    "2 g vial IV"
+    "1 g/10 ml vial IV (reconstituido)",
+    "1 g/3,5 ml vial IM (reconstituido con lidocaína 1%)",
+    "2 g/40 ml vial IV (perfusión, reconstituido)"
    ],
    "regimens": [
     {
      "indication": "Infección grave / sospecha de meningitis (prehospitalario según protocolo)",
-     "presentation": "2 g vial IV",
+     "presentation": "2 g/40 ml vial IV (perfusión, reconstituido)",
      "route": "IV o IM",
      "dose": "1-2 g",
      "frequency": "cada 24 h (meningitis 2 g/12 h)",
@@ -1962,12 +1962,12 @@
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [
-    "100 UI/ml pluma SoloStar"
+    "300 UI/3 ml pluma SoloStar (100 UI/ml)"
    ],
    "regimens": [
     {
      "indication": "Inicio de insulina basal en DM2",
-     "presentation": "100 UI/ml pluma SoloStar",
+     "presentation": "300 UI/3 ml pluma SoloStar (100 UI/ml)",
      "route": "SC",
      "dose": "10 UI (o 0,1-0,2 UI/kg)",
      "frequency": "cada 24 h a la misma hora",
@@ -1988,13 +1988,13 @@
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [
-    "1 mg vial + jeringa",
+    "1 mg/1 ml vial + jeringa (reconstituido)",
     "3 mg polvo nasal"
    ],
    "regimens": [
     {
      "indication": "Hipoglucemia grave sin vía",
-     "presentation": "1 mg vial + jeringa",
+     "presentation": "1 mg/1 ml vial + jeringa (reconstituido)",
      "route": "IM o SC",
      "dose": "1 mg",
      "frequency": "dosis única",
@@ -2004,7 +2004,7 @@
     },
     {
      "indication": "Intoxicación por betabloqueantes",
-     "presentation": "1 mg vial + jeringa",
+     "presentation": "1 mg/1 ml vial + jeringa (reconstituido)",
      "route": "IV",
      "dose": "3-10 mg (50-150 mcg/kg)",
      "frequency": "después perfusión",
@@ -4024,13 +4024,13 @@
    ],
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
-    "1% amp",
-    "2% amp"
+    "1% amp 10 ml (100 mg/10 ml)",
+    "2% amp 2 ml (40 mg/2 ml)"
    ],
    "regimens": [
     {
      "indication": "Infiltración o bloqueo",
-     "presentation": "1% amp",
+     "presentation": "1% amp 10 ml (100 mg/10 ml)",
      "route": "Infiltración",
      "dose": "según la zona",
      "frequency": "",
@@ -4054,13 +4054,13 @@
    ],
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
-    "0,25% amp",
+    "0,25% amp 10 ml (25 mg/10 ml)",
     "0,5% amp"
    ],
    "regimens": [
     {
      "indication": "Bloqueo de larga duración",
-     "presentation": "0,25% amp",
+     "presentation": "0,25% amp 10 ml (25 mg/10 ml)",
      "route": "Infiltración o bloqueo",
      "dose": "según la zona",
      "frequency": "",
@@ -5351,13 +5351,13 @@
    ],
    "folder": "Sangre y anticoagulación",
    "presentations": [
-    "1% (1.000 UI/ml) vial",
-    "5% (5.000 UI/ml) vial"
+    "5.000 UI/5 ml vial (1%, 1.000 UI/ml)",
+    "25.000 UI/5 ml vial (5%, 5.000 UI/ml)"
    ],
    "regimens": [
     {
      "indication": "SCA o TEP (según protocolo)",
-     "presentation": "5% (5.000 UI/ml) vial",
+     "presentation": "25.000 UI/5 ml vial (5%, 5.000 UI/ml)",
      "route": "IV en bolo",
      "dose": "60-80 UI/kg",
      "frequency": "después perfusión según TTPa",
@@ -5797,7 +5797,7 @@
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [
-    "100 mg vial",
+    "100 mg/2 ml vial (reconstituido)",
     "500 mg vial",
     "20 mg comp",
     "1% crema",
@@ -5806,7 +5806,7 @@
    "regimens": [
     {
      "indication": "Crisis asmática grave / anafilaxia (adyuvante)",
-     "presentation": "100 mg vial",
+     "presentation": "100 mg/2 ml vial (reconstituido)",
      "route": "IV",
      "dose": "100-200 mg",
      "frequency": "cada 6 h",
@@ -5816,7 +5816,7 @@
     },
     {
      "indication": "Crisis suprarrenal",
-     "presentation": "100 mg vial",
+     "presentation": "100 mg/2 ml vial (reconstituido)",
      "route": "IV o IM",
      "dose": "100 mg",
      "frequency": "después 50 mg cada 6 h",
@@ -6119,12 +6119,12 @@
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
-    "1.200.000 UI vial"
+    "1.200.000 UI/4,8 ml vial (reconstituido con 4 ml)"
    ],
    "regimens": [
     {
      "indication": "Faringoamigdalitis (mala adherencia) / sífilis precoz",
-     "presentation": "1.200.000 UI vial",
+     "presentation": "1.200.000 UI/4,8 ml vial (reconstituido con 4 ml)",
      "route": "IM",
      "dose": "1,2 MUI (sífilis 2,4 MUI)",
      "frequency": "dosis única",
@@ -6821,7 +6821,7 @@
    "presentations": [
     "20 mg comp",
     "40 mg comp",
-    "40 mg vial IV"
+    "40 mg/10 ml vial IV (reconstituido)"
    ],
    "regimens": [
     {
@@ -6836,7 +6836,7 @@
     },
     {
      "indication": "Hemorragia digestiva alta",
-     "presentation": "40 mg vial IV",
+     "presentation": "40 mg/10 ml vial IV (reconstituido)",
      "route": "IV",
      "dose": "80 mg en bolo",
      "frequency": "después 40 mg cada 12 h",
@@ -7394,12 +7394,12 @@
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [
-    "6 mg/ml pluma"
+    "18 mg/3 ml pluma (6 mg/ml)"
    ],
    "regimens": [
     {
      "indication": "Diabetes tipo 2",
-     "presentation": "6 mg/ml pluma",
+     "presentation": "18 mg/3 ml pluma (6 mg/ml)",
      "route": "SC",
      "dose": "0,6 mg",
      "frequency": "cada 24 h; a la semana 1,2 mg",
@@ -7523,12 +7523,12 @@
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [
-    "100 UI/ml vial"
+    "1.000 UI/10 ml vial (100 UI/ml)"
    ],
    "regimens": [
     {
      "indication": "Cetoacidosis / hiperglucemia grave (urgencias)",
-     "presentation": "100 UI/ml vial",
+     "presentation": "1.000 UI/10 ml vial (100 UI/ml)",
      "route": "Perfusión IV",
      "dose": "0,1 UI/kg/h",
      "frequency": "ajustar según glucemia y K",
@@ -7709,12 +7709,12 @@
    "presentations": [
     "200 mg comp",
     "500 mg comp",
-    "400 mg vial IV"
+    "400 mg/4 ml vial IV (reconstituido, 100 mg/ml)"
    ],
    "regimens": [
     {
      "indication": "Estatus epiléptico (2.ª línea)",
-     "presentation": "400 mg vial IV",
+     "presentation": "400 mg/4 ml vial IV (reconstituido, 100 mg/ml)",
      "route": "IV en 10 min",
      "dose": "20-40 mg/kg",
      "frequency": "dosis única",
@@ -8678,13 +8678,13 @@
    ],
    "folder": "Sangre y anticoagulación",
    "presentations": [
-    "500 UI vial",
-    "1.000 UI vial"
+    "500 UI/20 ml vial (reconstituido)",
+    "1.000 UI/40 ml vial (reconstituido)"
    ],
    "regimens": [
     {
      "indication": "Hemorragia grave con antivitamina K / anti-Xa",
-     "presentation": "500 UI vial",
+     "presentation": "500 UI/20 ml vial (reconstituido)",
      "route": "IV",
      "dose": "25-50 UI/kg",
      "frequency": "dosis única",
@@ -8926,13 +8926,13 @@
    ],
    "folder": "Aparato locomotor",
    "presentations": [
-    "25.000 UI ampolla bebible",
+    "25.000 UI/2,5 ml ampolla bebible",
     "2.000 UI/ml gotas"
    ],
    "regimens": [
     {
      "indication": "Déficit de vitamina D",
-     "presentation": "25.000 UI ampolla bebible",
+     "presentation": "25.000 UI/2,5 ml ampolla bebible",
      "route": "VO",
      "dose": "25.000 UI",
      "frequency": "cada 2-4 semanas",
@@ -9082,14 +9082,14 @@
    ],
    "folder": "Aparato locomotor",
    "presentations": [
-    "6 mg/ml vial",
+    "12 mg/2 ml vial (6 mg/ml)",
     "0,1% crema",
     "0,1% pomada"
    ],
    "regimens": [
     {
      "indication": "Infiltración / corticoide de depósito",
-     "presentation": "6 mg/ml vial",
+     "presentation": "12 mg/2 ml vial (6 mg/ml)",
      "route": "Intraarticular o IM",
      "dose": "3-6 mg",
      "frequency": "dosis única",
@@ -9954,12 +9954,12 @@
    ],
    "folder": "Antídotos",
    "presentations": [
-    "5 g vial"
+    "5 g/200 ml vial (reconstituido)"
    ],
    "regimens": [
     {
      "indication": "Intoxicación por humo de incendio con sospecha de cianuro",
-     "presentation": "5 g vial",
+     "presentation": "5 g/200 ml vial (reconstituido)",
      "route": "IV en 15 min",
      "dose": "5 g (70 mg/kg)",
      "frequency": "repetir 5 g si persiste",

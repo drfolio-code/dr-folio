@@ -2273,26 +2273,15 @@ ul.pf-eqref { margin: 8px 0 0; padding: 10px 12px 10px 28px; border: 1px solid v
 .drug-dose .dc-weight.locked input { background: var(--hover, rgba(0,0,0,.04)); border-style: dashed; cursor: default; }
 .drug-dose .dc-weight.locked .w-step { opacity: .35; pointer-events: none; }
 
-/* v1.53.0: colores por vía de administración (leyenda en Indicaciones, bloques, presentaciones y calculadora) */
-.rt-IV { --rc: #dc2626; } .rt-IO { --rc: #be185d; } .rt-PERF { --rc: #7c3aed; }
-.rt-IM { --rc: #ea580c; } .rt-SC { --rc: #ca8a04; } .rt-IN { --rc: #0891b2; }
-.rt-VO { --rc: #16a34a; } .rt-SL { --rc: #65a30d; } .rt-REC { --rc: #92400e; }
-.rt-INH { --rc: #2563eb; } .rt-NEB { --rc: #4f46e5; } .rt-TOP { --rc: #64748b; }
-.rt-OFT { --rc: #0d9488; } .rt-OT { --rc: #0f766e; } .rt-VAG { --rc: #db2777; } .rt-TD { --rc: #a16207; }
-.rt-INJ { --rc: #b91c1c; } .rt-OTRA { --rc: #6b7280; }
-@media (prefers-color-scheme: dark) {
-  .rt-IV { --rc: #f87171; } .rt-IO { --rc: #f472b6; } .rt-PERF { --rc: #a78bfa; } .rt-IM { --rc: #fb923c; } .rt-SC { --rc: #facc15; }
-  .rt-IN { --rc: #22d3ee; } .rt-VO { --rc: #4ade80; } .rt-SL { --rc: #a3e635; } .rt-REC { --rc: #d6a374; } .rt-INH { --rc: #60a5fa; }
-  .rt-NEB { --rc: #818cf8; } .rt-TOP { --rc: #94a3b8; } .rt-INJ { --rc: #f87171; } .rt-OTRA { --rc: #9ca3af; }
-}
-.rt-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--rc); flex: none; }
-.rt-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; color: var(--muted); }
-.rt-li { display: inline-flex; align-items: center; gap: 5px; }
-.rt-li b { color: var(--rc); font-weight: 800; }
-.regc[class*="rt-"] { border-left-color: var(--rc); }
-.reading-regs .regc[class*="rt-"] .regc-type { background: color-mix(in srgb, var(--rc) 15%, transparent); color: color-mix(in srgb, var(--rc) 80%, var(--text)); }
-.pres-group[class*="rt-"] .pres-glabel { display: flex; align-items: center; gap: 6px; color: color-mix(in srgb, var(--rc) 75%, var(--text)); }
+/* v1.54.0: vía de cada fila en una etiqueta neutra (sin colores ni leyenda) */
 .pres-chip .pc-conc { font-weight: 500; color: var(--muted); font-size: .9em; }
-.rt-pill { display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; line-height: 20px;
-  background: color-mix(in srgb, var(--rc) 15%, transparent); color: color-mix(in srgb, var(--rc) 80%, var(--text)); }
-.dc-chips .chip[class*="rt-"] { border-left: 4px solid var(--rc); }
+.reg-rt { display: inline-block; min-width: 3.4em; margin-right: 8px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px;
+  font-size: .68em; line-height: 1.7; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; text-align: center;
+  color: var(--muted); vertical-align: .15em; white-space: nowrap; }
+.dc-sh .reg-rt { font-size: 11px; margin-left: 8px; }
+#drug-wrap .reading-regs .regg > .reg.reg-simple { border-left: 0; padding: 6px 0; margin-top: 2px; }
+#drug-wrap .reading-regs .regg > .reg.reg-simple + .reg.reg-simple { border-top: 1px dashed var(--border); }
+
+#drug-wrap .reading-regs .regg-gen > .reg:first-of-type .reg-body { padding-right: 30px; }
+
+.presaudit-modal .pa-fill { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:6px 0 10px; }
