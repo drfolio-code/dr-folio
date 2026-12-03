@@ -205,7 +205,7 @@ export function toolbarHtml({ fields = false } = {}) {
     XSEP,
     B(`data-cmd="strikeThrough" ${X}`, ico('strikethrough'), 'Tachado'), B(`data-act="code" ${X}`, ico('code'), 'Código en línea'),
     B(`data-act="color" ${X}`, `${ico('baseline')}<span class="color-bar"></span>`, 'Color del texto'),
-    B(`data-act="size" ${X}`, ico('a-large-small'), 'Tamaño de letra'),
+    B(`data-act="size" ${X}`, ico('a-arrow-up'), 'Tamaño de letra'),
     B(`data-act="case" ${X}`, '<span class="tb-aa" aria-hidden="true">Aa</span>', 'Mayúsculas y minúsculas'),
     XSEP,
     B(`data-cmd="insertOrderedList" ${X}`, ico('list-ordered'), 'Lista numerada'),
@@ -386,7 +386,7 @@ export function createEditor(opts) {
       menu(b, [['left', 'Izquierda', 'justifyLeft'], ['center', 'Centrado', 'justifyCenter'], ['right', 'Derecha', 'justifyRight']]
         .map(([k, label, cmd]) => ({ icon: `align-${k}`, label, onClick: () => { restoreRange(); exec(cmd); changed(); } })));
     } else if (act === 'size') {
-      menu(b, FONT_SIZES.map((f) => ({ icon: 'a-large-small', label: f.label, onClick: () => { restoreRange(); setFontSize(f.v); changed(); } })));
+      menu(b, FONT_SIZES.map((f) => ({ icon: 'a-arrow-up', label: f.label, onClick: () => { restoreRange(); setFontSize(f.v); changed(); } })));
     } else if (act === 'case') {
       // v1.43.0: MAYÚSCULAS · minúsculas · Tipo oración · Tipo Título (sobre la selección; se deshace con Deshacer)
       menu(b, CASES.map(([k, label]) => ({ label, onClick: () => changeCase(k) })));
