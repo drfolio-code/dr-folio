@@ -2048,3 +2048,43 @@ details.dsec > summary { flex-wrap: wrap; row-gap: 6px; }
 details.dsec > summary h3 { min-width: 0; flex: 1 1 7em; overflow-wrap: anywhere; }
 details.dsec > summary > :not(h3) { flex: none; }
 @media (max-width: 379px) { details.dsec > summary { padding: 10px 10px; gap: 6px; } #drug-calc-btn .lbl { display: none; } }
+
+/* ===== v1.44.0: indicaciones agrupadas como el Chuletario: una tarjeta por indicación, una fila por vía/dosis ===== */
+#drug-wrap .reading-regs { gap: 10px; }
+#drug-wrap .reading-regs .regg { padding: 8px 10px 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 12px; background: var(--panel); }
+#drug-wrap .reading-regs .regg:first-child { padding-top: 8px; }
+#drug-wrap .reading-regs .regg:last-child { padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+#drug-wrap .reading-regs .regg-gen { border-left-color: var(--border); }
+.regg-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#drug-wrap .reading-regs .regg-title { flex: 1 1 auto; min-width: 0; padding: 0; font-size: calc(var(--read-size, 18px) * .92); font-weight: 750; overflow-wrap: anywhere; }
+.regg-head .regg-add { min-height: 28px; padding: 0 9px; }
+.regg-head .regg-ed { width: 30px; height: 30px; color: var(--muted); }
+#drug-wrap .reading-regs .regg .reg:first-of-type { margin-top: 4px; }
+.reading-regs .reg-via { font-weight: 700; color: var(--text); margin-right: 6px; font-size: calc(var(--dtxt, 16px) * .92); }
+.reading-regs .reg-note { font-size: 13px; font-weight: 700; color: var(--accent); line-height: 1.3; margin: 1px 0 2px; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { .reading-regs .reg-note { color: #7dd3e6; } }
+.reg-unify { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; border: 1px dashed var(--accent); border-radius: 10px; background: var(--accent-soft); }
+.reg-unify > span { flex: 1 1 12em; min-width: 0; }
+.reg-unify .icon-btn { width: 30px; height: 30px; }
+/* Asistente «Unificar indicaciones» */
+.modal.unify-modal { max-width: 860px; }
+.un-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.un-after { display: flex; flex-direction: column; gap: 8px; }
+.un-g { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 10px; }
+.un-g > input { font-weight: 700; }
+.un-r { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 13px; line-height: 1.3; }
+.un-r .reg-type { margin: 0; font-size: 10.5px; padding: 0 7px; line-height: 18px; }
+.un-note { font-weight: 700; color: var(--accent); }
+/* Editor de la sección: agrupado por indicación */
+.ro-group { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 12px; }
+.ro-ghead { display: flex; align-items: center; gap: 2px; }
+.ro-ghead input { flex: 1; min-width: 0; font-weight: 700; }
+.ro-group .ro-row { padding-left: 8px; border-left: 3px solid var(--tc, var(--border)); border-radius: 0 10px 10px 0; }
+.ro-add { align-self: flex-start; }
+.un-r { padding: 2px 0 2px 8px; border-left: 3px solid var(--tc, var(--border)); }
+.un-r.t-bolo { --tc: #f59e0b; } .un-r.t-perfusion { --tc: #8b5cf6; } .un-r.t-iv { --tc: #ef4444; } .un-r.t-im { --tc: #3b82f6; } .un-r.t-sc { --tc: #14b8a6; }
+.un-r.t-vo, .un-r.t-sl { --tc: #22c55e; } .un-r.t-intranasal { --tc: #ec4899; } .un-r.t-nebulizado, .un-r.t-inhalado { --tc: #06b6d4; } .un-r.t-io { --tc: #b91c1c; }
+/* Botón «Calcular» de la pauta (adulto): el icono a la izquierda y el texto parte de línea a su lado */
+.reading-regs button.reg-calc:not(.ped) { flex-wrap: nowrap; align-items: flex-start; }
+.reading-regs button.reg-calc:not(.ped) .rc-res { flex: 1 1 auto; min-width: 0; }
+.gd-item > summary input[type=checkbox] { width: auto; flex: none; margin: 0; }

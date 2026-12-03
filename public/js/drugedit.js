@@ -11,6 +11,7 @@ import { FLUIDS, typeSlug } from './chuletario.js';
 import { liveTags, tagChip, newTag, EXAMPLES } from './drugtags.js';
 import { normCalc, calcOf, calcFromReg, calcText, calcPlainLine, fmt, parseNum, freqHours, hasPerKg, CALC_UNITS } from './drugped.js';
 import { fixRegIds, resFileIds } from './drugres.js';
+import { indGroups, indKey } from './drugind.js';
 
 let api = null; // { ctx, cur, refresh, regId, write, resEditor, cleanResList, purgeNew }
 export function initDrugEdit(a) { api = a; }
@@ -265,11 +266,13 @@ function regBuild(f, d) {
   const text = c ? calcText(c) : [[dose, freqTxt].filter(Boolean).join(' '), one(f.dur), max].filter(Boolean).join(', ');
   return { c, route, dose, freqTxt, max, text };
 }
-export async function editReg(id, regIdx = null) {
+/** opts.indication (v1.44.0): «＋ Vía o dosis» de una indicación = pauta nueva con ese título */
+export async function editReg(id, regIdx = null, opts = {}) {
   const d = store.drugs.get(id);
   if (!d) return;
   const isNew = regIdx == null;
-  const r = isNew ? { id: api.regId(), indication: '', type: '', text: '', pres: '', route: '', lineAuto: true, line: '' } : clone(d.regimens[regIdx]);
+  const inInd = isNew && !!one(opts.indication);
+  const r = isNew ? { id: api.regId(), indication: one(opts.indication), type: '', text: '', pres: '', route: '', lineAuto: true, line: '' } : clone(d.regimens[regIdx]);
   if (!r) return;
   const name = d.name || '';
   const f = regForm(r);
@@ -277,7 +280,8 @@ export async function editReg(id, regIdx = null) {
   const tables = tablesOf(d).map((t) => ({ id: t.id, title: t.title, on: t.regId === r.id }));
   const preview = el('div', { class: 'line-preview', 'aria-live': 'polite' });
   const warn = el('p', { class: 'rform-warn small hidden' });
-  const regObj = (b) => ({ ...r, indication: one(f.ind), pres: f.pres, route: b.route, type: '', text: f.textManual ? f.text : b.text, calc: b.c || undefined, calcAuto: b.c ? undefined : false,
+  f.note = str(r.note);
+  const regObj = (b) => ({ ...r, indication: one(f.ind), note: one(f.note), pres: f.pres, route: b.route, type: '', text: f.textManual ? f.text : b.text, calc: b.c || undefined, calcAuto: b.c ? undefined : false,
     dose: b.c ? '' : b.dose, freq: b.c ? '' : b.freqTxt, duration: b.c ? '' : one(f.dur), max: b.c ? '' : b.max, lineAuto: f.lineAuto, line: f.line });
   const sync = () => {
     const b = regBuild(f, d);
@@ -347,10 +351,14 @@ export async function editReg(id, regIdx = null) {
   };
   drawFq(); drawDur(); drawMore();
   sync();
-  const res = await sheet(isNew ? 'Nueva indicación' : 'Editar indicación', [
+  // v1.44.0: las indicaciones que ya tiene la ficha, para elegir una y que la pauta vaya dentro
+  const indList = el('datalist', { id: 'reg-ind-dl' }, ...indGroups(d.regimens || []).map((g) => g.title).filter(Boolean).map((t) => el('option', { value: t })));
+  const res = await sheet(inInd ? `Nueva vía o dosis · ${one(opts.indication)}` : isNew ? 'Nueva indicación' : 'Editar indicación', [
     el('div', { class: 'line-box' }, preview, warn),
     el('div', { class: 'rform' },
-      row('Indicación', inp('ind', ph('OMA'), { maxlength: 200 })),
+      row('Indicación', inp('ind', ph('OMA'), { maxlength: 200, list: 'reg-ind-dl' }), indList,
+        inInd ? el('span', { class: 'muted small' }, 'Otra vía o dosis dentro de esta indicación.') : null),
+      row('Detalle (opcional)', inp('note', ph('< 2 años · sin vía · fuera de ficha'), { maxlength: 160 })),
       row('Presentación', presSel),
       row('Dosis', el('div', { class: 'rform-dose' }, num('lo', ph('80')), el('span', { class: 'muted' }, '–'), num('hi', ph('90')), unitSel, perSel)),
       row('Posología', fqBox),
@@ -378,11 +386,18 @@ export async function editReg(id, regIdx = null) {
   const out = { ...regObj(b), text: f.textManual ? one(f.text) : b.text, line: f.lineAuto ? '' : one(f.line), type: (one(f.route) === one(r.route) && r.type) || TYPE_OF_ROUTE[b.route] || r.type || '' };
   delete out.perKg; delete out.perKgUnit;
   if (b.c) delete out.calcAuto; else { delete out.calc; out.calcAuto = false; }
-  for (const k of ['dose', 'freq', 'duration', 'max']) if (!out[k]) delete out[k];
+  for (const k of ['dose', 'freq', 'duration', 'max', 'note']) if (!out[k]) delete out[k];
   const dv = n2(f.def);
   if (b.c && dv && b.c.per !== 'dosis fija' && b.c.per !== 'tramos') out.calcDef = { 0: dv }; else delete out.calcDef;
   const i = regs.findIndex((x) => x.id === r.id);
-  if (i >= 0) regs[i] = out; else regs.push(out);
+  if (i >= 0) regs[i] = out;
+  else {
+    // v1.44.0: la pauta nueva va al final de su indicación (si ya existe), no al final de la ficha
+    const k = indKey(out.indication);
+    let at = -1;
+    regs.forEach((x, j) => { if (k && indKey(x.indication) === k) at = j; });
+    if (at >= 0) regs.splice(at + 1, 0, out); else regs.push(out);
+  }
   const patch = { regimens: regs };
   if (tables.some((t) => t.on !== (tablesOf(cur).find((x) => x.id === t.id)?.regId === r.id))) {
     patch.tables = (cur.tables || []).map((t) => { const x = tables.find((y) => y.id === t.id); if (!x) return t; const n = { ...t }; if (x.on) n.regId = r.id; else if (n.regId === r.id) delete n.regId; return n; });
@@ -391,29 +406,79 @@ export async function editReg(id, regIdx = null) {
 }
 const TYPE_OF_ROUTE = { VO: 'VO', IV: 'IV', IM: 'IM', SC: 'SC', SL: 'SL', Intranasal: 'Intranasal', Nebulizado: 'Nebulizado', Inhalado: 'Inhalado', Rectal: 'Rectal', Tópico: 'Tópico', Transdérmico: 'Transdérmico', 'IM/IV': 'IM', 'IV/IM': 'IV' };
 
-/** Lápiz de la sección Indicaciones: ordenar, quitar o abrir cada una */
+/** Lápiz de la sección Indicaciones (v1.44.0): agrupado por indicación como la ficha. Renombrar una indicación cambia
+ *  todas sus pautas; flechas para ordenar indicaciones y, dentro, sus vías/dosis; «＋ Vía o dosis» y «＋ Indicación». */
 export async function editRegs(id) {
   const d = store.drugs.get(id);
   if (!d) return;
-  const regs = clone(d.regimens || []);
+  const groups = indGroups(clone(d.regimens || [])).map((g) => ({ title: g.title, orig: g.title, items: g.items }));
   const box = el('div', { class: 'regs-order' });
   let openIdx = null;
-  const render = () => box.replaceChildren(...(regs.length ? regs.map((r, i) => el('div', { class: `ro-row reg t-${typeSlug(r.type || '')}` },
-    el('div', { class: 'ro-txt' }, el('b', {}, r.indication || `Indicación ${i + 1}`), el('span', { class: 'muted small' }, ` ${[r.type, str(r.text).slice(0, 70)].filter(Boolean).join(' · ')}`)),
-    i > 0 ? el('button', { class: 'icon-btn', type: 'button', title: 'Subir', 'aria-label': 'Subir', onclick: () => { [regs[i - 1], regs[i]] = [regs[i], regs[i - 1]]; render(); } }, icon('arrow-up')) : null,
-    i < regs.length - 1 ? el('button', { class: 'icon-btn', type: 'button', title: 'Bajar', 'aria-label': 'Bajar', onclick: () => { [regs[i + 1], regs[i]] = [regs[i], regs[i + 1]]; render(); } }, icon('arrow-down')) : null,
-    el('button', { class: 'icon-btn', type: 'button', title: 'Editar', 'aria-label': 'Editar esta indicación', onclick: (e) => { openIdx = r.id; e.currentTarget.closest('.modal').querySelector('.modal-foot .btn.primary').click(); } }, icon('pencil')),
-    el('button', { class: 'icon-btn', type: 'button', title: 'Quitar', 'aria-label': 'Quitar esta indicación', onclick: () => { regs.splice(i, 1); render(); } }, icon('trash-2'))))
-    : [el('p', { class: 'muted small' }, 'Sin indicaciones.')]));
+  const submit = (e) => e.currentTarget.closest('.modal').querySelector('.modal-foot .btn.primary').click();
+  const ib = (ic, label, onclick) => el('button', { class: 'icon-btn', type: 'button', title: label, 'aria-label': label, onclick }, icon(ic));
+  const swap = (a, i, j) => { [a[i], a[j]] = [a[j], a[i]]; render(); };
+  const render = () => box.replaceChildren(...(groups.length ? groups.map((g, gi) => {
+    const name = el('input', { type: 'text', value: g.title, placeholder: 'Indicación', maxlength: 200, 'aria-label': 'Nombre de la indicación' });
+    name.addEventListener('input', () => { g.title = name.value; });
+    return el('div', { class: 'ro-group' },
+      el('div', { class: 'ro-ghead' }, name,
+        gi > 0 ? ib('arrow-up', 'Subir la indicación', () => swap(groups, gi, gi - 1)) : null,
+        gi < groups.length - 1 ? ib('arrow-down', 'Bajar la indicación', () => swap(groups, gi, gi + 1)) : null),
+      ...g.items.map((r, i) => el('div', { class: `ro-row reg t-${typeSlug(r.type || '')}` },
+        el('div', { class: 'ro-txt' }, el('b', {}, [r.type || r.route || 'Pauta', str(r.note).trim()].filter(Boolean).join(' · ')), el('span', { class: 'muted small' }, ` ${str(r.text || r.dose).slice(0, 70)}`)),
+        i > 0 ? ib('arrow-up', 'Subir', () => swap(g.items, i, i - 1)) : null,
+        i < g.items.length - 1 ? ib('arrow-down', 'Bajar', () => swap(g.items, i, i + 1)) : null,
+        ib('pencil', 'Editar esta vía o dosis', (e) => { openIdx = r.id; submit(e); }),
+        ib('trash-2', 'Quitar esta vía o dosis', () => { g.items.splice(i, 1); if (!g.items.length) groups.splice(gi, 1); render(); }))),
+      el('button', { class: 'btn sm ro-add', type: 'button', onclick: (e) => { openIdx = `__add:${gi}`; submit(e); } }, '＋ Vía o dosis'));
+  }) : [el('p', { class: 'muted small' }, 'Sin indicaciones.')]));
   render();
-  const res = await sheet('Indicaciones', [el('p', { class: 'muted small' }, 'Ordena con las flechas, quita las que sobren o toca el lápiz para editar una.'), box,
-    el('button', { class: 'btn sm', type: 'button', onclick: (e) => { openIdx = '__new'; e.currentTarget.closest('.modal').querySelector('.modal-foot .btn.primary').click(); } }, '＋ Añadir indicación')]);
+  const res = await sheet('Indicaciones', [el('p', { class: 'muted small' }, 'Cambia el nombre de una indicación (se cambia en todas sus vías y dosis), ordénalas con las flechas o toca el lápiz para editar una.'), box,
+    el('button', { class: 'btn sm', type: 'button', onclick: (e) => { openIdx = '__new'; submit(e); } }, '＋ Indicación')]);
   if (res !== 'ok') return;
   const cur = store.drugs.get(id);
+  const regs = groups.flatMap((g) => g.items.map((r) => renamed(r, one(g.title) || g.orig)));
   const changed = JSON.stringify(regs) !== JSON.stringify(cur.regimens || []);
   if (changed) saveFields(id, { regimens: regs, ...((cur.resources || []).length ? { resources: fixRegIds(cur.resources, regs) } : {}) });
+  const after = changed ? regs : (cur.regimens || []);
   if (openIdx === '__new') editReg(id, null);
-  else if (openIdx) { const k = regs.findIndex((x) => x.id === openIdx); if (k >= 0) editReg(id, k); }
+  else if (openIdx?.startsWith('__add:')) { const g = groups[Number(openIdx.slice(6))]; if (g) editReg(id, null, { indication: one(g.title) || g.orig }); }
+  else if (openIdx) { const k = after.findIndex((x) => x.id === openIdx); if (k >= 0) setTimeout(() => editReg(id, k), changed ? 50 : 0); }
+}
+/** Pauta con otro título (guarda el de antes en `indOrig` para que importar otra vez no la repita) */
+function renamed(r, title) {
+  if (one(r.indication) === title) return r;
+  const out = { ...r, indication: title };
+  if (!r.indOrig && one(r.indication)) out.indOrig = r.indication;
+  return out;
+}
+/** v1.44.0: lápiz del título de una indicación en la ficha: renombrarla (todas sus vías y dosis a la vez) */
+export async function renameInd(id, regId) {
+  const d = store.drugs.get(id);
+  const r0 = d && (d.regimens || []).find((x) => x.id === regId);
+  if (!r0) return;
+  const k = indKey(r0.indication);
+  const items = (d.regimens || []).filter((x) => indKey(x.indication) === k);
+  const inp = el('input', { type: 'text', value: str(r0.indication), maxlength: 200, 'aria-label': 'Nombre de la indicación' });
+  const others = indGroups(d.regimens || []).filter((g) => g.key !== k).map((g) => g.title);
+  const res = await sheet('Renombrar indicación', [
+    el('label', { class: 'rf' }, 'Nombre', inp),
+    el('p', { class: 'muted small' }, `Se cambia en ${items.length === 1 ? 'su vía o dosis' : `sus ${items.length} vías o dosis`}: ${items.map((x) => x.type || x.route || 'pauta').join(' · ')}.`),
+    others.length ? el('p', { class: 'muted small' }, 'Si le pones el nombre de otra indicación de la ficha, se juntan.') : null
+  ], { onSave: () => { if (!one(inp.value)) { toast('Escribe el nombre', 'error'); return false; } return true; } });
+  if (res !== 'ok') return;
+  const cur = store.drugs.get(id);
+  if (!cur) return;
+  const title = one(inp.value);
+  if (title === one(r0.indication)) return;
+  let regs = (cur.regimens || []).map((x) => (indKey(x.indication) === k ? renamed(x, title) : x));
+  // si se junta con otra, sus pautas quedan seguidas (en el sitio de la primera)
+  const nk = indKey(title);
+  const at = regs.findIndex((x) => indKey(x.indication) === nk);
+  const mine = regs.filter((x) => indKey(x.indication) === nk);
+  regs = regs.filter((x) => indKey(x.indication) !== nk);
+  regs.splice(at, 0, ...mine);
+  saveFields(id, { regimens: regs }, `Indicación renombrada: ${title} ✓`);
 }
 
 // ====================== Listas: observaciones, contraindicaciones, sueros y compatibilidad ======================

@@ -30,7 +30,7 @@ import { icon, iconOr } from './icons.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc } from './drugs.js';
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, openUnify } from './drugs.js';
 import { mergeResources, resFileIds } from './drugres.js';
 import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName } from './drugreorg.js';
 import { liveTags, tagFilter, setTagFilter, toggleTagFilter, tagChip, manageTags, migrateDrugTags } from './drugtags.js';
@@ -168,6 +168,7 @@ const TREES = {
       { icon: 'file-up', label: folderId ? 'Importar fichas aquí (JSON)…' : 'Importar fichas (JSON)…', onClick: () => importDrugs(folderId) },
       !folderId ? { icon: 'folder-plus', label: 'Carpetas estándar (iguales en adulto y pediátrico)…', onClick: () => createStdFolders({ render: () => { renderList(); renderSidebar(); } }, drugProfile()) } : null,
       drugProfile() === 'ped' ? null : { icon: 'combine', label: 'Unir fichas repetidas (mismo principio activo)…', onClick: () => mergeDuplicates() },
+      !folderId ? { icon: 'list', label: 'Unificar indicaciones (como el Chuletario)…', onClick: () => openUnify() } : null,
       { icon: 'tag', label: 'Etiquetas…', onClick: () => openTagAdmin() },
       !folderId && drugProfile() !== 'ped' ? { icon: 'folder-input', label: 'Reorganizar carpetas por grupo terapéutico…', onClick: () => runReorg() } : null],
     txt: {

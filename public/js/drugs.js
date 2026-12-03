@@ -15,7 +15,7 @@ import { sanitize } from './editor.js';
 import { addQuota, budget, buildBackup } from './backup.js';
 import {
   REG_FIELDS, genLine, lineOf, regSummary, drugMatches, byName, liveDrugs, drugKey, drugByName,
-  drugBodyOf, loadDrugBody, writeDrug, deleteDrugDocs, parseDrugImport, mergeList, regKey, hasDetail, EXTRA_LISTS, presBrandsOf,
+  drugBodyOf, loadDrugBody, writeDrug, deleteDrugDocs, parseDrugImport, mergeList, regKey, regKeySet, hasDetail, EXTRA_LISTS, presBrandsOf,
   baseKey, drugByBase, withForm, duplicateGroups, mergeGroupLight, mergePres, presByGroup,
   DEFAULT_TAGS, scopeTagId, profOf, scopesToTags, tagIdsByName, drugProfile, setDrugProfile, profileView, tablesOf, presGroup, presSubgroups, presSplit, presInfoOf, presAmount
 } from './drugbody.js';
@@ -26,7 +26,9 @@ import {
   RES_KINDS, kindIcon, cleanUrl, domainOf, guessKind, normResource, mergeResources, fixRegIds, folderResources, byKind, resLine, isPdfRes, resFileIds
 } from './drugres.js';
 import { saveFile } from './files.js';
-import { initDrugEdit, editHead, editTags, editPres, editReg, editRegs, editList, editRes, editTables, saveFields } from './drugedit.js';
+import { initDrugEdit, editHead, editTags, editPres, editReg, editRegs, editList, editRes, editTables, saveFields, renameInd } from './drugedit.js';
+import { indGroups, indKey, isGeneralInd } from './drugind.js';
+import { openUnify, unifyWanted, dismissUnify, initUnify } from './drugunify.js';
 import { fileUrl } from './files.js';
 import { tagOk, tagsOf, tagChip, setProfileFn } from './drugtags.js';
 import {
@@ -344,7 +346,7 @@ function planImport(items) {
       for (const f of EXTRA_LISTS) a[f] = mergeList(a[f], it[f])[0];
       a.presBrands = [...(a.presBrands || []), ...(it.presBrands || [])];
       if (!a.source?.text && !a.source?.url) a.source = it.source;
-      const keys = new Set(a.regimens.map(regKey));
+      const keys = regKeySet(a.regimens);
       a.regimens.push(...it.regimens.filter((r) => !keys.has(regKey(r))));
       if (!a.notes && it.notes) { a.notes = it.notes; a.notesHtml = it.notesHtml; }
       a.resources = mergeResources(a.resources, it.resources)[0];
@@ -364,7 +366,7 @@ function planImport(items) {
     const [brands, nb] = mergeList(d.brands, it.brands);
     const presentations = mergePres(d.presentations, it.presentations);
     const np = presentations.length - (d.presentations || []).length;
-    const keys = new Set((d.regimens || []).map(regKey));
+    const keys = regKeySet(d.regimens);
     const newRegs = it.regimens.filter((r) => !keys.has(regKey(r)));
     const notes = !(d.bodyAt > 0) && it.notes.trim() ? it.notes : '';
     const ex = completeExtras(d, it);
@@ -542,7 +544,7 @@ function importTags(cur, it, batch, merge) {
 }
 
 /** v1.40.0: ¿las indicaciones de una ficha son distintas de las del archivo? (indicación, texto, dosis y cálculo) */
-const regSig = (r) => `${regKey(r)}|${JSON.stringify(normCalc(r?.calc) || null)}`;
+const regSig = (r) => `${regKey({ ...r, indication: r.indOrig || r.indication })}|${JSON.stringify(normCalc(r?.calc) || null)}`;
 function regsDiffer(a, b) {
   const x = (a || []).map(regSig).sort().join('\n'), y = (b || []).map(regSig).sort().join('\n');
   return x !== y;
@@ -584,7 +586,7 @@ async function guideRefresh(list) {
     if (g.pres) { light.presentations = [...g.it.presentations]; light.presBrands = (g.it.presBrands || []).map((e) => ({ p: e.p, b: [...e.b] })); }
     const regs = (d.regimens || []).filter((r) => !OLD_FILLER.test(str(r.text)));
     if (regs.length !== (d.regimens || []).length) {
-      const keys = new Set(regs.map(regKey));
+      const keys = regKeySet(regs);
       light.regimens = [...regs, ...g.it.regimens.filter((r) => !keys.has(regKey(r)) && !OLD_FILLER.test(str(r.text)))];
     }
     const body = g.notes && d.bodyAt > 0 ? (g.it.notesHtml ? bodyFrom(g.it, g.it.notes) : { html: '', text: '' }) : null;
@@ -633,6 +635,7 @@ async function importTables(items) {
 // ====================== Unir fichas del mismo principio activo (v1.24.0) ======================
 export const duplicateCount = () => (store.loaded.drugs ? duplicateGroups().length : 0);
 const escHtml = (t) => str(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export { openUnify };
 export async function mergeDuplicates() {
   const groups = duplicateGroups();
   if (!groups.length) { toast('No hay fichas repetidas: cada principio activo tiene una sola ficha ✓', 'ok'); return; }
@@ -803,11 +806,14 @@ function sectionEdit(ed, add) {
   saveSoon.flush();
   if (!reading) setReading(true); // «Editar todo» abierto: se guarda y se vuelve a lectura antes
   if (add === 'regs') return editReg(id, null);
+  // v1.44.0: «＋» de una indicación = otra vía o dosis con ese título; lápiz del título = renombrar todas sus pautas
+  if (add?.startsWith('ind:')) { const r = (d.regimens || []).find((x) => x.id === add.slice(4)); return editReg(id, null, { indication: r?.indication || '' }); }
   if (add === 'pres') return editPres(id, { addNew: true });
   if (add) ed = add; // v1.36.0: «＋» de una sección vacía = su editor
   if (ed === 'head') return editHead(id);
   if (ed === 'tags') return editTags(id);
   if (ed === 'regs') return editRegs(id);
+  if (ed.startsWith('ind:')) return renameInd(id, ed.slice(4));
   if (ed.startsWith('reg:')) { const i = (d.regimens || []).findIndex((r) => r.id === ed.slice(4)); return i >= 0 ? editReg(id, i) : null; }
   if (ed === 'pres') return editPres(id);
   if (['obs', 'observations', 'contraindications', 'compat'].includes(ed)) return editList(id, ed);
@@ -1161,22 +1167,13 @@ function renderRegs() {
   // v1.42.1: ficha pediátrica con las indicaciones antiguas de la Guía de Aragón (párrafos): aviso para importar las nuevas
   const old = rd && profOf(d) === 'ped' && regs.some((r) => /^Dosis \(Gu[ií]a de Arag[oó]n\)$/.test(str(r.indication).trim()) || str(r.text).length > 160);
   const oldBox = old ? el('p', { class: 'reg-oldguide small' }, icon('triangle-alert'), ' Indicaciones antiguas de la Guía de Aragón. Importa «guia-aragon-indicaciones.json» (Vademécum ⋯ → Importar) para verlas resumidas, con su dosis en la calculadora.') : null;
-  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
+  const uni = rd ? unifyBanner(d) : null;
+  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
 }
 
-/** Lectura (v1.24.0): las indicaciones seguidas con el mismo título se agrupan y cada pauta es UNA fila
- *  [tipo] dosis … [copiar]. La línea del informe ya no se pinta (repetía nombre + presentación + dosis):
- *  es lo que copia el botón y se ve al dejar el ratón encima. */
-function groupRegs(regs) {
-  const out = [];
-  for (const r of regs) {
-    const k = norm(r.indication || '').trim();
-    const last = out[out.length - 1];
-    if (last && k && last.k === k) last.items.push(r);
-    else out.push({ k, title: r.indication || '', items: [r] });
-  }
-  return out;
-}
+/** Lectura (v1.44.0, como el Chuletario): una tarjeta por indicación (aunque sus pautas no estén seguidas) y dentro una
+ *  fila por pauta [tipo] vía dosis … [copiar][lápiz]. Antes (v1.24.0) solo se juntaban las seguidas. */
+const groupRegs = (regs) => indGroups(regs);
 /** «IV lenta diluida…» → IV · «Intranasal con MAD» → Intranasal · «IM en el muslo» → IM */
 function routeType(route) {
   const r = str(route).trim();
@@ -1186,10 +1183,30 @@ function routeType(route) {
   for (let n = Math.min(3, w.length); n >= 1; n--) { const t = regType(w.slice(0, n).join(' ')); if (t) return t; }
   return '';
 }
+/** v1.44.0: etiqueta corta de la pauta para la calculadora: «Perfusión» · «IM · sin vía» */
+function viaLabel(r) {
+  const type = r.type || '';
+  const route = str(r.route).trim();
+  const chip = type || (route.length <= 14 ? route : routeType(route) || route.split(/[\s(/,]+/)[0]);
+  return [chip, str(r.note).trim()].filter(Boolean).join(' · ');
+}
 function regGroupView(name, g) {
-  return el('div', { class: 'regg' },
-    g.title && !/^(general|dosis \(gu[ií]a de arag[oó]n\))$/i.test(g.title.trim()) ? el('div', { class: 'regg-title' }, g.title) : null, // v1.42.1: la dosis general no es una indicación: sin título
+  const gen = !g.title || isGeneralInd(g.title); // v1.42.1: la dosis general no es una indicación: sin título
+  const first = g.items[0]?.id || '';
+  return el('div', { class: `regg ${gen ? 'regg-gen' : ''}`, 'data-ind': g.key },
+    gen ? null : el('div', { class: 'regg-head' },
+      el('div', { class: 'regg-title' }, g.title),
+      el('button', { class: 'btn sm sec-add regg-add', type: 'button', 'data-add': `ind:${first}`, title: `Añadir otra vía o dosis a «${g.title}»`, 'aria-label': `Añadir otra vía o dosis a «${g.title}»` }, '＋'),
+      el('button', { class: 'icon-btn sec-ed regg-ed', type: 'button', 'data-ed': `ind:${first}`, title: `Renombrar «${g.title}»`, 'aria-label': `Renombrar «${g.title}»` }, icon('pencil'))),
     ...g.items.map((r) => regView(name, r)));
+}
+/** v1.44.0: aviso en la ficha si sus indicaciones se pueden agrupar (Unificar indicaciones) */
+function unifyBanner(d) {
+  if (!d || d.trashed || !unifyWanted(d)) return null;
+  return el('div', { class: 'reg-unify small' }, icon('combine'),
+    el('span', {}, 'Hay indicaciones parecidas que se pueden agrupar (como el Chuletario).'),
+    el('button', { class: 'btn sm', type: 'button', onclick: () => openUnify({ only: d.id }) }, 'Ver propuesta'),
+    el('button', { class: 'icon-btn', type: 'button', title: 'No volver a avisar en esta ficha', 'aria-label': 'No volver a avisar en esta ficha', onclick: () => { dismissUnify(d); renderRegs(); } }, icon('x')));
 }
 /** Pauta en lectura (v1.28.0): [tipo] dosis bien legible, dosis máxima destacada y un botón Copiar grande
  *  que copia la línea de tratamiento completa (lineOf: nombre + presentación + dosis…) */
@@ -1217,10 +1234,13 @@ function regView(name, r) {
   const nr = norm(route), nc = norm(chip);
   const routeSaid = !route || main === route || nr === nc || (nr.includes(nc.slice(0, 6)) && route.split(/\s+/).length <= 2);
   const max = gen ? [sc.maxDose ? `${sc.maxDose}/toma` : '', sc.maxDay ? `${sc.maxDay}/día` : ''].filter(Boolean).join(' · ') : maxText(r, main);
+  // v1.44.0: la vía va en la fila, junto a la etiqueta (si es corta y la etiqueta no la dice ya)
+  const viaIn = !routeSaid && route.length <= 26 ? route : '';
   const meta = [
-    routeSaid ? '' : route,
+    routeSaid || viaIn ? '' : route,
     brands.length ? `${r.pres}: ${brands.join(' · ')}` : ''
   ].filter(Boolean);
+  const note = str(r.note).trim();
   const slug = chip ? typeSlug(type || routeType(route)) : '';
   // v1.39.0: icono de calculadora en cada pauta calculable (abre el asistente con esa indicación) y, con el peso,
   // el resultado con lo habitual en gris: «→ 5,3 ml c/8 h»
@@ -1262,8 +1282,10 @@ function regView(name, r) {
     icon('table'), ' Dosis por tramos: ver tabla por peso') : null;
   return el('div', { class: `reg ${slug ? `t-${slug}` : ''} ${calcOpen && calcs.some((e) => e.key === calcSel.key) ? 'calc-on' : ''}`, 'data-reg': r.id },
     el('div', { class: 'reg-body' },
+      note ? el('div', { class: 'reg-note' }, note) : null,
       el('div', { class: 'reg-main' },
         chip ? el('span', { class: `reg-type ${slug ? `t-${slug}` : ''}` }, chip) : null,
+        viaIn ? el('span', { class: 'reg-via' }, viaIn) : null,
         pedMain ? el('span', { class: 'reg-text' }, ...pedMain) : el('span', { class: 'reg-text' }, markMax(main || line))),
       pedDur,
       max && !pedRow ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
@@ -1520,9 +1542,27 @@ function renderCalc(d) {
   };
   const rows = [];
   let n = 0;
+  // v1.44.0: como en la ficha: 1 Indicación (agrupada) → 2 Vía/tipo → 3 Dosis → 4 Frecuencia → 5 Presentación
+  const groups = [];
+  for (const y of list) {
+    const k = indKey(y.r.indication);
+    let g = groups.find((x) => x.k === k);
+    if (!g) { g = { k, title: str(y.r.indication).trim() || y.label, items: [] }; groups.push(g); }
+    g.items.push(y);
+  }
+  const curG = groups.find((g) => g.items.includes(cur));
   // 1 · Indicación
-  rows.push(stepRow(++n, 'Indicación', list.length > 1 ? '' : cur.label,
-    list.length > 1 ? choose(list.map((y) => ({ v: y.key, label: y.label, on: y.key === cur.key })), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Indicación') : null));
+  rows.push(stepRow(++n, 'Indicación', groups.length > 1 ? '' : curG.title,
+    groups.length > 1 ? choose(groups.map((g) => ({ v: g.k, label: g.title, on: g === curG })), (k) => {
+      const g = groups.find((x) => x.k === k);
+      const same = g.items.find((y) => viaLabel(y.r) === viaLabel(cur.r)) || g.items[0];
+      calcSel = { key: same.key }; refreshCalc(d);
+    }, 'Indicación') : null));
+  // 2 · Vía / tipo (las pautas de esa indicación)
+  const viaOf = (y) => [viaLabel(y.r), calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ') || 'Pauta';
+  rows.push(stepRow(++n, 'Vía', curG.items.length > 1 ? '' : viaOf(cur),
+    curG.items.length > 1 ? choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : ''), on: y.key === cur.key })), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía') : null,
+    curG.items.length > 1 ? '' : 'dc-fixed'));
   // 2 · Dosis (v1.39.7): editable como en el Chuletario. Viene la de la guía (o tu predeterminada); se puede escribir
   // otra, usar Mín · Habitual · Máx o el deslizador si hay rango, guardarla como tu predeterminada para esta indicación
   // (★) o volver a la de la guía (↺). Tramos de peso: el tramo; sin edición.
@@ -1909,6 +1949,7 @@ export function initDrugs(appCtx) {
     e.preventDefault(); e.stopPropagation();
     sectionEdit(b.dataset.ed || '', b.dataset.add || '');
   });
+  initUnify({ flush: () => saveSoon.flush(), refresh: (id) => refreshDrug(id) });
   initDrugEdit({
     ctx, regId, genLine, resEditor, cleanResList,
     folderOptions: () => flatFolders(null, DF()),

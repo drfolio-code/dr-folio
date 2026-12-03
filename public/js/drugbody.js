@@ -269,6 +269,9 @@ export function normRegimen(r, id) {
     type: regType(pick(r, 'type', 'tipo', 'etiqueta')) || cut(pick(r, 'type', 'tipo', 'etiqueta'), 30),
     text: str(pick(r, 'text', 'texto', 'dosisTexto', 'dosis_texto', 'posologia', 'posología')).trim().slice(0, 1000)
   };
+  // v1.44.0: lo que precisa la pauta dentro de su indicación («< 2 años», «fuera de ficha»…)
+  const note = cut(pick(r, 'note', 'nota'), 160);
+  if (note) out.note = note;
   // v1.32.0: pauta pediátrica por kg (opcional)
   const pk = cut(pick(r, 'perKg', 'porKg', 'dosisKg', 'dosisPorKg'), 20);
   if (pk) { out.perKg = pk; out.perKgUnit = cut(pick(r, 'perKgUnit', 'unidadKg', 'unidad'), 10) || 'mg'; }
@@ -283,6 +286,10 @@ export function normRegimen(r, id) {
   return Object.values(out).some((v, i) => i > 0 && v && typeof v === 'string') ? out : null;
 }
 export const regKey = (r) => norm([r.indication, r.route, r.dose, r.freq, r.text, r.perKg].map(str).join('|')).replace(/\s+/g, ' ');
+/** v1.44.0: claves con las que una pauta ya existe: también con su título de antes de «Unificar indicaciones» (`indOrig`),
+ *  así importar otra vez la plantilla o la guía no la repite */
+export const regKeys = (r) => [regKey(r), ...(str(r?.indOrig).trim() ? [regKey({ ...r, indication: r.indOrig })] : [])];
+export const regKeySet = (regs) => new Set(arr(regs).flatMap(regKeys));
 
 /**
  * Lee el archivo de importación. Devuelve [{ name, brands, folder: [nombres], presentations, regimens, notes }]
@@ -460,7 +467,7 @@ export function mergeGroupLight(g, newRegId) {
   };
   for (const f of EXTRA_LISTS) light[f] = [...arr(keep[f])];
   const ids = new Set(light.regimens.map((r) => r.id));
-  const keys = new Set(light.regimens.map(regKey));
+  const keys = regKeySet(light.regimens);
   for (const d of g.items.slice(1)) {
     const form = formOf(d.name);
     light.brands = mergeList(light.brands, d.brands)[0];
@@ -476,10 +483,10 @@ export function mergeGroupLight(g, newRegId) {
       const r = { ...r0 };
       const said = norm([r.indication, r.route, r.pres, r.text].map(str).join(' '));
       if (form && !said.includes(norm(form).slice(0, 7))) r.indication = r.indication ? `${r.indication} · ${form}` : form;
-      if (keys.has(regKey(r))) { const same = light.regimens.find((x) => regKey(x) === regKey(r)); if (same && r0.id) regMap[r0.id] = same.id; continue; }
+      if (keys.has(regKey(r))) { const same = light.regimens.find((x) => regKeys(x).includes(regKey(r))); if (same && r0.id) regMap[r0.id] = same.id; continue; }
       if (!r.id || ids.has(r.id)) r.id = newRegId();
       if (r0.id) regMap[r0.id] = r.id;
-      ids.add(r.id); keys.add(regKey(r));
+      ids.add(r.id); regKeys(r).forEach((k) => keys.add(k));
       light.regimens.push(r);
     }
     light.resources = mergeResources(light.resources, d.resources, { regMap })[0];
