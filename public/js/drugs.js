@@ -20,7 +20,7 @@ import {
   DEFAULT_TAGS, scopeTagId, profOf, scopesToTags, tagIdsByName, drugProfile, setDrugProfile, profileView, tablesOf, presGroup, presSubgroups, presSplit, presInfoOf, presAmount
 } from './drugbody.js';
 import {
-  SCOPES, scopeName, FLUIDS, REG_TYPES, regType, typeSlug, parseChuletario, CHULETARIO_SOURCE
+  SCOPES, scopeName, FLUIDS, REG_TYPES, regType, typeSlug
 } from './chuletario.js';
 import {
   RES_KINDS, kindIcon, cleanUrl, domainOf, guessKind, normResource, mergeResources, fixRegIds, folderResources, byKind, resLine, isPdfRes, resFileIds
@@ -176,7 +176,6 @@ export function drugItemMenu(anchor, d, { inList = true } = {}) {
   const here = !inList && curId === d.id;
   menu(anchor, [
     inList ? { icon: 'file-text', label: 'Abrir', onClick: () => openDrug(d.id, { push: true }) } : null,
-    here ? { icon: 'clipboard-paste', label: 'Pegar del Chuletario…', onClick: () => pasteChuletario({ targetId: d.id }) } : null,
     here ? { icon: 'copy', label: 'Copiar ficha entera', onClick: () => { saveSoon.flush(); copyLine(drugAsText(store.drugs.get(d.id))); } } : null,
     here && bodyReady ? { icon: 'list', label: editor.hasTocBlock() ? 'Quitar índice de «Mis notas»' : 'Añadir índice a «Mis notas»', onClick: toggleToc } : null,
     here ? (reading ? { icon: 'square-pen', label: 'Editar todo (formulario completo)', onClick: () => setReading(false) } : { icon: 'book-open', label: 'Terminar de editar', onClick: () => setReading(true) }) : null,
@@ -393,22 +392,8 @@ export function importDrugs(folderId = null) {
 // Plantilla de carpetas (v1.20.0): grupos terapéuticos para Atención Primaria, Urgencias y Rescate en montaña,
 // con un fármaco de ejemplo en cada subcarpeta. Usa la misma importación: no repite ni cambia lo que ya tengas.
 export const TEMPLATE_URL = './plantillas/vademecum-ap-urgencias-montana.json';
-// Versión de la plantilla: al subirla, vuelve a aparecer el aviso «Cargar» en el Vademécum (settings/vademecum, común a todos los dispositivos)
+// v1.43.0: el botón y el aviso «Plantilla de carpetas / Cargar» se eliminaron; la URL la sigue usando la reorganización (drugreorg.js)
 export const TEMPLATE_VERSION = 4; // v4 (v1.25.0): revisada con el Chuletario y fichas técnicas
-export const templateState = () => store.settings?.get('vademecum') || {};
-export const templatePending = () => !!store.loaded.settings && (templateState().templateVersion || 0) < TEMPLATE_VERSION
-  && (templateState().dismissed || 0) < TEMPLATE_VERSION;
-export function dismissTemplate() { put('settings', 'vademecum', { dismissed: TEMPLATE_VERSION, updatedAt: Date.now() }); }
-export async function importTemplate() {
-  let text;
-  try {
-    const r = await fetch(TEMPLATE_URL, { cache: 'no-cache' });
-    if (!r.ok) throw new Error(String(r.status));
-    text = await r.text();
-  } catch { toast('No se pudo descargar la plantilla (¿sin conexión?)', 'error', 5000); return; }
-  runImport(text, 'Plantilla Dr.Folio · Atención Primaria · Urgencias · Montaña', null, { template: true });
-}
-
 async function runImport(text, fileName, folderId, { template = false } = {}) {
   // v1.41.0: archivo «Actualizar presentaciones» (CIMA): solo presentaciones, marcas, vía y forma
   if (!template) { let raw = null; try { raw = JSON.parse(text); } catch { /* lo dice parseDrugImport */ } if (isPresUpdate(raw)) { await runPresUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) fillForm(store.drugs.get(curId)); ctx.renderList(); } }); return; } }
@@ -1285,12 +1270,15 @@ function regView(name, r) {
       calcBtns, tabLine,
       meta.length ? el('div', { class: 'reg-meta' }, meta.join(' · ')) : null,
       r.lineAuto === false && str(r.line).trim() ? el('div', { class: 'reg-meta reg-custom' }, icon('copy'), ` ${str(r.line).trim()}`) : null),
-    ...regResLinks(r),
-    el('button', {
-      class: 'reg-copy big', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`,
-      onclick: (e) => (needW() ? askWeight(calcs[0].key) : copyLine(copyTxt(), e.currentTarget))
-    }, icon('copy'), el('span', {}, 'Copiar')),
-    el('button', { class: 'icon-btn reg-ed sec-ed', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta indicación', 'aria-label': 'Editar esta indicación' }, icon('pencil')));
+    // v1.43.0: Copiar + lápiz (y enlaces de la pauta) en su propia columna a la derecha: nada se monta encima
+    el('div', { class: 'reg-side' },
+      el('div', { class: 'reg-side-top' },
+        el('button', {
+          class: 'reg-copy big', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`,
+          onclick: (e) => (needW() ? askWeight(calcs[0].key) : copyLine(copyTxt(), e.currentTarget))
+        }, icon('copy'), el('span', {}, 'Copiar')),
+        el('button', { class: 'icon-btn reg-ed sec-ed', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta indicación', 'aria-label': 'Editar esta indicación' }, icon('pencil'))),
+      ...regResLinks(r)));
 }
 /** v1.40.1: dosis que usará la calculadora por defecto: «85 mg/kg/día» (☆ si es la tuya); nada en tramos */
 function defDose(c) {
@@ -1995,152 +1983,6 @@ function completeExtras(d, it) {
   if (!d.source?.text && !d.source?.url && (it.source?.text || it.source?.url)) { light.source = { ...it.source }; n++; }
   if ((it.resources || []).length) { const [r, k] = mergeResources(d.resources, it.resources); if (k) { light.resources = r; n += k; } }
   return { light, n };
-}
-
-// ====================== «Pegar del Chuletario» ======================
-/**
- * Pega el texto copiado de una ficha del Chuletario de Urgencias, lo reparte en los campos y muestra una vista previa
- * editable. targetId = ficha abierta (⋯ de la ficha); si no, se busca por nombre o se crea en folderId.
- */
-export async function pasteChuletario({ folderId = null, targetId = null } = {}) {
-  saveSoon.flush();
-  const ta = el('textarea', { rows: 10, class: 'chu-input', placeholder: 'Pega aquí el texto copiado de la ficha (nombre, marca, embarazo, sueros, presentaciones, indicaciones…)', spellcheck: 'false' });
-  const canRead = !!navigator.clipboard?.readText;
-  const ok = await modal({
-    title: 'Pegar del Chuletario',
-    cls: 'chu-modal',
-    body: [
-      el('p', { class: 'muted small' }, 'En chuletariodeurgencias.es abre la ficha del fármaco, selecciona todo su texto, cópialo y pégalo aquí. Después podrás revisarlo antes de guardar.'),
-      canRead ? el('button', { class: 'btn sm', type: 'button', onclick: async () => {
-        try { ta.value = await navigator.clipboard.readText(); } catch { toast('No se pudo leer el portapapeles: mantén pulsado en el recuadro y pega', 'error', 4500); }
-      } }, icon('clipboard-paste'), ' Pegar del portapapeles') : null,
-      ta
-    ],
-    actions: [{ label: 'Cancelar' }, { label: 'Continuar', primary: true, value: true, onClick: () => { if (!ta.value.trim()) { toast('Pega primero el texto de la ficha', 'error'); return false; } return true; } }]
-  });
-  if (!ok) return null;
-  const parsed = parseChuletario(ta.value);
-  const target = targetId ? store.drugs.get(targetId) : null;
-  return previewChuletario(parsed, { target, folderId });
-}
-
-async function previewChuletario(p, { target = null, folderId = null }) {
-  const inp = (value, attrs = {}) => { const x = el('input', { type: 'text', ...attrs }); x.value = value || ''; return x; };
-  const area = (value, rows = 3, attrs = {}) => { const x = el('textarea', { rows, ...attrs }); x.value = value || ''; return x; };
-  const name = inp(p.name, { maxlength: 150, placeholder: 'Principio activo' });
-  const brands = inp(p.brands.join(', '), { placeholder: 'Separados por comas' });
-  const scopes = new Set(target ? DEFAULT_TAGS.map(([k]) => k).filter((k) => (target.tags || []).includes(scopeTagId(k, profOf(target)))) : ['urg']);
-  const scopeRow = el('div', { class: 'chu-scopes' }, ...SCOPES.map(([k, l]) => {
-    const b = el('button', { type: 'button', class: `scope-chip sc-${k} toggle ${scopes.has(k) ? 'on' : ''}`, onclick: () => { if (scopes.has(k)) scopes.delete(k); else scopes.add(k); b.classList.toggle('on', scopes.has(k)); } }, l);
-    return b;
-  }));
-  const fluids = inp(p.fluids.join(', '), { placeholder: 'SSF, SG5 %…' });
-  const pres = area(p.presentations.join('\n'), 2);
-  const obs = area(p.observations.join('\n'), 3);
-  const contra = area(p.contraindications.join('\n'), 2);
-  const compat = area(p.compat.join('\n'), 2);
-  const regs = p.regimens.map((r) => ({ ...r }));
-  const regBox = el('div', { class: 'chu-regs' });
-  const renderRegRows = () => regBox.replaceChildren(...regs.map((r, i) => {
-    const ind = inp(r.indication, { placeholder: 'Indicación' });
-    const type = inp(r.type, { list: 'drug-type-dl', placeholder: 'Tipo', class: 'chu-type' });
-    const text = area(r.text, 2, { placeholder: 'Dosis' });
-    ind.addEventListener('input', () => { r.indication = ind.value; });
-    type.addEventListener('input', () => { r.type = regType(type.value) || type.value.trim(); });
-    text.addEventListener('input', () => { r.text = text.value; });
-    return el('div', { class: `reg chu-reg ${r.type ? `t-${typeSlug(r.type)}` : ''}` },
-      el('div', { class: 'chu-reg-top' }, ind, type,
-        el('button', { class: 'icon-btn', type: 'button', title: 'Quitar', 'aria-label': 'Quitar esta indicación', onclick: () => { regs.splice(i, 1); renderRegRows(); } }, icon('x'))),
-      text);
-  }));
-  renderRegRows();
-  const reviewed = el('input', { type: 'checkbox', checked: true });
-  const mode = { v: 'complete' };
-  const modeBox = el('div', { class: 'chu-mode' });
-  const existing = () => target || drugByName(name.value);
-  const renderMode = () => {
-    const ex = existing();
-    if (!ex) { modeBox.replaceChildren(el('p', { class: 'muted small' }, `Se creará una ficha nueva${folderId ? ` en «${DF().get(folderId)?.name || 'carpeta'}»` : ''}.`)); return; }
-    const radio = (v, title, desc) => el('label', { class: 'bk-mode' },
-      el('input', { type: 'radio', name: 'chumode', value: v, checked: mode.v === v, onchange: () => { mode.v = v; } }),
-      el('span', {}, el('b', {}, title), el('br'), el('span', { class: 'muted small' }, desc)));
-    modeBox.replaceChildren(el('p', { class: 'bk-warn' }, `Ya tienes la ficha «${ex.name}». ¿Qué hago?`),
-      radio('complete', 'Completar', 'Añade lo que falte (marcas, sueros, indicaciones, observaciones…). No borra nada.'),
-      radio('replace', 'Reemplazar', 'Sustituye los datos de la ficha por los pegados. Se conservan carpeta, favorito y «Mis notas».'));
-  };
-  name.addEventListener('input', renderMode);
-  renderMode();
-  const field = (label, x) => el('label', { class: 'chu-f' }, label, x);
-  const go = await modal({
-    title: 'Revisa antes de guardar',
-    cls: 'chu-modal',
-    wide: true,
-    body: [
-      p.warnings.length ? el('p', { class: 'bk-warn' }, `⚠ ${p.warnings.join(' ')}`) : null,
-      el('div', { class: 'chu-grid' }, field('Principio activo', name), field('Nombres comerciales', brands)),
-      el('div', { class: 'chu-f' }, 'Etiquetas (las tuyas se conservan)', scopeRow),
-      field('Sueros compatibles', fluids),
-      field('Presentaciones (una por línea)', pres),
-      el('div', { class: 'chu-f' }, `Indicaciones (${regs.length})`, regBox),
-      field('Observaciones (una por línea)', obs),
-      field('Contraindicaciones (una por línea)', contra),
-      field('Compatibilidad en Y (una por línea)', compat),
-      el('p', { class: 'muted small' }, `Fuente: ${CHULETARIO_SOURCE.text}`),
-      el('label', { class: 'check chu-rev' }, reviewed, el('span', {}, 'Marcar la ficha como ', el('b', {}, '✓ Revisada'))),
-      modeBox
-    ],
-    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: true, onClick: () => { if (!name.value.trim()) { toast('Falta el nombre del fármaco', 'error'); name.focus(); return false; } return true; } }]
-  });
-  if (!go) return null;
-  const lines = (x) => x.value.split('\n').map((v) => v.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const csv = (x) => x.value.split(/[,;]+/).map((v) => v.replace(/[®™]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const data = {
-    name: name.value.replace(/\s+/g, ' ').trim(),
-    brands: csv(brands), presentations: lines(pres), fluids: csv(fluids),
-    regimens: regs.filter((r) => r.indication.trim() || r.text.trim()).map((r) => ({
-      id: regId(), indication: r.indication.trim(), type: r.type || '', text: r.text.trim(),
-      pres: '', route: '', dose: '', freq: '', duration: '', max: '', line: '', lineAuto: true
-    })),
-    observations: lines(obs), contraindications: lines(contra), compat: lines(compat),
-    scopes: SCOPES.map(([k]) => k).filter((k) => scopes.has(k)),
-    source: { ...CHULETARIO_SOURCE }
-  };
-  return saveChuletario(data, { target: existing(), mode: mode.v, reviewed: reviewed.checked, folderId });
-}
-
-function saveChuletario(data, { target, mode, reviewed, folderId }) {
-  const now = Date.now();
-  const rev = { reviewed, reviewedAt: reviewed ? now : null };
-  let id;
-  if (!target) {
-    id = newId('drugs');
-    writeDrug(id, { ...blankDrug({ name: data.name, folderId, now, reviewed }), ...rev, brands: data.brands, presentations: data.presentations, regimens: data.regimens, ...extrasOf(data), importedAt: now });
-    toast(`Ficha «${data.name}» creada ✓`, 'ok');
-  } else {
-    id = target.id;
-    if (curId === id) { saveSoon.flush(); dirtyLight = false; }
-    let light;
-    if (mode === 'replace') {
-      light = { name: data.name || target.name, brands: data.brands, presentations: data.presentations, regimens: data.regimens,
-        fluids: data.fluids, observations: data.observations, contraindications: data.contraindications, compat: data.compat,
-        scopes: data.scopes, source: data.source };
-      if ((target.resources || []).length) light.resources = fixRegIds(target.resources, data.regimens);
-    } else {
-      const keys = new Set((target.regimens || []).map(regKey));
-      light = {
-        brands: mergeList(target.brands, data.brands)[0], presentations: mergeList(target.presentations, data.presentations)[0],
-        regimens: [...(target.regimens || []), ...data.regimens.filter((r) => !keys.has(regKey(r)))],
-        ...completeExtras(target, data).light,
-        scopes: data.scopes
-      };
-    }
-    writeDrug(id, { ...light, ...rev, updatedAt: now, importedAt: now });
-    toast(mode === 'replace' ? 'Ficha reemplazada ✓' : 'Ficha completada ✓', 'ok');
-  }
-  if (curId === id) { fillForm(store.drugs.get(id)); reading = true; renderChrome(); }
-  else openDrug(id, { push: true });
-  ctx.renderList(); ctx.renderSidebar();
-  return id;
 }
 
 // ====================== Enlaces y bibliografía (v1.27.0) ======================

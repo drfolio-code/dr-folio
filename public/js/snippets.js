@@ -3,7 +3,7 @@
 // Campos rellenables dentro del texto:  {edad}   o con opciones   {lado:derecho|izquierdo}
 // Contenido: `html` (formato) + `body` (texto plano para buscar y copiar) + `bh` (ver snipbody.js)
 import { store, put, patch, remove, newId, folderPath, childFolders, descendantIds, flatFolders } from './store.js';
-import { el, $, debounce, norm, shortDate, longDate } from './util.js';
+import { el, $, debounce, norm, shortDate, longDate, setEditedMeta } from './util.js';
 import { toast, modal, confirm, menu, picker } from './ui.js';
 import { icon } from './icons.js';
 import { fitTitle } from './viewport.js';
@@ -579,13 +579,10 @@ function renderChrome(s) {
 
 function renderInfo(s) {
   const nf = parseFields(s.body).size;
-  $('#snip-info').textContent = [
-    `Creado: ${longDate(s.createdAt)}`,
-    `Modificado: ${longDate(s.updatedAt)}`,
+  setEditedMeta($('#snip-info'), { createdAt: s.createdAt, updatedAt: s.updatedAt, extra: [ // v1.43.0: una línea discreta
     `${(s.body || '').length} caracteres`,
     nf ? `${nf} campo(s) a rellenar` : null,
-    s.uses ? `Copiado ${s.uses} veces` : null
-  ].filter(Boolean).join(' · ');
+    s.uses ? `Copiado ${s.uses} veces` : null] });
 }
 
 const saveSoon = debounce(saveNow, 700);

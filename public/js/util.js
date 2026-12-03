@@ -65,6 +65,35 @@ export function shortDate(ms) {
   return yearFmt.format(d);
 }
 export const longDate = (ms) => (ms ? fullFmt.format(new Date(ms)) : '');
+/** v1.43.0: «Editado hace 2 h» · «Editado ayer» · «Editado 12 nov» (una línea discreta) */
+export function editedLabel(ms) {
+  if (!ms) return '';
+  const diff = Date.now() - ms, min = Math.round(diff / 60000);
+  if (min < 1) return 'Editado ahora';
+  if (min < 60) return `Editado hace ${min} min`;
+  if (min < 24 * 60 && new Date(ms).getDate() === new Date().getDate()) return `Editado hace ${Math.floor(min / 60)} h`;
+  const s = shortDate(ms);
+  return s === 'ayer' ? 'Editado ayer' : `Editado ${/^\d{1,2}:/.test(s) ? `hace ${Math.floor(min / 60)} h` : s.replace('.', '')}`;
+}
+/** Pinta en `box` la línea «Editado …»; la fecha completa sale al pasar el ratón (title) o al tocarla */
+export function setEditedMeta(box, { updatedAt, createdAt, extra = [] }) {
+  if (!box) return;
+  const full = [`Creado: ${longDate(createdAt)}`, `Modificado: ${longDate(updatedAt)}`, ...extra].filter(Boolean).join(' · ');
+  const short = editedLabel(updatedAt || createdAt);
+  box.title = full;
+  box.setAttribute('role', 'button');
+  box.tabIndex = 0;
+  box.setAttribute('aria-label', full);
+  const open = box.classList.contains('open');
+  box.textContent = open ? full : short;
+  if (!box.dataset.bound) {
+    box.dataset.bound = '1';
+    const toggle = () => { box.classList.toggle('open'); box.textContent = box.classList.contains('open') ? box.title : box.dataset.short; };
+    box.addEventListener('click', toggle);
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  }
+  box.dataset.short = short;
+}
 
 export function formatBytes(b) {
   if (!b) return '0 KB';

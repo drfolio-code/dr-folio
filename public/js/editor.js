@@ -157,6 +157,38 @@ const SEP = '<span class="sep"></span>';
  *   Texto: tachado, código, color, tamaño · Párrafo: numerada, sangría −/+, alinear, cita · Otros: subíndice, superíndice, quitar formato.
  * Deshacer / rehacer van en la cabecera (como Evernote en el móvil).
  */
+// v1.43.0: «Aa» → mayúsculas / minúsculas
+const CASES = [['upper', 'MAYÚSCULAS'], ['lower', 'minúsculas'], ['sentence', 'Tipo oración'], ['title', 'Tipo Título']];
+const SMALL_WORDS = new Set(['a', 'al', 'de', 'del', 'el', 'la', 'las', 'lo', 'los', 'y', 'e', 'o', 'u', 'en', 'con', 'por', 'para', 'sin', 'un', 'una', 'que', 'se', 'su', 'sus']);
+/** before = texto que va delante de la selección (para saber si empieza frase en «Tipo oración») */
+export function caseText(t, mode, before = '') {
+  if (mode === 'upper') return t.toLocaleUpperCase('es');
+  if (mode === 'lower') return t.toLocaleLowerCase('es');
+  const lo = t.toLocaleLowerCase('es');
+  if (mode === 'sentence') {
+    let start = !before.trim() || /[.!?¡¿…:]\s*$|\n\s*$/.test(before);
+    let out = '';
+    for (const ch of lo) {
+      if (start && /\p{L}/u.test(ch)) { out += ch.toLocaleUpperCase('es'); start = false; continue; }
+      out += ch;
+      if (/[.!?¡¿…\n]/.test(ch)) start = true;
+    }
+    return out;
+  }
+  if (mode === 'title') {
+    let first = !before.trim();
+    const midWord = /\p{L}$/u.test(before);
+    let k = 0;
+    return lo.replace(/\p{L}[\p{L}\p{M}'’]*/gu, (w, off) => {
+      const glued = k++ === 0 && midWord && off === 0;
+      const keep = glued || (!first && SMALL_WORDS.has(w));
+      first = false;
+      return keep ? w : w[0].toLocaleUpperCase('es') + w.slice(1);
+    });
+  }
+  return t;
+}
+
 export function toolbarHtml({ fields = false } = {}) {
   void fields;
   const X = 'class="tb-x"';
@@ -174,6 +206,7 @@ export function toolbarHtml({ fields = false } = {}) {
     B(`data-cmd="strikeThrough" ${X}`, ico('strikethrough'), 'Tachado'), B(`data-act="code" ${X}`, ico('code'), 'Código en línea'),
     B(`data-act="color" ${X}`, `${ico('baseline')}<span class="color-bar"></span>`, 'Color del texto'),
     B(`data-act="size" ${X}`, ico('a-large-small'), 'Tamaño de letra'),
+    B(`data-act="case" ${X}`, '<span class="tb-aa" aria-hidden="true">Aa</span>', 'Mayúsculas y minúsculas'),
     XSEP,
     B(`data-cmd="insertOrderedList" ${X}`, ico('list-ordered'), 'Lista numerada'),
     B(`data-cmd="outdent" ${X}`, ico('indent-decrease'), 'Reducir sangría'), B(`data-cmd="indent" ${X}`, ico('indent-increase'), 'Aumentar sangría'),
@@ -354,6 +387,9 @@ export function createEditor(opts) {
         .map(([k, label, cmd]) => ({ icon: `align-${k}`, label, onClick: () => { restoreRange(); exec(cmd); changed(); } })));
     } else if (act === 'size') {
       menu(b, FONT_SIZES.map((f) => ({ icon: 'a-large-small', label: f.label, onClick: () => { restoreRange(); setFontSize(f.v); changed(); } })));
+    } else if (act === 'case') {
+      // v1.43.0: MAYÚSCULAS · minúsculas · Tipo oración · Tipo Título (sobre la selección; se deshace con Deshacer)
+      menu(b, CASES.map(([k, label]) => ({ label, onClick: () => changeCase(k) })));
     } else if (act === 'code') {
       restoreRange();
       const sel = window.getSelection();
@@ -369,6 +405,67 @@ export function createEditor(opts) {
     } else if (act === 'field') {
       await insertField();
     }
+  }
+  /** Cambia mayúsculas/minúsculas de la selección conservando el formato. Una sola operación de edición
+   *  (insertText si está dentro de un texto; insertHTML del fragmento si abarca varios), así «Deshacer» la revierte. */
+  let caseSteps = null, caseRedo = null;
+  function changeCase(mode) {
+    restoreRange();
+    const sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !content.contains(sel.getRangeAt(0).commonAncestorContainer)) { toast('Selecciona el texto primero'); return; }
+    const range = sel.getRangeAt(0);
+    const sc = range.startContainer;
+    if (sc === range.endContainer && sc.nodeType === 3) {
+      const t = sc.data.slice(range.startOffset, range.endOffset);
+      const before = sc.data.slice(0, range.startOffset);
+      const out = caseText(t, mode, before);
+      if (out === t) return;
+      const off = range.startOffset;
+      exec('insertText', out);
+      // vuelve a seleccionar lo cambiado (para aplicar otro tipo seguido)
+      try {
+        const s2 = window.getSelection(), n = s2.anchorNode;
+        if (n && n.nodeType === 3 && s2.anchorOffset >= out.length) {
+          const r = document.createRange(); r.setStart(n, s2.anchorOffset - out.length); r.setEnd(n, s2.anchorOffset);
+          s2.removeAllRanges(); s2.addRange(r); saveRange();
+        } else if (n === sc) { const r = document.createRange(); r.setStart(sc, off); r.setEnd(sc, off + out.length); s2.removeAllRanges(); s2.addRange(r); saveRange(); }
+      } catch { /* */ }
+      changed();
+      return;
+    }
+    // Varios nodos: se cambia texto a texto (de atrás adelante) con insertText, así no se mezclan párrafos ni títulos.
+    // Son varios pasos de edición: «Deshacer» de la barra los revierte juntos (caseSteps).
+    const parts = [];
+    const w = document.createTreeWalker(range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentNode : range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const n = w.currentNode;
+      if (!range.intersectsNode(n) || n.parentElement?.closest('.sec-copy, .note-toc')) continue;
+      const st = n === range.startContainer ? range.startOffset : 0, en = n === range.endContainer ? range.endOffset : n.data.length;
+      if (en > st) parts.push({ n, st, en, t: n.data.slice(st, en) });
+    }
+    if (!parts.length) return;
+    const joined = parts.map((x) => x.t).join('');
+    const out = caseText(joined, mode, sc.nodeType === 3 ? sc.data.slice(0, range.startOffset) : '');
+    if (out === joined) return;
+    let i = 0;
+    for (const x of parts) {
+      x.o = out.length === joined.length ? out.slice(i, i + x.t.length) : caseText(x.t, mode, i ? 'x' : '');
+      i += x.t.length;
+    }
+    const sel2 = window.getSelection();
+    let steps = 0;
+    for (const x of parts.slice().reverse()) {
+      if (x.o === x.t) continue;
+      const r = document.createRange(); r.setStart(x.n, x.st); r.setEnd(x.n, x.en);
+      sel2.removeAllRanges(); sel2.addRange(r);
+      exec('insertText', x.o); steps++;
+    }
+    try {
+      const f = parts[0], l = parts[parts.length - 1];
+      if (f.n.isConnected && l.n.isConnected) { const r = document.createRange(); r.setStart(f.n, f.st); r.setEnd(l.n, Math.min(l.en, l.n.data.length)); sel2.removeAllRanges(); sel2.addRange(r); saveRange(); }
+    } catch { /* */ }
+    caseSteps = steps > 1 ? { n: steps, html: content.innerHTML } : null;
+    changed();
   }
   function insertDate(withTime) {
     const d = new Date();
@@ -1040,8 +1137,25 @@ export function createEditor(opts) {
     },
     /** Texto plano de toda la nota (para «Copiar nota entera») */
     allText() { return nodesToPlain(content.childNodes); },
-    undo() { if (readOnly) return; content.focus({ preventScroll: true }); exec('undo'); changed(); },
-    redo() { if (readOnly) return; content.focus({ preventScroll: true }); exec('redo'); changed(); },
+    undo() {
+      if (readOnly) return;
+      content.focus({ preventScroll: true });
+      // v1.43.0: un cambio de mayúsculas sobre varios textos son varios pasos: se deshacen juntos
+      const n = caseSteps && caseSteps.html === content.innerHTML ? caseSteps.n : 1;
+      for (let k = 0; k < n; k++) exec('undo');
+      caseRedo = n > 1 ? { n, html: content.innerHTML } : null;
+      caseSteps = null;
+      changed();
+    },
+    redo() {
+      if (readOnly) return;
+      content.focus({ preventScroll: true });
+      const n = caseRedo && caseRedo.html === content.innerHTML ? caseRedo.n : 1;
+      for (let k = 0; k < n; k++) exec('redo');
+      caseSteps = n > 1 ? { n, html: content.innerHTML } : null;
+      caseRedo = null;
+      changed();
+    },
     hasTocBlock() { return !!content.querySelector('.note-toc'); },
     /** Añade el índice al principio o lo quita (opcional). Funciona también en lectura; quien llama guarda. */
     toggleTocBlock() {

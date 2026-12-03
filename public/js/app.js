@@ -7,7 +7,7 @@ import {
 } from './store.js';
 import { compressImage, saveFile, fileUrl, fileBlob, deleteFile, revokeAll } from './files.js';
 import { createEditor, escapeHtml } from './editor.js';
-import { el, $, $$, debounce, norm, shortDate, longDate, formatBytes, download } from './util.js';
+import { el, $, $$, debounce, norm, shortDate, longDate, setEditedMeta, formatBytes, download } from './util.js';
 import { toast, modal, prompt, confirm, menu, picker, colorPicker, modalOpen, initAutoTitles } from './ui.js';
 import {
   initSnippets, newSnippet, openSnippet, closeSnippet, currentSnippet, flushSnippet, onSnippetsChange, pickSnippetText,
@@ -29,8 +29,8 @@ import { legacyNotes, migrateNotes, snippetsToMigrate, migrateSnippets } from '.
 import { icon, iconOr } from './icons.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
-  drugsForView, moveDrugTo, addManyDrugs, importDrugs, importTemplate, templatePending, templateState, dismissTemplate, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  pasteChuletario, scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc } from './drugs.js';
+  drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc } from './drugs.js';
 import { mergeResources, resFileIds } from './drugres.js';
 import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName } from './drugreorg.js';
 import { liveTags, tagFilter, setTagFilter, toggleTagFilter, tagChip, manageTags, migrateDrugTags } from './drugtags.js';
@@ -159,17 +159,14 @@ const TREES = {
     extraActions: (folderId) => [
       el('button', { class: 'btn', type: 'button', onclick: () => addManyDrugs(folderId) }, icon('list-plus'), ' Añadir varios'),
       el('button', { class: 'btn', type: 'button', onclick: () => importDrugs(folderId) }, icon('file-up'), ' Importar'),
-      el('button', { class: 'btn', type: 'button', onclick: () => pasteChuletario({ folderId }) }, icon('clipboard-paste'), ' Pegar del Chuletario'),
-      // Plantilla de carpetas: en la raíz (también en ⋯ y en el aviso de arriba)
+      // v1.43.0: sin «Pegar del Chuletario» ni «Plantilla de carpetas» (eliminados)
       !folderId && drugProfile() === 'ped' && ![...store.drugFolders.values()].some((f) => profOf(f) === 'ped') ? el('button', { class: 'btn', type: 'button', onclick: () => createPedFolders({ render: () => { renderList(); renderSidebar(); } }) }, icon('folder-plus'), ' Carpetas pediátricas') : null,
-      !folderId && drugProfile() !== 'ped' ? el('button', { class: 'btn', type: 'button', onclick: () => importTemplate() }, icon('folder-plus'), ' Plantilla de carpetas') : null],
+    ],
     menuExtra: (folderId) => [
       folderId ? { icon: 'book-open', label: 'Enlaces y bibliografía…', onClick: () => editFolderResources(folderId) } : null,
       { icon: 'list-plus', label: folderId ? 'Añadir varios aquí…' : 'Añadir varios…', onClick: () => addManyDrugs(folderId) },
       { icon: 'file-up', label: folderId ? 'Importar fichas aquí (JSON)…' : 'Importar fichas (JSON)…', onClick: () => importDrugs(folderId) },
-      { icon: 'clipboard-paste', label: 'Pegar del Chuletario…', onClick: () => pasteChuletario({ folderId }) },
       !folderId ? { icon: 'folder-plus', label: 'Carpetas estándar (iguales en adulto y pediátrico)…', onClick: () => createStdFolders({ render: () => { renderList(); renderSidebar(); } }, drugProfile()) } : null,
-      drugProfile() === 'ped' ? null : { icon: 'folder-plus', label: 'Plantilla de carpetas (AP, urgencias, montaña)…', onClick: () => importTemplate() },
       drugProfile() === 'ped' ? null : { icon: 'combine', label: 'Unir fichas repetidas (mismo principio activo)…', onClick: () => mergeDuplicates() },
       { icon: 'tag', label: 'Etiquetas…', onClick: () => openTagAdmin() },
       !folderId && drugProfile() !== 'ped' ? { icon: 'folder-input', label: 'Reorganizar carpetas por grupo terapéutico…', onClick: () => runReorg() } : null],
@@ -492,7 +489,7 @@ function onData(name, changed) {
   } else if (name === 'settings') {
     settingsChanged(); // caducidad del chat
     migrateDrugTags();
-    if (isDrugView()) renderListSoon(); // aviso de la plantilla del Vademécum
+    if (isDrugView()) renderListSoon(); // aviso de la reorganización del Vademécum
   }
 }
 
@@ -1077,8 +1074,6 @@ function createMenu(anchor) {
     { icon: 'notebook-text', label: `Nota${inF(nf)}`, onClick: () => newNote() },
     { icon: 'clipboard-list', label: `Prerredactado${inF(sf)}`, onClick: () => (sec === 'snippets' ? newSnippetHere() : setView({ type: 'snippets', id: null }).then(() => newSnippet())) },
     { icon: 'pill', label: `Fármaco${inF(df)}`, onClick: () => (sec === 'drugs' ? newDrugHere() : setView({ type: 'drugs', id: null }).then(() => newDrug())) },
-    { icon: 'clipboard-paste', label: 'Fármaco desde el Chuletario', onClick: () => (sec === 'drugs' ? pasteChuletario({ folderId: df?.id || null })
-      : setView({ type: 'drugs', id: null }).then(() => pasteChuletario())) },
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
     '-',
     ...(sec === 'notes' ? [folderItem(TREES.notes, nf)] : sec === 'snippets' ? [folderItem(TREES.snippets, sf)] : sec === 'drugs' ? [folderItem(TREES.drugs, df)]
@@ -1858,19 +1853,6 @@ function renderDrugView(box, T) {
           el('button', { class: 'btn primary', type: 'button', onclick: () => runReorg() }, 'Revisar'),
           el('button', { class: 'btn', type: 'button', onclick: () => { dismissReorg(); renderList(); } }, 'Ahora no'))));
     }
-    // Aviso bien visible arriba mientras no se haya cargado (o descartado) la versión actual de la plantilla
-    if (v.type === T.root && !ped && templatePending()) {
-      box.prepend(el('div', { class: 'tpl-banner' },
-        el('span', { class: 'tpl-ico' }, icon('folder-plus')),
-        ...(templateState().templateVersion
-          ? [el('div', { class: 'tpl-txt' }, el('b', {}, 'Vademécum revisado (plantilla v4)'),
-              el('span', {}, 'Dosis de urgencias del Chuletario de Urgencias y contraindicaciones de ficha técnica, con tipo de vía y ámbito. Las fichas que no has tocado se ponen al día; lo que hayas revisado o editado no se cambia.'))]
-          : [el('div', { class: 'tpl-txt' }, el('b', {}, 'Plantilla del Vademécum'),
-              el('span', {}, 'Carpetas por grupos con los fármacos y nombres comerciales principales de Atención Primaria, Urgencias y Rescate en montaña. No borra nada de lo tuyo.'))]),
-        el('div', { class: 'tpl-btns' },
-          el('button', { class: 'btn primary', type: 'button', onclick: () => importTemplate() }, templateState().templateVersion ? 'Actualizar' : 'Cargar'),
-          el('button', { class: 'btn', type: 'button', onclick: () => { dismissTemplate(); renderList(); } }, 'Ahora no'))));
-    }
     box.prepend(profileSwitch());
     return;
   }
@@ -2387,7 +2369,7 @@ function renderNoteChrome() {
   renderRefs();
   renderBacklinks();
   const words = n.words ?? deriveLight(bodyOf(n.id) || {}).words;
-  $('#ed-meta').textContent = `Creada: ${longDate(n.createdAt)} · Modificada: ${longDate(n.updatedAt)} · ${words} palabras`;
+  setEditedMeta($('#ed-meta'), { createdAt: n.createdAt, updatedAt: n.updatedAt, extra: [`${words} palabras`] }); // v1.43.0
 }
 
 // ---------- Modo lectura ----------
