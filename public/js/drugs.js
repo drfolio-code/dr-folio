@@ -27,7 +27,7 @@ import {
 } from './drugres.js';
 import { saveFile } from './files.js';
 import { initDrugEdit, editHead, editTags, editPres, editReg, editRegs, editList, editRes, editTables, saveFields, renameInd } from './drugedit.js';
-import { indGroups, indKey, isGeneralInd, regCat, catOrder, VIA_NAMES } from './drugind.js';
+import { indGroups, indKey, isGeneralInd, regCat, catOrder, VIA_NAMES, ROUTES as RT, groupRouteKey } from './drugind.js';
 import { presEquiv, presParse, showUnit, rateLabel, presIssues, ISSUE_TXT, isPerf, perfRateOf, perfCalc, rateIn, rateUnitsFor, fmtHours, DIL_VOLS } from './drugperf.js';
 import { openUnify, unifyWanted, dismissUnify, initUnify } from './drugunify.js';
 import { fileUrl } from './files.js';
@@ -1078,7 +1078,7 @@ function renderPres() {
   $('#drug-add-pres').classList.toggle('hidden', rd);
   // Lectura: cada presentación con sus marcas debajo (p. ej. 37,5/325 mg comp · Zaldiar · Pazital)
   // v1.26.0: agrupadas por vía de administración (Oral, IV, IM, SC, Inhalada, Tópica…; presGroup en drugbody.js)
-  const chip = (x) => el('span', { class: `pres-chip ${x.b.length ? 'has-brands' : ''}`, title: x.full.join('\n') }, el('span', {}, x.p),
+  const chip = (x) => el('span', { class: `pres-chip ${x.b.length ? 'has-brands' : ''}`, title: x.full.join('\n') }, el('span', {}, x.p, x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
     x.b.length ? el('span', { class: 'pres-brands' }, x.b.join(' · ')) : null);
   /** v1.34.2: «Apiretal 100 mg/ml sol. oral» con la marca Apiretal → «100 mg/ml sol. oral» + Apiretal debajo; las iguales se juntan */
   // v1.39.3: las que juntan varias formas («1 g comp., comp. efervescentes, sobres») se ven separadas, cada una en su
@@ -1095,9 +1095,9 @@ function renderPres() {
     for (const x0 of items) {
       const p = x0, o = origOf.get(x0) || x0;
       const b = presBrandsOf(d, o);
-      // v1.46.0: ampollas, viales y jeringas como el Chuletario: «1 ampolla = 3 mL = 15 mg, 1 mL = 5 mg»
-      const eqv = presParse(p);
-      const shown = eqv?.liquid && eqv.container && eqv.ml > 0 && eqv.container !== 'frasco' ? eqv.text : presShort(p, d.name, b);
+      // v1.53.0: ampollas, viales y jeringas «15 mg/3 mL · 5 mg/mL» (antes «1 ampolla = 3 mL = 15 mg…»)
+      const lbl = presLabel(p, d.name, b);
+      const shown = lbl.main;
       const k = norm(shown).replace(/[.,;:]/g, ' ').replace(/\s+/g, ' ').trim(); // «200 mg, sobres» = «200 mg sobres»
       // v1.40.1: «500 mg comp.» y «500 mg cáps.» → un solo chip «500 mg comp./cáps.» (misma dosis, se da igual)
       const cc = /^(\S+ \S+) (comp|caps)$/.exec(k);
@@ -1106,7 +1106,7 @@ function renderPres() {
         if (prev.k !== k && !prev.both) { prev.both = true; prev.p = `${prev.cc[1]} comp./cáps.`; }
         for (const x of b) if (!prev.b.includes(x)) prev.b.push(x); if (!prev.full.includes(o)) prev.full.push(o); continue;
       }
-      out.push({ k, cc, p: shown, b: [...b], full: [o] });
+      out.push({ k, cc, p: shown, sub: lbl.sub, b: [...b], full: [o] });
     }
     return out.map(chip);
   };
@@ -1124,7 +1124,7 @@ function renderPres() {
         items: [...x.items, ...subs0[ki].items].map((p, j) => ({ p, j, a: presAmount(p) })).sort((u, v) => u.a - v.a || u.j - v.j).map((u) => u.p) } : x)) : subs0;
       // v1.47.0: con una sola vía y una sola forma (p. ej. solo ampollas) no hay títulos: los chips ya lo dicen
       const bare = groups.length === 1 && subs.length === 1;
-      return el('div', { class: 'pres-group' }, bare ? null : el('div', { class: 'pres-glabel' }, g.group),
+      return el('div', { class: `pres-group rt-${groupRouteKey(g.group)}` }, bare ? null : el('div', { class: 'pres-glabel' }, el('span', { class: 'rt-dot', 'aria-hidden': 'true' }), g.group),
         // v1.39.2: el subtítulo de la forma sale siempre que se sabe (p. ej. Rectal → Supositorios)
         ...(!bare && (subs.length > 1 || (subs[0] && subs[0].label !== 'Otras'))
           ? subs.map((sg) => el('div', { class: 'pres-sub' }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items))))
@@ -1133,6 +1133,20 @@ function renderPres() {
   }
   else $('#drug-pres-rows').replaceChildren(...form.pres.map(presRow));
   $('#drug-pres-dl').replaceChildren(...presList().map((p) => el('option', { value: p })));
+}
+/** v1.53.0: nombre simple de una presentación: ampollas, viales y jeringas «15 mg/3 mL» + concentración «5 mg/mL» aparte
+ *  (sin «1 ampolla = …»); el resto como presShort. { main, sub } */
+function presLabel(p, name = '', brands = []) {
+  const x = presParse(p);
+  if (x?.liquid && x.container && x.container !== 'frasco' && x.ml > 0 && x.amount > 0) {
+    const u = showUnit(x.unit);
+    const pct = /(\d+(?:[.,]\d+)?)\s*%/.exec(str(p));
+    const per = /1 mL = (.+)$/.exec(x.text)?.[1] || `${fmt(x.perMl)} ${u}`;
+    const main = x.ml === 1 ? `${fmt(x.amount)} ${u}/mL` : `${fmt(x.amount)} ${u}/${fmt(x.ml)} mL`;
+    const sub = [pct ? `${pct[1]} %` : '', x.ml === 1 ? '' : `${per}/mL`].filter(Boolean).join(' · ');
+    return { main, sub };
+  }
+  return { main: (name ? presShort(p, name, brands) : str(p)).replace(/(\d)\s*ml\b/gi, '$1 mL'), sub: '' };
 }
 /** Texto de una presentación sin el nombre comercial ni el principio activo delante (solo para mostrarla; v1.34.2):
  *  «Apiretal 100 mg/ml sol. oral» (marca Apiretal) → «100 mg/ml sol. oral» · «Paracetamol 650 mg comp.» → «650 mg comp.» */
@@ -1195,9 +1209,19 @@ function renderRegs() {
   const old = rd && profOf(d) === 'ped' && regs.some((r) => /^Dosis \(Gu[ií]a de Arag[oó]n\)$/.test(str(r.indication).trim()) || str(r.text).length > 160);
   const oldBox = old ? el('p', { class: 'reg-oldguide small' }, icon('triangle-alert'), ' Indicaciones antiguas de la Guía de Aragón. Importa «guia-aragon-indicaciones.json» (Vademécum ⋯ → Importar) para verlas resumidas, con su dosis en la calculadora.') : null;
   const uni = rd ? unifyBanner(d) : null;
-  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
+  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(rd ? [routeLegend(regs)] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
 }
 
+/** v1.53.0: leyenda de colores de las vías de la ficha (solo las que hay; con una sola vía no hace falta) */
+function routeLegend(regs) {
+  const order = ['IV', 'IO', 'IM', 'SC', 'IN', 'VO', 'SL', 'NEB', 'INH', 'REC', 'TOP', 'OFT', 'OT', 'VAG', 'TD', 'OTRA', 'PERF'];
+  const seen = new Map();
+  for (const r of regs) { const c = regCat(r); if (c.rk !== 'OTRA' && !seen.has(c.rk)) seen.set(c.rk, c.label || RT[c.rk].short); }
+  const ks = [...seen.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  if (ks.length < 2) return null;
+  return el('div', { class: 'rt-legend small', 'aria-label': 'Vías de administración' },
+    ...ks.map((k) => el('span', { class: `rt-li rt-${k}`, title: RT[k].name }, el('span', { class: 'rt-dot', 'aria-hidden': 'true' }), el('b', {}, seen.get(k)))));
+}
 /** Lectura (v1.44.0, como el Chuletario): una tarjeta por indicación (aunque sus pautas no estén seguidas) y dentro una
  *  fila por pauta [tipo] vía dosis … [copiar][lápiz]. Antes (v1.24.0) solo se juntaban las seguidas. */
 const groupRegs = (regs) => indGroups(regs);
@@ -1233,10 +1257,10 @@ function catBlocks(name, items) {
   const out = [];
   let cur = null;
   for (const { r, c } of catOrder(items)) {
-    const k = c.cat === 'other' ? `o:${norm(c.label)}` : c.cat;
+    const k = c.cat === 'other' ? `o:${c.rk}:${c.rk === 'OTRA' ? norm(c.label) : ''}` : c.cat;
     if (!cur || cur.k !== k) {
-      const slug = c.cat === 'bolo' ? 'bolo' : c.cat === 'perf' ? 'perfusion' : typeSlug(c.label || routeType(r.route));
-      cur = { k, box: el('div', { class: `regc t-${slug}` }, c.label ? el('span', { class: `reg-type regc-type t-${slug}` }, c.label) : null) };
+      // v1.53.0: cada vía con su color (leyenda arriba); Bolo = solo IV/IO
+      cur = { k, box: el('div', { class: `regc rt-${c.rk}` }, c.label ? el('span', { class: 'reg-type regc-type' }, c.label) : null) };
       out.push(cur.box);
     }
     cur.box.append(regView(name, r, c));
@@ -1272,9 +1296,9 @@ function regView(name, r, cat = regCat(r)) {
   const main = gen ? [calcAmountText(sc), calcFreqText(sc, { all: true }), sc.duration].filter(Boolean).join(' · ') : str(r.text).trim() || [r.dose || perKgTxt, r.freq, r.duration].map((x) => str(x).trim()).filter(Boolean).join(' · ') || calcDesc(normCalc(r.calc)) || route;
   const brands = r.pres ? presBrandsOf(dd, r.pres) : [];
   // la vía en la fila (bolos): «IV:»; lo que la vía de la pauta añade («lenta», «(atomizador)») va debajo en gris
-  const via = cat.cat === 'bolo' ? cat.via : '';
+  const via = cat.via === 'IO' ? 'IO' : ''; // v1.53.0: el bloque ya dice la vía (Bolo IV, IM, Intranasal…); solo se marca IO
   const nr = norm(route);
-  const extra = route && !(via && (nr === norm(via) || nr === norm(VIA_NAMES[via] || '')))
+  const extra = route && !(cat.via && (nr === norm(cat.via) || nr === norm(VIA_NAMES[cat.via] || '') || nr === `${norm(cat.via)} bolo` || nr === `bolo ${norm(cat.via)}`))
     && !(cat.cat === 'perf' && /^perfusion( iv| continua)?$/.test(nr)) && !(cat.cat === 'other' && norm(cat.label) === nr) ? route : '';
   const max = gen ? [sc.maxDose ? `${sc.maxDose}/toma` : '', sc.maxDay ? `${sc.maxDay}/día` : ''].filter(Boolean).join(' · ') : maxText(r, main);
   const meta = [extra, brands.length ? `${r.pres}: ${brands.join(' · ')}` : ''].filter(Boolean);
@@ -1444,14 +1468,16 @@ function freqOptions(c) {
  * sel = las elecciones del asistente (solo si es la indicación abierta); sin elecciones, lo habitual.
  */
 /** v1.46.0: bolo (IV, IM, IN, SC, IO) por dosis: como el Chuletario, sin frecuencia */
-const isBolus = (r, c) => regCat(r).cat === 'bolo' && c.per !== 'kg/día' && !isRate(c) && !/\b(vo|oral)\b/i.test(`${str(r.route)} ${str(c.route)}`);
+// v1.53.0: «Bolo» es solo IV/IO, pero IM, SC e intranasal se calculan igual (una dosis, sin frecuencia)
+const isShot = (r) => { const k = regCat(r); return k.cat === 'bolo' || ['IM', 'SC', 'IN'].includes(k.via); };
+const isBolus = (r, c) => isShot(r) && c.per !== 'kg/día' && !isRate(c) && !/\b(vo|oral)\b/i.test(`${str(r.route)} ${str(c.route)}`);
 const bolusCalc = (c) => ({ ...c, freqs: [], freq: null, once: false, maxDay: '' });
 function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
   const { r } = e;
   const bolus = isBolus(r, e.c);
   const c = bolus ? bolusCalc(e.c) : e.c;
   const fo = freqOptions(c);
-  const freq = fo.includes(sel.freq) ? sel.freq : (c.freq ?? null);
+  const freq = fo.includes(sel.freq) ? sel.freq : (c.freq ?? (fo.length === 1 ? fo[0] : null));
   const level = sel.level ?? defaultLevel(c);
   let opts = presOptions(d?.presentations || []).filter((o) => unitOk(o, c));
   const byRoute = opts.filter((o) => routeFits(d, o, r, c));
@@ -1540,7 +1566,7 @@ function renderCalc(d) {
       el('div', { class: 'dc-modes' }), el('div', { class: 'dc-pres-box' }), el('div', { class: 'dc-steps-box' }), el('div', { class: 'dc-out' }), el('div', { class: 'dc-perf' }));
   }
   // Bolos · Perfusiones
-  box.querySelector('.dc-modes').replaceChildren(...(list.length && perfs.length ? [['bolo', list.every((x) => isBolus(x.r, x.c)) ? 'Bolos' : 'Dosis'], ['perf', 'Perfusiones']].map(([m, l]) =>
+  box.querySelector('.dc-modes').replaceChildren(...(list.length && perfs.length ? [['bolo', list.every((x) => isBolus(x.r, x.c) && regCat(x.r).cat === 'bolo') ? 'Bolos IV' : 'Dosis'], ['perf', 'Perfusiones']].map(([m, l]) =>
     el('button', { type: 'button', class: `dc-mode ${doseMode === m ? 'on' : ''}`, 'aria-pressed': String(doseMode === m), 'data-calc': `mode:${m}` }, l)) : []));
   if (doseMode === 'perf') {
     box.querySelector('.dc-wcard').classList.toggle('hidden', !anyKg);
@@ -1587,7 +1613,10 @@ function renderCalc(d) {
     g.items.push(y);
   }
   const curG = groups.find((g) => g.items.includes(cur));
-  // 1 · Indicación
+  const viaOf = (y) => [viaLabel(y.r), calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ') || 'Pauta';
+  // 1 · Indicación (v1.53.0: con una sola vía, la vía va aquí con su color y no hay paso «Vía»)
+  const oneVia = curG.items.length === 1;
+  const viaPill = (y) => { const k = regCat(y.r); return el('span', { class: `rt-pill rt-${k.rk}` }, viaOf(y)); };
   rows.push(stepRow(++n, 'Indicación', groups.length > 1 ? '' : curG.title,
     groups.length > 1 ? choose(groups.map((g) => ({ v: g.k, label: g.title, on: g === curG })), (k) => {
       const g = groups.find((x) => x.k === k);
@@ -1595,10 +1624,9 @@ function renderCalc(d) {
       calcSel = { key: same.key }; refreshCalc(d);
     }, 'Indicación') : null));
   // 2 · Vía / tipo (las pautas de esa indicación)
-  const viaOf = (y) => [viaLabel(y.r), calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ') || 'Pauta';
-  rows.push(stepRow(++n, 'Vía', curG.items.length > 1 ? '' : viaOf(cur),
-    curG.items.length > 1 ? choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : ''), on: y.key === cur.key })), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía') : null,
-    curG.items.length > 1 ? '' : 'dc-fixed'));
+  if (oneVia) rows[rows.length - 1].querySelector('.dc-sh').append(viaPill(cur));
+  if (!oneVia) rows.push(stepRow(++n, 'Vía', '',
+    choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : ''), on: y.key === cur.key, cls: `rt-${regCat(y.r).rk}` })), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía')));
   // 2 · Dosis (v1.39.7): editable como en el Chuletario. Viene la de la guía (o tu predeterminada); se puede escribir
   // otra, usar Mín · Habitual · Máx o el deslizador si hay rango, guardarla como tu predeterminada para esta indicación
   // (★) o volver a la de la guía (↺). Tramos de peso: el tramo; sin edición.
@@ -1615,7 +1643,7 @@ function renderCalc(d) {
     const inp = el('input', { type: 'text', inputmode: 'decimal', class: 'dc-amt', value: fmt(now), maxlength: 8, autocomplete: 'off', 'aria-label': `Dosis en ${perU}` });
     const note = el('span', { class: 'dc-amt-note small' });
     const slider = range ? el('input', { type: 'range', class: 'dc-range', min: String(lo), max: String(hi), step: String((() => { const raw = (hi - lo) / 40; const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= raw) || raw; })()), value: String(Math.min(hi, Math.max(lo, now))), 'aria-label': `Dosis en ${perU}` }) : null;
-    const outTxt = (v) => (v < lo - 1e-9 || v > hi + 1e-9 ? `Fuera de la guía (${guideTxt})` : '');
+    const outTxt = (v) => (v < lo - 1e-9 || v > hi + 1e-9 ? '· fuera de la guía' : '');
     const live = (v, from) => {
       calcSel.level = v;
       val.textContent = `${fmt(v)} ${perU}`;
@@ -1642,23 +1670,49 @@ function renderCalc(d) {
         on: st.level === k || (k === 'usual' && st.level === 'mid' && !c.amount.usual), title: `${fmt(pickAmount(c, k))} ${perU}` })), (k) => set('level', k), 'Dosis') : null,
       slider, tools,
       el('div', { class: 'dc-guide small muted' }, `Guía: ${guideTxt}`, ' ', note), remember);
-    const row = stepRow(++n, 'Dosis', '', ctl);
-    row.querySelector('.dc-sh').append(val);
-    rows.push(row);
+    rows.push(stepRow(++n, 'Dosis', '', ctl)); // v1.53.0: el valor ya está en el campo (no se repite en el título)
   }
   // 3 · Frecuencia (solo las permitidas; la habitual marcada; si la pauta no dice ninguna, se ofrecen todas sin marcar)
   const fo = freqOptions(c);
-  if (st.bolus) rows.push(concRow(d, cur, st, ++n, stepRow));
+  // v1.53.0: la presentación es un paso más (después de la dosis), con nombre simple y su concentración
+  const pr = presStep(d, st, (p) => set('pres', p), c.presPref, ++n, stepRow);
+  if (pr) rows.push(pr); else n--;
+  if (st.bolus) { if (calcSel.showConc || calcSel.conc > 0 || !(st.pres?.kind === 'liq' && st.pres.perMl > 0)) rows.push(concRow(d, cur, st, ++n, stepRow)); }
+  else if (fo.length === 1) rows.push(stepRow(++n, 'Frecuencia', `cada ${fmt(fo[0])} h${c.per === 'kg/día' ? ` · ${fmt(24 / fo[0])} ${24 / fo[0] === 1 ? 'toma' : 'tomas'}/día` : ''}`, null, 'dc-fixed'));
   else if (fo.length) {
     const val = st.freq ? `cada ${fmt(st.freq)} h${c.per === 'kg/día' ? ` · ${fmt(24 / st.freq)} ${24 / st.freq === 1 ? 'toma' : 'tomas'}/día` : ''}` : 'elige';
     rows.push(stepRow(++n, 'Frecuencia', val, choose(fo.map((h) => ({ v: h, label: `c/${fmt(h)} h`, on: h === st.freq, cls: h === c.freq && fo.length > 1 ? 'hab' : '', sub: h === c.freq && fo.length > 1 ? 'habitual' : '' })), (h) => set('freq', h), 'Frecuencia'),
       st.freq ? '' : 'need'));
   } else if (c.once) rows.push(stepRow(++n, 'Frecuencia', 'dosis única', null, 'dc-fixed'));
   else if (isRate(c)) rows.push(stepRow(++n, 'Frecuencia', 'perfusión continua', null, 'dc-fixed'));
-  // v1.45.0: la presentación va arriba, con sus equivalencias (las que encajan con la unidad y la vía; primero la preferida)
-  presBox(box.querySelector('.dc-pres-box'), d, st.opts, st.pres, (p) => set('pres', p), c.presPref);
+  box.querySelector('.dc-pres-box').replaceChildren();
   box.querySelector('.dc-steps-box').replaceChildren(...rows);
   renderOut(d, cur);
+}
+/** v1.53.0: paso «Presentación»: chips (o desplegable) con el nombre simple («15 mg/3 mL»), y debajo la marca y la
+ *  concentración («Dormicum · 5 mg/mL»). En bolos, «Otra concentración» abre el campo para escribirla. */
+function presStep(d, st, onPick, pref, n, stepRow) {
+  const opts = st.opts, pres = st.pres;
+  if (!opts.length) return null;
+  const lab = (o) => presLabel(o.p, d.name, presBrandsOf(d, o.p)).main;
+  let ctl = null;
+  if (opts.length > 1 && opts.length <= 4) ctl = el('div', { class: 'dc-chips' }, ...opts.map((o) => el('button', {
+    type: 'button', class: `chip toggle ${o.p === pres?.p ? 'on' : ''} ${pref && norm(o.p) === norm(pref) ? 'hab' : ''}`, 'aria-pressed': String(o.p === pres?.p), title: o.p, onclick: () => onPick(o.p)
+  }, el('span', { class: 'dc-cl' }, lab(o)), pref && norm(o.p) === norm(pref) ? el('small', {}, 'preferida') : null)));
+  else if (opts.length > 4) {
+    ctl = el('select', { class: 'dc-select', 'aria-label': 'Presentación' }, ...opts.map((o, i) => el('option', { value: String(i) }, lab(o))));
+    ctl.value = String(Math.max(0, opts.findIndex((o) => o.p === pres?.p)));
+    ctl.addEventListener('change', () => onPick(opts[Number(ctl.value)].p));
+  }
+  const brands = pres ? presBrandsOf(d, pres.p) : [];
+  const l = pres ? presLabel(pres.p, d.name, brands) : null;
+  const conc = pres?.kind === 'liq' && pres.perMl > 0 ? (l?.sub || `${fmt(pres.perMl)} ${showUnit(pres.unit)}/mL`) : '';
+  const info = [brands.join(', '), conc].filter(Boolean).join(' · ');
+  const other = st.bolus && conc && !calcSel.showConc && !(calcSel.conc > 0)
+    ? el('button', { class: 'linkbtn small', type: 'button', onclick: () => { calcSel.showConc = true; refreshCalc(d); } }, 'Otra concentración') : null;
+  return stepRow(n, 'Presentación', opts.length === 1 ? lab(opts[0]) : '',
+    el('div', { class: 'dc-dose-ctl' }, ctl, info || other ? el('div', { class: 'dc-guide small muted' }, info, info && other ? ' · ' : '', other) : null),
+    opts.length === 1 ? 'dc-fixed' : '');
 }
 const CONC_UNITS = ['g', 'mg', 'mcg', 'UI', 'mEq'];
 /**
@@ -1681,7 +1735,7 @@ function concRow(d, cur, st, n, stepRow) {
   return stepRow(n, 'Concentración', v0 ? `${fmt(v0)} ${showUnit(u0)}/mL` : 'escríbela',
     el('div', { class: 'dc-dose-ctl' },
       el('div', { class: 'dc-amt-row' }, el('span', { class: 'dc-amt-box' }, inp, sel),
-        own && pres ? el('button', { class: 'btn sm', type: 'button', title: 'Volver a la de la presentación', onclick: () => { delete calcSel.conc; delete calcSel.concU; refreshCalc(d); } }, '↺ Presentación') : null),
+        (own || calcSel.showConc) && pres ? el('button', { class: 'btn sm', type: 'button', title: 'Volver a la de la presentación', onclick: () => { delete calcSel.conc; delete calcSel.concU; delete calcSel.showConc; refreshCalc(d); } }, '↺ Presentación') : null),
       el('div', { class: 'dc-guide small muted' }, pres && !own ? `De ${pres.p}` : own ? 'Escrita a mano' : 'Esta presentación no dice los mL: escribe cuánto fármaco hay en 1 mL para saber el volumen.')),
     v0 ? '' : 'need');
 }
@@ -1782,7 +1836,7 @@ function renderOut(d, cur) {
   const eqp = pr ? presEquiv(pr.p) : null;
   if (x.vol != null && eqp?.container && eqp.ml > 0) {
     const na = Math.round((rate ? x.volR : x.volR) / eqp.ml * 100) / 100;
-    if (!rate) notes.push(el('div', { class: 'dc-note dc-amps' }, `= ${fmt(na)} ${plural(eqp.container, na)} (${eqp.text.split(' · ')[0]})`));
+    if (!rate) notes.push(el('div', { class: 'dc-note dc-amps' }, `= ${fmt(na)} ${plural(eqp.container, na)} de ${presLabel(pr.p).main}`));
   }
   if (x.units?.ok && Math.abs(x.units.diff) >= 0.5) notes.push(el('div', { class: 'dc-note' }, `${unitsLong(x.units)} = ${fmt(x.given)} ${u} (calculado ${fmt(x.perDose)} ${u}, ${x.units.diff > 0 ? '+' : ''}${fmt(x.units.diff)} %)`));
   if (x.units && !x.units.ok) notes.push(el('div', { class: 'dc-warn' }, icon('triangle-alert'), ` No cuadra con ${x.units.form === 'comp' ? `comprimidos${x.units.half ? ' ni medios' : ''}` : x.units.form} de ${x.conc}: serían ${fmt(x.units.exact)} → mejor otra presentación`));
@@ -1806,6 +1860,7 @@ function renderOut(d, cur) {
  */
 function bolusOut(d, r, c, x, conc, pr, tabsRow, auto, check) {
   const u = showUnit(x.unit);
+  const ivb = regCat(r).cat === 'bolo';
   const capped = x.cappedDose;
   const line = calcLine(d.name, r, c, x, kg);
   const route = routeOf(r, c);
@@ -1822,8 +1877,8 @@ function bolusOut(d, r, c, x, conc, pr, tabsRow, auto, check) {
   return [
     el('div', { class: `dc-result dc-bolus ${capped ? 'capped' : ''}` },
       el('div', { class: 'dc-bo-rows' },
-        el('div', { class: 'dc-bo' }, el('span', { class: 'dc-bo-l' }, 'Dosis del bolo a administrar'), el('span', { class: 'dc-bo-v' }, `${fmt(x.perDose)} ${u}`)),
-        el('div', { class: `dc-bo main ${vol ? '' : 'empty'}` }, el('span', { class: 'dc-bo-l' }, 'Volumen del bolo a administrar'),
+        el('div', { class: 'dc-bo' }, el('span', { class: 'dc-bo-l' }, `Dosis ${ivb ? 'del bolo ' : ''}a administrar`), el('span', { class: 'dc-bo-v' }, `${fmt(x.perDose)} ${u}`)),
+        el('div', { class: `dc-bo main ${vol ? '' : 'empty'}` }, el('span', { class: 'dc-bo-l' }, `Volumen ${ivb ? 'del bolo ' : ''}a administrar`),
           el('span', { class: 'dc-bo-v' }, vol || '—'),
           amps != null ? el('span', { class: 'dc-bo-s' }, `= ${fmt(amps)} ${plural(eqp.container, amps)}${route ? ` · ${route}` : ''}`) : route ? el('span', { class: 'dc-bo-s' }, route) : null)),
       vol ? null : el('div', { class: 'dc-note' }, 'Escribe la concentración (unidades por mL) para saber el volumen.'),
@@ -1842,28 +1897,27 @@ const cap1 = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 function presBox(box, d, opts, pres, onPick, pref = '') {
   if (!box) return;
   if (!opts.length) { box.replaceChildren(); return; }
-  const eq = pres ? presEquiv(pres.p) : null;
+  // v1.53.0: nombre simple («15 mg/3 mL») y debajo marca y concentración; sin «1 ampolla = …»
+  const lab = (o) => presLabel(o.p, d.name, presBrandsOf(d, o.p)).main;
   const brands = pres ? presBrandsOf(d, pres.p) : [];
-  const head = eq?.container && eq.liquid && eq.ml > 0
-    ? `${cap1(plural(eq.container))} con ${fmt(eq.amount)} ${showUnit(eq.unit)} en ${fmt(eq.ml)} mL (${fmt(eq.perMl)} ${showUnit(eq.unit)}/mL)`
-    : eq?.liquid ? `${fmt(eq.perMl)} ${showUnit(eq.unit)}/mL` : pres?.p || '';
+  const l = pres ? presLabel(pres.p, d.name, brands) : null;
+  const conc = pres?.kind === 'liq' && pres.perMl > 0 ? (l?.sub || `${fmt(pres.perMl)} ${showUnit(pres.unit)}/mL`) : '';
   let ctl = null;
   if (opts.length > 1) {
     if (opts.length <= 4) ctl = el('div', { class: 'dc-chips' }, ...opts.map((o) => el('button', {
-      type: 'button', class: `chip toggle ${o.p === pres?.p ? 'on' : ''} ${pref && norm(o.p) === norm(pref) ? 'hab' : ''}`, 'aria-pressed': String(o.p === pres?.p), onclick: () => onPick(o.p)
-    }, o.p)));
+      type: 'button', class: `chip toggle ${o.p === pres?.p ? 'on' : ''} ${pref && norm(o.p) === norm(pref) ? 'hab' : ''}`, 'aria-pressed': String(o.p === pres?.p), title: o.p, onclick: () => onPick(o.p)
+    }, lab(o))));
     else {
-      ctl = el('select', { class: 'dc-select', 'aria-label': 'Presentación' }, ...opts.map((o, i) => el('option', { value: String(i) }, o.p)));
+      ctl = el('select', { class: 'dc-select', 'aria-label': 'Presentación' }, ...opts.map((o, i) => el('option', { value: String(i) }, lab(o))));
       ctl.value = String(Math.max(0, opts.findIndex((o) => o.p === pres?.p)));
       ctl.addEventListener('change', () => onPick(opts[Number(ctl.value)].p));
     }
   }
+  const info = [brands.join(', '), conc].filter(Boolean).join(' · ');
   box.replaceChildren(el('div', { class: 'dc-pres' },
-    el('div', { class: 'dc-pres-h' }, el('span', { class: 'dc-lbl' }, 'Presentación'), opts.length === 1 ? el('span', { class: 'dc-val' }, pres?.p || '') : null),
+    el('div', { class: 'dc-pres-h' }, el('span', { class: 'dc-lbl' }, 'Presentación'), opts.length === 1 && pres ? el('span', { class: 'dc-val' }, lab(pres)) : null),
     ctl,
-    pres ? el('div', { class: 'dc-equiv' },
-      el('div', { class: 'dc-eq-head' }, brands.length ? el('b', {}, `Para ${brands.join(', ')}: `) : null, head),
-      eq && eq.text !== head ? el('div', { class: 'dc-eq-line' }, eq.text) : null) : null));
+    info ? el('div', { class: 'dc-guide small muted' }, info) : null));
 }
 
 // ---------- Perfusiones (v1.45.0, como el Chuletario) ----------

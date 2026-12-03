@@ -60,14 +60,17 @@ t('lectura: agrupa aunque no estén seguidas', () => {
   assert.deepEqual(g.map((x) => x.items.length), [2, 1]);
 });
 t('v1.45.0: Bolo (con vía) y Perfusión (IV) son categorías distintas', () => {
-  assert.deepEqual(regCat({ type: 'IV', route: 'IV lenta' }), { cat: 'bolo', via: 'IV', label: 'Bolo' });
+  assert.deepEqual(regCat({ type: 'IV', route: 'IV lenta' }), { cat: 'bolo', via: 'IV', label: 'Bolo IV', rk: 'IV' });
   assert.equal(regCat({ type: 'IM', route: 'IM' }).via, 'IM');
   assert.equal(regCat({ type: 'Intranasal', route: 'Intranasal (atomizador)' }).via, 'IN');
   assert.equal(regCat({ type: 'Perfusión', route: 'Perfusión IV' }).cat, 'perf');
   assert.equal(regCat({ type: 'IV', calc: { amount: { lo: 0.05, hi: 0.4 }, unit: 'mg', per: 'kg/h' } }).cat, 'perf');
   assert.equal(regCat({ type: '', text: '2-10 µg/min' }).cat, 'perf');
   assert.equal(regCat({ type: 'VO', route: 'VO' }).cat, 'other');
+  assert.equal(regCat({ type: 'IM', route: 'IM' }).cat, 'other'); // v1.53.0: bolo solo IV/IO
+  assert.equal(regCat({ type: 'VO', route: 'VO' }).rk, 'VO');
+  assert.equal(regCat({ type: 'Nebulizado' }).rk, 'NEB');
   const o = catOrder([{ type: 'Perfusión', route: 'Perfusión IV' }, { type: 'VO' }, { type: 'IM' }, { type: 'IV' }].map((r) => r));
-  assert.deepEqual(o.map((x) => x.c.cat), ['bolo', 'bolo', 'other', 'perf']);
+  assert.deepEqual(o.map((x) => x.c.rk), ['IV', 'IM', 'VO', 'PERF']);
 });
 console.log(`\n${n} pruebas OK`);

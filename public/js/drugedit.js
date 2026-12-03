@@ -246,7 +246,8 @@ function amountFields(row, mainInp) {
   const eq = el('div', { class: 'pres-eq small' });
   const show = () => {
     const y = presParse(row.p);
-    eq.textContent = y?.liquid && y.ml > 0 && y.container ? `= ${y.text}` : y?.liquid ? `${y.text} · falta el volumen del envase` : 'Falta el volumen: escribe los mL para que la calculadora dé el volumen.';
+    const per = y?.liquid ? (/1 mL = (.+)$/.exec(y.text)?.[1] || (y.ml === 1 ? `${fmt(y.amount)} ${showUnit(y.unit)}` : '')) : ''; // v1.53.0: solo la concentración
+    eq.textContent = y?.liquid && y.ml > 0 && y.container ? `Concentración: ${per}/mL` : y?.liquid ? `${per ? `${per}/mL · ` : ''}falta el volumen del envase` : 'Falta el volumen: escribe los mL para que la calculadora dé el volumen.';
     eq.classList.toggle('warn', !(y?.liquid && y.ml > 0));
   };
   const rebuild = () => {

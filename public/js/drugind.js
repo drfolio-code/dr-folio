@@ -166,27 +166,53 @@ export function planUnify(regs = [], names = {}) {
 }
 
 
-// ---------- Bolo y perfusión (v1.45.0), como el Chuletario ----------
-// Bolo = una dosis por IV, IM, SC, IO o intranasal (la vía va en la fila: «IV: 0,1-0,15 mg/kg»). Perfusión = continua (IV).
-// El resto (VO, inhalado, nebulizado, rectal, tópico…) va con su propia etiqueta.
+// ---------- Bolo y perfusión (v1.45.0), como el Chuletario; v1.53.0: Bolo = solo IV (o IO) ----------
+// Bolo = una dosis IV (o IO). Perfusión = continua (IV). IM, SC, intranasal, VO, inhalado, rectal… van cada una en su
+// bloque con su vía. Cada vía tiene un color (leyenda en la ficha): ROUTES / routeKey.
 const VIA_CODES = [[/\biv\b|intraven|\bev\b|bolo/, 'IV'], [/\bio\b|intraos/, 'IO'], [/\bim\b|\bims\b|intramus/, 'IM'], [/\bsc\b|subcut/, 'SC'], [/nasal|\bin\b/, 'IN']];
 export const VIA_NAMES = { IV: 'Intravenosa', IM: 'Intramuscular', SC: 'Subcutánea', IO: 'Intraósea', IN: 'Intranasal' };
+/** Vías con color: clave → { short, name } (el color va en styles.css: .rt-CLAVE) */
+export const ROUTES = {
+  IV: { short: 'IV', name: 'Intravenosa' }, IO: { short: 'IO', name: 'Intraósea' }, PERF: { short: 'Perfusión', name: 'Perfusión IV continua' },
+  IM: { short: 'IM', name: 'Intramuscular' }, SC: { short: 'SC', name: 'Subcutánea' }, IN: { short: 'IN', name: 'Intranasal' },
+  VO: { short: 'VO', name: 'Oral' }, SL: { short: 'SL', name: 'Sublingual' }, REC: { short: 'Rectal', name: 'Rectal' },
+  INH: { short: 'Inhalada', name: 'Inhalada' }, NEB: { short: 'Nebulizada', name: 'Nebulizada' }, TOP: { short: 'Tópica', name: 'Tópica' },
+  OFT: { short: 'Oftálmica', name: 'Oftálmica' }, OT: { short: 'Ótica', name: 'Ótica' }, VAG: { short: 'Vaginal', name: 'Vaginal' },
+  TD: { short: 'Transdérmica', name: 'Transdérmica' }, INJ: { short: 'Inyectable', name: 'Inyectable' }, OTRA: { short: '', name: 'Otra' }
+};
+const OTHER_CODES = [[/\bvo\b|oral|\bpo\b|comp|jarabe|susp/, 'VO'], [/sublingual|\bsl\b/, 'SL'], [/rectal|supos|enema/, 'REC'], [/nebuliz/, 'NEB'],
+  [/inhal|\bmdi\b|camara/, 'INH'], [/oftalm|colirio/, 'OFT'], [/otic|\bot\b/, 'OT'], [/vaginal/, 'VAG'], [/transderm|parche/, 'TD'], [/topic|cutane|crema|pomada|gel\b/, 'TOP']];
+/** Clave de color de la vía de una presentación agrupada (Oral, Inyectable, Rectal…; presGroupView en drugbody.js) */
+export function groupRouteKey(g) {
+  const n = nrm(g);
+  if (/inyect|^iv|^im|^sc|intraven|intramus|subcut|infiltr|intraartic/.test(n)) return 'INJ';
+  for (const [re, k] of OTHER_CODES) if (re.test(n)) return k;
+  if (/nasal/.test(n)) return 'IN';
+  return 'OTRA';
+}
 const PERF_TXT = /(mg|mcg|µg|μg|ug|ui|g)\s*\/\s*(kg\s*\/\s*)?(h|hora|min)\b/;
-/** { cat: 'bolo' | 'perf' | 'other', via: 'IV' | 'IM' | … | '', label } */
+/** { cat: 'bolo' | 'perf' | 'other', via: 'IV' | 'IM' | … | '', label, rk (clave de color de la vía) } */
 export function regCat(r = {}) {
   const tr = nrm(`${str(r.type)} ${str(r.route)} ${str(r.calc?.route)}`);
   const per = str(r.calc?.per);
-  if (/perfus|continu/.test(tr) || per === 'kg/h' || per === 'kg/min' || PERF_TXT.test(nrm(`${str(r.text)} ${str(r.dose)}`))) return { cat: 'perf', via: 'IV', label: 'Perfusión' };
+  if (/perfus|continu/.test(tr) || per === 'kg/h' || per === 'kg/min' || PERF_TXT.test(nrm(`${str(r.text)} ${str(r.dose)}`))) return { cat: 'perf', via: 'IV', label: 'Perfusión IV', rk: 'PERF' };
   const t = nrm(str(r.type)).trim();
   const src = t && t !== 'bolo' ? t : nrm(`${str(r.type)} ${str(r.route)}`);
-  for (const [re, v] of VIA_CODES) if (re.test(src)) return { cat: 'bolo', via: v, label: 'Bolo' };
-  if (t === 'bolo') return { cat: 'bolo', via: '', label: 'Bolo' };
+  for (const [re, v] of VIA_CODES) {
+    if (!re.test(src)) continue;
+    if (v === 'IV' || v === 'IO') return { cat: 'bolo', via: v, label: 'Bolo IV', rk: v };
+    return { cat: 'other', via: v, label: VIA_NAMES[v], rk: v };
+  }
+  if (t === 'bolo') return { cat: 'bolo', via: 'IV', label: 'Bolo IV', rk: 'IV' };
   const label = str(r.type).trim() || str(r.route).trim().split(/[\s(/,]+/)[0] || '';
-  return { cat: 'other', via: '', label };
+  const o = nrm(`${label} ${str(r.route)}`);
+  const rk = OTHER_CODES.find(([re]) => re.test(o))?.[1] || 'OTRA';
+  return { cat: 'other', via: '', label: rk !== 'OTRA' && rk !== 'VO' && ROUTES[rk].short.length > label.length ? ROUTES[rk].short : label, rk };
 }
 const CAT_RANK = { bolo: 0, other: 1, perf: 2 };
+const RK_RANK = ['IV', 'IO', 'IM', 'SC', 'IN', 'VO', 'SL', 'NEB', 'INH', 'REC', 'TOP', 'OFT', 'OT', 'VAG', 'TD', 'OTRA', 'PERF'];
 /** Pautas de una indicación en el orden de lectura: bolos (IV, IM, SC, IN…), otras vías y perfusiones al final. Solo vista. */
 export function catOrder(items = []) {
   return items.map((r, i) => ({ r, i, c: regCat(r) }))
-    .sort((a, b) => CAT_RANK[a.c.cat] - CAT_RANK[b.c.cat] || (a.c.cat === 'other' ? 0 : typeRank(a.r) - typeRank(b.r)) || a.i - b.i);
+    .sort((a, b) => CAT_RANK[a.c.cat] - CAT_RANK[b.c.cat] || (a.c.cat === 'other' ? RK_RANK.indexOf(a.c.rk) - RK_RANK.indexOf(b.c.rk) : typeRank(a.r) - typeRank(b.r)) || a.i - b.i);
 }
