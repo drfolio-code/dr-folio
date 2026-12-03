@@ -75,6 +75,8 @@ let kgNoAuto = false;    // v1.48.0: se borró a mano: no se vuelve a poner 75 h
 let kgSrc = '';          // v1.48.0: de dónde sale el peso pediátrico («aproximado · Preescolar», «estimado por edad · 3 años»)
 let pedPick = '';        // v1.48.0: opción abierta en pediatría: '' | 'est' | 'approx'
 export const ADULT_KG = 75;
+// Peso con hasta 2 decimales (las fórmulas de talla dan cuartos de kilo: 16,25)
+const kgFmt = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
 export function resetDrugCalc() { kg = 0; kgAuto = false; kgNoAuto = false; kgSrc = ''; pedPick = ''; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
 const isPed = (d) => profOf(d) === 'ped';
 const profExtra = () => (drugProfile() === 'ped' ? { profile: 'ped' } : {});
@@ -922,7 +924,7 @@ function renderScopes() {
   box.classList.toggle('hidden', !!d.trashed && !cur.length && !validKg(kg));
   // v1.39.0: el peso del paciente (el mismo en todas las fichas) como chip: tocar = asistente; × = borrar
   const kgChip = validKg(kg) ? el('span', { class: 'kg-chip' },
-    el('button', { class: 'kg-chip-main', type: 'button', 'data-calc': 'open', title: kgAuto ? 'Peso predeterminado del adulto. Toca para cambiarlo' : 'Peso del paciente (para todas las fichas). Toca para calcular' }, `Peso ${fmt(kg)} kg${kgAuto ? ' (adulto)' : ''}`),
+    el('button', { class: 'kg-chip-main', type: 'button', 'data-calc': 'open', title: kgAuto ? 'Peso predeterminado del adulto. Toca para cambiarlo' : 'Peso del paciente (para todas las fichas). Toca para calcular' }, `Peso ${kgFmt(kg)} kg${kgAuto ? ' (adulto)' : ''}`),
     el('button', { class: 'kg-chip-x', type: 'button', 'data-calc': 'kg-clear', title: 'Borrar el peso', 'aria-label': 'Borrar el peso' }, '×')) : null;
   // v1.39.0: ficha idéntica en adulto y pediátrico (sin etiqueta «Pediátrico»: solo cambia el selector Adulto/Pediátrico)
   box.replaceChildren(...[kgChip, ...cur.map((t) => tagChip(t)),
@@ -1527,7 +1529,7 @@ function renderCalc(d) {
     const inp = el('input', { type: 'text', inputmode: 'decimal', enterkeyhint: 'done', placeholder: '—', maxlength: 6, autocomplete: 'off', 'aria-label': 'Peso en kg' });
     inp.addEventListener('input', () => onWeight());
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
-    const step = (dlt) => { const v = Math.max(0, Math.round(((validKg(kg) ? kg : 0) + dlt) * 2) / 2); kg = validKg(v) ? v : 0; inp.value = kg ? fmt(kg) : ''; onWeight({ keep: true }); };
+    const step = (dlt) => { const v = Math.max(0, Math.round(((validKg(kg) ? kg : 0) + dlt) * 2) / 2); kg = validKg(v) ? v : 0; inp.value = kg ? kgFmt(kg) : ''; onWeight({ keep: true }); };
     box.replaceChildren(
       el('div', { class: 'dc-wcard' }, el('div', { class: 'wp-head' }), el('div', { class: 'dc-weight' },
         el('label', { class: 'w-in' }, el('span', {}, 'Peso'),
@@ -1544,14 +1546,14 @@ function renderCalc(d) {
     box.querySelector('.dc-wcard').classList.toggle('hidden', !anyKg);
     box.querySelector('.dc-steps-box').replaceChildren(); box.querySelector('.dc-out').replaceChildren();
     const inp0 = box.querySelector('.dc-weight input');
-    if (document.activeElement !== inp0) inp0.value = kg ? fmt(kg) : '';
+    if (document.activeElement !== inp0) inp0.value = kg ? kgFmt(kg) : '';
     renderPerf(d, perfs);
     return;
   }
   box.querySelector('.dc-perf').replaceChildren();
   box.querySelector('.dc-wcard').classList.toggle('hidden', !anyKg);
   const inp = box.querySelector('.dc-weight input');
-  if (document.activeElement !== inp) inp.value = kg ? fmt(kg) : '';
+  if (document.activeElement !== inp) inp.value = kg ? kgFmt(kg) : '';
   const cur = list.find((x) => x.key === calcSel.key) || list[0];
   if (calcSel.key !== cur.key) calcSel = { key: cur.key };
   const { r } = cur;
@@ -1981,15 +1983,26 @@ export const PED_TYPES = [
   ['(Pre)adolescente', '11-14 años; 37-50 kg', 43.5]];
 /** Peso por edad (fórmulas APLS): 0-12 meses 0,5 × meses + 4 · 1-5 años 2 × años + 8 · 6-12 años 3 × años + 7 */
 export function kgByAge(years, months = 0) {
+  // GIDEP/WEST: APLS 2011 (0-12 años) y BestGuess (13-14 años: 4 × años)
   const m = (Number(years) || 0) * 12 + (Number(months) || 0);
-  if (!(m >= 0) || m > 12 * 12 + 11) return 0;
+  if (!(m >= 0) || m > 14 * 12 + 11) return 0;
   if (m <= 12) return Math.round((0.5 * m + 4) * 10) / 10;
   const y = Math.floor(m / 12);
-  return y <= 5 ? 2 * y + 8 : 3 * y + 7;
+  return y <= 5 ? 2 * y + 8 : y <= 12 ? 3 * y + 7 : 4 * y;
+}
+// v1.50.0: Fórmulas Bilbao 2018 (como GIDEP/WEST): talla entera 55-140 cm + complexión
+export const BUILDS = [['thin', 'Delgado'], ['normal', 'Normal'], ['big', 'Grande']];
+export function kgByHeight(cm, build = 'normal') {
+  const h = Number(cm);
+  if (!Number.isInteger(h) || h < 55 || h > 140) return 0;
+  const low = h <= 114;
+  const n = low ? 0.25 * h - 8.75 : 0.5 * h - 35.5;
+  const adj = build === 'thin' ? (low ? -1 : -4) : build === 'big' ? (low ? 1 : 6) : 0;
+  return Math.round((n + adj) * 100) / 100;
 }
 function setKg(v, src, d) {
   kg = validKg(v) ? v : 0; kgAuto = false; kgSrc = kg ? src : ''; pedPick = '';
-  const inp = $('#drug-calc .dc-weight input'); if (inp) inp.value = kg ? fmt(kg) : '';
+  const inp = $('#drug-calc .dc-weight input'); if (inp) inp.value = kg ? kgFmt(kg) : '';
   refreshCalc(d); renderScopes();
 }
 function renderWeightPick(d, anyKg) {
@@ -2012,7 +2025,7 @@ function renderWeightPick(d, anyKg) {
   head.replaceChildren(
     el('b', { class: 'wp-title' }, 'Peso del paciente'),
     el('div', { class: 'wp-segs', role: 'group', 'aria-label': 'Cómo obtener el peso' },
-      seg('known', 'pencil', 'Conocido'), seg('est', 'calculator', 'Por edad'), seg('approx', 'list', 'Aproximado')));
+      seg('known', 'pencil', 'Conocido'), seg('height', 'arrow-up', 'Por talla'), seg('est', 'calculator', 'Por edad'), seg('approx', 'list', 'Aproximado')));
   if (box.dataset.mode === mode && mode !== 'approx') return;
   box.dataset.mode = mode;
   if (mode === 'approx') {
@@ -2020,6 +2033,28 @@ function renderWeightPick(d, anyKg) {
       type: 'button', class: `wp-type ${kg === v && /aproximado/.test(kgSrc) ? 'on' : ''}`, onclick: () => setKg(v, `aproximado · ${n}`, d)
     }, el('span', { class: 'wp-tn' }, el('b', {}, n), el('small', {}, r)), el('span', { class: 'wp-kg' }, `${fmt(v)} kg`)))),
     el('div', { class: 'muted small' }, 'Pesos de la app «Urgencias pediátricas GIDEP/WEST».'));
+    return;
+  }
+  if (mode === 'height') {
+    const cm = el('input', { type: 'text', inputmode: 'numeric', maxlength: 3, placeholder: '—', 'aria-label': 'Talla en cm', autocomplete: 'off' });
+    let build = 'normal', v = 0;
+    const res = el('span', { class: 'wp-res' });
+    const use = el('button', { class: 'btn sm primary', type: 'button', disabled: '' }, 'Usar');
+    const chips = BUILDS.map(([k, t]) => el('button', { type: 'button', class: `chip wp-build ${k === build ? 'on' : ''}`, 'data-b': k,
+      onclick: () => { build = k; for (const c of chips) c.classList.toggle('on', c.dataset.b === k); upd(); } }, t));
+    const upd = () => {
+      const raw = cm.value.trim(), h = parseNum(raw);
+      v = raw && /^\d+$/.test(raw) ? kgByHeight(h, build) : 0;
+      res.textContent = v ? `≈ ${kgFmt(v)} kg` : raw ? 'mín. 55 · máx. 140 cm' : '';
+      if (v) use.removeAttribute('disabled'); else use.setAttribute('disabled', '');
+    };
+    cm.addEventListener('input', upd);
+    cm.addEventListener('keydown', (e) => { if (e.key === 'Enter' && v) use.click(); });
+    use.addEventListener('click', () => setKg(v, `estimado por talla · ${cm.value.trim()} cm, ${BUILDS.find((b) => b[0] === build)[1].toLowerCase()}`, d));
+    box.replaceChildren(el('div', { class: 'wp-est' },
+      el('label', {}, cm, el('span', {}, 'cm')), el('div', { class: 'wp-builds' }, ...chips), res, use),
+      el('div', { class: 'muted small' }, 'Fórmulas Bilbao 2018: 55-114 cm 0,25 × cm − 8,75 (delgado −1, grande +1) · 115-140 cm 0,5 × cm − 35,5 (delgado −4, grande +6). Error < 15 % en el 80 %.'));
+    requestAnimationFrame(() => cm.focus());
     return;
   }
   if (mode === 'est') {
@@ -2031,14 +2066,14 @@ function renderWeightPick(d, anyKg) {
     const upd = () => {
       const y = parseNum(ya.value) || 0, m = parseNum(mo.value) || 0;
       v = (ya.value || mo.value) ? kgByAge(y, m) : 0;
-      res.textContent = v ? `≈ ${fmt(v)} kg` : (ya.value || mo.value) ? 'solo 0-12 años' : '';
+      res.textContent = v ? `≈ ${fmt(v)} kg` : (ya.value || mo.value) ? 'de 0 meses a 14 años' : '';
       if (v) use.removeAttribute('disabled'); else use.setAttribute('disabled', '');
     };
     for (const i of [ya, mo]) { i.addEventListener('input', upd); i.addEventListener('keydown', (e) => { if (e.key === 'Enter' && v) use.click(); }); }
     use.addEventListener('click', () => { const y = parseNum(ya.value) || 0, m = parseNum(mo.value) || 0; setKg(v, `estimado por edad · ${y ? `${fmt(y)} a` : ''}${y && m ? ' ' : ''}${m ? `${fmt(m)} m` : ''}`, d); });
     box.replaceChildren(el('div', { class: 'wp-est' },
       el('label', {}, ya, el('span', {}, 'años')), el('label', {}, mo, el('span', {}, 'meses')), res, use),
-      el('div', { class: 'muted small' }, 'APLS: < 1 año 0,5 × meses + 4 · 1-5 años 2 × años + 8 · 6-12 años 3 × años + 7. Pésalo en cuanto puedas.'));
+      el('div', { class: 'muted small' }, 'Si puedes medirlo, mejor por talla. APLS: < 1 año 0,5 × meses + 4 · 1-5 años 2 × años + 8 · 6-12 años 3 × años + 7 · BestGuess 13-14 años 4 × años.'));
     requestAnimationFrame(() => ya.focus());
     return;
   }
