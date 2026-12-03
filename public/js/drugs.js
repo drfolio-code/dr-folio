@@ -2009,7 +2009,7 @@ export function kgByHeight(cm, build = 'normal') {
   return Math.round((n + adj) * 100) / 100;
 }
 function setKg(v, src, d) {
-  kg = validKg(v) ? v : 0; kgAuto = false; kgSrc = kg ? src : ''; pedPick = '';
+  kg = validKg(v) ? v : 0; kgAuto = false; kgSrc = kg ? src : ''; // v1.52.1: la opción sigue elegida (el peso queda bloqueado)
   const inp = $('#drug-calc .dc-weight input'); if (inp) inp.value = kg ? kgFmt(kg) : '';
   refreshCalc(d); renderScopes();
 }
@@ -2024,6 +2024,12 @@ function renderWeightPick(d, anyKg) {
   w?.classList.toggle('auto', kgAuto);
   note?.classList.toggle('show', kgAuto || !!kgSrc || (ped && !!kg));
   card.classList.toggle('ped', ped);
+  // v1.52.1: con Por talla / Por edad / Aproximado el peso no se escribe a mano (solo «Usar peso» o elegir tipo)
+  const lock = ped && !!pedPick;
+  w?.classList.toggle('locked', lock);
+  const wi = w?.querySelector('input');
+  if (wi) { wi.readOnly = lock; if (lock && document.activeElement === wi) wi.blur(); }
+  for (const b of w?.querySelectorAll('.w-step') || []) b.disabled = lock;
   if (!ped) { head.replaceChildren(); box.replaceChildren(); delete box.dataset.mode; return; }
   // v1.49.0: un solo recuadro: título + selector de 3 opciones + peso + panel de la opción
   const mode = pedPick || 'known';

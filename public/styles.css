@@ -2268,3 +2268,7 @@ details.dsec > summary > :not(h3) { flex: none; }
 .pf-eq > summary .i { width: 16px; height: 16px; }
 @media (prefers-color-scheme: dark) { .pf-eq > summary { color: #fcd34d; } }
 ul.pf-eqref { margin: 8px 0 0; padding: 10px 12px 10px 28px; border: 1px solid var(--border); border-radius: 10px; white-space: normal; font-size: 14px; line-height: 1.6; }
+
+/* v1.52.1: peso bloqueado con Por talla / Por edad / Aproximado */
+.drug-dose .dc-weight.locked input { background: var(--hover, rgba(0,0,0,.04)); border-style: dashed; cursor: default; }
+.drug-dose .dc-weight.locked .w-step { opacity: .35; pointer-events: none; }
