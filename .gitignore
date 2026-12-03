@@ -13,3 +13,4 @@ tools/guia_aragon/*.json
 # CIMA (AEMPS): caché de consultas y archivo de importación (se regeneran con tools/cima/)
 tools/cima/cache/
 tools/cima/*.json
+__pycache__/
