@@ -2145,8 +2145,8 @@ details.dsec > summary > :not(h3) { flex: none; }
 .pf-v { font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .rform-adm .chip { min-height: 34px; }
 .drug-dose .dcalc { border: 0; background: none; padding: 0; }
-.drug-dose .dc-weight { padding: 10px 12px; border: 1.5px solid #f59e0b; border-radius: 12px; background: #fffbeb; }
-@media (prefers-color-scheme: dark) { .drug-dose .dc-weight { background: #2e2210; border-color: #a16207; } }
+.drug-dose .dc-wcard { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1.5px solid #f59e0b; border-radius: 12px; background: #fffbeb; }
+@media (prefers-color-scheme: dark) { .drug-dose .dc-wcard { background: #2e2210; border-color: #a16207; } }
 .pf-ctl { flex-wrap: nowrap; }
 .pf-ctl .pf-in { flex: 1 1 0; }
 .pf-ctl select.pf-sel { flex: 0 0 auto; width: auto; min-width: 0; max-width: 55%; }
@@ -2188,7 +2188,7 @@ details.dsec > summary > :not(h3) { flex: none; }
 .pa-iss em { color: #b45309; font-style: normal; font-weight: 650; }
 .pa-iss.nocont em { color: var(--muted); }
 /* v1.47.0: el peso siempre a mano en la pestaña Dosis (se queda arriba al desplazarse) */
-.drug-dose .dc-weight { position: sticky; top: 0; z-index: 5; box-shadow: 0 4px 10px -6px rgba(0, 0, 0, .25); }
+.drug-dose .dc-wcard { position: sticky; top: 0; z-index: 5; box-shadow: 0 4px 10px -6px rgba(0, 0, 0, .25); }
 /* ===== v1.48.0: peso predeterminado del adulto y opciones de peso en pediatría ===== */
 .drug-dose .dc-weight.auto input { color: var(--muted); font-style: italic; }
 .dc-wpick:empty { display: none; }
@@ -2213,3 +2213,27 @@ details.dsec > summary > :not(h3) { flex: none; }
 .wp-est .btn { align-self: flex-start; }
 @media (max-width: 379px) { .wp-t small { display: none; } }
 @media (max-width: 639px) { .w-share.show { display: block; flex-basis: 100%; } }
+
+/* ===== v1.49.0: un solo recuadro del peso en pediatría ===== */
+.dc-wcard.hidden { display: none !important; }
+.wp-head:empty { display: none; }
+.wp-head { display: flex; flex-direction: column; gap: 8px; }
+.wp-title { font-size: 15px; }
+.wp-segs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--border) 55%, transparent); }
+.wp-seg { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; padding: 4px 6px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.wp-seg .i { width: 16px; height: 16px; flex: none; }
+.wp-seg.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.wp-seg.on .i { color: var(--accent); }
+.dc-wcard.ped .w-share.show { display: block; flex-basis: 100%; }
+.dc-wcard.ped .dc-wpick:not(:empty) { padding-top: 8px; border-top: 1px solid color-mix(in srgb, #f59e0b 35%, transparent); max-height: 46vh; overflow-y: auto; }
+.dc-wcard .wp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.dc-wcard .wp-type { padding: 7px 9px; align-items: center; }
+.wp-tn { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.wp-tn b { font-size: 14px; }
+.wp-tn small { font-size: 12px; }
+.dc-wcard .wp-est { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0; border: 0; background: none; }
+.wp-est label { display: flex; align-items: center; gap: 5px; }
+.wp-est input { width: 3.6em; min-height: 40px; font-size: 18px; font-weight: 700; text-align: center; }
+.wp-est .wp-res { font-size: 18px; font-weight: 800; color: var(--accent); }
+@media (max-width: 379px) { .wp-seg { font-size: 13px; } .wp-seg .i { display: none; } }
+@media (min-width: 900px) { .dc-wcard .wp-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
