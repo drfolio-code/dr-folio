@@ -27,7 +27,8 @@ import {
 } from './drugres.js';
 import { saveFile } from './files.js';
 import { initDrugEdit, editHead, editTags, editPres, editReg, editRegs, editList, editRes, editTables, saveFields, renameInd } from './drugedit.js';
-import { indGroups, indKey, isGeneralInd } from './drugind.js';
+import { indGroups, indKey, isGeneralInd, regCat, catOrder, VIA_NAMES } from './drugind.js';
+import { presEquiv, isPerf, perfRateOf, perfCalc, rateIn, rateUnitsFor, fmtHours, DIL_VOLS } from './drugperf.js';
 import { openUnify, unifyWanted, dismissUnify, initUnify } from './drugunify.js';
 import { fileUrl } from './files.js';
 import { tagOk, tagsOf, tagChip, setProfileFn } from './drugtags.js';
@@ -65,9 +66,11 @@ function fillLists(d) { for (const k of LISTS) listBox(k).value = (d[k] || []).j
 const DF = () => profileView(store.drugFolders);
 let kg = 0;              // v1.39.0: peso del paciente: el mismo en todas las fichas (no se guarda; se olvida al volver al inicio)
 let calcSel = {};        // asistente: { key, freq, level, pres } de la ficha abierta (no se guarda; se olvida al abrir otra)
-let calcOpen = false;    // v1.39.0: asistente desplegado (cerrado por defecto; se cierra al abrir otra ficha)
+let calcOpen = false;    // v1.45.0: pestaña «Dosis» abierta (antes: asistente desplegado). Se vuelve a «Ficha» al abrir otra ficha
+let doseMode = '';       // v1.45.0: 'bolo' | 'perf' (Bolos · Perfusiones en la pestaña Dosis)
+let perfSel = {};        // v1.45.0: perfusión: { key (id de la pauta), pres, amount, amountUnit, vol, rate, rateUnit }
 /** v1.38.0: olvida peso y elecciones de la calculadora (al volver a la app) */
-export function resetDrugCalc() { kg = 0; calcSel = {}; calcOpen = false; }
+export function resetDrugCalc() { kg = 0; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
 const isPed = (d) => profOf(d) === 'ped';
 const profExtra = () => (drugProfile() === 'ped' ? { profile: 'ped' } : {});
 export const currentDrug = () => curId;
@@ -704,7 +707,7 @@ export function openDrug(id, { push = false, focusTitle = false, fromHash = fals
   // v1.32.0: cada ficha se abre en su perfil (enlaces desde notas, Buscar en los dos perfiles)
   if (profOf(d) !== drugProfile()) { setDrugProfile(profOf(d)); ctx.onProfile?.(); }
   const same = curId === id;
-  if (!same) { saveSoon.flush(); calcSel = {}; calcOpen = false; } // v1.39.0: el peso se conserva (mismo paciente)
+  if (!same) { saveSoon.flush(); calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; } // v1.39.0: el peso se conserva (mismo paciente)
   curId = id;
   if (!same || focusTitle) {
     dirtyLight = false; dirtyBody = false;
@@ -1198,7 +1201,23 @@ function regGroupView(name, g) {
       el('div', { class: 'regg-title' }, g.title),
       el('button', { class: 'btn sm sec-add regg-add', type: 'button', 'data-add': `ind:${first}`, title: `Añadir otra vía o dosis a «${g.title}»`, 'aria-label': `Añadir otra vía o dosis a «${g.title}»` }, '＋'),
       el('button', { class: 'icon-btn sec-ed regg-ed', type: 'button', 'data-ed': `ind:${first}`, title: `Renombrar «${g.title}»`, 'aria-label': `Renombrar «${g.title}»` }, icon('pencil'))),
-    ...g.items.map((r) => regView(name, r)));
+    ...catBlocks(name, g.items));
+}
+/** v1.45.0: dentro de la indicación, un bloque por categoría como el Chuletario: BOLO (IV, IM, IN… cada una en su fila),
+ *  otras vías (VO, inhalado…) y PERFUSIÓN al final. La etiqueta de color sale una vez por bloque. */
+function catBlocks(name, items) {
+  const out = [];
+  let cur = null;
+  for (const { r, c } of catOrder(items)) {
+    const k = c.cat === 'other' ? `o:${norm(c.label)}` : c.cat;
+    if (!cur || cur.k !== k) {
+      const slug = c.cat === 'bolo' ? 'bolo' : c.cat === 'perf' ? 'perfusion' : typeSlug(c.label || routeType(r.route));
+      cur = { k, box: el('div', { class: `regc t-${slug}` }, c.label ? el('span', { class: `reg-type regc-type t-${slug}` }, c.label) : null) };
+      out.push(cur.box);
+    }
+    cur.box.append(regView(name, r, c));
+  }
+  return out;
 }
 /** v1.44.0: aviso en la ficha si sus indicaciones se pueden agrupar (Unificar indicaciones) */
 function unifyBanner(d) {
@@ -1208,98 +1227,56 @@ function unifyBanner(d) {
     el('button', { class: 'btn sm', type: 'button', onclick: () => openUnify({ only: d.id }) }, 'Ver propuesta'),
     el('button', { class: 'icon-btn', type: 'button', title: 'No volver a avisar en esta ficha', 'aria-label': 'No volver a avisar en esta ficha', onclick: () => { dismissUnify(d); renderRegs(); } }, icon('x')));
 }
-/** Pauta en lectura (v1.28.0): [tipo] dosis bien legible, dosis máxima destacada y un botón Copiar grande
- *  que copia la línea de tratamiento completa (lineOf: nombre + presentación + dosis…) */
-function regView(name, r) {
+/** Pauta en lectura (v1.45.0, como el Chuletario): [vía:] dosis (máximo resaltado), detalle encima, y a la derecha un botón
+ *  Copiar solo con el icono + lápiz. La calculadora está en la pestaña «Dosis». Copiar = la línea de tratamiento (norma v1.39.8). */
+function regView(name, r, cat = regCat(r)) {
   const dd = store.drugs.get(curId);
   const calcs = calcListOf(r);
-  // v1.39.0: con el peso, Copiar = la línea calculada con lo habitual (la misma que el resultado gris de la pauta)
+  // con el peso, Copiar = la línea calculada con lo habitual (la misma que da la pestaña Dosis)
   const copyTxt = () => {
     const e = calcs[0];
     const x = e && (!needsKg(e.c) || validKg(kg)) ? resolveCalc(dd, { r, key: e.key, c: e.c }).x : null;
     return (x && !x.needFreq && !x.noBracket && calcLine(dd?.name, r, e.c, x, kg)) || lineOf(dd?.name, r);
   };
   const line = copyTxt();
-  // v1.40.1: en el pediátrico, una pauta por peso solo se copia con el peso (la dosis que hay que dar, como en adulto)
+  // pediátrico: una pauta por peso solo se copia con el peso (la dosis que hay que dar)
   const needW = () => profOf(dd) === 'ped' && calcs.length && needsKg(calcs[0].c) && !validKg(kg);
-  const type = r.type || '';
   const route = str(r.route).trim();
   const perKgTxt = !str(r.dose).trim() && hasPerKg(r) ? `${fmt(parseNum(r.perKg))} ${str(r.perKgUnit) || 'mg'}/kg` : '';
-  // v1.40.1: pauta con cálculo estructurado y texto generado → como en adulto: «80-90 mg/kg/día · cada 12 h · 10 días» y el máximo aparte
   const sc = structuredCalc(r) ? normCalc(r.calc) : null;
   const gen = !!sc && str(r.text).trim() === calcText(sc);
   const main = gen ? [calcAmountText(sc), calcFreqText(sc, { all: true }), sc.duration].filter(Boolean).join(' · ') : str(r.text).trim() || [r.dose || perKgTxt, r.freq, r.duration].map((x) => str(x).trim()).filter(Boolean).join(' · ') || calcDesc(normCalc(r.calc)) || route;
   const brands = r.pres ? presBrandsOf(dd, r.pres) : [];
-  const chip = type || (route.length <= 14 ? route : routeType(route) || route.split(/[\s(/,]+/)[0]);
-  const nr = norm(route), nc = norm(chip);
-  const routeSaid = !route || main === route || nr === nc || (nr.includes(nc.slice(0, 6)) && route.split(/\s+/).length <= 2);
+  // la vía en la fila (bolos): «IV:»; lo que la vía de la pauta añade («lenta», «(atomizador)») va debajo en gris
+  const via = cat.cat === 'bolo' ? cat.via : '';
+  const nr = norm(route);
+  const extra = route && !(via && (nr === norm(via) || nr === norm(VIA_NAMES[via] || '')))
+    && !(cat.cat === 'perf' && /^perfusion( iv| continua)?$/.test(nr)) && !(cat.cat === 'other' && norm(cat.label) === nr) ? route : '';
   const max = gen ? [sc.maxDose ? `${sc.maxDose}/toma` : '', sc.maxDay ? `${sc.maxDay}/día` : ''].filter(Boolean).join(' · ') : maxText(r, main);
-  // v1.44.0: la vía va en la fila, junto a la etiqueta (si es corta y la etiqueta no la dice ya)
-  const viaIn = !routeSaid && route.length <= 26 ? route : '';
-  const meta = [
-    routeSaid || viaIn ? '' : route,
-    brands.length ? `${r.pres}: ${brands.join(' · ')}` : ''
-  ].filter(Boolean);
+  const meta = [extra, brands.length ? `${r.pres}: ${brands.join(' · ')}` : ''].filter(Boolean);
   const note = str(r.note).trim();
-  const slug = chip ? typeSlug(type || routeType(route)) : '';
-  // v1.39.0: icono de calculadora en cada pauta calculable (abre el asistente con esa indicación) y, con el peso,
-  // el resultado con lo habitual en gris: «→ 5,3 ml c/8 h»
-  // v1.42.0 (pediátrico): la fila dice solo lo que se copia: «12 ml cada 8 h · 7 días»; sin peso, la cantidad es la incógnita
-  // («¿? ml»). La dosis por kg y el máximo van junto a «Calcular» (una sola vez).
-  const pedRow = profOf(dd) === 'ped' && gen && calcs.length === 1 && needsKg(calcs[0].c);
-  let pedMain = null, pedDur = null;
-  if (pedRow) {
-    const e = calcs[0];
-    const rc = validKg(kg) ? resolveCalc(dd, { r, key: e.key, c: e.c }) : resolveCalc(dd, { r, key: e.key, c: e.c }, {});
-    const x = validKg(kg) ? rc.x : null;
-    const ok = x && !x.needFreq && !x.noBracket;
-    const pres = rc.pres;
-    const unk = pres?.kind === 'liq' ? 'ml' : pres?.kind === 'unit' ? pres.form : e.c.per === 'tramos' ? (e.c.brackets[0]?.unit || e.c.unit) : e.c.unit;
-    const when = ok && x.freq ? `cada ${fmt(x.freq)} h` : calcFreqText(sc, { all: !ok });
-    pedMain = [ok ? el('b', {}, reportDose(x)) : el('span', { class: 'dose-x', title: 'Escribe el peso para calcular la cantidad' }, el('b', {}, '¿?'), ` ${unk}`),
-      ...[when].filter(Boolean).map((t) => ` · ${t}`)];
-    pedDur = sc.duration ? el('div', { class: 'reg-dur' }, icon('clock'), ` ${/^\d/.test(sc.duration) ? `Durante ${sc.duration}` : sc.duration}`) : null; // v1.42.4: la duración en su línea
-  }
-  const calcBtns = calcs.length ? el('div', { class: 'reg-calcs' }, ...calcs.map((e) => {
-    if (pedRow) {
-      // v1.42.3: en una línea: [calculadora] 50 mg/kg/día  ·  Máx. 1 g/día en rojo
-      const dose = defDose(e.c) || 'por tramos de peso';
-      return el('div', { class: 'reg-pedcalc' },
-        el('button', { class: `reg-calc ped ${calcOpen && calcSel.key === e.key ? 'on' : ''}`, type: 'button', 'data-calc': `reg:${e.key}`,
-          title: 'Calcular la dosis de esta indicación', 'aria-label': `Calcular la dosis: ${dose}${max ? `, máximo ${max}` : ''}` }, icon('calculator'), el('span', { class: 'rc-res' }, dose),
-          max ? el('span', { class: 'rc-max' }, `máx ${max}`) : null));
-    }
-    const x = !needsKg(e.c) || validKg(kg) ? resolveCalc(dd, { r, key: e.key, c: e.c }).x : null;
-    const capped = x && (x.cappedDose || x.cappedDay);
-    return el('button', { class: `reg-calc ${x ? '' : 'nokg'} ${capped ? 'capped' : ''} ${calcOpen && calcSel.key === e.key ? 'on' : ''}`, type: 'button', 'data-calc': `reg:${e.key}`,
-      title: 'Calcular la dosis de esta indicación', 'aria-label': `Calcular la dosis${e.label ? ` (${e.label})` : ''}` },
-    icon('calculator'), calcs.length > 1 && e.label ? el('span', { class: 'rc-lbl' }, e.label) : null,
-    x ? el('span', { class: 'rc-res' }, `→ ${doseShort(x)}`, capped ? el('span', { class: 'cap-warn' }, ' · máx.') : null)
-      : el('span', { class: 'rc-res' }, calcs.length > 1 ? '' : 'Calcular', defDose(e.c) ? el('span', { class: 'rc-def', title: 'Dosis que usa la calculadora: la tuya (☆), la habitual de la guía o la media del rango' }, `${calcs.length > 1 ? '' : ' · '}${defDose(e.c)}`) : null));
-  })) : null;
   const tabs = !calcs.length && tableOnly(r) ? tablesOf(dd).filter((t) => !t.regId || t.regId === r.id) : [];
   const tabLine = tabs.length ? el('button', { class: 'reg-tabline', type: 'button', onclick: () => ctx.openImage(tabs[0].fileId, tabs[0].title) },
     icon('table'), ' Dosis por tramos: ver tabla por peso') : null;
-  return el('div', { class: `reg ${slug ? `t-${slug}` : ''} ${calcOpen && calcs.some((e) => e.key === calcSel.key) ? 'calc-on' : ''}`, 'data-reg': r.id },
+  return el('div', { class: 'reg reg-simple', 'data-reg': r.id },
     el('div', { class: 'reg-body' },
       note ? el('div', { class: 'reg-note' }, note) : null,
       el('div', { class: 'reg-main' },
-        chip ? el('span', { class: `reg-type ${slug ? `t-${slug}` : ''}` }, chip) : null,
-        viaIn ? el('span', { class: 'reg-via' }, viaIn) : null,
-        pedMain ? el('span', { class: 'reg-text' }, ...pedMain) : el('span', { class: 'reg-text' }, markMax(main || line))),
-      pedDur,
-      max && !pedRow ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
-      calcBtns, tabLine,
+        via ? el('abbr', { class: 'reg-via', title: VIA_NAMES[via] || via }, via) : null, via ? el('span', { class: 'reg-colon' }, ': ') : null,
+        el('span', { class: 'reg-text' }, markMax(main || line))),
+      max ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
+      tabLine,
       meta.length ? el('div', { class: 'reg-meta' }, meta.join(' · ')) : null,
       r.lineAuto === false && str(r.line).trim() ? el('div', { class: 'reg-meta reg-custom' }, icon('copy'), ` ${str(r.line).trim()}`) : null),
-    // v1.43.0: Copiar + lápiz (y enlaces de la pauta) en su propia columna a la derecha: nada se monta encima
     el('div', { class: 'reg-side' },
       el('div', { class: 'reg-side-top' },
+        isPerf(r) && perfRateOf(r) ? el('button', { class: 'icon-btn reg-go', type: 'button', 'data-calc': `perf:${r.id}`, title: 'Calcular la perfusión (pestaña Dosis)', 'aria-label': 'Calcular la perfusión' }, icon('calculator'))
+          : calcs.length && !isPerf(r) ? el('button', { class: 'icon-btn reg-go', type: 'button', 'data-calc': `reg:${calcs[0].key}`, title: 'Calcular la dosis (pestaña Dosis)', 'aria-label': 'Calcular la dosis' }, icon('calculator')) : null,
         el('button', {
-          class: 'reg-copy big', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`,
+          class: 'reg-copy mini', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`,
           onclick: (e) => (needW() ? askWeight(calcs[0].key) : copyLine(copyTxt(), e.currentTarget))
-        }, icon('copy'), el('span', {}, 'Copiar')),
-        el('button', { class: 'icon-btn reg-ed sec-ed', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta indicación', 'aria-label': 'Editar esta indicación' }, icon('pencil'))),
+        }, icon('copy')),
+        el('button', { class: 'icon-btn reg-ed sec-ed', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta vía o dosis', 'aria-label': 'Editar esta vía o dosis' }, icon('pencil'))),
       ...regResLinks(r)));
 }
 /** v1.40.1: dosis que usará la calculadora por defecto: «85 mg/kg/día» (☆ si es la tuya); nada en tramos */
@@ -1466,43 +1443,51 @@ function calcAction(a) {
   const d = store.drugs.get(curId);
   if (!d) return;
   if (a === 'kg-clear') { kg = 0; refreshCalc(d); renderScopes(); return; }
-  const list = calcRegs(d);
-  if (!list.length) return;
-  if (a.startsWith('reg:')) {
-    const k = a.slice(4);
-    if (calcOpen && calcSel.key === k) calcOpen = false;
-    else { if (calcSel.key !== k) calcSel = { key: k }; calcOpen = true; }
-  } else if (a === 'open') calcOpen = true;
+  const was = calcOpen;
+  if (a === 'tab:ficha') calcOpen = false;
+  else if (a === 'tab:dosis' || a === 'open') calcOpen = true;
+  else if (a.startsWith('reg:')) { const k = a.slice(4); if (calcSel.key !== k) calcSel = { key: k }; doseMode = 'bolo'; calcOpen = true; }
+  else if (a.startsWith('perf:')) { const k = a.slice(5); if (perfSel.key !== k) perfSel = { key: k }; doseMode = 'perf'; calcOpen = true; }
+  else if (a === 'mode:bolo' || a === 'mode:perf') doseMode = a.slice(5);
   else calcOpen = !calcOpen;
-  const det = document.querySelector('#drug-wrap details.dsec[data-sec="regs"]');
-  if (calcOpen && det && !det.open) { det.dataset.set = '1'; det.open = true; }
   refreshCalc(d);
-  if (calcOpen) requestAnimationFrame(() => {
-    $('#drug-calc').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (calcOpen !== was) requestAnimationFrame(() => {
+    const tabs = $('#drug-tabs');
+    const sc = $('#drug-scroll');
+    if (tabs && sc && tabs.offsetTop < sc.scrollTop + 4) sc.scrollTop = Math.max(0, tabs.offsetTop - 8);
     const inp = $('#drug-calc .dc-weight input');
-    if (inp && !validKg(kg) && matchMedia('(pointer: fine)').matches) inp.focus();
+    if (calcOpen && inp && !validKg(kg) && matchMedia('(pointer: fine)').matches) inp.focus();
   });
 }
 function refreshCalc(d) { renderCalc(d); renderRegs(); }
 /** v1.40.1 (pediátrico): Copiar una pauta por peso sin peso → abre la calculadora en esa indicación y pide el peso */
 function askWeight(key) {
-  calcSel = { key }; calcOpen = false;
+  calcSel = { key };
   calcAction(`reg:${key}`);
   requestAnimationFrame(() => $('#drug-calc .dc-weight input')?.focus());
   toast('Escribe el peso para copiar la dosis', '', 3000);
 }
+/** Pautas de perfusión con velocidad conocida: [{ r, rate }] */
+const perfRegs = (d) => (d?.regimens || []).filter((r) => isPerf(r)).map((r) => ({ r, rate: perfRateOf(r) })).filter((x) => x.rate);
 function renderCalc(d) {
   const box = $('#drug-calc');
-  const list = d.trashed || !isRd() ? [] : calcRegs(d);
-  // botón «Calcular dosis» de la cabecera de la sección (solo si hay algo que calcular: si no, ni botón ni hueco)
+  const live = !d.trashed && isRd();
+  const list = live ? calcRegs(d).filter((e) => !isPerf(e.r)) : []; // bolos (y demás tomas)
+  const perfs = live ? perfRegs(d) : [];
+  const any = !!(list.length || perfs.length);
+  if (!any) calcOpen = false;
+  // v1.45.0: pestañas Ficha · Dosis (como el Chuletario)
+  $('#drug-tabs').classList.toggle('hidden', !any);
+  for (const b of document.querySelectorAll('#drug-tabs [data-tab]')) { const on = (b.dataset.tab === 'dosis') === calcOpen; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
+  $('#drug-wrap').classList.toggle('tab-dosis', calcOpen && any);
+  $('#drug-dose').classList.toggle('hidden', !(calcOpen && any));
   const tg = $('#drug-calc-btn');
-  tg.classList.toggle('hidden', !list.length);
-  tg.classList.toggle('on', calcOpen && !!list.length);
-  tg.setAttribute('aria-expanded', String(calcOpen && !!list.length));
-  tg.title = calcOpen ? 'Cerrar el asistente de dosis' : 'Calcular la dosis por peso';
-  box.classList.toggle('hidden', !list.length || !calcOpen);
-  if (!list.length || !calcOpen) { box.replaceChildren(); return; }
-  const anyKg = list.some((x) => needsKg(x.c));
+  tg.classList.toggle('hidden', !any);
+  if (!any || !calcOpen) { box.replaceChildren(); return; }
+  if (doseMode === 'perf' && !perfs.length) doseMode = '';
+  if (doseMode === 'bolo' && !list.length) doseMode = '';
+  if (!doseMode) doseMode = list.length ? 'bolo' : 'perf';
+  const anyKg = list.some((x) => needsKg(x.c)) || perfs.some((x) => /\/kg\//.test(x.rate.unit));
   if (!box.querySelector('.dc-weight')) {
     const inp = el('input', { type: 'text', inputmode: 'decimal', enterkeyhint: 'done', placeholder: '—', maxlength: 6, autocomplete: 'off', 'aria-label': 'Peso en kg' });
     inp.addEventListener('input', () => onWeight());
@@ -1514,8 +1499,20 @@ function renderCalc(d) {
           el('button', { class: 'w-step', type: 'button', 'aria-label': 'Restar 0,5 kg', onclick: () => step(-0.5) }, '−'), inp,
           el('button', { class: 'w-step', type: 'button', 'aria-label': 'Sumar 0,5 kg', onclick: () => step(0.5) }, '＋'), el('span', {}, 'kg')),
         el('span', { class: 'muted small w-share' }, 'para todas las fichas')),
-      el('div', { class: 'dc-steps-box' }), el('div', { class: 'dc-out' }));
+      el('div', { class: 'dc-modes' }), el('div', { class: 'dc-pres-box' }), el('div', { class: 'dc-steps-box' }), el('div', { class: 'dc-out' }), el('div', { class: 'dc-perf' }));
   }
+  // Bolos · Perfusiones
+  box.querySelector('.dc-modes').replaceChildren(...(list.length && perfs.length ? [['bolo', 'Bolos'], ['perf', 'Perfusiones']].map(([m, l]) =>
+    el('button', { type: 'button', class: `dc-mode ${doseMode === m ? 'on' : ''}`, 'aria-pressed': String(doseMode === m), 'data-calc': `mode:${m}` }, l)) : []));
+  if (doseMode === 'perf') {
+    box.querySelector('.dc-weight').classList.toggle('hidden', !anyKg);
+    box.querySelector('.dc-steps-box').replaceChildren(); box.querySelector('.dc-out').replaceChildren();
+    const inp0 = box.querySelector('.dc-weight input');
+    if (document.activeElement !== inp0) inp0.value = kg ? fmt(kg) : '';
+    renderPerf(d, perfs);
+    return;
+  }
+  box.querySelector('.dc-perf').replaceChildren();
   box.querySelector('.dc-weight').classList.toggle('hidden', !anyKg);
   const inp = box.querySelector('.dc-weight input');
   if (document.activeElement !== inp) inp.value = kg ? fmt(kg) : '';
@@ -1618,9 +1615,8 @@ function renderCalc(d) {
       st.freq ? '' : 'need'));
   } else if (c.once) rows.push(stepRow(++n, 'Frecuencia', 'dosis única', null, 'dc-fixed'));
   else if (isRate(c)) rows.push(stepRow(++n, 'Frecuencia', 'perfusión continua', null, 'dc-fixed'));
-  // 4 · Presentación (las que encajan con la unidad y la vía; primero la preferida o la más fácil de medir)
-  if (st.opts.length) rows.push(stepRow(++n, 'Presentación', st.opts.length > 1 ? '' : st.pres?.p || '',
-    st.opts.length > 1 ? choose(st.opts.map((o) => ({ v: o.p, label: o.p, on: st.pres?.p === o.p, cls: c.presPref && norm(o.p) === norm(c.presPref) ? 'hab' : '' })), (p) => set('pres', p), 'Presentación') : null));
+  // v1.45.0: la presentación va arriba, con sus equivalencias (las que encajan con la unidad y la vía; primero la preferida)
+  presBox(box.querySelector('.dc-pres-box'), d, st.opts, st.pres, (p) => set('pres', p), c.presPref);
   box.querySelector('.dc-steps-box').replaceChildren(...rows);
   renderOut(d, cur);
 }
@@ -1646,7 +1642,7 @@ function renderOut(d, cur) {
   const box = $('#drug-calc .dc-out');
   if (!box) return;
   const { r, c } = cur;
-  const { x } = resolveCalc(d, cur, calcSel);
+  const { x, pres: pr } = resolveCalc(d, cur, calcSel);
   const u = x?.unit || c.unit;
   const check = el('div', { class: 'dc-check' }, icon('triangle-alert'), ' Comprueba la dosis calculada');
   const tabs = tablesOf(d).filter((t) => t.regId === r.id);
@@ -1683,6 +1679,12 @@ function renderOut(d, cur) {
     if (Math.abs(d1) >= 0.5) notes.push(el('div', { class: 'dc-note' }, `Redondeado a ${fmt(x.volR)} ml (exacto ${fmt(x.vol)} ml, ${d1 > 0 ? '+' : ''}${fmt(d1)} %)`));
     if (x.volHalf != null) notes.push(el('div', { class: 'dc-note' }, `Con jeringa de 0,5 ml: ${fmt(x.volHalf)} ml (${x.volDiff > 0 ? '+' : ''}${fmt(x.volDiff)} %)`));
   }
+  // v1.45.0: cuántas ampollas (o viales) son
+  const eqp = pr ? presEquiv(pr.p) : null;
+  if (x.vol != null && eqp?.container && eqp.ml > 0) {
+    const na = Math.round((rate ? x.volR : x.volR) / eqp.ml * 100) / 100;
+    if (!rate) notes.push(el('div', { class: 'dc-note dc-amps' }, `= ${fmt(na)} ${plural(eqp.container, na)} (${eqp.text.split(' · ')[0]})`));
+  }
   if (x.units?.ok && Math.abs(x.units.diff) >= 0.5) notes.push(el('div', { class: 'dc-note' }, `${unitsLong(x.units)} = ${fmt(x.given)} ${u} (calculado ${fmt(x.perDose)} ${u}, ${x.units.diff > 0 ? '+' : ''}${fmt(x.units.diff)} %)`));
   if (x.units && !x.units.ok) notes.push(el('div', { class: 'dc-warn' }, icon('triangle-alert'), ` No cuadra con ${x.units.form === 'comp' ? `comprimidos${x.units.half ? ' ni medios' : ''}` : x.units.form} de ${x.conc}: serían ${fmt(x.units.exact)} → mejor otra presentación`));
   if (capped) notes.push(el('div', { class: 'dc-cap' }, icon('triangle-alert'), x.cappedDay && !x.cappedDose && x.needFreq
@@ -1698,6 +1700,147 @@ function renderOut(d, cur) {
       el('details', { class: 'dc-how' }, el('summary', {}, 'Ver cálculo'), el('div', { class: 'dc-steps' }, ...x.steps.map((t) => el('div', {}, t)))),
       check),
     tabsRow, auto].filter(Boolean));
+}
+const plural = (w, n = 2) => (n === 1 ? w : /l$/.test(w) ? `${w}es` : `${w}s`);
+const cap1 = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/**
+ * v1.45.0: presentación arriba de la pestaña Dosis, como el Chuletario: «Para Dormicum®: Ampollas con 15 mg en 3 ml (5 mg/ml)»
+ * y debajo sus equivalencias («1 ampolla = 3 ml = 15 mg · 1 ml = 5 mg»). opts = [{ p }]
+ */
+function presBox(box, d, opts, pres, onPick, pref = '') {
+  if (!box) return;
+  if (!opts.length) { box.replaceChildren(); return; }
+  const eq = pres ? presEquiv(pres.p) : null;
+  const brands = pres ? presBrandsOf(d, pres.p) : [];
+  const head = eq?.container && eq.liquid && eq.ml > 0
+    ? `${cap1(plural(eq.container))} con ${fmt(eq.amount)} ${eq.unit} en ${fmt(eq.ml)} ml (${fmt(eq.perMl)} ${eq.unit}/ml)`
+    : eq?.liquid ? `${fmt(eq.perMl)} ${eq.unit}/ml` : pres?.p || '';
+  let ctl = null;
+  if (opts.length > 1) {
+    if (opts.length <= 4) ctl = el('div', { class: 'dc-chips' }, ...opts.map((o) => el('button', {
+      type: 'button', class: `chip toggle ${o.p === pres?.p ? 'on' : ''} ${pref && norm(o.p) === norm(pref) ? 'hab' : ''}`, 'aria-pressed': String(o.p === pres?.p), onclick: () => onPick(o.p)
+    }, o.p)));
+    else {
+      ctl = el('select', { class: 'dc-select', 'aria-label': 'Presentación' }, ...opts.map((o, i) => el('option', { value: String(i) }, o.p)));
+      ctl.value = String(Math.max(0, opts.findIndex((o) => o.p === pres?.p)));
+      ctl.addEventListener('change', () => onPick(opts[Number(ctl.value)].p));
+    }
+  }
+  box.replaceChildren(el('div', { class: 'dc-pres' },
+    el('div', { class: 'dc-pres-h' }, el('span', { class: 'dc-lbl' }, 'Presentación'), opts.length === 1 ? el('span', { class: 'dc-val' }, pres?.p || '') : null),
+    ctl,
+    pres ? el('div', { class: 'dc-equiv' },
+      el('div', { class: 'dc-eq-head' }, brands.length ? el('b', {}, `Para ${brands.join(', ')}: `) : null, head),
+      eq && eq.text !== head ? el('div', { class: 'dc-eq-line' }, eq.text) : null) : null));
+}
+
+// ---------- Perfusiones (v1.45.0, como el Chuletario) ----------
+// Cantidad de fármaco en la dilución (+ nº de ampollas) · volumen total · velocidad (campo + barra de 0 al máximo de la
+// ficha + unidad) → ml/h, dosis pautada, concentración, necesidades, goteo, tiempo total y equivalencias.
+function renderPerf(d, perfs) {
+  const box = $('#drug-calc .dc-perf');
+  const cur = perfs.find((x) => x.r.id === perfSel.key) || perfs[0];
+  if (perfSel.key !== cur.r.id) perfSel = { key: cur.r.id };
+  const { r, rate } = cur;
+  const S = perfSel;
+  let opts = presOptions(d.presentations || []).filter((o) => o.kind === 'liq');
+  const byRoute = opts.filter((o) => routeFits(d, o, r, r.calc || {}));
+  if (byRoute.length) opts = byRoute;
+  opts = opts.map((o, i) => [o, i]).sort((a, b) => b[0].perMl - a[0].perMl || a[1] - b[1]).map(([o]) => o); // para diluir, primero la más concentrada
+  const inf = d.infusion || {};
+  const prefP = (opts.some((o) => o.p === S.want) ? S.want : '') || (opts.some((o) => o.p === S.pres) ? S.pres : '') || (opts.some((o) => o.p === inf.pres) ? inf.pres : '') || (opts.some((o) => o.p === r.pres) ? r.pres : '') || opts[0]?.p || '';
+  const pres = opts.find((o) => o.p === prefP) || null;
+  const eq = pres ? presEquiv(pres.p) : null;
+  const savedHere = inf.pres && pres && inf.pres === pres.p;
+  if (S.pres !== prefP) { // presentación nueva: valores de partida (lo guardado o 1 envase en 100 ml)
+    S.pres = prefP;
+    S.amountUnit = (savedHere && inf.amountUnit) || eq?.unit || rate.unit.split('/')[0];
+    S.amount = savedHere && inf.amount > 0 ? inf.amount : eq?.amount || (eq?.perMl ? eq.perMl * 10 : 0) || '';
+    S.vol = savedHere && inf.vol > 0 ? inf.vol : 100;
+  }
+  if (!S.rateUnit) { S.rateUnit = rate.unit; S.rate = rate.usual || rate.lo; }
+  const unitsOk = rateUnitsFor(rate.unit);
+  // la barra: de 0 al máximo de la ficha (en la unidad elegida)
+  const conv = (v) => rateIn(v, rate.unit, S.rateUnit, kg) ?? (S.rateUnit === rate.unit ? v : null);
+  const indRow = perfs.length > 1 ? el('div', { class: 'dc-step' },
+    el('div', { class: 'dc-sh' }, el('span', { class: 'dc-lbl' }, 'Indicación')),
+    el('div', { class: 'dc-chips' }, ...perfs.map((y) => el('button', {
+      type: 'button', class: `chip toggle ${y === cur ? 'on' : ''}`, 'aria-pressed': String(y === cur), onclick: () => { perfSel = { key: y.r.id }; refreshCalc(d); }
+    }, el('span', { class: 'dc-cl' }, [str(y.r.indication).trim() || 'Perfusión', y.r.note].filter(Boolean).join(' · ')), el('small', {}, `${fmt(y.rate.lo)}${y.rate.hi > y.rate.lo ? `–${fmt(y.rate.hi)}` : ''} ${y.rate.unit}`))))) : null;
+  // campos
+  const num = (v, aria, cls = '') => el('input', { type: 'text', inputmode: 'decimal', class: `pf-num ${cls}`, value: v === '' || v == null ? '' : fmt(v), maxlength: 9, autocomplete: 'off', 'aria-label': aria });
+  const amtIn = num(S.amount, 'Cantidad de fármaco en la dilución');
+  const ampSel = eq?.amount > 0 ? el('select', { class: 'pf-sel', 'aria-label': `Número de ${plural(eq.container || 'envase')}` },
+    el('option', { value: '' }, '—'), ...Array.from({ length: 10 }, (_, i) => el('option', { value: String(i + 1) }, `${i + 1} ${eq.container === 'ampolla' ? 'amp' : eq.container ? plural(eq.container, i + 1) : 'env.'}`))) : null;
+  const syncAmp = () => { if (!ampSel) return; const n = S.amount / eq.amount; ampSel.value = Math.abs(n - Math.round(n)) < 1e-6 && n >= 1 && n <= 10 ? String(Math.round(n)) : ''; };
+  syncAmp();
+  const volIn = num(S.vol, 'Volumen total de la dilución en ml');
+  const volSel = el('select', { class: 'pf-sel', 'aria-label': 'Volúmenes habituales' }, el('option', { value: '' }, 'ml'), ...DIL_VOLS.map((v) => el('option', { value: String(v) }, `${v} ml`)));
+  volSel.value = DIL_VOLS.includes(S.vol) ? String(S.vol) : '';
+  const rateIn0 = num(S.rate, 'Velocidad de perfusión');
+  const hiU = conv(rate.hi), loU = conv(rate.lo);
+  const step = (() => { const h = hiU || rate.hi; const raw = h / 80; const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= raw) || raw; })();
+  const slider = hiU > 0 ? el('input', { type: 'range', class: 'dc-range pf-range', min: '0', max: String(hiU), step: String(step), value: String(Math.min(hiU, S.rate || 0)), 'aria-label': 'Velocidad de perfusión' }) : null;
+  const unitSel = el('select', { class: 'pf-sel', 'aria-label': 'Unidad de la velocidad' }, ...unitsOk.map((u) => el('option', { value: u }, u)));
+  unitSel.value = S.rateUnit;
+  const hint = el('div', { class: 'pf-hint small muted' },
+    hiU > 0 ? `Barra con rango orientativo, de 0 a ${fmt(hiU)} ${S.rateUnit}. Puedes escribir cualquier valor.` : `Para pasar a ${S.rateUnit} hace falta el peso.`,
+    el('br'), `Ficha: ${fmt(rate.lo)}${rate.hi > rate.lo ? `–${fmt(rate.hi)}` : ''} ${rate.unit}${loU != null && S.rateUnit !== rate.unit ? ` (= ${fmt(loU)}${rate.hi > rate.lo ? `–${fmt(hiU)}` : ''} ${S.rateUnit})` : ''}`);
+  const warn = el('div', { class: 'pf-warn small' });
+  const out = el('div', { class: 'pf-out' });
+  const field = (label, ...kids) => el('div', { class: 'pf-field' }, el('div', { class: 'pf-lbl' }, label), el('div', { class: 'pf-ctl' }, ...kids));
+  const update = () => {
+    const outR = loU != null && S.rate > 0 && (S.rate < loU * 0.999 || S.rate > hiU * 1.001);
+    warn.textContent = outR ? `Fuera del rango de la ficha (${fmt(loU)}${hiU > loU ? `–${fmt(hiU)}` : ''} ${S.rateUnit})` : '';
+    warn.classList.toggle('hidden', !outR);
+    const res = perfCalc({ amount: S.amount, amountUnit: S.amountUnit, vol: S.vol, rate: S.rate, rateUnit: S.rateUnit, kg });
+    const check = el('div', { class: 'dc-check' }, icon('triangle-alert'), ' Comprueba la dosis calculada');
+    if (!res) { out.replaceChildren(el('div', { class: 'dc-result empty' }, 'Escribe la cantidad, el volumen y la velocidad.'), check); return; }
+    if (res.needKg) { out.replaceChildren(el('div', { class: 'dc-result empty' }, 'Escribe el peso (la velocidad es por kg).'), check); return; }
+    if (res.badUnit) { out.replaceChildren(el('div', { class: 'dc-result empty' }, `No se puede pasar de ${S.amountUnit} a ${S.rateUnit}.`), check); return; }
+    const line = `${d.name} ${fmt(S.amount)} ${S.amountUnit} en ${fmt(S.vol)} ml: ${fmt(res.mlhR)} ml/h IV`;
+    const row = (k, v) => el('div', { class: 'pf-row' }, el('span', { class: 'pf-k' }, k), el('span', { class: 'pf-v' }, v));
+    const eqs = unitsOk.filter((u) => u !== S.rateUnit).map((u) => [u, rateIn(S.rate, S.rateUnit, u, kg)]).filter(([, v]) => v != null);
+    out.replaceChildren(el('div', { class: 'dc-result pf-result' },
+      el('div', { class: 'dc-main' },
+        el('div', { class: 'dc-dose' }, el('span', { class: 'dc-big' }, `${fmt(res.mlhR)} ml/h`), el('span', { class: 'dc-sub' }, 'Velocidad de la bomba')),
+        el('button', { class: 'reg-copy big dc-copy', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`, onclick: (e) => copyLine(line, e.currentTarget) }, icon('copy'), el('span', {}, 'Copiar'))),
+      el('div', { class: 'pf-rows' },
+        row('Dosis pautada', `${fmt(S.rate)} ${S.rateUnit}${/\/kg\//.test(S.rateUnit) && kg ? ` (${fmt(kg)} kg)` : ''}`),
+        row('Concentración', `${fmt(Math.round(res.conc * 1000) / 1000)} ${res.concUnit}`),
+        row('Necesidades', `${fmt(Math.round(res.need * 100) / 100)} ${res.needUnit}`),
+        row('Goteo', `${fmt(res.gtt)} gotas/min · ${fmt(res.ugtt)} µgotas/min`),
+        row('Tiempo total', fmtHours(res.hours) || '—')),
+      eqs.length ? el('details', { class: 'dc-how pf-eq' }, el('summary', {}, 'Equivalencias'),
+        el('div', { class: 'dc-steps' }, ...eqs.map(([u, v]) => el('div', {}, `${fmt(Math.round(v * 1000) / 1000)} ${u}`)))) : null,
+      check));
+  };
+  const setNum = (k, inp) => inp.addEventListener('input', () => { const v = parseNum(inp.value); S[k] = v > 0 || (k === 'rate' && v === 0) ? v : ''; if (k === 'amount') syncAmp(); if (k === 'vol') volSel.value = DIL_VOLS.includes(S.vol) ? String(S.vol) : ''; if (k === 'rate' && slider) slider.value = String(Math.min(hiU, S.rate || 0)); update(); });
+  setNum('amount', amtIn); setNum('vol', volIn); setNum('rate', rateIn0);
+  for (const i of [amtIn, volIn, rateIn0]) i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
+  ampSel?.addEventListener('change', () => { if (ampSel.value) { S.amount = Number(ampSel.value) * eq.amount; amtIn.value = fmt(S.amount); update(); } });
+  volSel.addEventListener('change', () => { if (volSel.value) { S.vol = Number(volSel.value); volIn.value = fmt(S.vol); update(); } });
+  slider?.addEventListener('input', () => { S.rate = Number(slider.value); rateIn0.value = fmt(S.rate); update(); });
+  unitSel.addEventListener('change', () => {
+    const v = rateIn(S.rate || 0, S.rateUnit, unitSel.value, kg);
+    S.rate = v != null ? Math.round(v * 1e4) / 1e4 : S.rate;
+    S.rateUnit = unitSel.value;
+    refreshCalc(d);
+  });
+  const isSaved = savedHere && inf.amount === S.amount && inf.vol === S.vol;
+  box.replaceChildren(el('div', { class: 'pf' },
+    indRow,
+    field('Cantidad de fármaco en dilución', el('span', { class: 'pf-in' }, amtIn, el('span', { class: 'small' }, S.amountUnit)), ampSel),
+    field('Volumen total de dilución', el('span', { class: 'pf-in' }, volIn, el('span', { class: 'small' }, 'ml')), volSel),
+    field('Velocidad de perfusión', el('span', { class: 'pf-in' }, rateIn0), unitSel),
+    slider ? el('div', { class: 'pf-slider' }, slider) : null,
+    hint, warn,
+    el('div', { class: 'pf-tools' }, el('button', { class: `btn sm dc-def ${isSaved ? 'on' : ''}`, type: 'button', title: 'Recordar esta dilución en la ficha',
+      onclick: () => { if (!pres || !(S.amount > 0) || !(S.vol > 0)) { toast('Falta la cantidad o el volumen', '', 2000); return; } saveFields(d.id, { infusion: { pres: pres.p, amount: S.amount, amountUnit: S.amountUnit, vol: S.vol } }, 'Dilución guardada ✓'); } },
+      isSaved ? '★ Tu dilución' : '☆ Guardar esta dilución')),
+    out));
+  presBox(box.closest('#drug-calc').querySelector('.dc-pres-box'), d, opts, pres, (p) => { S.want = p; refreshCalc(d); }, inf.pres || r.pres || '');
+  update();
 }
 /** «1 comp y medio» · «½ comp» · «2 cáps» */
 function unitsLong(un) {

@@ -250,12 +250,21 @@
               <input id="drug-brand-input" placeholder="＋ nombre comercial" autocomplete="off" maxlength="80" enterkeyhint="done">
             </div>
             <!-- v1.36.0: ficha igual en adulto y pediátrico. Cabecera (nombre, marcas, etiquetas, calculadoras externas) ·
-                 Presentaciones · Tablas por peso · Indicaciones y dosis (con la calculadora) · Observaciones y contraindicaciones ·
+                 Presentaciones · Indicaciones y dosis · Tablas por peso (v1.45.0) · Observaciones y contraindicaciones ·
                  Sueros y compatibilidad · Enlaces y bibliografía · Mis notas. Las secciones vacías salen como una fila fina con «＋».
                  En el ordenador ancho, dos columnas: izquierda Presentaciones → Tablas → Indicaciones; derecha el resto -->
             <div id="drug-scopes" class="drug-scopes"></div>
             <!-- v1.27.0: calculadoras (de la ficha y de sus carpetas) a un toque -->
             <div id="drug-calcs" class="drug-calcs hidden"></div>
+            <!-- v1.45.0: dos pestañas como el Chuletario: Ficha (presentaciones, indicaciones, tablas…) y Dosis (calculadora por peso:
+                 bolos y perfusiones, con la presentación y sus equivalencias) -->
+            <div id="drug-tabs" class="drug-tabs hidden" role="tablist">
+              <button type="button" role="tab" data-tab="ficha" data-calc="tab:ficha" class="on" aria-selected="true">Ficha</button>
+              <button type="button" role="tab" data-tab="dosis" data-calc="tab:dosis" aria-selected="false">Dosis</button>
+            </div>
+            <div id="drug-dose" class="drug-dose hidden">
+              <div id="drug-calc" class="dcalc"></div>
+            </div>
             <div class="drug-cols">
               <div class="drug-col-a">
                 <details class="dsec" data-sec="pres" open>
@@ -266,19 +275,17 @@
                     <button class="btn sm" id="drug-add-pres" type="button">＋ Añadir presentación</button>
                   </div>
                 </details>
+                <details class="dsec" data-sec="regs">
+                  <summary><h3>Indicaciones y dosis</h3><span class="dsec-n" data-n="regs"></span><button class="btn sm calc-toggle hidden" id="drug-calc-btn" type="button" data-calc="tab:dosis" title="Ir a la pestaña Dosis"><svg class="i" aria-hidden="true"><use href="#i-calculator"/></svg><span class="lbl">Dosis</span></button><button class="btn sm sec-add" type="button" data-add="regs" title="Añadir indicación" aria-label="Añadir indicación">＋</button><button class="icon-btn sec-ed" type="button" data-ed="regs" title="Editar las indicaciones" aria-label="Editar las indicaciones"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
+                  <div class="dsec-body">
+                    <div id="drug-regs" class="drug-regs"></div>
+                    <button class="btn sm" id="drug-add-reg" type="button">＋ Añadir indicación</button>
+                  </div>
+                </details>
                 <!-- v1.33.0: tablas por peso (imágenes, p. ej. de la Guía pediátrica de Aragón): tocar = ampliar -->
                 <details class="dsec" data-sec="tables" id="drug-tables-sec">
                   <summary><h3>Tablas por peso</h3><span class="dsec-n" data-n="tables"></span><button class="btn sm sec-add if-empty" type="button" data-add="tables" title="Añadir una tabla por peso" aria-label="Añadir una tabla por peso">＋</button><button class="icon-btn sec-ed" type="button" data-ed="tables" title="Editar las tablas" aria-label="Editar las tablas"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
                   <div class="dsec-body"><div id="drug-tables" class="drug-tables"></div></div>
-                </details>
-                <details class="dsec" data-sec="regs">
-                  <summary><h3>Indicaciones y dosis</h3><span class="dsec-n" data-n="regs"></span><button class="btn sm calc-toggle hidden" id="drug-calc-btn" type="button" data-calc="toggle" aria-expanded="false" title="Calcular la dosis por peso"><svg class="i" aria-hidden="true"><use href="#i-calculator"/></svg><span class="lbl">Calcular dosis</span></button><button class="btn sm sec-add" type="button" data-add="regs" title="Añadir indicación" aria-label="Añadir indicación">＋</button><button class="icon-btn sec-ed" type="button" data-ed="regs" title="Editar las indicaciones" aria-label="Editar las indicaciones"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
-                  <div class="dsec-body">
-                    <!-- v1.39.0: asistente de dosis (adulto y pediátrico): plegado; se abre con «Calcular dosis» o el icono de una pauta -->
-                    <div id="drug-calc" class="dcalc hidden"></div>
-                    <div id="drug-regs" class="drug-regs"></div>
-                    <button class="btn sm" id="drug-add-reg" type="button">＋ Añadir indicación</button>
-                  </div>
                 </details>
               </div>
               <div class="drug-col-b">

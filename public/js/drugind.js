@@ -165,3 +165,28 @@ export function planUnify(regs = [], names = {}) {
   return { changed, regs: changed ? outRegs : list, groups: view };
 }
 
+
+// ---------- Bolo y perfusión (v1.45.0), como el Chuletario ----------
+// Bolo = una dosis por IV, IM, SC, IO o intranasal (la vía va en la fila: «IV: 0,1-0,15 mg/kg»). Perfusión = continua (IV).
+// El resto (VO, inhalado, nebulizado, rectal, tópico…) va con su propia etiqueta.
+const VIA_CODES = [[/\biv\b|intraven|\bev\b|bolo/, 'IV'], [/\bio\b|intraos/, 'IO'], [/\bim\b|\bims\b|intramus/, 'IM'], [/\bsc\b|subcut/, 'SC'], [/nasal|\bin\b/, 'IN']];
+export const VIA_NAMES = { IV: 'Intravenosa', IM: 'Intramuscular', SC: 'Subcutánea', IO: 'Intraósea', IN: 'Intranasal' };
+const PERF_TXT = /(mg|mcg|µg|μg|ug|ui|g)\s*\/\s*(kg\s*\/\s*)?(h|hora|min)\b/;
+/** { cat: 'bolo' | 'perf' | 'other', via: 'IV' | 'IM' | … | '', label } */
+export function regCat(r = {}) {
+  const tr = nrm(`${str(r.type)} ${str(r.route)} ${str(r.calc?.route)}`);
+  const per = str(r.calc?.per);
+  if (/perfus|continu/.test(tr) || per === 'kg/h' || per === 'kg/min' || PERF_TXT.test(nrm(`${str(r.text)} ${str(r.dose)}`))) return { cat: 'perf', via: 'IV', label: 'Perfusión' };
+  const t = nrm(str(r.type)).trim();
+  const src = t && t !== 'bolo' ? t : nrm(`${str(r.type)} ${str(r.route)}`);
+  for (const [re, v] of VIA_CODES) if (re.test(src)) return { cat: 'bolo', via: v, label: 'Bolo' };
+  if (t === 'bolo') return { cat: 'bolo', via: '', label: 'Bolo' };
+  const label = str(r.type).trim() || str(r.route).trim().split(/[\s(/,]+/)[0] || '';
+  return { cat: 'other', via: '', label };
+}
+const CAT_RANK = { bolo: 0, other: 1, perf: 2 };
+/** Pautas de una indicación en el orden de lectura: bolos (IV, IM, SC, IN…), otras vías y perfusiones al final. Solo vista. */
+export function catOrder(items = []) {
+  return items.map((r, i) => ({ r, i, c: regCat(r) }))
+    .sort((a, b) => CAT_RANK[a.c.cat] - CAT_RANK[b.c.cat] || (a.c.cat === 'other' ? 0 : typeRank(a.r) - typeRank(b.r)) || a.i - b.i);
+}

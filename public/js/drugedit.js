@@ -317,6 +317,14 @@ export async function editReg(id, regIdx = null, opts = {}) {
     chipBtn('Dosis única', f.once, () => { f.once = !f.once; if (f.once) { f.freqs = []; f.freq = null; } drawFq(); sync(); }));
   const togFq = (h) => { f.once = false; f.freqs = f.freqs.includes(h) ? f.freqs.filter((x) => x !== h) : [...f.freqs, h].sort((a, b) => a - b); drawFq(); drawMore(); sync(); };
   const chipBtn = (label, on, onclick) => el('button', { type: 'button', class: `chip toggle big ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick }, label);
+  // v1.45.0: Administración, como el Chuletario: Bolo (IV, IM, intranasal, SC, IO) o Perfusión (IV)
+  const admBox = el('div', { class: 'dc-chips rform-chips rform-adm' });
+  const ADM = [['Bolo IV', 'IV'], ['Bolo IM', 'IM'], ['Bolo IN', 'Intranasal'], ['Bolo SC', 'SC'], ['Bolo IO', 'IO'], ['Perfusión IV', 'Perfusión IV'], ['VO', 'VO']];
+  const drawAdm = () => admBox.replaceChildren(...ADM.map(([l, v]) => chipBtn(l, one(f.route) === v, () => {
+    f.route = one(f.route) === v ? '' : v;
+    if (f.route === 'Perfusión IV' && (f.per === 'kg/día' || f.per === 'kg/dosis')) { f.per = 'kg/h'; perSel.value = f.per; }
+    drawAdm(); drawMore(); sync();
+  })));
   // Duración
   const durIn = inp('dur', ph('14 días'), { class: 'rf-dur', 'aria-label': 'Otra duración' });
   if (DUR_CHIPS.includes(one(f.dur))) durIn.value = ''; // la de un chip no se repite en el campo libre
@@ -342,14 +350,14 @@ export async function editReg(id, regIdx = null, opts = {}) {
       row('Otras frecuencias', el('div', { class: 'dc-chips' }, ...FREQ_MORE.map((h) => chipBtn(`c/${h} h`, f.freqs.includes(h), () => togFq(h)))),
         f.freqs.length > 1 ? el('div', { class: 'dc-chips' }, el('span', { class: 'muted small' }, 'Habitual:'), ...f.freqs.map((h) => chipBtn(`c/${h} h`, f.freq === h, () => { f.freq = f.freq === h ? null : h; drawMore(); sync(); }))) : null,
         f.freqs.length || f.once ? null : inp('freqText', ph('cada 20 min, 3 tandas'))),
-      row('Vía', inp('route', ph('VO'), { list: 'drug-route-dl', maxlength: 30 }), autoRoute),
+      row('Vía', (() => { const i = inp('route', ph('VO'), { list: 'drug-route-dl', maxlength: 30 }); i.addEventListener('input', drawAdm); return i; })(), autoRoute),
       row('Línea para copiar retocada a mano', el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: !f.lineAuto || null, onchange: (e) => { f.lineAuto = !e.target.checked; if (!f.lineAuto && !one(f.line)) { f.line = preview.querySelector('.lp-txt:not(.lp-empty)')?.textContent || ''; } drawMore(); sync(); } }), ' Escribirla yo'),
         f.lineAuto ? null : lineTa),
       row('Texto de la dosis escrito a mano', textTa, el('span', { class: 'muted small' }, 'Vacío = se genera de los campos.')),
       tables.length ? row('Tablas por peso de esta indicación', ...tables.map((t) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: t.on || null, onchange: (e) => { t.on = e.target.checked; } }), ` ${t.title}`))) : null,
       f.per === 'dosis fija' || f.per === 'tramos' ? null : row('Dosis predeterminada (la que usa la calculadora)', el('div', { class: 'ped-row' }, num('def', ph('85')), el('span', { class: 'muted' }, `${f.unit}/${f.per}`)))].filter(Boolean));
   };
-  drawFq(); drawDur(); drawMore();
+  drawFq(); drawDur(); drawAdm(); drawMore();
   sync();
   // v1.44.0: las indicaciones que ya tiene la ficha, para elegir una y que la pauta vaya dentro
   const indList = el('datalist', { id: 'reg-ind-dl' }, ...indGroups(d.regimens || []).map((g) => g.title).filter(Boolean).map((t) => el('option', { value: t })));
@@ -359,6 +367,7 @@ export async function editReg(id, regIdx = null, opts = {}) {
       row('Indicación', inp('ind', ph('OMA'), { maxlength: 200, list: 'reg-ind-dl' }), indList,
         inInd ? el('span', { class: 'muted small' }, 'Otra vía o dosis dentro de esta indicación.') : null),
       row('Detalle (opcional)', inp('note', ph('< 2 años · sin vía · fuera de ficha'), { maxlength: 160 })),
+      row('Administración', admBox),
       row('Presentación', presSel),
       row('Dosis', el('div', { class: 'rform-dose' }, num('lo', ph('80')), el('span', { class: 'muted' }, '–'), num('hi', ph('90')), unitSel, perSel)),
       row('Posología', fqBox),
@@ -404,7 +413,7 @@ export async function editReg(id, regIdx = null, opts = {}) {
   }
   saveFields(id, patch, isNew ? 'Indicación añadida ✓' : 'Guardado ✓');
 }
-const TYPE_OF_ROUTE = { VO: 'VO', IV: 'IV', IM: 'IM', SC: 'SC', SL: 'SL', Intranasal: 'Intranasal', Nebulizado: 'Nebulizado', Inhalado: 'Inhalado', Rectal: 'Rectal', Tópico: 'Tópico', Transdérmico: 'Transdérmico', 'IM/IV': 'IM', 'IV/IM': 'IV' };
+const TYPE_OF_ROUTE = { VO: 'VO', IV: 'IV', IM: 'IM', SC: 'SC', SL: 'SL', Intranasal: 'Intranasal', Nebulizado: 'Nebulizado', Inhalado: 'Inhalado', Rectal: 'Rectal', Tópico: 'Tópico', Transdérmico: 'Transdérmico', 'IM/IV': 'IM', 'IV/IM': 'IV', IO: 'IO', 'Perfusión IV': 'Perfusión', Perfusión: 'Perfusión' };
 
 /** Lápiz de la sección Indicaciones (v1.44.0): agrupado por indicación como la ficha. Renombrar una indicación cambia
  *  todas sus pautas; flechas para ordenar indicaciones y, dentro, sus vías/dosis; «＋ Vía o dosis» y «＋ Indicación». */

@@ -606,6 +606,8 @@ function fixDoc(c, d) {
     x.brands = strs(x.brands);
     x.presentations = strs(x.presentations);
     x.regimens = Array.isArray(x.regimens) ? x.regimens.filter(isObj) : [];
+    if ('infusion' in x) x.infusion = isObj(x.infusion) && Number(x.infusion.amount) > 0 && Number(x.infusion.vol) > 0 // v1.45.0: dilución guardada
+      ? { pres: String(x.infusion.pres || '').slice(0, 300), amount: Number(x.infusion.amount), amountUnit: String(x.infusion.amountUnit || 'mg').slice(0, 10), vol: Number(x.infusion.vol) } : null;
     for (const f of ['fluids', 'observations', 'contraindications', 'compat', 'scopes', 'tags']) if (f in x) x[f] = strs(x[f]); // v1.22.0 · tags v1.31.0
     if ('presBrands' in x) x.presBrands = Array.isArray(x.presBrands) ? x.presBrands.filter((v) => isObj(v) && typeof v.p === 'string').map((v) => ({ p: v.p, b: strs(v.b) })) : [];
     if ('presInfo' in x) x.presInfo = Array.isArray(x.presInfo) ? x.presInfo.filter((v) => isObj(v) && typeof v.p === 'string').map((v) => ({ p: v.p, g: String(v.g || '').slice(0, 40), f: String(v.f || '').slice(0, 40) })) : []; // v1.39.2

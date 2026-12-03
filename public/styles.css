@@ -2088,3 +2088,64 @@ details.dsec > summary > :not(h3) { flex: none; }
 .reading-regs button.reg-calc:not(.ped) { flex-wrap: nowrap; align-items: flex-start; }
 .reading-regs button.reg-calc:not(.ped) .rc-res { flex: 1 1 auto; min-width: 0; }
 .gd-item > summary input[type=checkbox] { width: auto; flex: none; margin: 0; }
+
+/* ===== v1.45.0: Bolo / Perfusión como categorías, pestañas Ficha · Dosis y calculadora de perfusiones (como el Chuletario) ===== */
+.regc { margin-top: 8px; padding: 2px 0 2px 10px; border-left: 3px solid var(--tc, var(--border)); }
+.regc.t-bolo { --tc: #f59e0b; --tb: #fef3c7; --tt: #92400e; }
+.regc.t-perfusion { --tc: #8b5cf6; --tb: #ede9fe; --tt: #5b21b6; }
+.reading-regs .regc-type { display: inline-block; margin: 0 0 2px; font-size: 11px; line-height: 20px; padding: 0 9px; }
+#drug-wrap .reading-regs .regc .reg.reg-simple { border-left: 0; padding: 4px 0; margin-top: 2px; }
+.reading-regs .reg.reg-simple { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.reading-regs abbr.reg-via { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; margin-right: 0; font-weight: 800; }
+.reading-regs .reg-colon { font-weight: 700; }
+.reading-regs .reg-side-top { display: flex; align-items: center; gap: 2px; }
+.reading-regs .reg-copy.mini { width: 40px; height: 40px; margin-top: -6px; }
+.reading-regs .reg-go { width: 36px; height: 36px; margin-top: -4px; color: var(--muted); }
+@media (max-width: 379px) { .reading-regs .reg-go { width: 32px; } .reading-regs .reg-copy.mini { width: 36px; } }
+/* Pestañas */
+.drug-tabs { display: flex; gap: 0; margin: 8px 0 10px; border-bottom: 2px solid var(--border); }
+.drug-tabs button { flex: 1 1 0; min-height: 42px; border: 0; background: none; font: inherit; font-weight: 750; font-size: 15px; color: var(--muted);
+  border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
+.drug-tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+@media (prefers-color-scheme: dark) { .drug-tabs button.on { color: #7dd3e6; border-bottom-color: #7dd3e6; } }
+#drug-wrap.tab-dosis .drug-cols { display: none; }
+.drug-dose { margin-bottom: 16px; }
+.drug-dose .dcalc { display: flex; flex-direction: column; gap: 10px; }
+/* Presentación arriba con equivalencias */
+.dc-pres { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.dc-pres-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dc-pres-h .dc-lbl { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+.dc-equiv { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--accent-soft); }
+.dc-eq-head { font-weight: 650; overflow-wrap: anywhere; }
+.dc-eq-line { font-size: 14px; color: var(--text); font-variant-numeric: tabular-nums; }
+.dc-amps { font-weight: 650; }
+/* Bolos · Perfusiones */
+.dc-modes:empty { display: none; }
+.dc-modes { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.dc-mode { flex: 1 1 0; min-height: 40px; border: 0; background: var(--panel); font: inherit; font-weight: 750; color: var(--muted); cursor: pointer; }
+.dc-mode + .dc-mode { border-left: 1px solid var(--border); }
+.dc-mode.on { background: var(--accent); color: #fff; }
+.dc-perf:empty, .dc-pres-box:empty, .dc-steps-box:empty, .dc-out:empty { display: none; }
+/* Perfusión */
+.pf { display: flex; flex-direction: column; gap: 10px; }
+.pf-field { display: flex; flex-direction: column; gap: 4px; }
+.pf-lbl { font-size: 13px; font-weight: 750; color: var(--muted); }
+.pf-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pf-in { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); flex: 1 1 8em; min-width: 0; }
+.pf-in input.pf-num { border: 0; background: none; padding: 8px 0; width: 100%; min-width: 3em; font-size: 18px; font-weight: 750; box-shadow: none; outline: none; }
+.pf-sel { flex: 0 1 auto; min-width: 7em; max-width: 100%; }
+.pf-slider input { width: 100%; }
+.pf-hint { line-height: 1.35; }
+.pf-warn { color: #b45309; font-weight: 650; }
+.pf-tools { display: flex; gap: 6px; }
+.pf-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin-top: 6px; font-size: 15px; }
+.pf-k { color: var(--muted); }
+.pf-v { font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rform-adm .chip { min-height: 34px; }
+.drug-dose .dcalc { border: 0; background: none; padding: 0; }
+.drug-dose .dc-weight { padding: 10px 12px; border: 1.5px solid #f59e0b; border-radius: 12px; background: #fffbeb; }
+@media (prefers-color-scheme: dark) { .drug-dose .dc-weight { background: #2e2210; border-color: #a16207; } }
+.pf-ctl { flex-wrap: nowrap; }
+.pf-ctl .pf-in { flex: 1 1 0; }
+.pf-ctl select.pf-sel { flex: 0 0 auto; width: auto; min-width: 0; max-width: 55%; }
+.pf-rows .pf-row { display: contents; }
