@@ -1632,16 +1632,16 @@ function renderCalc(d) {
     slider?.addEventListener('change', () => refreshCalc(d));
     note.textContent = outTxt(now); note.classList.toggle('warn', !!outTxt(now));
     const isDef = c.amount.usual && Math.abs(now - c.amount.usual) < 1e-9;
-    const tools = el('div', { class: 'dc-amt-row' },
-      el('span', { class: 'dc-amt-box' }, inp, el('span', { class: 'small' }, perU)),
-      el('button', { class: `btn sm dc-def ${c.userDef && isDef ? 'on' : ''}`, type: 'button', title: 'Usar esta dosis por defecto en esta indicación (se guarda en la ficha)', disabled: isDef && c.userDef ? '' : null,
-        onclick: () => saveDoseDefault(cur, pickAmount(c, calcSel.level ?? st.level)) }, c.userDef && isDef ? '★ Tu predeterminada' : '☆ Predeterminada'),
-      c.userDef ? el('button', { class: 'btn sm', type: 'button', title: `Volver a la dosis de la guía (${guideTxt})`, onclick: () => saveDoseDefault(cur, null) }, '↺ Guía') : null);
+    const tools = el('div', { class: 'dc-amt-row' }, el('span', { class: 'dc-amt-box' }, inp, el('span', { class: 'small' }, perU)));
+    // v1.52.0: «Recordar esta dosis» = la calculadora se abrirá con ella en esta indicación
+    const remember = rememberRow({
+      saved: c.userDef ? `${fmt(c.amount.usual)} ${perU}` : '', same: !!(c.userDef && isDef),
+      what: 'esta dosis', onSave: () => saveDoseDefault(cur, pickAmount(c, calcSel.level ?? st.level)), onForget: () => saveDoseDefault(cur, null) });
     const ctl = el('div', { class: 'dc-dose-ctl' },
       range ? choose([['min', 'Mín.'], ['usual', c.amount.usual ? (c.userDef ? 'Tuya' : 'Habitual') : 'Media'], ['max', 'Máx.']].map(([k, l]) => ({ v: k === 'usual' && !c.amount.usual ? 'mid' : k, label: l, sub: fmt(pickAmount(c, k === 'usual' && !c.amount.usual ? 'mid' : k)),
         on: st.level === k || (k === 'usual' && st.level === 'mid' && !c.amount.usual), title: `${fmt(pickAmount(c, k))} ${perU}` })), (k) => set('level', k), 'Dosis') : null,
       slider, tools,
-      el('div', { class: 'dc-guide small muted' }, `Guía: ${guideTxt}`, c.userDef ? ` · tuya: ${fmt(c.amount.usual)} ${perU}` : '', ' ', note));
+      el('div', { class: 'dc-guide small muted' }, `Guía: ${guideTxt}`, ' ', note), remember);
     const row = stepRow(++n, 'Dosis', '', ctl);
     row.querySelector('.dc-sh').append(val);
     rows.push(row);
@@ -1724,7 +1724,16 @@ function saveDoseDefault(cur, v) {
   });
   calcSel.level = v > 0 ? 'usual' : undefined;
   if (calcSel.level === undefined) delete calcSel.level;
-  saveFields(d.id, { regimens: regs }, v > 0 ? `Dosis predeterminada: ${fmt(v)} ✓` : 'Vuelve a la dosis de la guía ✓');
+  saveFields(d.id, { regimens: regs }, v > 0 ? 'Dosis recordada ✓' : 'Dosis olvidada: vuelve la de la guía ✓');
+}
+/** v1.52.0: «Recordar …» sencillo: sin guardar → botón; guardado y es lo que hay → «✓ Se abrirá con … · Olvidar»;
+ *  guardado pero distinto → botón + «Recordada: … · Olvidar» */
+function rememberRow({ saved, same, what, onSave, onForget }) {
+  const forget = el('button', { class: 'linkbtn', type: 'button', onclick: onForget }, 'Olvidar');
+  if (same) return el('div', { class: 'dc-remember on' }, icon('check'), el('span', {}, `La próxima vez se abrirá con ${what === 'esta dosis' ? saved : 'esta dilución'}`), forget);
+  return el('div', { class: 'dc-remember' },
+    el('button', { class: 'btn sm', type: 'button', onclick: onSave }, icon('pin'), ` Recordar ${what}`),
+    saved ? el('span', { class: 'small muted' }, `Recordada: ${saved} · `, forget) : el('span', { class: 'small muted' }, 'para la próxima vez'));
 }
 /** Resultado del asistente (aparte, para que el deslizador no rehaga los pasos) */
 function renderOut(d, cur) {
@@ -1861,7 +1870,8 @@ function presBox(box, d, opts, pres, onPick, pref = '') {
 // Cantidad de fármaco en la dilución (+ nº de ampollas) · volumen total · velocidad (campo + barra de 0 al máximo de la
 // ficha + unidad) → ml/h, dosis pautada, concentración, necesidades, goteo, tiempo total y equivalencias.
 /** v1.46.0: equivalencias fijas, como el Chuletario */
-const PERF_EQ = '1 mL = 20 gotas = 60 µgotas\n1 gota = 3 µgotas\nmL/h = µgotas/min\nmL/h = (gotas/min) × 3\n1 gota = 0,05 mL\n1 mg = 1.000 µg = 1.000.000 ng\n1 µg = 1.000 ng\n1 ng/kg/min = 0,001 µg/kg/min\n10.000 ng/mL = 10 µg/mL = 0,01 mg/mL';
+const PERF_EQ = ['1 mL = 20 gotas = 60 µgotas', '1 gota = 3 µgotas', 'mL/h = µgotas/min', 'mL/h = (gotas/min) × 3', '1 gota = 0,05 mL // 3 µgotas = 0,05 mL',
+  '1 mg = 1.000 µg = 1.000.000 ng', '1 µg = 1.000 ng // 1 ng/kg/min = 0,001 µg/kg/min', '20 ng/kg/min = 0,02 µg/kg/min', '10.000 ng/mL = 10 µg/mL = 0,01 mg/mL'];
 function renderPerf(d, perfs) {
   const box = $('#drug-calc .dc-perf');
   const cur = perfs.find((x) => x.r.id === perfSel.key) || perfs[0];
@@ -1925,7 +1935,6 @@ function renderPerf(d, perfs) {
     if (res.badUnit) { out.replaceChildren(el('div', { class: 'dc-result empty' }, `No se puede pasar de ${showUnit(S.amountUnit)} a ${rateLabel(S.rateUnit)}.`), check); return; }
     const line = `${d.name} ${fmt(S.amount)} ${S.amountUnit} en ${fmt(S.vol)} ml: ${fmt(res.mlhR)} ml/h IV`;
     const row = (k, v) => el('div', { class: 'pf-row' }, el('span', { class: 'pf-k' }, k), el('span', { class: 'pf-v' }, v));
-    const eqs = unitsOk.filter((u) => u !== S.rateUnit).map((u) => [u, rateIn(S.rate, S.rateUnit, u, kg)]).filter(([, v]) => v != null);
     out.replaceChildren(el('div', { class: 'dc-result pf-result' },
       el('div', { class: 'dc-main' },
         el('div', { class: 'dc-dose' }, el('span', { class: 'dc-big' }, `${fmt(res.mlhR)} mL/h`), el('span', { class: 'dc-sub' }, 'Velocidad de la bomba')),
@@ -1936,9 +1945,7 @@ function renderPerf(d, perfs) {
         row('Necesidades', `${fmt(Math.round(res.need * 100) / 100)} ${rateLabel(res.needUnit)}`),
         row('Goteo', `${fmt(res.gtt)} gotas/min · ${fmt(res.ugtt)} µgotas/min`),
         row('Tiempo total', fmtHours(res.hours) || '—')),
-      eqs.length ? el('details', { class: 'dc-how pf-eq' }, el('summary', {}, 'Equivalencias'),
-        el('div', { class: 'dc-steps' }, ...eqs.map(([u, v]) => el('div', {}, `${fmt(Math.round(v * 1000) / 1000)} ${rateLabel(u)}`)))) : null,
-      el('details', { class: 'dc-how pf-eq' }, el('summary', {}, 'Equivalencias de goteo y unidades'), el('div', { class: 'dc-steps pf-eqref' }, PERF_EQ)),
+      el('details', { class: 'pf-eq' }, el('summary', {}, icon('list'), ' Equivalencias'), el('ul', { class: 'pf-eqref' }, ...PERF_EQ.map((t) => el('li', {}, t)))),
       check));
   };
   const setNum = (k, inp) => inp.addEventListener('input', () => { const v = parseNum(inp.value); S[k] = v > 0 || (k === 'rate' && v === 0) ? v : ''; if (k === 'amount') syncAmp(); if (k === 'vol') volSel.value = DIL_VOLS.includes(S.vol) ? String(S.vol) : ''; if (k === 'rate' && slider) slider.value = String(Math.min(hiU, S.rate || 0)); update(); });
@@ -1961,9 +1968,10 @@ function renderPerf(d, perfs) {
     field('Velocidad de perfusión', el('span', { class: 'pf-in' }, rateIn0), unitSel),
     slider ? el('div', { class: 'pf-slider' }, slider) : null,
     hint, warn,
-    el('div', { class: 'pf-tools' }, el('button', { class: `btn sm dc-def ${isSaved ? 'on' : ''}`, type: 'button', title: 'Recordar esta dilución en la ficha',
-      onclick: () => { if (!pres || !(S.amount > 0) || !(S.vol > 0)) { toast('Falta la cantidad o el volumen', '', 2000); return; } saveFields(d.id, { infusion: { pres: pres.p, amount: S.amount, amountUnit: S.amountUnit, vol: S.vol } }, 'Dilución guardada ✓'); } },
-      isSaved ? '★ Tu dilución' : '☆ Guardar esta dilución')),
+    rememberRow({
+      saved: inf.amount > 0 && inf.vol > 0 ? `${fmt(inf.amount)} ${showUnit(inf.amountUnit || 'mg')} en ${fmt(inf.vol)} mL` : '', same: !!isSaved, what: 'esta dilución',
+      onSave: () => { if (!pres || !(S.amount > 0) || !(S.vol > 0)) { toast('Falta la cantidad o el volumen', '', 2000); return; } saveFields(d.id, { infusion: { pres: pres.p, amount: S.amount, amountUnit: S.amountUnit, vol: S.vol } }, 'Dilución recordada ✓'); },
+      onForget: () => { S.pres = ''; saveFields(d.id, { infusion: null }, 'Dilución olvidada ✓'); } }),
     out));
   presBox(box.closest('#drug-calc').querySelector('.dc-pres-box'), d, opts, pres, (p) => { S.want = p; refreshCalc(d); }, inf.pres || r.pres || '');
   update();
