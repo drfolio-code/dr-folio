@@ -14,6 +14,7 @@
 //   drugFolders/{id} { name, parentId|null, color, order, createdAt, updatedAt }  (árbol propio del Vademécum)
 //   drugTags/{id} { name, color, order, profile, createdAt }  (etiquetas del Vademécum, v1.31.0; fichas: tags[])
 //   settings/{id} ajustes comunes a todos los dispositivos (settings/chat { ttlDays })
+//   kits/{id}, kitItems/{id}  Maletín (v1.60.0): ver kits.js
 //   chat/{id}     Chat personal (v1.19.0): NO se sincroniza entero aquí (solo los últimos 200 y los fijados, ver chat.js)
 import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from '../vendor/libs.js';
 import { db } from './db.js';
@@ -30,13 +31,15 @@ export const store = {
   drugFolders: new Map(),
   drugTags: new Map(),
   settings: new Map(),
+  kits: new Map(),
+  kitItems: new Map(),
   pending: {},     // escrituras pendientes de subir por colección
   loaded: {},      // primera carga completada por colección
   fromCache: {},
   stats: { reads: {}, bodyReads: 0 } // documentos recibidos del servidor (≈ lecturas facturadas) desde que se abrió la app
 };
 
-const COLS = ['folders', 'tags', 'notes', 'files', 'snippets', 'snippetFolders', 'drugs', 'drugFolders', 'drugTags', 'settings'];
+const COLS = ['folders', 'tags', 'notes', 'files', 'snippets', 'snippetFolders', 'drugs', 'drugFolders', 'drugTags', 'settings', 'kits', 'kitItems'];
 let unsubs = [];
 
 export const col = (name) => collection(db, 'users', store.uid, name);
@@ -147,6 +150,8 @@ export function usageBytes() {
   for (const f of store.snippetFolders.values()) b += 200 + (f.name?.length || 0);
   for (const f of store.drugFolders.values()) b += 200 + (f.name?.length || 0);
   for (const d of store.drugs.values()) b += 400 + JSON.stringify(d).length + (d.size || 0);
+  for (const k of store.kits.values()) b += 200 + JSON.stringify(k).length;
+  for (const it of store.kitItems.values()) b += 200 + JSON.stringify(it).length;
   for (const s of store.snippets.values()) b += 300 + (s.body?.length || 0) + (s.html?.length || 0) + (s.title?.length || 0);
   return b;
 }

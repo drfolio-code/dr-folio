@@ -28,6 +28,7 @@ import {
 import { legacyNotes, migrateNotes, snippetsToMigrate, migrateSnippets } from './migrate.js';
 import { icon, iconOr } from './icons.js';
 import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
+import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
@@ -198,9 +199,9 @@ function newDrugHere() {
   newDrug({ folderId: v.type === 'dfolder' ? v.id : null, favorite: v.type === 'dfav' });
 }
 /** Sección de una vista: 'home' | 'search' | id del árbol ('notes' | 'snippets' | 'drugs') — coincide con el id del módulo */
-const sectionOf = (type = S.view.type) => (type === 'search' ? 'search' : type === 'chat' ? 'chat' : type === 'scales' ? 'scales' : treeOf(type)?.id || 'home');
+const sectionOf = (type = S.view.type) => (type === 'search' ? 'search' : type === 'chat' ? 'chat' : type === 'scales' ? 'scales' : type === 'kits' ? 'kits' : treeOf(type)?.id || 'home');
 /** Secciones que ocupan la zona de lista + nota (sin barra lateral ni editor) */
-const FULL_SECTIONS = ['home', 'search', 'chat', 'scales'];
+const FULL_SECTIONS = ['home', 'search', 'chat', 'scales', 'kits'];
 /** Nuevo prerredactado en la carpeta abierta (o en Favoritos si estás ahí) */
 function newSnippetHere() {
   const v = S.view;
@@ -216,6 +217,8 @@ if ('serviceWorker' in navigator) {
 initUpdates({ onBeforeReload: () => { saveSoon.flush(); flushSnippet(); flushDrug(); } });
 // v1.59.0: Escalas clínicas (las respuestas solo viven en memoria)
 initScales({ open: (id) => openScales(id), close: () => closeScale(), copy: (text, btn) => copyOut(text, btn) });
+// v1.60.0: Maletín (fármacos y material, caducidades y reposición)
+initKits({ open: (id, o) => openKits(id, o), close: () => closeKit(), copy: (text, btn) => copyOut(text, btn), openDrug: (id) => openDrugInVademecum(id) });
 
 const setScreen = (s) => { document.body.dataset.screen = s; };
 initViewport();
@@ -457,7 +460,8 @@ const renderSidebarSoon = debounce(() => renderSidebar(), 60);
 
 function onData(name, changed) {
   updateSync();
-  if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders'].includes(name)) renderHomeSoon();
+  if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders', 'kits', 'kitItems'].includes(name)) renderHomeSoon();
+  if (name === 'kits' || name === 'kitItems') { kitsChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (S.view.type === 'search' && ['notes', 'snippets', 'folders', 'snippetFolders', 'tags', 'drugs', 'drugFolders'].includes(name)) renderFindSoon();
   if (['notes', 'snippets'].includes(name)) renderNavSoon();
   if (name === 'snippets' || name === 'snippetFolders') migrateCategories();
@@ -735,6 +739,7 @@ function hashFor(view, noteId) {
   if (view.type === 'search') return NAV_SEARCH.route;
   if (view.type === 'chat') return view.id === 'pins' ? '#/chat/fijados' : '#/chat';
   if (view.type === 'scales') return view.id ? `#/escalas/${view.id}` : '#/escalas';
+  if (view.type === 'kits') return view.id ? `#/maletin/${view.id}` : '#/maletin';
   const T = treeOf(view.type);
   let h = T && view.type === T.root ? T.rootHash : `#/${view.type}${view.id ? `/${view.id}` : ''}`;
   if (noteId) h += `/n/${noteId}`;
@@ -796,6 +801,7 @@ function parseHash(hash) {
   else if (parts[0] === 'buscar') view = { type: 'search', id: null };
   else if (parts[0] === 'chat') view = { type: 'chat', id: parts[1] === 'fijados' ? 'pins' : null };
   else if (parts[0] === 'escalas') view = { type: 'scales', id: parts[1] || null };
+  else if (parts[0] === 'maletin') view = { type: 'kits', id: parts[1] || null };
   else if (['snippets', 'sall', 'sfav', 'sused', 'srecent'].includes(parts[0])) {
     view = { type: parts[0], id: null };
     if (parts[1] === 's') snipId = parts[2];
@@ -895,6 +901,7 @@ function setView(view) {
   if (view.type === 'search') return openFind();
   if (view.type === 'chat') return openChat();
   if (view.type === 'scales') return openScales(view.id);
+  if (view.type === 'kits') return openKits(view.id);
   saveSoon.flush();
   closeDrawer();
   if (isExplorer(view.type)) {
@@ -923,6 +930,7 @@ function renderSection() {
   if (sec === 'search') { if ($('#find-input').value !== S.find) $('#find-input').value = S.find; renderFind(); }
   if (sec === 'chat') chatShown();
   if (sec === 'scales') scalesShown(S.view.id); else clearScales();
+  if (sec === 'kits') kitsShown(S.view.id); else clearKits();
   renderNav();
   updateWakeLock();
 }
@@ -1031,6 +1039,7 @@ function navTo(item) {
   if (item.id === 'search') { openFind(); return; }
   if (item.id === 'chat') { openChat(); return; }
   if (item.id === 'scales') { openScales(); return; }
+  if (item.id === 'kits') { openKits(); return; }
   setView(parseHash(item.route).view);
 }
 
@@ -1061,6 +1070,33 @@ async function openScales(id = null) {
 function closeScale() {
   if (history.state?.nt && (history.state?.d || 0) > 0) { history.back(); return; }
   history.replaceState({ ...(history.state || {}), nt: 0, lv: 0 }, '', '#/escalas');
+  applyHash();
+}
+
+// ---------- Maletín (#/maletin, #/maletin/ID, #/maletin/avisos; v1.60.0, kitui.js) ----------
+/** Abre el Maletín (como Escalas): con id, el maletín (o «avisos») se abre encima de la lista y «atrás» vuelve a ella */
+async function openKits(id = null, { flash = null } = {}) {
+  saveSoon.flush(); flushSnippet(); flushDrug();
+  closeDrawer();
+  if (flash) setKitFlash(flash);
+  if (S.view.type !== 'kits' || S.noteId || currentSnippet() || currentDrug()) {
+    const fromSearch = S.view.type === 'search' && !S.noteId && !currentSnippet() && !currentDrug();
+    if (!fromSearch) await backTo(-1);
+    if (!fromSearch || !id) history.pushState({ d: (history.state?.d || 0) + 1, lv: 0, nt: 0 }, '', '#/maletin');
+    if (id) history.pushState({ d: (history.state?.d || 0) + 1, lv: 1, nt: 1 }, '', `#/maletin/${id}`);
+    applyHash();
+    return;
+  }
+  if (!id) { if (S.view.id) closeKit(); return; }
+  if (S.view.id === id) { kitsShown(id); return; }
+  if (S.view.id) history.replaceState({ ...(history.state || {}) }, '', `#/maletin/${id}`);
+  else history.pushState({ d: (history.state?.d || 0) + 1, lv: 1, nt: 1 }, '', `#/maletin/${id}`);
+  applyHash();
+}
+/** Vuelve a la lista de maletines */
+function closeKit() {
+  if (history.state?.nt && (history.state?.d || 0) > 0) { history.back(); return; }
+  history.replaceState({ ...(history.state || {}), nt: 0, lv: 0 }, '', '#/maletin');
   applyHash();
 }
 
@@ -1118,6 +1154,7 @@ function createMenu(anchor) {
     { icon: 'clipboard-list', label: `Prerredactado${inF(sf)}`, onClick: () => (sec === 'snippets' ? newSnippetHere() : setView({ type: 'snippets', id: null }).then(() => newSnippet())) },
     { icon: 'pill', label: `Fármaco${inF(df)}`, onClick: () => (sec === 'drugs' ? newDrugHere() : setView({ type: 'drugs', id: null }).then(() => newDrug())) },
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
+    { icon: 'briefcase-medical', label: 'Elemento del maletín', onClick: () => createKitItem() },
     '-',
     ...(sec === 'notes' ? [folderItem(TREES.notes, nf)] : sec === 'snippets' ? [folderItem(TREES.snippets, sf)] : sec === 'drugs' ? [folderItem(TREES.drugs, df)]
       : [folderItem(TREES.notes, null), folderItem(TREES.snippets, null), folderItem(TREES.drugs, null)])
@@ -1162,6 +1199,13 @@ const SEARCH_SOURCES = [
     loaded: () => true,
     run: (words) => scaleSearch(words),
     card: (sc) => scaleCard(sc, { onOpen: (id) => openScales(id) })
+  },
+  {
+    // Maletín (v1.60.0): nombre, presentación, lote, ubicación, nota y nombre del maletín
+    id: 'kits', name: 'Maletín', icon: 'briefcase-medical', all: 'Ver todo', none: 'Nada del maletín coincide.',
+    loaded: () => !!(store.loaded.kits && store.loaded.kitItems),
+    run: (words) => kitSearch(words),
+    card: (it) => kitItemCard(it, { onOpen: (x) => openKits(x.kitId, { flash: x.id }) })
   }
 ];
 
@@ -2322,7 +2366,7 @@ function renderHome() {
   const saludo = h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
   const fecha = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
   $('#home-hello').textContent = `${saludo} · ${fecha}`;
-  const counts = { notes: liveNotes().length, snippets: store.snippets.size, drugs: liveDrugs().length, chat: unreadCount(), scales: scalesCount() };
+  const counts = { notes: liveNotes().length, snippets: store.snippets.size, drugs: liveDrugs().length, chat: unreadCount(), scales: scalesCount(), kits: kitAlertCount() };
   $('#home-modules').replaceChildren(...MODULES.map((m) => {
     const soon = m.status !== 'active';
     const n = m.count ? counts[m.count] : null;
@@ -2337,9 +2381,11 @@ function renderHome() {
         el('span', { class: 'mod-name' }, m.name),
         el('span', { class: 'mod-desc' }, m.desc)),
       soon ? el('span', { class: 'mod-badge' }, 'Próximamente')
-        : n ? el('span', { class: `mod-count ${m.count === 'chat' ? 'new' : ''}`, title: m.count === 'chat' ? 'Mensajes nuevos' : null }, m.count === 'chat' ? `${n} nuevo${n > 1 ? 's' : ''}` : n) : null);
+        : n ? el('span', { class: `mod-count ${m.count === 'chat' ? 'new' : m.count === 'kits' ? 'warn' : ''}`, title: m.count === 'chat' ? 'Mensajes nuevos' : m.count === 'kits' ? 'Caducan pronto o faltan' : null },
+          m.count === 'chat' ? `${n} nuevo${n > 1 ? 's' : ''}` : m.count === 'kits' ? `${n} aviso${n > 1 ? 's' : ''}` : n) : null);
   }));
   $('#home-backup').replaceChildren(backupReminder() || '');
+  $('#home-kits').replaceChildren(kitHomeAlert() || ''); // v1.60.0: «3 elementos caducan pronto»
   renderHomeNotes();
 }
 
@@ -3012,6 +3058,7 @@ function clearTransient() {
   setDrugProfile('adult');
   resetDrugCalc();
   clearScales();
+  clearKits();
 }
 /** Arranque: la ruta guardada en la dirección se cambia por Inicio */
 function resetOnOpen() {

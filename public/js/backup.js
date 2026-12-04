@@ -25,15 +25,17 @@ import { icon } from './icons.js';
 import { htmlOf } from './snipbody.js';
 import { ensureAllDrugBodies, fullDrug, deriveDrugLight, rememberDrugBody, DRUG_DERIVED, lineOf, regSummary, presBrandsOf } from './drugbody.js';
 import { normResources, folderResources, byKind, domainOf } from './drugres.js';
+import { validExp, fmtExp, itemState, sortItems, groupByPlace, EXP_STATES, summarize } from './kits.js';
 
 export const BACKUP_FORMAT = 'drfolio-backup';
 export const BACKUP_VERSION = 1;
-const COLS = ['folders', 'tags', 'files', 'notes', 'snippetFolders', 'snippets', 'drugFolders', 'drugTags', 'drugs', 'settings', 'chat']; // orden de escritura
-const OPTIONAL = ['settings', 'chat', 'drugTags']; // si la copia no los trae, no se borran al reemplazar
+const COLS = ['folders', 'tags', 'files', 'notes', 'snippetFolders', 'snippets', 'drugFolders', 'drugTags', 'drugs', 'settings', 'chat', 'kits', 'kitItems']; // orden de escritura
+const OPTIONAL = ['settings', 'chat', 'drugTags', 'kits', 'kitItems']; // si la copia no los trae, no se borran al reemplazar
 const COL_NAMES = {
   notes: 'Notas', folders: 'Carpetas', tags: 'Etiquetas', snippets: 'Prerredactados',
   snippetFolders: 'Carpetas de prerredactados', drugs: 'Fármacos (Vademécum)', drugFolders: 'Carpetas del Vademécum', drugTags: 'Etiquetas del Vademécum',
-  files: 'Archivos (imágenes y PDF)', chat: 'Mensajes del chat', settings: 'Ajustes comunes'
+  files: 'Archivos (imágenes y PDF)', chat: 'Mensajes del chat', settings: 'Ajustes comunes',
+  kits: 'Maletines', kitItems: 'Elementos del maletín'
 };
 /** Colecciones que se guardan como dos documentos (ligero + contenido) */
 const BODY_COL = { notes: 'noteBodies', drugs: 'drugBodies' };
@@ -200,7 +202,7 @@ async function runExportJson(p, withFiles) {
 function summaryTable(counts, extra = {}) {
   const rows = [
     ['notes', 'notebook-text'], ['folders', 'folder'], ['tags', 'tag'], ['snippets', 'clipboard-list'], ['snippetFolders', 'folder'],
-    ['drugs', 'pill'], ['drugFolders', 'folder'], ['drugTags', 'tag'], ['chat', 'message-circle'], ['files', 'image']
+    ['drugs', 'pill'], ['drugFolders', 'folder'], ['drugTags', 'tag'], ['chat', 'message-circle'], ['kits', 'briefcase-medical'], ['kitItems', 'list'], ['files', 'image']
   ];
   return el('table', { class: 'bk-table' }, el('tbody', {},
     rows.map(([c, ico]) => el('tr', {}, el('td', {}, icon(ico), ` ${COL_NAMES[c]}`), el('td', {}, (counts[c] || 0).toLocaleString('es-ES'),
@@ -462,12 +464,20 @@ async function exportZip() {
       if (!d.trashed) drugPaths.push([dn, ctx.notePath.get(dn.id)]);
     }
     if (chatMsgs?.length) root.file('Chat/Chat personal.html', chatPageHtml(chatMsgs, ctx));
-    root.file('index.html', indexPage(notes, ctx, snipPaths, drugPaths, chatMsgs?.length || 0));
+    // Maletín (v1.60.0): una página por maletín con su inventario y caducidades
+    const kitPaths = [];
+    for (const k of [...store.kits.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es'))) {
+      const path = `Maletín/${uniqueIn(used, 'Maletín', `${safeName(k.name, 'Maletín')}.html`)}`;
+      root.file(path, kitPageHtml(k, [...store.kitItems.values()].filter((it) => it.kitId === k.id)));
+      kitPaths.push([k, path]);
+    }
+    root.file('index.html', indexPage(notes, ctx, snipPaths, drugPaths, chatMsgs?.length || 0, kitPaths));
     root.file('LEEME.txt', `Exportación legible de Dr.Folio (${new Date().toLocaleString('es-ES')}).\n\n`
       + 'Abre «index.html» con cualquier navegador. Cada nota es un .html con sus imágenes y PDF en la carpeta «(archivos)» de al lado.\n'
       + 'Los prerredactados están en «Prerredactados»: .html con su formato e imágenes y .txt con el texto tal como se copia.\n'
       + 'Los fármacos están en «Vademécum» (por carpetas): un .html por ficha con presentaciones, pautas y tus notas.\n'
-      + 'El chat personal está en «Chat/Chat personal.html», con sus archivos en «Chat/Archivos».\n\n'
+      + 'El chat personal está en «Chat/Chat personal.html», con sus archivos en «Chat/Archivos».\n'
+      + 'Cada maletín está en «Maletín»: lo que debe haber, lo que hay, lote y caducidad.\n\n'
       + 'Para RESTAURAR en la app usa la copia .json (Ajustes → Copia de seguridad), no este .zip.\n');
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
       (m) => p.set(0.6 + 0.4 * (m.percent / 100), 'Comprimiendo…', m.currentFile ? m.currentFile.split('/').pop() : ''));
@@ -487,6 +497,27 @@ function extFor(meta) {
   if (/\.[a-z0-9]{2,5}$/i.test(meta.name || '')) return '';
   const m = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'application/pdf': '.pdf' };
   return m[meta.mime] || '';
+}
+
+/** Página de un maletín para el .zip (v1.60.0): tabla por ubicación con cantidades, lote y caducidad */
+function kitPageHtml(k, items) {
+  const e = escapeHtml;
+  const now = Date.now();
+  const s = summarize(items, now);
+  const color = { expired: '#b91c1c', d30: '#b45309', d90: '#a16207', ok: '#15803d', none: '#6b7a86' };
+  const rows = groupByPlace(sortItems(items, 'place', now)).map((g) => {
+    const head = g.place ? `<h2>${e(g.place)}</h2>` : (items.some((it) => it.place) ? '<h2>Sin ubicación</h2>' : '');
+    const trs = g.items.map((it) => {
+      const st = itemState(it, now);
+      return `<tr><td>${e(it.name || '')}${it.pres ? ` <span class="muted">${e(it.pres)}</span>` : ''}${it.note ? `<br><small class="muted">${e(it.note)}</small>` : ''}</td>`
+        + `<td>${Number(it.have) || 0} / ${Number(it.qty) || 0}${st.missing ? ` <b style="color:${color.d30}">(faltan ${st.missing})</b>` : ''}</td>`
+        + `<td>${e(it.lot || '')}</td><td style="color:${color[st.key]}">${validExp(it.exp) ? `${e(fmtExp(it.exp))} · ${e(EXP_STATES[st.key].short)}` : 'Sin fecha'}</td></tr>`;
+    }).join('');
+    return `${head}<table><thead><tr><th>Elemento</th><th>Hay / debe haber</th><th>Lote</th><th>Caducidad</th></tr></thead><tbody>${trs}</tbody></table>`;
+  }).join('');
+  const rv = k.lastReviewAt ? `Última revisión: ${e(new Date(k.lastReviewAt).toLocaleDateString('es-ES'))}` : 'Sin revisar';
+  return page(k.name || 'Maletín', `<div class="crumbs"><a href="../index.html">🏠 Índice</a> › 🧰 Maletín</div><h1 class="title">${e(k.name || 'Maletín')}</h1>`
+    + `<div class="meta">${items.length} elementos · ${s.expired} caducados · ${s.d30} caducan en &lt; 30 días · ${s.missing} con faltas · ${rv}</div>${rows || '<p class="muted">Vacío</p>'}`);
 }
 
 /** Página del chat para el .zip: mensajes por día, con enlaces a sus archivos */
@@ -512,7 +543,7 @@ function chatPageHtml(msgs, ctx) {
   return page('Chat personal', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">💬 Chat personal</h1><div class="meta">${msgs.length} mensajes</div>${rows.join('')}`);
 }
 
-function indexPage(notes, ctx, snipPaths, drugPaths = [], chatCount = 0) {
+function indexPage(notes, ctx, snipPaths, drugPaths = [], chatCount = 0, kitPaths = []) {
   const link = (path, text) => `<a href="${escapeHtml(rel('', path))}">${escapeHtml(text)}</a>`;
   const live = notes.filter((n) => !n.trashed);
   const tree = (parentId) => {
@@ -529,6 +560,7 @@ function indexPage(notes, ctx, snipPaths, drugPaths = [], chatCount = 0) {
     + `<h2>🗂 Notas</h2><div class="tree">${tree(null) || '<p class="muted">Sin notas</p>'}</div>`
     + (snipPaths.length ? `<h2>📋 Prerredactados</h2><ul>${snipPaths.map(([s, p]) => `<li>${link(p, s.title || 'Sin título')}</li>`).join('')}</ul>` : '')
     + (drugPaths.length ? `<h2>💊 Vademécum</h2><ul>${drugPaths.map(([d, p]) => `<li>${link(p, d.title)}${d.drugPath.includes('›') ? ` <span class="muted">· ${escapeHtml(d.drugPath.replace(/^💊 Vademécum › /, ''))}</span>` : ''}</li>`).join('')}</ul>` : '')
+    + (kitPaths.length ? `<h2>🧰 Maletín</h2><ul>${kitPaths.map(([k, p]) => `<li>${link(p, k.name || 'Maletín')}</li>`).join('')}</ul>` : '')
     + (chatCount ? `<h2>💬 Chat personal</h2><ul><li>${link('Chat/Chat personal.html', `Chat personal (${chatCount} mensajes)`)}</li></ul>` : '')
     + (trash.length ? `<h2>🗑 Papelera</h2><ul>${trash.map((n) => `<li>${link(ctx.notePath.get(n.id), n.title || 'Sin título')}</li>`).join('')}</ul>` : ''));
 }
@@ -626,6 +658,21 @@ function fixDoc(c, d) {
     x.files = Array.isArray(x.files) ? x.files.filter((f) => typeof f === 'string' && ID_RE.test(f)) : [];
     x.pinned = x.pinned === true;
     x.createdAt = Number(x.createdAt) || 0;
+  }
+  if (c === 'kits') { // v1.60.0
+    x.name = typeof x.name === 'string' ? x.name.slice(0, 80) : 'Maletín';
+    x.color = typeof x.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(x.color) ? x.color : null;
+    for (const f of ['reviewAt', 'lastReviewAt', 'lastReviewDone', 'lastReviewTotal']) if (f in x) x[f] = Number(x[f]) || (f === 'reviewAt' ? null : 0);
+  }
+  if (c === 'kitItems') {
+    const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+    x.kitId = typeof x.kitId === 'string' && ID_RE.test(x.kitId) ? x.kitId : '';
+    x.name = s(x.name, 120); x.pres = s(x.pres, 120); x.lot = s(x.lot, 40); x.place = s(x.place, 60); x.note = s(x.note, 400);
+    x.kind = x.kind === 'material' ? 'material' : 'drug';
+    x.drugId = typeof x.drugId === 'string' && ID_RE.test(x.drugId) ? x.drugId : null;
+    x.exp = validExp(x.exp) ? x.exp : '';
+    x.qty = Math.max(0, Math.floor(Number(x.qty) || 0)); x.have = Math.max(0, Math.floor(Number(x.have) || 0));
+    x.checkedAt = Number(x.checkedAt) || 0;
   }
   if (c === 'files') {
     x.size = Number(x.size) || 0;
