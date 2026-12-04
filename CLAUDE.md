@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.76.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.76.1).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -563,6 +563,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Dónde**: botón «Etiquetas» en la cabecera (lista; en el móvil se oculta con una escala abierta) y chip «＋ Crear etiqueta / Editar etiquetas» al final de los filtros → `manageScaleTags` (crear con campo e Intro, renombrar, color, subir/bajar, borrar —se quita de todas las escalas—, nº de escalas, tocar una = filtrar por ella, «Restablecer» las categorías cambiadas). Icono de etiqueta en cada fila de la lista y fila de chips bajo el título de la escala (tuyas en color, categorías en gris, «＋ Etiqueta / Etiquetas») → `openClassify(id)`: poner/quitar las tuyas, crear una nueva (queda puesta) y cambiar las **categorías** de esa escala (los filtros de arriba; «Restablecer»).
 - **Filtros**: Todas · Favoritas · tus etiquetas (color) · categorías (`areasOf`: las cambiadas a mano o las originales). Las filas muestran sus etiquetas. Buscar (lista y Buscar general, `findScales`) encuentra también por el nombre de la etiqueta. Tocar una etiqueta o categoría de la escala abierta vuelve a la lista filtrada.
 - Probado: `node tools/tests/scaletags.test.mjs` (5) y Firebase simulado + Playwright en 390×844, 320×640 y 1366×860, claro y oscuro (crear, no repetir, poner/quitar, crear desde la hoja, categorías, filtro, buscar, detalle, renombrar, borrar, guardado, nada se sale, sin errores).
+
+- **v1.76.1, el texto de las opciones no se sale** (captura de Adrián en Barthel: «Independiente» debajo del «10» con 3 opciones en una fila): `.sc-opt` es una rejilla (texto | puntos, los puntos ya no van encima con `position: absolute`); en las opciones cortas (`.sc-opts.few`) el ancho mínimo de cada columna sale de su palabra más larga + los puntos (`optWidth` → `--ow`), así si no caben pasan a otra fila; `overflow-wrap: anywhere` como último recurso. Comprobado en las 66 escalas (cada opción: texto dentro del botón y sin pisar los puntos) en 320, 360, 390, 430, 844×390 y 1366 px.
 
 ### Peso pediátrico en Escalas (v1.67.0, publicada como v1.70.0)
 - Escala-herramienta `pesoped` (`tool: 'weight'`, `items: []`, `noScore`; áreas Pediatría y Urgencias): `scaleui.js` la pinta con `renderWeightTool`/`weightResult` en lugar de las preguntas. Tres modos (segmentos `.wp-seg`): **Por talla** (talla 55-139,9 cm con decimal + complexión Delgado/Normal/Grande → fórmulas Bilbao), **Por edad** (años + meses → APLS / BestGuess) y **Aproximado** (los 10 tipos de `PED_TYPES`). Cálculo en `estimateWeight(w)` (drugped.js, pruebas en `drugped.test.mjs`). «A tener en cuenta» plegado y fuente (artículo de Ballesteros-Peña 2021 y APLS).

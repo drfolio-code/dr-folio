@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.76.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.76.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3274,3 +3274,12 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .sc-tag-admin .sc-newtag { margin-top: 10px; }
 .sc-areas-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
 .sc-areas-note .link { display: inline-flex; align-items: center; gap: 3px; }
+
+/* v1.76.1: el texto de las opciones nunca se sale ni queda debajo de los puntos */
+.sc-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-rows: auto; align-content: center; column-gap: 8px; row-gap: 2px; padding: 8px 12px; min-width: 0; }
+.sc-opt .t, .sc-opt .d { grid-column: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.sc-opt .p { position: static; transform: none; grid-column: 2; grid-row: 1 / span 2; align-self: center; white-space: nowrap; }
+.sc-opts.few { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(88px, var(--ow, 96px))), 1fr)); }
+.sc-opts.num .sc-opt { display: flex; justify-content: center; padding: 0; }
+.sc-opts.num .sc-opt .t { overflow-wrap: normal; }
+.sc-check .t, .sc-ql, .sc-help { min-width: 0; overflow-wrap: anywhere; }

@@ -426,6 +426,13 @@ function numItem(sc, it, r) {
     el('div', { class: 'sc-nerr', 'aria-live': 'polite' }, x.bad ? `Fuera de rango o no válido: ${numRange(it, r.sel)}` : ''));
 }
 
+/** Ancho mínimo de una opción para que su palabra más larga y los puntos quepan sin salirse (v1.76.1) */
+function optWidth(it, sc) {
+  const word = Math.max(0, ...it.opts.flatMap((o) => String(o.t).split(/\s+/)).map((w) => w.length));
+  const pts = it.noScore || sc.noScore || it.grid === 'num' ? 0 : 34;
+  return Math.round(word * 9 + 28 + pts);
+}
+
 function choiceItem(sc, it, r) {
   const cur = r.sel[it.id];
   const answered = cur != null;
@@ -434,7 +441,8 @@ function choiceItem(sc, it, r) {
     el('div', { class: 'sc-q' }, el('span', { class: 'sc-ql' }, it.label),
       answered && !it.noScore && !sc.noScore ? el('span', { class: 'sc-qv' }, fmtN(p)) : null),
     it.help ? el('div', { class: 'sc-help muted small' }, it.help) : null,
-    el('div', { class: `sc-opts ${it.grid === 'num' ? `num n${it.opts.length}` : ''} ${it.opts.some((o) => o.d) ? 'desc' : ''} ${it.opts.length <= 3 && !it.opts.some((o) => o.d || o.t.length > 22) ? 'few' : ''}`, role: 'radiogroup', 'aria-label': it.label },
+    el('div', { class: `sc-opts ${it.grid === 'num' ? `num n${it.opts.length}` : ''} ${it.opts.some((o) => o.d) ? 'desc' : ''} ${it.opts.length <= 3 && !it.opts.some((o) => o.d || o.t.length > 22) ? 'few' : ''}`, role: 'radiogroup', 'aria-label': it.label,
+      style: { '--ow': `${optWidth(it, sc)}px` } },
       ...it.opts.map((o, i) => el('button', {
         class: `sc-opt ${cur === i ? 'on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(cur === i),
         onclick: () => { V.sel[it.id] = i; renderDetail(); }
