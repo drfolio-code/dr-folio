@@ -210,7 +210,15 @@ function renderTabs() {
   if (!kits.length || V.kitId === 'avisos') { box.classList.add('hidden'); box.replaceChildren(); return; }
   box.classList.remove('hidden');
   const tab = (on, label, onclick, extra = {}) => el('button', { class: `kt-tab ${on ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(on), onclick, ...extra }, ...label);
-  box.replaceChildren(
+  // v1.64.0: botón que despliega la lista de maletines (además de deslizar las pestañas)
+  const pick = el('button', {
+    class: 'kt-tab kt-tab-menu', type: 'button', title: 'Elegir maletín', 'aria-label': 'Elegir maletín', 'aria-haspopup': 'menu',
+    onclick: (e) => menu(e.currentTarget, [
+      { icon: 'layout-grid', label: `Todos${!V.kitId ? ' ✓' : ''}`, onClick: () => ctx.open(null) },
+      ...kits.map((k) => { const a = summarize(itemsOf(k.id)).alerts; return { icon: 'briefcase-medical', label: `${k.name || 'Maletín'}${a ? ` · ⚠ ${a}` : ''}${V.kitId === k.id ? ' ✓' : ''}`, onClick: () => ctx.open(k.id) }; }),
+      '-', { icon: 'plus', label: 'Nuevo maletín', onClick: () => newKit() }])
+  }, icon('chevron-down'));
+  box.replaceChildren(pick,
     tab(!V.kitId, [icon('layout-grid'), el('span', {}, 'Todos')], () => ctx.open(null)),
     ...kits.map((k) => {
       const a = summarize(itemsOf(k.id)).alerts;
@@ -403,7 +411,16 @@ function renderListOnly(k = store.kits.get(V.kitId), list = null, sort = localSt
       });
     };
     const allOpen = groups.every(isOpen);
-    const index = el('nav', { class: 'kt-index', 'aria-label': 'Apartados' },
+    // v1.64.0: además de deslizar los chips, un botón abre la lista de todos los apartados (desplegable)
+    const listBtn = el('button', {
+      class: 'kt-index-menu', type: 'button', title: 'Ver todos los apartados', 'aria-label': 'Ver todos los apartados', 'aria-haspopup': 'menu',
+      onclick: (e) => menu(e.currentTarget, groups.map((g) => {
+        const s = alertsOf(g);
+        const warn = [s.expired && `${s.expired} cad.`, s.d30 && `${s.d30} < 30 d`, s.missing && `${s.missing} faltan`].filter(Boolean).join(' · ');
+        return { icon: isOpen(g) ? 'chevron-down' : 'chevron-right', label: `${g.place || 'Sin apartado'} (${g.items.length})${warn ? ` · ⚠ ${warn}` : ''}`, onClick: () => jump(g) };
+      }))
+    }, icon('list'), el('span', {}, 'Apartados'), icon('chevron-down'));
+    const index = el('nav', { class: 'kt-index', 'aria-label': 'Apartados' }, listBtn,
       el('div', { class: 'kt-index-chips' }, ...groups.map((g) => {
         const s = alertsOf(g);
         return el('button', { class: `kt-ichip ${isOpen(g) ? 'open' : ''}`, type: 'button', dataset: { sec: keyOf(g) }, onclick: () => jump(g), title: `Ir a «${g.place || 'Sin apartado'}»` },
