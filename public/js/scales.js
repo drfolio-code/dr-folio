@@ -8,29 +8,44 @@
 // La selección `sel` = { idDelÍtem: índice de la opción (choice) | true (check) }. No se guarda en ningún sitio.
 // Niveles de color: ok (verde) · warn (ámbar) · high (naranja) · bad (rojo) · info (azul).
 
-const doi = (d) => `https://doi.org/${d}`;
-const pm = (q) => `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(q)}`;
-/** Número con coma decimal (1,5) */
-export const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10).replace('.', ','));
-const chk = (id, label, s, p = 1, extra = {}) => ({ id, kind: 'check', label, s, p, ...extra });
-const opt = (p, t, d, s) => ({ p, t, ...(d ? { d } : {}), ...(s ? { s } : {}) });
+import { doi, pm, fmtN, chk, opt, parseNumTxt, plain } from './scalekit.js';
+import { MORE_SCALES } from './scalesmore.js';
+import { CALC_SCALES } from './scalecalc.js';
+export { fmtN };
 
 export const AREAS = [
   { id: 'urg', name: 'Urgencias' },
   { id: 'ap', name: 'Atención Primaria' },
+  { id: 'cv', name: 'Cardiovascular' },
   { id: 'ped', name: 'Pediatría' },
-  { id: 'ger', name: 'Geriatría y cuidados' }
+  { id: 'ger', name: 'Geriatría y cuidados' },
+  { id: 'sm', name: 'Salud mental' },
+  { id: 'calc', name: 'Calculadoras' }
+];
+
+/** Escalas y cuestionarios con derechos de autor: no se reproducen, solo enlace a la fuente oficial */
+export const EXTERNAL = [
+  { name: 'MMSE / Mini-Examen Cognoscitivo (MEC)', aka: 'deterioro cognitivo demencia lobo folstein', url: 'https://www.parinc.com/products/MMSE-2' },
+  { name: 'MoCA (Montreal Cognitive Assessment)', aka: 'deterioro cognitivo demencia', url: 'https://mocacognition.com' },
+  { name: 'CAT (COPD Assessment Test)', aka: 'epoc', url: 'https://www.catestonline.org' },
+  { name: 'STOP-BANG (apnea del sueño)', aka: 'saos apnea ronquido', url: 'http://www.stopbang.ca' },
+  { name: 'MNA-SF (valoración nutricional)', aka: 'desnutricion nutricion anciano', url: 'https://www.mna-elderly.com' },
+  { name: 'Escala de somnolencia de Epworth', aka: 'sueño somnolencia apnea', url: 'https://epworthsleepinessscale.com' },
+  { name: 'Clinical Frailty Scale (Rockwood)', aka: 'fragilidad', url: 'https://www.dal.ca/sites/gmr/our-tools/clinical-frailty-scale.html' }
 ];
 
 export const SCALES = [
   // ---------------------------------------------------------------- Glasgow
   {
-    id: 'glasgow', name: 'Glasgow', full: 'Escala de coma de Glasgow (GCS)', aka: ['gcs', 'coma', 'conciencia', 'tce', 'traumatismo craneal'],
+    id: 'glasgow', updated: 'Teasdale 2014', name: 'Glasgow', full: 'Escala de coma de Glasgow (GCS)', aka: ['gcs', 'coma', 'conciencia', 'tce', 'traumatismo craneal'],
     areas: ['urg'], desc: 'Nivel de conciencia (3-15)', parts: 'abbr',
     items: [
+      { id: 'edad', kind: 'choice', label: 'Edad', noScore: true, def: 0, opts: [opt(0, '2 años o más'), opt(0, 'Menor de 2 años (pediátrico)')] },
       { id: 'o', kind: 'choice', label: 'Apertura ocular', abbr: 'O', opts: [opt(4, 'Espontánea'), opt(3, 'Al sonido / a la orden'), opt(2, 'A la presión / al dolor'), opt(1, 'Ninguna')] },
-      { id: 'v', kind: 'choice', label: 'Respuesta verbal', abbr: 'V', opts: [opt(5, 'Orientada'), opt(4, 'Confusa'), opt(3, 'Palabras inapropiadas'), opt(2, 'Sonidos incomprensibles'), opt(1, 'Ninguna')] },
-      { id: 'm', kind: 'choice', label: 'Respuesta motora', abbr: 'M', opts: [opt(6, 'Obedece órdenes'), opt(5, 'Localiza el dolor'), opt(4, 'Retirada (flexión normal)'), opt(3, 'Flexión anormal (decorticación)'), opt(2, 'Extensión (descerebración)'), opt(1, 'Ninguna')] }
+      { id: 'vp', kind: 'choice', label: 'Respuesta verbal (< 2 años)', abbr: 'V', show: (s) => s.edad === 1, opts: [opt(5, 'Balbucea, sonríe, sigue sonidos y objetos'), opt(4, 'Llanto irritable, consolable'), opt(3, 'Llanto o gritos al dolor'), opt(2, 'Quejido al dolor'), opt(1, 'Ninguna')] },
+      { id: 'v', kind: 'choice', label: 'Respuesta verbal', abbr: 'V', show: (s) => s.edad !== 1, opts: [opt(5, 'Orientada'), opt(4, 'Confusa'), opt(3, 'Palabras inapropiadas'), opt(2, 'Sonidos incomprensibles'), opt(1, 'Ninguna')] },
+      { id: 'mp', kind: 'choice', label: 'Respuesta motora (< 2 años)', abbr: 'M', show: (s) => s.edad === 1, opts: [opt(6, 'Movimientos espontáneos con intención'), opt(5, 'Retirada al tocarle'), opt(4, 'Retirada al dolor'), opt(3, 'Flexión anormal (decorticación)'), opt(2, 'Extensión (descerebración)'), opt(1, 'Ninguna')] },
+      { id: 'm', kind: 'choice', label: 'Respuesta motora', abbr: 'M', show: (s) => s.edad !== 1, opts: [opt(6, 'Obedece órdenes'), opt(5, 'Localiza el dolor'), opt(4, 'Retirada (flexión normal)'), opt(3, 'Flexión anormal (decorticación)'), opt(2, 'Extensión (descerebración)'), opt(1, 'Ninguna')] }
     ],
     bands: [
       { max: 8, level: 'bad', label: 'Grave (≤ 8)', text: 'TCE grave. Con ≤ 8 valora aislar la vía aérea.' },
@@ -41,17 +56,21 @@ export const SCALES = [
     notes: [
       'Puntúa la mejor respuesta. Anota siempre los tres componentes (O V M), no solo el total.',
       'Si un componente no se puede valorar (intubado, edema palpebral…), anótalo como «NV» y no lo sumes.',
-      'En menores de 2 años usa la escala de Glasgow pediátrica (respuesta verbal adaptada).'
+      'En menores de 2 años elige «Menor de 2 años»: cambian la respuesta verbal y la motora (Glasgow pediátrico). Los cortes son los mismos.',
+      'GCS-P: resta al total 1 punto si una pupila no reacciona y 2 si no reacciona ninguna (Brennan 2018).'
     ],
+    copy: (c, r) => `${c.sel.edad === 1 ? 'Glasgow pediátrico' : 'Glasgow'}: ${c.scoreText} (${c.partsText}) — ${plain(r.label)}`,
     source: [
       { text: 'Teasdale G, Jennett B. Assessment of coma and impaired consciousness. A practical scale. Lancet. 1974;2(7872):81-4.', url: doi('10.1016/S0140-6736(74)91639-0') },
-      { text: 'Teasdale G, et al. The Glasgow Coma Scale at 40 years: standing the test of time. Lancet Neurol. 2014;13(8):844-54.', url: doi('10.1016/S1474-4422(14)70120-6') }
+      { text: 'Teasdale G, et al. The Glasgow Coma Scale at 40 years: standing the test of time. Lancet Neurol. 2014;13(8):844-54.', url: doi('10.1016/S1474-4422(14)70120-6') },
+      { text: 'James HE. Neurologic evaluation and support in the child with an acute brain insult. Pediatr Ann. 1986;15(1):16-22 (Glasgow pediátrico).', url: pm('James Neurologic evaluation and support in the child with an acute brain insult Pediatr Ann 1986') },
+      { text: 'Brennan PM, Murray GD, Teasdale GM. Simplifying the use of prognostic information in traumatic brain injury. Part 1: the GCS-Pupils score. J Neurosurg. 2018;128(6):1612-20.', url: doi('10.3171/2017.12.JNS172780') }
     ]
   },
 
   // ---------------------------------------------------------------- qSOFA
   {
-    id: 'qsofa', name: 'qSOFA', full: 'quick SOFA (Sepsis-3)', aka: ['sepsis', 'sofa', 'infeccion'], areas: ['urg', 'ap'],
+    id: 'qsofa', updated: 'Sepsis-3 2016 · Surviving Sepsis 2021', name: 'qSOFA', full: 'quick SOFA (Sepsis-3)', aka: ['sepsis', 'sofa', 'infeccion'], areas: ['urg', 'ap'],
     desc: 'Riesgo de mala evolución en sospecha de infección',
     items: [
       chk('fr', 'Frecuencia respiratoria ≥ 22 rpm', 'FR ≥ 22'),
@@ -64,17 +83,20 @@ export const SCALES = [
     ],
     notes: [
       'Solo en adultos con sospecha de infección, fuera de la UCI.',
-      'La Surviving Sepsis Campaign 2021 desaconseja usar el qSOFA solo como cribado de sepsis (baja sensibilidad).'
+      'No la uses sola para el cribado de sepsis: la Surviving Sepsis Campaign 2021 lo desaconseja porque se le escapan muchos casos (baja sensibilidad). Para cribar y vigilar, mejor NEWS2.',
+      'Un qSOFA negativo no descarta sepsis.'
     ],
+    links: ['news2'],
     source: [
       { text: 'Seymour CW, et al. Assessment of clinical criteria for sepsis: for the Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3). JAMA. 2016;315(8):762-74.', url: doi('10.1001/jama.2016.0288') },
-      { text: 'Singer M, et al. The Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3). JAMA. 2016;315(8):801-10.', url: doi('10.1001/jama.2016.0287') }
+      { text: 'Singer M, et al. The Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3). JAMA. 2016;315(8):801-10.', url: doi('10.1001/jama.2016.0287') },
+      { text: 'Evans L, et al. Surviving Sepsis Campaign: international guidelines for management of sepsis and septic shock 2021. Crit Care Med. 2021;49(11):e1063-143.', url: doi('10.1097/CCM.0000000000005337') }
     ]
   },
 
   // ---------------------------------------------------------------- CURB-65
   {
-    id: 'curb65', name: 'CURB-65', full: 'CURB-65 (gravedad de la neumonía)', aka: ['crb65', 'crb-65', 'neumonia', 'nac', 'curb'], areas: ['urg', 'ap'],
+    id: 'curb65', updated: 'Lim 2003 · BTS 2009', name: 'CURB-65', full: 'CURB-65 (gravedad de la neumonía)', aka: ['crb65', 'crb-65', 'neumonia', 'nac', 'curb'], areas: ['urg', 'ap'],
     desc: 'Gravedad de la neumonía adquirida en la comunidad',
     items: [
       chk('c', 'Confusión (desorientación nueva en persona, lugar o tiempo)', 'confusión'),
@@ -93,7 +115,7 @@ export const SCALES = [
       const t = crb === 0 ? 'riesgo bajo: tratamiento domiciliario' : crb <= 2 ? 'riesgo intermedio: valora derivar al hospital' : 'riesgo alto: ingreso urgente';
       return [`CRB-65 (sin urea, para AP): ${crb} — ${t}.`];
     },
-    notes: ['Es una ayuda: valora también la saturación, la comorbilidad, la situación social y la tolerancia oral.'],
+    notes: ['Es una ayuda: valora también la saturación, la comorbilidad, la situación social y la tolerancia oral.', 'En AP usa el CRB-65 (no necesita la urea): aparece debajo del resultado.', 'Las guías americanas (ATS/IDSA 2019) prefieren el PSI/PORT para decidir el ingreso.'],
     source: [
       { text: 'Lim WS, et al. Defining community acquired pneumonia severity on presentation to hospital: an international derivation and validation study. Thorax. 2003;58(5):377-82.', url: doi('10.1136/thorax.58.5.377') },
       { text: 'Lim WS, et al. BTS guidelines for the management of community acquired pneumonia in adults: update 2009. Thorax. 2009;64 Suppl 3:iii1-55 (CRB-65).', url: doi('10.1136/thx.2009.121434') }
@@ -102,7 +124,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Centor / McIsaac
   {
-    id: 'centor', name: 'Centor / McIsaac', full: 'Criterios de Centor modificados por McIsaac (faringoamigdalitis)', aka: ['mcisaac', 'faringitis', 'faringoamigdalitis', 'amigdalitis', 'estreptococo', 'strep'],
+    id: 'centor', updated: 'McIsaac 1998 · consenso español 2020', name: 'Centor / McIsaac', full: 'Criterios de Centor modificados por McIsaac (faringoamigdalitis)', aka: ['mcisaac', 'faringitis', 'faringoamigdalitis', 'amigdalitis', 'estreptococo', 'strep'],
     areas: ['ap', 'urg', 'ped'], desc: 'Probabilidad de faringitis estreptocócica',
     items: [
       chk('t', 'Temperatura > 38 °C', 'fiebre'),
@@ -117,17 +139,22 @@ export const SCALES = [
       { max: 5, level: 'high', label: 'Riesgo alto', text: 'Probabilidad ≈ 51 %. TDR y antibiótico si es positivo (sin TDR disponible, valora tratamiento empírico).' }
     ],
     extra: (c) => [`Centor (sin la edad): ${c.score - (c.pts.edad || 0)} de 4.`],
-    notes: ['La puntuación de McIsaac incluye la edad (de −1 a 5). No se aplica en menores de 3 años.'],
+    notes: [
+      'La puntuación de McIsaac incluye la edad (de −1 a 5). No se aplica en menores de 3 años (la faringitis estreptocócica es rara).',
+      'En niños la puntuación orienta poco: el consenso pediátrico español aconseja el test rápido (TDR) si la clínica es compatible, y antibiótico solo si es positivo.',
+      'Alternativa: FeverPAIN (NICE NG84).'
+    ],
     source: [
       { text: 'Centor RM, et al. The diagnosis of strep throat in adults in the emergency room. Med Decis Making. 1981;1(3):239-46.', url: doi('10.1177/0272989X8100100304') },
       { text: 'McIsaac WJ, White D, Tannenbaum D, Low DE. A clinical score to reduce unnecessary antibiotic use in patients with sore throat. CMAJ. 1998;158(1):75-83.', url: pm('McIsaac clinical score to reduce unnecessary antibiotic use sore throat CMAJ 1998') },
-      { text: 'Cots JM, et al. Recomendaciones para el manejo de la faringoamigdalitis aguda del adulto. Aten Primaria. 2015;47(8):532-43.', url: pm('Cots Recomendaciones manejo faringoamigdalitis aguda adulto Aten Primaria 2015') }
+      { text: 'Cots JM, et al. Recomendaciones para el manejo de la faringoamigdalitis aguda del adulto. Aten Primaria. 2015;47(8):532-43.', url: pm('Cots Recomendaciones manejo faringoamigdalitis aguda adulto Aten Primaria 2015') },
+      { text: 'Piñeiro Pérez R, et al. Actualización del documento de consenso sobre el diagnóstico y tratamiento de la faringoamigdalitis aguda. An Pediatr (Barc). 2020;93(3):206.e1-8.', url: pm('Piñeiro Pérez actualización documento de consenso faringoamigdalitis aguda An Pediatr 2020') }
     ]
   },
 
   // ---------------------------------------------------------------- Wells TVP
   {
-    id: 'wells-tvp', name: 'Wells TVP', full: 'Escala de Wells para trombosis venosa profunda', aka: ['tvp', 'trombosis', 'tromboembolismo', 'dvt', 'wells'], areas: ['urg', 'ap'],
+    id: 'wells-tvp', updated: 'Wells 2003 · NICE NG158 2023', name: 'Wells TVP', full: 'Escala de Wells para trombosis venosa profunda', aka: ['tvp', 'trombosis', 'tromboembolismo', 'dvt', 'wells'], areas: ['urg', 'ap', 'cv'],
     desc: 'Probabilidad clínica de TVP',
     items: [
       chk('cancer', 'Cáncer activo (tratamiento en los últimos 6 meses o paliativo)', 'cáncer'),
@@ -146,13 +173,15 @@ export const SCALES = [
       { max: 9, level: 'bad', label: 'TVP probable (≥ 2)', text: 'Ecografía venosa (si es negativa, D-dímero o repetir la ecografía en 1 semana).' }
     ],
     source: [
-      { text: 'Wells PS, et al. Evaluation of D-dimer in the diagnosis of suspected deep-vein thrombosis. N Engl J Med. 2003;349(13):1227-35.', url: doi('10.1056/NEJMoa023153') }
-    ]
+      { text: 'Wells PS, et al. Evaluation of D-dimer in the diagnosis of suspected deep-vein thrombosis. N Engl J Med. 2003;349(13):1227-35.', url: doi('10.1056/NEJMoa023153') },
+      { text: 'NICE. Venous thromboembolic diseases: diagnosis, management and thrombophilia testing (NG158). 2020, actualizada 2023.', url: 'https://www.nice.org.uk/guidance/ng158' }
+    ],
+    notes: ['D-dímero ajustado por edad: en mayores de 50 años, el corte es edad × 10 µg/l (FEU).', 'Con TVP probable y ecografía no disponible en 4 h, valora anticoagular mientras.']
   },
 
   // ---------------------------------------------------------------- Wells TEP
   {
-    id: 'wells-tep', name: 'Wells TEP', full: 'Escala de Wells para tromboembolismo pulmonar', aka: ['tep', 'embolia', 'tromboembolismo pulmonar', 'pe', 'wells'], areas: ['urg'],
+    id: 'wells-tep', updated: 'ESC 2019', name: 'Wells TEP', full: 'Escala de Wells para tromboembolismo pulmonar', aka: ['tep', 'embolia', 'tromboembolismo pulmonar', 'pe', 'wells'], areas: ['urg', 'cv'],
     desc: 'Probabilidad clínica de TEP',
     items: [
       chk('tvp', 'Signos clínicos de TVP (tumefacción y dolor a la palpación venosa)', 'signos de TVP', 3),
@@ -169,15 +198,18 @@ export const SCALES = [
       { max: 12.5, level: 'bad', label: 'Probabilidad alta (> 6)', text: 'Angio-TC directamente (sin D-dímero). Valora anticoagular mientras.' }
     ],
     extra: (c) => [c.score > 4 ? 'En dos niveles: TEP probable (> 4) → angio-TC.' : 'En dos niveles: TEP improbable (≤ 4) → D-dímero; si es negativo, se descarta.'],
+    notes: ['D-dímero ajustado por edad (> 50 años: edad × 10 µg/l) o el algoritmo YEARS: la guía ESC 2019 admite los dos para evitar angio-TC.', 'En embarazadas, usa el algoritmo YEARS adaptado (ESC 2019).'],
+    links: ['perc', 'pesi', 'spesi'],
     source: [
       { text: 'Wells PS, et al. Derivation of a simple clinical model to categorize patients probability of pulmonary embolism: increasing the models utility with the SimpliRED D-dimer. Thromb Haemost. 2000;83(3):416-20.', url: pm('Wells Derivation of a simple clinical model to categorize patients probability of pulmonary embolism SimpliRED 2000') },
-      { text: 'van Belle A, et al. Effectiveness of managing suspected pulmonary embolism using an algorithm combining clinical probability, D-dimer testing, and computed tomography. JAMA. 2006;295(2):172-9 (dos niveles, > 4).', url: doi('10.1001/jama.295.2.172') }
+      { text: 'van Belle A, et al. Effectiveness of managing suspected pulmonary embolism using an algorithm combining clinical probability, D-dimer testing, and computed tomography. JAMA. 2006;295(2):172-9 (dos niveles, > 4).', url: doi('10.1001/jama.295.2.172') },
+      { text: 'Konstantinides SV, et al. 2019 ESC Guidelines for the diagnosis and management of acute pulmonary embolism. Eur Heart J. 2020;41(4):543-603.', url: doi('10.1093/eurheartj/ehz405') }
     ]
   },
 
   // ---------------------------------------------------------------- PERC
   {
-    id: 'perc', name: 'PERC', full: 'Regla PERC (Pulmonary Embolism Rule-out Criteria)', aka: ['tep', 'embolia', 'descartar tep', 'dimero'], areas: ['urg'],
+    id: 'perc', updated: 'PROPER (JAMA 2018)', name: 'PERC', full: 'Regla PERC (Pulmonary Embolism Rule-out Criteria)', aka: ['tep', 'embolia', 'descartar tep', 'dimero'], areas: ['urg', 'cv'],
     desc: 'Descartar TEP sin D-dímero (probabilidad baja)', unit: 'criterios',
     items: [
       chk('edad', 'Edad ≥ 50 años', 'edad ≥ 50'),
@@ -202,34 +234,37 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- CHA2DS2-VASc
   {
-    id: 'cha2ds2vasc', name: 'CHA₂DS₂-VASc', full: 'CHA₂DS₂-VASc (riesgo de ictus en fibrilación auricular)', aka: ['chads', 'cha2ds2', 'chadsvasc', 'fibrilacion auricular', 'fa', 'anticoagulacion', 'ictus'],
-    areas: ['ap', 'urg'], desc: 'Riesgo de ictus en la FA: ¿anticoagular?',
+    id: 'cha2ds2vasc', updated: 'ESC 2024', name: 'CHA₂DS₂-VA', full: 'CHA₂DS₂-VA (riesgo de ictus en fibrilación auricular, ESC 2024)',
+    aka: ['cha2ds2-vasc', 'cha2ds2vasc', 'chads', 'cha2ds2', 'chadsvasc', 'chads2', 'fibrilacion auricular', 'fa', 'anticoagulacion', 'anticoagular', 'ictus', 'flutter'],
+    areas: ['ap', 'urg', 'cv'], desc: 'Riesgo de ictus en la FA: ¿anticoagular? (antes CHA₂DS₂-VASc)',
     items: [
-      chk('ic', 'Insuficiencia cardiaca o disfunción ventricular izquierda', 'IC'),
-      chk('hta', 'Hipertensión arterial', 'HTA'),
+      chk('ic', 'Insuficiencia cardiaca (cualquier FEVI) o disfunción ventricular izquierda', 'IC'),
+      chk('hta', 'Hipertensión arterial (o tratamiento antihipertensivo)', 'HTA'),
       { id: 'edad', kind: 'choice', label: 'Edad', opts: [opt(0, '< 65 años'), opt(1, '65-74 años', null, 'edad 65-74'), opt(2, '≥ 75 años', null, 'edad ≥ 75')] },
       chk('dm', 'Diabetes mellitus', 'DM'),
-      chk('ictus', 'Ictus, AIT o tromboembolismo previo', 'ictus/AIT previo', 2),
-      chk('vasc', 'Enfermedad vascular (IAM previo, arteriopatía periférica o placa aórtica)', 'enfermedad vascular'),
-      { id: 'sexo', kind: 'choice', label: 'Sexo', opts: [opt(0, 'Hombre'), opt(1, 'Mujer', null, 'mujer')] }
+      chk('ictus', 'Ictus, AIT o tromboembolismo arterial previo', 'ictus/AIT previo', 2),
+      chk('vasc', 'Enfermedad vascular (IAM previo, arteriopatía periférica o placa aórtica)', 'enfermedad vascular')
     ],
-    interpret: (c) => {
-      const va = c.score - (c.pts.sexo || 0);
-      if (va === 0) return { level: 'ok', label: 'Riesgo bajo', text: 'No se recomienda anticoagular (el sexo femenino solo, sin otros factores, no cuenta).' };
-      if (va === 1) return { level: 'warn', label: 'Considerar anticoagulación', text: 'Un factor de riesgo además del sexo: valora anticoagular (decisión individualizada).' };
-      return { level: 'bad', label: 'Anticoagulación recomendada', text: 'Dos o más factores además del sexo: anticoagulación oral recomendada (ACOD de elección), salvo contraindicación.' };
-    },
-    extra: (c) => [`CHA₂DS₂-VA (sin el sexo, guía ESC 2024): ${c.score - (c.pts.sexo || 0)}.`],
-    notes: ['Equivale a la guía ESC 2020 (hombres ≥ 2 / mujeres ≥ 3: anticoagular; 1 / 2: considerar) y a la ESC 2024, que usa el CHA₂DS₂-VA (sin el sexo).'],
+    bands: [
+      { max: 0, level: 'ok', label: 'Riesgo bajo (0)', text: 'No se recomienda anticoagular. Reevalúa el riesgo periódicamente.' },
+      { max: 1, level: 'warn', label: 'Considerar anticoagulación (1)', text: 'Se debe considerar la anticoagulación oral (ESC 2024, clase IIa), decidiendo con el paciente.' },
+      { max: 8, level: 'bad', label: 'Anticoagulación recomendada (≥ 2)', text: 'Se recomienda anticoagulación oral (ESC 2024, clase I), con ACOD de elección salvo contraindicación (prótesis mecánica o estenosis mitral moderada-grave: AVK).' }
+    ],
+    notes: [
+      'La ESC 2024 sustituye el CHA₂DS₂-VASc por el CHA₂DS₂-VA: el sexo femenino ya no suma. Los cortes son iguales para hombres y mujeres.',
+      'En miocardiopatía hipertrófica o amiloidosis cardiaca con FA se anticoagula sea cual sea la puntuación.',
+      'El riesgo de sangrado (HAS-BLED) no es motivo para no anticoagular: sirve para corregir los factores modificables.'
+    ],
+    links: ['hasbled'],
     source: [
-      { text: 'Lip GY, et al. Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro Heart Survey on atrial fibrillation. Chest. 2010;137(2):263-72.', url: doi('10.1378/chest.09-1584') },
-      { text: 'Van Gelder IC, et al. 2024 ESC Guidelines for the management of atrial fibrillation. Eur Heart J. 2024;45(36):3314-414.', url: doi('10.1093/eurheartj/ehae176') }
+      { text: 'Van Gelder IC, et al. 2024 ESC Guidelines for the management of atrial fibrillation. Eur Heart J. 2024;45(36):3314-414.', url: doi('10.1093/eurheartj/ehae176') },
+      { text: 'Lip GY, et al. Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro Heart Survey on atrial fibrillation. Chest. 2010;137(2):263-72 (CHA₂DS₂-VASc original).', url: doi('10.1378/chest.09-1584') }
     ]
   },
 
   // ---------------------------------------------------------------- HAS-BLED
   {
-    id: 'hasbled', name: 'HAS-BLED', full: 'HAS-BLED (riesgo de sangrado con anticoagulación)', aka: ['sangrado', 'hemorragia', 'anticoagulacion', 'fibrilacion auricular', 'fa'], areas: ['ap', 'urg'],
+    id: 'hasbled', updated: 'ESC 2024', name: 'HAS-BLED', full: 'HAS-BLED (riesgo de sangrado con anticoagulación)', aka: ['sangrado', 'hemorragia', 'anticoagulacion', 'fibrilacion auricular', 'fa'], areas: ['ap', 'urg', 'cv'],
     desc: 'Riesgo de hemorragia mayor a 1 año en la FA',
     items: [
       chk('h', 'Hipertensión no controlada (PAS > 160 mmHg)', 'HTA no controlada'),
@@ -243,17 +278,23 @@ export const SCALES = [
       chk('alc', 'Alcohol (≥ 8 bebidas a la semana)', 'alcohol')
     ],
     bands: [
-      { max: 2, level: 'ok', label: 'Riesgo bajo-moderado', text: 'Corrige los factores modificables (HTA, AINE, alcohol, INR lábil).' },
-      { max: 9, level: 'bad', label: 'Riesgo alto (≥ 3)', text: 'Corrige factores modificables y haz un seguimiento más estrecho. No contraindica por sí solo la anticoagulación.' }
+      { max: 2, level: 'ok', label: 'Riesgo bajo-moderado (0-2)', text: 'Corrige los factores de sangrado modificables (HTA, AINE o antiagregantes innecesarios, alcohol, INR lábil).' },
+      { max: 9, level: 'high', label: 'Riesgo alto (≥ 3)', text: 'Corrige los factores modificables y haz un seguimiento más estrecho. Una puntuación alta NO es motivo para no anticoagular.' }
     ],
+    notes: [
+      'ESC 2024: lo que se recomienda es identificar y corregir los factores de sangrado modificables (clase I).',
+      'Las escalas de riesgo de sangrado no deben usarse para decidir si se empieza o se retira la anticoagulación (clase III): el beneficio de anticoagular suele ser mayor.'
+    ],
+    links: ['cha2ds2vasc'],
     source: [
-      { text: 'Pisters R, et al. A novel user-friendly score (HAS-BLED) to assess 1-year risk of major bleeding in patients with atrial fibrillation: the Euro Heart Survey. Chest. 2010;138(5):1093-100.', url: doi('10.1378/chest.10-0134') }
+      { text: 'Pisters R, et al. A novel user-friendly score (HAS-BLED) to assess 1-year risk of major bleeding in patients with atrial fibrillation: the Euro Heart Survey. Chest. 2010;138(5):1093-100.', url: doi('10.1378/chest.10-0134') },
+      { text: 'Van Gelder IC, et al. 2024 ESC Guidelines for the management of atrial fibrillation. Eur Heart J. 2024;45(36):3314-414.', url: doi('10.1093/eurheartj/ehae176') }
     ]
   },
 
   // ---------------------------------------------------------------- NIHSS
   {
-    id: 'nihss', name: 'NIHSS', full: 'NIH Stroke Scale (gravedad del ictus)', aka: ['ictus', 'stroke', 'avc', 'acv', 'codigo ictus', 'nih'], areas: ['urg'],
+    id: 'nihss', updated: 'NINDS · ESO 2021', name: 'NIHSS', full: 'NIH Stroke Scale (gravedad del ictus)', aka: ['ictus', 'stroke', 'avc', 'acv', 'codigo ictus', 'nih'], areas: ['urg'],
     desc: 'Gravedad del déficit neurológico en el ictus (0-42)', fillZero: true,
     items: [
       { id: '1a', kind: 'choice', label: '1a. Nivel de conciencia', abbr: '1a', opts: [opt(0, 'Alerta'), opt(1, 'Somnoliento (responde a estímulos leves)'), opt(2, 'Estuporoso (necesita estímulos repetidos o dolorosos)'), opt(3, 'Coma (solo respuestas reflejas o ninguna)')] },
@@ -282,8 +323,10 @@ export const SCALES = [
     notes: [
       'Puntúa lo que ves, no lo que crees que tiene. No vuelvas atrás para cambiar respuestas.',
       'Miembro amputado o con fusión articular: «no valorable» (puntúa 0 y anótalo).',
-      'Las categorías de gravedad son orientativas (no hay un único corte oficial).'
+      'Las categorías de gravedad son orientativas (no hay un único corte oficial).',
+      'Fuera del hospital (061), para sospechar una oclusión de gran vaso usa la escala RACE.'
     ],
+    links: ['race', 'rankin'],
     source: [
       { text: 'Brott T, et al. Measurements of acute cerebral infarction: a clinical examination scale. Stroke. 1989;20(7):864-70.', url: doi('10.1161/01.str.20.7.864') },
       { text: 'National Institute of Neurological Disorders and Stroke. NIH Stroke Scale.', url: 'https://www.stroke.nih.gov/documents/NIH_Stroke_Scale_508C.pdf' }
@@ -292,7 +335,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Ottawa tobillo y pie
   {
-    id: 'ottawa-tobillo', name: 'Ottawa tobillo y pie', full: 'Reglas de Ottawa para el tobillo y el pie', aka: ['ottawa', 'tobillo', 'esguince', 'pie', 'radiografia', 'rx', 'fractura'],
+    id: 'ottawa-tobillo', updated: 'Stiell 1993 · Bachmann (BMJ 2003)', name: 'Ottawa tobillo y pie', full: 'Reglas de Ottawa para el tobillo y el pie', aka: ['ottawa', 'tobillo', 'esguince', 'pie', 'radiografia', 'rx', 'fractura'],
     areas: ['urg', 'ap'], desc: '¿Radiografía de tobillo o de pie?', noScore: true,
     items: [
       chk('mlat', 'Dolor a la palpación en el borde posterior o la punta del maléolo lateral (6 cm distales)', 'maléolo lateral', 1, { head: 'Tobillo (con dolor en la zona maleolar)' }),
@@ -320,7 +363,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Ottawa rodilla
   {
-    id: 'ottawa-rodilla', name: 'Ottawa rodilla', full: 'Regla de Ottawa para la rodilla', aka: ['ottawa', 'rodilla', 'radiografia', 'rx', 'fractura'], areas: ['urg', 'ap'],
+    id: 'ottawa-rodilla', updated: 'Stiell 1996', name: 'Ottawa rodilla', full: 'Regla de Ottawa para la rodilla', aka: ['ottawa', 'rodilla', 'radiografia', 'rx', 'fractura'], areas: ['urg', 'ap'],
     desc: '¿Radiografía de rodilla tras un traumatismo?', noScore: true,
     items: [
       chk('edad', 'Edad ≥ 55 años', 'edad ≥ 55'),
@@ -341,7 +384,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Westley
   {
-    id: 'westley', name: 'Westley', full: 'Escala de Westley (laringitis aguda / crup)', aka: ['laringitis', 'crup', 'croup', 'estridor'], areas: ['ped', 'urg'],
+    id: 'westley', updated: 'Bjornson 2013 · SEUP', name: 'Westley', full: 'Escala de Westley (laringitis aguda / crup)', aka: ['laringitis', 'crup', 'croup', 'estridor'], areas: ['ped', 'urg'],
     desc: 'Gravedad de la laringitis (0-17)',
     items: [
       { id: 'estridor', kind: 'choice', label: 'Estridor', s: 'estridor', opts: [opt(0, 'No'), opt(1, 'Con agitación'), opt(2, 'En reposo')] },
@@ -351,7 +394,7 @@ export const SCALES = [
       { id: 'conc', kind: 'choice', label: 'Nivel de conciencia', s: 'conciencia', opts: [opt(0, 'Normal'), opt(5, 'Desorientado')] }
     ],
     bands: [
-      { max: 2, level: 'ok', label: 'Leve (≤ 2)', text: 'Dexametasona oral 0,15 mg/kg (dosis única). Alta con pautas.' },
+      { max: 2, level: 'ok', label: 'Leve (≤ 2)', text: 'Dexametasona oral 0,15-0,6 mg/kg (dosis única). Alta con pautas.' },
       { max: 5, level: 'warn', label: 'Moderada (3-5)', text: 'Dexametasona; observa la evolución. Adrenalina nebulizada si estridor en reposo o tiraje que no mejora.' },
       { max: 11, level: 'bad', label: 'Grave (6-11)', text: 'Adrenalina nebulizada + dexametasona. Observación ≥ 2-4 h tras la adrenalina; valora ingreso.' },
       { max: 17, level: 'bad', label: 'Fallo respiratorio inminente (≥ 12)', text: 'Adrenalina nebulizada, oxígeno y aviso a UCI pediátrica.' }
@@ -365,7 +408,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Wood-Downes-Ferrés
   {
-    id: 'wood-downes', name: 'Wood-Downes', full: 'Escala de Wood-Downes modificada por Ferrés (bronquiolitis)', aka: ['bronquiolitis', 'ferres', 'wood downes', 'sibilancias', 'lactante'],
+    id: 'wood-downes', updated: 'Protocolo AEP 2017', name: 'Wood-Downes', full: 'Escala de Wood-Downes modificada por Ferrés (bronquiolitis)', aka: ['bronquiolitis', 'ferres', 'wood downes', 'sibilancias', 'lactante'],
     areas: ['ped', 'urg'], desc: 'Gravedad de la bronquiolitis (0-14)',
     items: [
       { id: 'sib', kind: 'choice', label: 'Sibilancias', s: 'sibilancias', opts: [opt(0, 'No'), opt(1, 'Final de la espiración'), opt(2, 'Toda la espiración'), opt(3, 'Inspiración y espiración')] },
@@ -389,7 +432,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Apgar
   {
-    id: 'apgar', name: 'Apgar', full: 'Test de Apgar (recién nacido)', aka: ['recien nacido', 'neonato', 'rn', 'parto'], areas: ['ped', 'urg'],
+    id: 'apgar', updated: 'AAP/ACOG 2015', name: 'Apgar', full: 'Test de Apgar (recién nacido)', aka: ['recien nacido', 'neonato', 'rn', 'parto'], areas: ['ped', 'urg'],
     desc: 'Adaptación del recién nacido (1, 5 y 10 min)', parts: 'abbr',
     items: [
       { id: 'min', kind: 'choice', label: 'Minuto', noScore: true, def: 0, opts: [opt(0, '1 min'), opt(0, '5 min'), opt(0, '10 min')] },
@@ -414,7 +457,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Tanner
   {
-    id: 'tanner', name: 'Tanner', full: 'Estadios de Tanner (desarrollo puberal)', aka: ['pubertad', 'desarrollo puberal', 'telarquia', 'pubarquia', 'marshall'], areas: ['ped', 'ap'],
+    id: 'tanner', updated: 'Marshall y Tanner 1969-1970', name: 'Tanner', full: 'Estadios de Tanner (desarrollo puberal)', aka: ['pubertad', 'desarrollo puberal', 'telarquia', 'pubarquia', 'marshall'], areas: ['ped', 'ap'],
     desc: 'Estadio de desarrollo puberal (I-V)', noScore: true,
     items: [
       { id: 'sexo', kind: 'choice', label: 'Sexo', noScore: true, opts: [opt(0, 'Niña'), opt(0, 'Niño')] },
@@ -468,7 +511,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Barthel
   {
-    id: 'barthel', name: 'Barthel', full: 'Índice de Barthel (actividades básicas de la vida diaria)', aka: ['abvd', 'dependencia', 'funcional', 'actividades basicas'], areas: ['ger', 'ap'],
+    id: 'barthel', updated: 'Shah 1989 · Cid-Ruzafa 1997', name: 'Barthel', full: 'Índice de Barthel (actividades básicas de la vida diaria)', aka: ['abvd', 'dependencia', 'funcional', 'actividades basicas'], areas: ['ger', 'ap'],
     desc: 'Dependencia para las actividades básicas (0-100)', parts: 'none',
     items: [
       { id: 'comer', kind: 'choice', label: 'Comer', opts: [opt(10, 'Independiente'), opt(5, 'Necesita ayuda (cortar, extender mantequilla…)'), opt(0, 'Dependiente')] },
@@ -499,7 +542,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Pfeiffer
   {
-    id: 'pfeiffer', name: 'Pfeiffer', full: 'Cuestionario de Pfeiffer (SPMSQ)', aka: ['spmsq', 'deterioro cognitivo', 'demencia', 'memoria', 'cognitivo'], areas: ['ger', 'ap'],
+    id: 'pfeiffer', updated: 'Validación española 2001', name: 'Pfeiffer', full: 'Cuestionario de Pfeiffer (SPMSQ)', aka: ['spmsq', 'deterioro cognitivo', 'demencia', 'memoria', 'cognitivo'], areas: ['ger', 'ap'],
     desc: 'Cribado de deterioro cognitivo (errores)', unit: 'errores', checkLabel: 'Error',
     items: [
       { id: 'edu', kind: 'choice', label: 'Nivel de estudios', noScore: true, def: 1, opts: [opt(0, 'Sin estudios primarios'), opt(0, 'Primarios o medios'), opt(0, 'Superiores')] },
@@ -533,7 +576,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- Braden
   {
-    id: 'braden', name: 'Braden', full: 'Escala de Braden (riesgo de úlceras por presión)', aka: ['upp', 'ulceras por presion', 'escaras', 'lesiones por presion', 'enfermeria'], areas: ['ger', 'ap'],
+    id: 'braden', updated: 'Bergstrom 1987 · GNEAUPP', name: 'Braden', full: 'Escala de Braden (riesgo de úlceras por presión)', aka: ['upp', 'ulceras por presion', 'escaras', 'lesiones por presion', 'enfermeria'], areas: ['ger', 'ap'],
     desc: 'Riesgo de úlceras por presión (6-23)', parts: 'none',
     items: [
       { id: 'perc', kind: 'choice', label: 'Percepción sensorial', opts: [opt(1, 'Completamente limitada'), opt(2, 'Muy limitada'), opt(3, 'Ligeramente limitada'), opt(4, 'Sin limitaciones')] },
@@ -551,7 +594,7 @@ export const SCALES = [
       { max: 23, level: 'ok', label: 'Sin riesgo (19-23)', text: 'Reevalúa si cambia su situación.' }
     ],
     copy: (c, r) => `Braden: ${c.score} — ${r.label.replace(/ \(.*\)$/, '').toLowerCase()}`,
-    notes: ['A menor puntuación, mayor riesgo.'],
+    notes: ['A menor puntuación, mayor riesgo.', 'GNEAUPP: en mayores de 75 años se considera riesgo bajo hasta 18; en menores de 75, hasta 16.'],
     source: [
       { text: 'Bergstrom N, Braden BJ, Laguzza A, Holman V. The Braden Scale for predicting pressure sore risk. Nurs Res. 1987;36(4):205-10.', url: pm('Bergstrom Braden Scale for predicting pressure sore risk 1987') },
       { text: 'Ayello EA, Braden B. How and why to do pressure ulcer risk assessment. Adv Skin Wound Care. 2002;15(3):125-31 (categorías de riesgo).', url: pm('Ayello Braden How and why to do pressure ulcer risk assessment 2002') }
@@ -560,7 +603,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- EVA / ENV
   {
-    id: 'eva', name: 'EVA / ENV del dolor', full: 'Escala visual analógica / numérica del dolor (0-10)', aka: ['dolor', 'eva', 'env', 'analgesia', 'escala numerica'], areas: ['urg', 'ap', 'ger'],
+    id: 'eva', updated: 'Hawker 2011', name: 'EVA / ENV del dolor', full: 'Escala visual analógica / numérica del dolor (0-10)', aka: ['dolor', 'eva', 'env', 'analgesia', 'escala numerica'], areas: ['urg', 'ap', 'ger'],
     desc: 'Intensidad del dolor que refiere el paciente (0-10)', parts: 'none',
     items: [{ id: 'eva', kind: 'choice', label: 'Del 0 (sin dolor) al 10 (el peor dolor imaginable)', grid: 'num', opts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => opt(n, String(n))) }],
     bands: [
@@ -578,7 +621,7 @@ export const SCALES = [
 
   // ---------------------------------------------------------------- FLACC
   {
-    id: 'flacc', name: 'FLACC', full: 'Escala FLACC (dolor en niños pequeños)', aka: ['dolor', 'dolor pediatrico', 'analgesia', 'face legs activity cry consolability'], areas: ['ped', 'urg'],
+    id: 'flacc', updated: 'Merkel 1997', name: 'FLACC', full: 'Escala FLACC (dolor en niños pequeños)', aka: ['dolor', 'dolor pediatrico', 'analgesia', 'face legs activity cry consolability'], areas: ['ped', 'urg'],
     desc: 'Dolor por conducta (2 meses - 7 años o sin comunicación)',
     items: [
       { id: 'cara', kind: 'choice', label: 'Cara', s: 'cara', opts: [opt(0, 'Sin expresión especial o sonrisa'), opt(1, 'Mueca o ceño fruncido ocasional; retraído, desinteresado'), opt(2, 'Ceño fruncido frecuente o constante, mandíbula apretada, temblor del mentón')] },
@@ -600,7 +643,7 @@ export const SCALES = [
   },
   // ---------------------------------------------------------------- Peso pediátrico (v1.67.0; herramienta, no puntúa)
   {
-    id: 'pesoped', tool: 'weight', name: 'Peso pediátrico', full: 'Estimación del peso en urgencias pediátricas',
+    id: 'pesoped', updated: 'Grupo WEST 2021', tool: 'weight', name: 'Peso pediátrico', full: 'Estimación del peso en urgencias pediátricas',
     aka: ['peso', 'talla', 'estatura', 'kg', 'bilbao', 'apls', 'west', 'gidep', 'bestguess', 'estimacion', 'complexion', 'niño', 'nino'],
     areas: ['ped', 'urg'], desc: 'Por talla (fórmulas Bilbao), por edad o aproximado', noScore: true, items: [],
     notes: [
@@ -614,7 +657,9 @@ export const SCALES = [
       { text: 'Ballesteros-Peña S, et al. (Grupo WEST). Desarrollo y validación de una fórmula de estimación del peso para emergencias pediátricas. Enferm Clin. 2021;31(1):45-50.', url: doi('10.1016/j.enfcli.2019.12.012') },
       { text: 'Advanced Paediatric Life Support (APLS): the practical approach. 5.ª ed. Wiley-Blackwell; 2011.', url: pm('APLS weight estimation formula children') }
     ]
-  }
+  },
+  ...MORE_SCALES,
+  ...CALC_SCALES
 ];
 
 export const scaleById = (id) => SCALES.find((s) => s.id === id) || null;
@@ -625,14 +670,49 @@ const valOf = (it, sel) => (sel[it.id] ?? it.def);
 export const visibleItems = (sc, sel = {}) => sc.items.filter((it) => !it.show || it.show(sel));
 
 /**
- * Evalúa una escala. Devuelve { score, done, missing[], pts{}, positives[], partsText, level, label, text, extra[], scoreText }.
- * `done` = todas las preguntas de opción contestadas (las de sí/no cuentan como «no» si no se marcan).
+ * Lee un campo numérico: { txt, val (en la unidad base) | null, bad (texto escrito pero no válido o fuera de rango), unit }.
+ * La unidad elegida va en sel[id + '~u'] (índice de it.units).
+ */
+export function numValue(it, sel = {}) {
+  const txt = String(sel[it.id] ?? '').trim();
+  const ui = it.units ? Math.min(Number(sel[`${it.id}~u`]) || 0, it.units.length - 1) : 0;
+  const u = it.units ? it.units[ui] : { u: it.unit, f: 1 };
+  if (!txt) return { txt, val: null, bad: false, unit: u.u, ui };
+  const n = parseNumTxt(txt);
+  if (!Number.isFinite(n)) return { txt, val: null, bad: true, unit: u.u, ui };
+  const v = n * u.f;
+  const ok = v >= it.min && v <= it.max;
+  return { txt, val: ok ? v : null, bad: !ok, unit: u.u, ui, shown: n };
+}
+/** Rango admitido en la unidad elegida: «de 0,2 a 20 mg/dl» */
+export function numRange(it, sel = {}) {
+  const { ui } = numValue(it, sel);
+  const u = it.units ? it.units[ui] : { u: it.unit, f: 1 };
+  const r = (x) => fmtN(Math.round((x / u.f) * 100) / 100);
+  return `de ${r(it.min)} a ${r(it.max)}${u.u ? ` ${u.u}` : ''}`;
+}
+
+/**
+ * Evalúa una escala. Devuelve { score, done, missing[], bad[], v{}, pts{}, positives[], partsText, level, label, text,
+ * extra[], scoreText, big?, bigUnit? }. `done` = todas las preguntas de opción contestadas y los números obligatorios
+ * válidos (las de sí/no cuentan como «no» si no se marcan).
  */
 export function evaluate(sc, sel = {}) {
   const s = { ...sel };
   for (const it of sc.items) if (it.kind === 'choice' && s[it.id] == null && it.def != null) s[it.id] = it.def;
   const items = visibleItems(sc, s);
-  const missing = items.filter((it) => it.kind === 'choice' && s[it.id] == null);
+  const v = {};
+  const bad = [];
+  const missing = [];
+  for (const it of items) {
+    if (it.kind === 'choice' && s[it.id] == null) missing.push(it);
+    else if (it.kind === 'num') {
+      const x = numValue(it, s);
+      v[it.id] = x.val;
+      if (x.bad) bad.push(it);
+      if (x.val == null && (!it.optional || x.bad)) missing.push(it);
+    }
+  }
   const pts = {};
   const positives = [];
   const partsArr = [];
@@ -652,13 +732,15 @@ export function evaluate(sc, sel = {}) {
       p = it.p ?? 1;
       positives.push(it.s || it.label);
       partsArr.push(it.s || it.label);
+    } else if (it.kind === 'num') {
+      p = it.add && v[it.id] != null ? v[it.id] : 0;
     }
     pts[it.id] = p;
     if (!it.noScore) score += p;
   }
   score = Math.round(score * 10) / 10;
   const ctx = {
-    sc, sel: s, items, pts, score, missing, done: !missing.length, positives,
+    sc, sel: s, items, pts, v, score, missing, bad, done: !missing.length, positives,
     partsText: sc.parts === 'none' ? '' : partsArr.join(sc.parts === 'abbr' ? ' ' : ', '),
     optText: (id) => { const it = sc.items.find((x) => x.id === id); return it?.opts[valOf(it, s)]?.t || ''; }
   };
@@ -676,12 +758,13 @@ export function evaluate(sc, sel = {}) {
   return { ...ctx, ...r, extra, unit, scoreText: `${fmtN(score)} ${score === 1 ? one : unit}` };
 }
 
-/** Puntuación máxima posible (para «2 / 5»); null si la escala no da puntos */
+/** Puntuación máxima posible (para «2 / 5»); null si la escala no da puntos o suma un número (PESI) */
 export function maxScore(sc, sel = {}) {
-  if (sc.noScore) return null;
+  if (sc.noScore || sc.noMax) return null;
   let m = 0;
   for (const it of visibleItems(sc, sel)) {
     if (it.noScore) continue;
+    if (it.kind === 'num') { if (it.add) return null; continue; }
     if (it.kind === 'choice') m += Math.max(...it.opts.map((o) => o.p));
     else if ((it.p ?? 1) > 0) m += it.p ?? 1;
   }
@@ -695,7 +778,7 @@ export function copyText(sc, sel = {}) {
   if (sc.copy) return sc.copy(r, r);
   const label = r.label.replace(/ \([^)]*\)$/, '');
   const lc = label.charAt(0).toLowerCase() + label.slice(1);
-  return `${sc.copyName || sc.name}: ${r.scoreText}${r.partsText ? ` (${r.partsText})` : ''} — ${/^(qSOFA|PERC|TVP|TEP|CRB)/.test(label) ? label : lc}`;
+  return `${sc.copyName || sc.name}: ${r.scoreText}${r.partsText ? ` (${r.partsText})` : ''} — ${/^(qSOFA|[A-ZÁÉÍÓÚ0-9]{2})/.test(label) ? label : lc}`;
 }
 
 // ====================== Buscar ======================
@@ -710,6 +793,11 @@ export function scaleText(sc) {
   return haystack.get(sc.id);
 }
 /** Escalas que contienen todas las palabras (sin tildes ni mayúsculas); primero las que empiezan por lo buscado */
+/** Enlaces externos (escalas con derechos de autor) que contienen todas las palabras */
+export function searchExternal(words) {
+  const ws = words.map(normTxt).filter(Boolean);
+  return EXTERNAL.filter((x) => ws.every((w) => normTxt(`${x.name} ${x.aka}`).includes(w)));
+}
 export function searchScales(words, list = SCALES) {
   const ws = words.map(normTxt).filter(Boolean);
   if (!ws.length) return list.slice();

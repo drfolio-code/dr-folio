@@ -6,7 +6,7 @@ import { store, put } from './store.js';
 import { el, $, norm } from './util.js';
 import { icon } from './icons.js';
 import { toast } from './ui.js';
-import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, visibleItems, fmtN } from './scales.js';
+import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, visibleItems, fmtN, numValue, numRange } from './scales.js';
 import { BUILDS, PED_TYPES, estimateWeight } from './drugped.js';
 
 const W0 = () => ({ mode: 'height', cm: '', build: 'normal', years: '', months: '', type: null });
@@ -133,7 +133,11 @@ function renderList() {
         'aria-label': `${on ? 'Quitar de' : 'Añadir a'} favoritas: ${sc.name}`, 'aria-pressed': String(on), onclick: () => toggleFav(sc.id)
       }, icon('star')));
   });
-  $('#sc-list').replaceChildren(...(rows.length ? rows : [el('div', { class: 'list-empty' },
+  const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
+  const ext = V.filter === 'all' ? (words.length ? searchExternal(words) : []) : [];
+  const extBox = ext.length ? [el('div', { class: 'sc-ext' }, el('div', { class: 'sc-h2' }, 'Con derechos de autor (solo enlace)'),
+    ...ext.map((x) => el('a', { class: 'sc-ext-a', href: x.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), el('span', {}, x.name))))] : [];
+  $('#sc-list').replaceChildren(...(rows.length || ext.length ? [...rows, ...extBox] : [el('div', { class: 'list-empty' },
     V.filter === 'fav' && !V.q ? 'Aún no tienes favoritas: toca ☆ junto a una escala.' : `Sin resultados para «${V.q.trim()}».`)]));
 }
 
@@ -154,10 +158,11 @@ function renderDetail() {
   const r = evaluate(sc, V.sel);
   const items = visibleItems(sc, r.sel);
   const blocks = [];
-  blocks.push(el('div', { class: 'sc-top' }, el('h3', {}, sc.full), el('p', { class: 'muted' }, sc.desc)));
+  blocks.push(el('div', { class: 'sc-top' }, el('h3', {}, sc.full), el('p', { class: 'muted' }, sc.desc),
+    sc.updated ? el('p', { class: 'sc-upd' }, icon('calendar-check'), ` Actualizada: ${sc.updated}`) : null));
   for (const it of items) {
     if (it.head) blocks.push(el('div', { class: 'sc-h2' }, it.head));
-    blocks.push(it.kind === 'check' ? checkItem(sc, it) : choiceItem(sc, it, r));
+    blocks.push(it.kind === 'check' ? checkItem(sc, it) : it.kind === 'num' ? numItem(sc, it, r) : choiceItem(sc, it, r));
   }
   if (sc.fillZero && r.missing.length && r.missing.length < items.length) {
     blocks.push(el('button', {
@@ -165,24 +170,74 @@ function renderDetail() {
       onclick: () => { for (const it of r.missing) { const i = it.opts.findIndex((o) => o.p === 0); if (i >= 0) V.sel[it.id] = i; } renderDetail(); }
     }, `Lo que falta (${r.missing.length}) = normal (0)`));
   }
-  // Interpretación completa
-  if (r.done) {
-    blocks.push(el('div', { class: `sc-interp lv-${r.level}` },
-      el('div', { class: 'sc-interp-l' }, r.label),
-      r.text ? el('p', {}, r.text) : null,
-      ...r.extra.map((x) => el('p', { class: 'sc-extra' }, x))));
-  }
+  // Interpretación completa (se repinta sola al escribir números: liveUpdate)
+  blocks.push(el('div', { id: 'sc-live' }, ...interpBlock(r)));
   // Interpretación de todos los tramos (referencia)
-  if (sc.bands?.length) {
+  const cuts = sc.bands?.length ? sc.bands : sc.cuts;
+  if (cuts?.length) {
     blocks.push(el('details', { class: 'sc-bands' }, el('summary', {}, 'Puntos de corte'),
-      el('ul', {}, ...sc.bands.map((b) => el('li', { class: `lv-${b.level}` }, el('b', {}, b.label), b.text ? ` — ${b.text}` : '')))));
+      el('ul', {}, ...cuts.map((b) => el('li', { class: `lv-${b.level}` }, el('b', {}, b.label), b.text ? ` — ${b.text}` : '')))));
   }
   if (sc.notes?.length) blocks.push(el('div', { class: 'sc-notes' }, el('div', { class: 'sc-h2' }, 'A tener en cuenta'), el('ul', {}, ...sc.notes.map((x) => el('li', {}, x)))));
+  const rel = (sc.links || []).map(scaleById).filter(Boolean);
+  if (rel.length) {
+    blocks.push(el('div', { class: 'sc-links' }, el('div', { class: 'sc-h2' }, 'Ver también'),
+      el('div', { class: 'sc-link-row' }, ...rel.map((x) => el('button', { class: 'btn sm sc-link', type: 'button', onclick: () => ctx.open(x.id) }, icon('gauge'), el('span', {}, x.name))))));
+  }
   blocks.push(el('div', { class: 'sc-source' }, el('div', { class: 'sc-h2' }, 'Fuente'),
     ...sc.source.map((s) => el('p', {}, s.text, ' ', el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), ' Ver')))));
   blocks.push(el('p', { class: 'sc-priv muted small' }, icon('lock'), ' No se guarda nada: las respuestas se borran al salir de la escala.'));
   inner.replaceChildren(...blocks);
   renderResult(sc, r);
+}
+
+function interpBlock(r) {
+  if (!r.done) return [];
+  return [el('div', { class: `sc-interp lv-${r.level}` },
+    el('div', { class: 'sc-interp-l' }, r.label),
+    r.text ? el('p', {}, r.text) : null,
+    ...r.extra.map((x) => el('p', { class: 'sc-extra' }, x)))];
+}
+
+/** Al escribir un número: repinta el resultado, la interpretación y el aviso del campo sin perder el foco */
+function liveUpdate(sc, it) {
+  const r = evaluate(sc, V.sel);
+  $('#sc-live')?.replaceChildren(...interpBlock(r));
+  const box = document.querySelector(`#sc-inner [data-it="${CSS.escape(it.id)}"]`);
+  if (box) {
+    const x = numValue(it, V.sel);
+    box.classList.toggle('done', x.val != null);
+    box.classList.toggle('bad', x.bad);
+    const msg = box.querySelector('.sc-nerr');
+    if (msg) msg.textContent = x.bad ? `Fuera de rango o no válido: ${numRange(it, V.sel)}` : '';
+  }
+  renderResult(sc, r);
+}
+
+function numItem(sc, it, r) {
+  const x = numValue(it, r.sel);
+  const input = el('input', {
+    type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'next', placeholder: '—', value: x.txt,
+    'aria-label': `${it.label} (${x.unit || ''})`, maxlength: 7,
+    oninput: (e) => { V.sel[it.id] = e.target.value; liveUpdate(sc, it); },
+    onkeydown: (e) => {
+      if (e.key !== 'Enter') return;
+      const all = [...document.querySelectorAll('#sc-inner .sc-num input')];
+      const nx = all[all.indexOf(e.target) + 1];
+      if (nx) nx.focus(); else e.target.blur();
+    }
+  });
+  const unit = it.units
+    ? el('div', { class: 'sc-units', role: 'radiogroup', 'aria-label': `Unidad de ${it.label}` }, ...it.units.map((u, i) => el('button', {
+      type: 'button', class: `sc-unit ${x.ui === i ? 'on' : ''}`, role: 'radio', 'aria-checked': String(x.ui === i),
+      onclick: () => { V.sel[`${it.id}~u`] = i; renderDetail(); }
+    }, u.u)))
+    : el('span', { class: 'sc-unit-t' }, it.unit);
+  return el('div', { class: `sc-item sc-num ${x.val != null ? 'done' : ''} ${x.bad ? 'bad' : ''}`, dataset: { it: it.id } },
+    el('div', { class: 'sc-q' }, el('span', { class: 'sc-ql' }, it.label)),
+    el('div', { class: 'sc-nrow' }, input, unit),
+    el('div', { class: 'sc-help muted small' }, it.help ? `${it.help} · ` : '', `De ${numRange(it, r.sel).slice(3)}`),
+    el('div', { class: 'sc-nerr', 'aria-live': 'polite' }, x.bad ? `Fuera de rango o no válido: ${numRange(it, r.sel)}` : ''));
 }
 
 function choiceItem(sc, it, r) {
@@ -193,7 +248,7 @@ function choiceItem(sc, it, r) {
     el('div', { class: 'sc-q' }, el('span', { class: 'sc-ql' }, it.label),
       answered && !it.noScore && !sc.noScore ? el('span', { class: 'sc-qv' }, fmtN(p)) : null),
     it.help ? el('div', { class: 'sc-help muted small' }, it.help) : null,
-    el('div', { class: `sc-opts ${it.grid === 'num' ? 'num' : ''} ${it.opts.some((o) => o.d) ? 'desc' : ''} ${it.opts.length <= 3 && !it.opts.some((o) => o.d || o.t.length > 22) ? 'few' : ''}`, role: 'radiogroup', 'aria-label': it.label },
+    el('div', { class: `sc-opts ${it.grid === 'num' ? `num n${it.opts.length}` : ''} ${it.opts.some((o) => o.d) ? 'desc' : ''} ${it.opts.length <= 3 && !it.opts.some((o) => o.d || o.t.length > 22) ? 'few' : ''}`, role: 'radiogroup', 'aria-label': it.label },
       ...it.opts.map((o, i) => el('button', {
         class: `sc-opt ${cur === i ? 'on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(cur === i),
         onclick: () => { V.sel[it.id] = i; renderDetail(); }
@@ -213,18 +268,20 @@ function checkItem(sc, it) {
 
 function renderResult(sc, r) {
   const res = $('#sc-result');
-  const total = visibleItems(sc, r.sel).filter((i) => i.kind === 'choice').length;
+  const total = visibleItems(sc, r.sel).filter((i) => i.kind === 'choice' || (i.kind === 'num' && !i.optional)).length;
   const mx = maxScore(sc, r.sel);
   res.className = `sc-result ${r.done ? `lv-${r.level}` : 'pending'}`;
-  const score = sc.noScore ? null : el('div', { class: 'sc-score' }, el('b', {}, fmtN(r.score)),
+  const score = r.done && r.big != null ? el('div', { class: 'sc-score sc-big' }, el('b', {}, r.big), el('span', {}, r.bigUnit || ''))
+    : sc.calc ? el('div', { class: 'sc-score sc-big' }, el('b', {}, '—'))
+      : sc.noScore ? null : el('div', { class: 'sc-score' }, el('b', {}, fmtN(r.score)),
     el('span', {}, sc.unit === 'errores' ? (r.score === 1 ? 'error' : 'errores') : sc.unit === 'criterios' ? (r.score === 1 ? 'criterio' : 'criterios') : mx != null ? `/ ${fmtN(mx)}` : ''));
   const label = r.done
     ? el('div', { class: 'sc-rl' }, el('b', {}, r.label), r.text ? el('span', { class: 'sc-rt' }, r.text) : null)
-    : el('div', { class: 'sc-rl' }, el('b', {}, `Faltan ${r.missing.length} de ${total}`),
+    : el('div', { class: 'sc-rl' }, el('b', {}, r.bad.length ? `Revisa ${r.bad.length === 1 ? 'un dato' : `${r.bad.length} datos`}` : `Faltan ${r.missing.length} de ${total}`),
       el('button', { class: 'link sc-next', type: 'button', onclick: () => goMissing(r) }, 'Ir a la siguiente'));
   const line = r.done ? copyText(sc, V.sel) : '';
   const copy = el('button', {
-    class: 'btn primary sc-copy', type: 'button', disabled: !r.done, title: line || 'Completa la escala para copiar',
+    class: 'btn primary sc-copy', type: 'button', disabled: !line, title: line || 'Completa la escala para copiar',
     onclick: (e) => ctx.copy(line, e.currentTarget)
   }, icon('copy'), el('span', {}, ' Copiar'));
   const reset = el('button', {
@@ -239,6 +296,7 @@ function goMissing(r) {
   const box = it && document.querySelector(`#sc-inner [data-it="${CSS.escape(it.id)}"]`);
   if (!box) return;
   box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  box.querySelector('input')?.focus({ preventScroll: true });
   box.classList.add('flash');
   setTimeout(() => box.classList.remove('flash'), 1200);
 }

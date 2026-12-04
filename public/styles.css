@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.74.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.75.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3203,3 +3203,33 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .pt-pend-when .pt-dchip, .pt-next .pt-dchip { max-width: 100%; }
 .pt-charts-d > .pt-charts { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 #pt-bar { flex-wrap: wrap; row-gap: 6px; }
+
+/* ===================== Escalas v1.75.0: calculadoras, «Actualizada», ver también, enlaces externos ===================== */
+.sc-opts.num.n8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.sc-upd { display: flex; align-items: center; gap: 4px; font-size: 12.5px !important; color: var(--muted); margin: -4px 0 10px !important; }
+.sc-upd .i { font-size: 14px; }
+.sc-nrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sc-nrow input {
+  width: 9.5ch; min-width: 0; font-size: 20px; font-weight: 700; padding: 8px 12px; border-radius: 12px; text-align: right;
+  border: 1.5px solid var(--border); background: var(--panel-2); color: var(--text); font-variant-numeric: tabular-nums;
+}
+.sc-nrow input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sc-num.done .sc-nrow input { border-color: var(--accent); background: var(--accent-soft); }
+.sc-num.bad .sc-nrow input { border-color: var(--lv-bad); background: color-mix(in srgb, var(--lv-bad) 8%, var(--panel)); }
+.sc-unit-t { color: var(--muted); font-weight: 650; font-size: 15px; }
+.sc-units { display: inline-flex; border: 1.5px solid var(--border); border-radius: 12px; overflow: hidden; }
+.sc-unit { border: 0; background: var(--panel-2); color: var(--muted); font-weight: 650; padding: 0 12px; min-height: 44px; font-size: 14px; }
+.sc-unit + .sc-unit { border-left: 1.5px solid var(--border); }
+.sc-unit.on { background: var(--accent-soft); color: var(--accent); }
+.sc-num .sc-help { margin: 6px 2px 0; }
+.sc-nerr { color: var(--lv-bad); font-size: 13px; font-weight: 600; margin: 2px 2px 0; min-height: 0; }
+.sc-nerr:empty { display: none; }
+.sc-big b { font-size: 28px; }
+.sc-big span { max-width: 7.5em; line-height: 1.15; white-space: normal; }
+.sc-links { margin-top: 6px; }
+.sc-link-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-link { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
+.sc-ext { padding: 4px 16px 12px; }
+.sc-ext-a { display: flex; align-items: center; gap: 8px; padding: 10px 2px; color: var(--accent); text-decoration: none; font-weight: 600; border-bottom: 1px solid var(--border); }
+.sc-ext-a .i { font-size: 15px; flex-shrink: 0; }
+@media (max-width: 420px) { .sc-big span { max-width: 5.5em; font-size: 12px; } .sc-big b { font-size: 24px; } }
