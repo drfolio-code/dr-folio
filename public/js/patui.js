@@ -13,7 +13,7 @@ import { SCALES, scaleById } from './scales.js';
 import {
   SCOPES, STATUSES, SEXES, PEND_KINDS, VITALS, FILTERS, pendKind, scopeOf, statusOf, findPII, dayKey, validDay, addDays, addMonths,
   fmtDay, relDay, openPend, dueOf, dueState, homeCounts, filterOk, sortPatients, patientMatches, oldClosed, readVitals, vitalSeries,
-  vitalText, vitalOf, fmtNum, patientLine, ageFrom, PHONE_KINDS, normPhone, phoneKind, fmtPhone, normCIA, localEmpty
+  vitalText, vitalOf, fmtNum, patientLine, initialsOf, ageFrom, PHONE_KINDS, normPhone, phoneKind, fmtPhone, normCIA, localEmpty
 } from './patients.js';
 import {
   supported as cryptoOk, keyKnown, hasKey, isUnlocked, pinOk, pinReady, loadPin, createKey, unlockPass, unlockPin, setPin, forgetPin,
@@ -32,7 +32,7 @@ export function initPatients(c) {
 }
 export { lock as lockPatientIds };
 
-export const RULE = 'Sin datos identificables en lo que se sincroniza (referencia, motivo, etiquetas, pendientes, evolución): nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos. El CIA/AR, la fecha de nacimiento y los teléfonos solo en «Identificación»: cifrados de extremo a extremo (solo tú puedes leerlos) y se borran al cerrar el paciente.';
+export const RULE = 'Sin datos identificables en lo que se sincroniza (referencia, motivo, etiquetas, pendientes, evolución): las iniciales («A.M.S.») sí; nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos. El CIA/AR, la fecha de nacimiento y los teléfonos solo en «Identificación»: cifrados de extremo a extremo (solo tú puedes leerlos) y se borran al cerrar el paciente.';
 const LOCAL_TXT = 'Cifrada de extremo a extremo: se descifra solo en tus dispositivos (Face ID, aprobación desde el móvil o código de recuperación); en Firebase y en la copia de seguridad solo hay texto ilegible';
 const LS_OK = 'drfolio.patientsOk';
 
@@ -177,7 +177,7 @@ function renderRule() {
       el('ul', {},
         el('li', {}, 'Nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos en la referencia, el motivo, los pendientes ni la evolución.'),
         el('li', {}, 'CIA/AR, fecha de nacimiento y teléfonos, solo en «Identificación»: cifrados de extremo a extremo y borrados al cerrar el paciente.'),
-        el('li', {}, 'Usa una referencia libre y corta: «Guardia 3/12 · box 4 · NAC», «Cupo · DM2 mal control».'),
+        el('li', {}, 'Como referencia, las iniciales o algo corto: «A.M.S.», «Guardia 3/12 · box 4 · NAC».'),
         el('li', {}, 'Al paciente se le busca después en OMI-AP o en la historia clínica.'),
         el('li', {}, 'Si escribes algo que lo parece, no se guarda y te avisa.'))),
     el('button', { class: 'btn primary', type: 'button', onclick: () => {
@@ -233,7 +233,7 @@ function renderListOnly() {
     box.replaceChildren(el('div', { class: 'kt-empty' },
       el('p', { class: 'big' }, icon('user-round-search')),
       el('p', {}, 'Apunta qué revisar de cada paciente y cuándo: analíticas, cultivos, imagen, interconsultas, llamadas…'),
-      el('p', { class: 'muted small' }, 'Solo una referencia libre («Guardia 3/12 · box 4 · NAC»), nunca datos que lo identifiquen.'),
+      el('p', { class: 'muted small' }, 'Como referencia, las iniciales («A.M.S.») o algo corto («Guardia 3/12 · box 4»). El CIA, la fecha de nacimiento y los teléfonos, en «Identificación», cifrados.'),
       el('button', { class: 'btn primary', type: 'button', onclick: () => editPatient(null) }, icon('plus'), ' Primer paciente')));
     return;
   }
@@ -247,16 +247,25 @@ function renderListOnly() {
 function patientRow(p) {
   const op = openPend(p);
   const st = dueState(p, today());
+  const nx = nextLine(p);
   return el('button', { class: `pt-row due-${st} ${p.status === 'closed' ? 'is-closed' : ''}`, type: 'button', dataset: { pid: p.id }, onclick: () => ctx.open(p.id) },
+    el('span', { class: `pt-ini sc-${p.scope || 'ap'}`, 'aria-hidden': 'true' }, initialsOf(p.ref)),
     el('span', { class: 'pt-row-main' },
       el('span', { class: 'pt-row-t' }, p.ref || 'Paciente'),
       el('span', { class: 'pt-row-s muted' }, patientLine(p)),
+      nx,
       el('span', { class: 'pt-row-chips' },
         dueBadge(p),
         p.status === 'waiting' ? el('span', { class: 'pt-chip st-waiting' }, 'Pendiente de resultados') : null,
-        op.length ? el('span', { class: 'pt-chip' }, icon('list-checks'), ` ${op.length} pendiente${op.length === 1 ? '' : 's'}`) : null,
+        op.length > (nx ? 1 : 0) ? el('span', { class: 'pt-chip' }, icon('list-checks'), ` ${op.length} pendiente${op.length === 1 ? '' : 's'}`) : null,
         ...(p.tags || []).map((g) => el('span', { class: 'pt-tag' }, g)))),
     icon('chevron-right'));
+}
+/** Lo próximo que toca, en una línea (lista) */
+function nextLine(p) {
+  if (p.status === 'closed') return null;
+  const n = nextDue(p, today());
+  return n && n.what && n.what !== 'Revisar' ? el('span', { class: `pt-row-next due-${n.st}` }, icon(n.icon || 'calendar-check'), el('span', {}, n.what)) : null;
 }
 function listMenu(anchor) {
   menu(anchor, [
@@ -342,7 +351,7 @@ function renderPatient(p) {
   $('#pt-inner').replaceChildren(
     el('section', { class: 'pt-card pt-info' },
       el('div', { class: 'pt-info-head' },
-        el('div', { class: 'pt-avatar', 'aria-hidden': 'true' }, icon('user-round-search')),
+        el('div', { class: `pt-avatar sc-${p.scope || 'ap'}`, 'aria-hidden': 'true' }, initialsOf(p.ref)),
         el('div', { class: 'pt-info-main' },
           el('div', { class: 'pt-info-ref' }, p.ref || 'Paciente'),
           el('div', { class: 'pt-info-sub' },
@@ -358,8 +367,8 @@ function renderPatient(p) {
       seg,
       closed && p.closedAt ? el('p', { class: 'muted small' }, `Cerrado el ${new Date(p.closedAt).toLocaleDateString('es-ES')}`) : null),
     identCard(p, loc),
-    closed ? null : review,
     pendBox,
+    closed ? null : review,
     evo);
   setBar(closed ? [
     el('span', { class: 'kt-bar-t' }, 'Paciente cerrado (archivado)'),
@@ -406,13 +415,14 @@ function nextDue(p, t) {
   if (p.status === 'closed') return null;
   const cands = [];
   if (validDay(p.reviewAt)) cands.push({ day: p.reviewAt, what: 'revisar' });
-  for (const x of openPend(p)) if (validDay(x.due)) cands.push({ day: x.due, what: `${pendKind(x.kind).name.toLowerCase()}${x.text ? ` (${x.text})` : ''}` });
+  for (const x of openPend(p)) if (validDay(x.due)) cands.push({ day: x.due, kind: x.kind, label: x.text, what: `${pendKind(x.kind).name.toLowerCase()}${x.text ? ` (${x.text})` : ''}` });
   if (!cands.length) return null;
   cands.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   const c = cands[0];
   const st = c.day < t ? 'late' : c.day === t ? 'today' : 'later';
   const when = relDay(c.day, t);
-  return { st, text: `${st === 'late' ? 'atrasado · ' : ''}${when}${when !== fmtDay(c.day, t) ? ` (${fmtDay(c.day, t)})` : ''} · ${c.what}` };
+  const what = c.kind ? `${pendKind(c.kind).name}${c.label ? `: ${c.label}` : ''}` : 'Revisar';
+  return { st, what, icon: c.kind ? pendKind(c.kind).icon : 'calendar-check', text: `${st === 'late' ? 'atrasado · ' : ''}${when}${when !== fmtDay(c.day, t) ? ` (${fmtDay(c.day, t)})` : ''} · ${c.what}` };
 }
 /** Últimas constantes (de la entrada más reciente que tenga alguna) */
 function lastVitals(entries) {
@@ -905,7 +915,7 @@ const tagsOf = (s) => [...new Set(String(s || '').split(/[,;]/).map((x) => x.tri
 export function editPatient(p, { preset = null, focusIdent = false } = {}) {
   const isNew = !p;
   const f = { ref: '', scope: 'ap', age: '', sex: '', reason: '', tags: [], status: 'active', reviewAt: '', ...(p || {}), ...(preset || {}) };
-  const refIn = el('input', { type: 'text', value: f.ref, maxlength: 80, autocomplete: 'off', placeholder: 'p. ej. Guardia 3/12 · box 4 · NAC' });
+  const refIn = el('input', { type: 'text', value: f.ref, maxlength: 80, autocomplete: 'off', placeholder: 'p. ej. A.M.S. · box 4', autocapitalize: 'characters', 'aria-label': 'Iniciales o referencia' });
   const ageIn = el('input', { type: 'number', inputmode: 'numeric', min: 0, max: 120, value: f.age ?? '', placeholder: 'p. ej. 67', class: 'pt-age', 'aria-label': 'Edad en años' });
   const ageNote = el('span', { class: 'muted small' }, 'años');
   const ident = identEditor(p);
@@ -929,7 +939,7 @@ export function editPatient(p, { preset = null, focusIdent = false } = {}) {
     .map(([l, v]) => el('button', { class: 'chip toggle', type: 'button', onclick: () => { dateIn.value = v; } }, l)));
   const save = () => {
     const ref0 = refIn.value.trim();
-    if (!ref0) { toast('Escribe una referencia (sin datos identificables)', 'error'); refIn.focus(); return false; }
+    if (!ref0) { toast('Escribe las iniciales o una referencia', 'error'); refIn.focus(); return false; }
     const age = ageIn.value.trim() === '' ? null : Math.floor(Number(ageIn.value));
     if (age !== null && (!Number.isFinite(age) || age < 0 || age > 120)) { toast('La edad va en años (0-120)', 'error'); ageIn.focus(); return false; }
     const tags = tagsOf(tagsIn.value);
@@ -954,17 +964,18 @@ export function editPatient(p, { preset = null, focusIdent = false } = {}) {
   modal({
     title: isNew ? 'Nuevo paciente' : 'Datos del paciente', cls: 'dsheet pt-edit', autofocus: isNew,
     body: el('div', { class: 'rform' },
-      el('p', { class: 'pt-rule-mini' }, icon('shield-check'), el('span', {}, ' En la referencia, el motivo y las etiquetas: sin nombre, apellidos, CIA, NHC, DNI, teléfono, dirección ni fecha de nacimiento (el CIA, la fecha de nacimiento y los teléfonos van abajo, en «Identificación», cifrados).')),
-      row('Referencia', refIn),
+      ident.node,
+      el('div', { class: 'pt-ed-sec' }, icon('clipboard-list'), el('b', {}, 'Datos clínicos'), el('span', { class: 'muted small' }, 'se sincronizan sin cifrar')),
+      el('p', { class: 'pt-rule-mini' }, icon('shield-check'), el('span', {}, ' Iniciales sí («A.M.S.»); nombre, apellidos, CIA, NHC, DNI, teléfono, dirección o fecha de nacimiento no: esos van arriba, en «Identificación».')),
+      row('Iniciales o referencia', refIn),
       row('Ámbito', seg(SCOPES.map((s) => [s.id, s.name]), f.scope, (v) => { f.scope = v; }, 'Ámbito')),
       el('div', { class: 'pt-two' },
         row('Edad (opcional)', el('div', { class: 'pt-age-row' }, ageIn, ageNote)),
         row('Sexo (opcional)', seg([['', '—'], ...SEXES.map((s) => [s.id, s.name])], f.sex || '', (v) => { f.sex = v; }, 'Sexo'))),
       row('Motivo o diagnóstico', reasonIn),
       row('Etiquetas (separadas por comas)', tagsIn, tagSugg),
-      row('Estado', seg(STATUSES.map((s) => [s.id, s.name]), f.status, (v) => { f.status = v; }, 'Estado')),
       row('Revisar el día (opcional)', dateIn, quick),
-      ident.node),
+      isNew ? null : row('Estado', seg(STATUSES.map((s) => [s.id, s.name]), f.status, (v) => { f.status = v; }, 'Estado'))),
     actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, onClick: () => (save() ? undefined : false) }],
     onOpen: focusIdent ? () => setTimeout(() => { ident.node.scrollIntoView({ block: 'start' }); ident.node.querySelector('input')?.focus({ preventScroll: true }); }, 60) : undefined
   });

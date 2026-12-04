@@ -2947,3 +2947,22 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 @media (max-width: 400px) { .kt-index-menu > span { display: none; } }
 .modal .mod-row-vis { flex-direction: row !important; white-space: nowrap; }
 .modal .mod-row-vis input { width: 18px !important; height: 18px; flex: none; }
+
+/* ===== Pacientes v1.69.0: iniciales, próximo en la lista, editor con la identificación primero ===== */
+.pt-ini, .pt-avatar { --sc: var(--accent); }
+.pt-ini.sc-guardia, .pt-avatar.sc-guardia { --sc: #c2410c; }
+.pt-ini.sc-061, .pt-avatar.sc-061 { --sc: #b91c1c; }
+.pt-ini { width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; align-self: flex-start;
+  font-weight: 800; font-size: 14px; letter-spacing: .5px; color: var(--sc); background: color-mix(in srgb, var(--sc) 13%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--sc) 35%, transparent); }
+.pt-row.is-closed .pt-ini { filter: grayscale(1); }
+.pt-avatar { color: var(--sc); background: color-mix(in srgb, var(--sc) 13%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--sc) 35%, transparent); font-weight: 800; font-size: 16px; letter-spacing: .5px; }
+.pt-row-next { display: flex; align-items: flex-start; gap: 5px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.pt-row-next .i { width: 15px; height: 15px; margin-top: 2px; flex-shrink: 0; color: var(--muted); }
+.pt-row-next.due-late, .pt-row-next.due-late .i { color: var(--ks-expired); }
+.pt-row-next.due-today, .pt-row-next.due-today .i { color: var(--ks-d30); }
+.pt-row-next > span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.pt-edit .pt-ident-ed { margin-top: 0; }
+.pt-ed-sec { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+.pt-ed-sec > .i { color: var(--accent); }
+.rform input[type=number], .rform input[type=tel], .pt-months { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel); color: var(--text); }
+.rform input[type=number]:disabled { opacity: .7; }
