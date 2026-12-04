@@ -25,6 +25,15 @@ const FILTERS = [
 ];
 const SORTS = [['place', 'Apartados'], ['exp', 'Caducidad (calendario)'], ['name', 'A-Z']];
 const LS_SORT = 'drfolio.kitSort';
+const LS_OPEN = 'drfolio.kitOpen'; // { kitId: [apartados desplegados] } (v1.62.0)
+const readOpen = () => { try { return JSON.parse(localStorage.getItem(LS_OPEN) || '{}') || {}; } catch { return {}; } };
+/** Apartados desplegados de un maletín. Por defecto: todos si es pequeño (≤ 30), ninguno si es grande (se ve el índice entero) */
+function openSet(k, total) {
+  const m = readOpen();
+  if (Array.isArray(m[k.id])) return new Set(m[k.id]);
+  return total <= 30 ? new Set(itemsOf(k.id).map((it) => String(it.place || '').trim())) : new Set();
+}
+function saveOpen(kitId, set) { const m = readOpen(); m[kitId] = [...set]; localStorage.setItem(LS_OPEN, JSON.stringify(m)); }
 
 const V = { kitId: null, q: '', filter: 'all', aFilter: 'all', flash: null, built: false };
 let ctx = { open: () => {}, close: () => {}, copy: async () => {}, openDrug: () => {} };
@@ -97,6 +106,26 @@ const shown = () => document.getElementById('app')?.dataset.section === 'kits';
 /** Llamar cuando cambian kits o kitItems */
 export const kitsChanged = debounce(() => { if (V.built && shown()) renderKits(); }, 60);
 
+// ---------- Índice de apartados: marca el apartado que se está viendo (v1.62.0) ----------
+let spyHold = 0;
+function markCurrent(id) {
+  const chips = document.querySelectorAll('#kt-list .kt-ichip');
+  let cur = null;
+  chips.forEach((c) => { const on = c.dataset.sec === id; c.classList.toggle('cur', on); if (on) cur = c; });
+  if (!cur) return;
+  const bar = cur.parentElement, r = cur.getBoundingClientRect(), b = bar.getBoundingClientRect();
+  if (r.left < b.left || r.right > b.right) bar.scrollTo({ left: bar.scrollLeft + r.left - b.left - (b.width - r.width) / 2, behavior: 'smooth' });
+}
+const spy = debounce(() => {
+  if (Date.now() < spyHold) return;
+  const idx = document.querySelector('#kt-list .kt-index');
+  if (!idx) return;
+  const lim = idx.getBoundingClientRect().bottom + 12;
+  let cur = null;
+  for (const g of document.querySelectorAll('#kt-list .kt-sec-g')) { if (g.getBoundingClientRect().top <= lim) cur = g.id; else break; }
+  markCurrent(cur || document.querySelector('#kt-list .kt-sec-g')?.id);
+}, 80);
+
 // ---------- Estructura ----------
 function build() {
   if (V.built) return;
@@ -108,7 +137,7 @@ function build() {
       el('span', { class: 'spacer' }),
       el('div', { class: 'kt-actions', id: 'kt-actions' })),
     el('div', { class: 'kt-tabs hidden', id: 'kt-tabs', role: 'tablist', 'aria-label': 'Maletines' }),
-    el('div', { class: 'kt-scroll', id: 'kt-scroll' }, el('div', { class: 'kt-inner', id: 'kt-inner' })),
+    el('div', { class: 'kt-scroll', id: 'kt-scroll', onscroll: () => spy() }, el('div', { class: 'kt-inner', id: 'kt-inner' })),
     el('div', { class: 'kt-bar hidden', id: 'kt-bar' }));
 }
 
@@ -344,11 +373,67 @@ function renderListOnly(k = store.kits.get(V.kitId), list = null, sort = localSt
   }
   if (!list.length) { box.replaceChildren(el('div', { class: 'list-empty' }, V.q.trim() ? `Sin resultados para «${V.q.trim()}».` : 'Nada con este filtro.')); return; }
   const rows = (arr) => arr.map((it) => itemRow(it, k));
+  const review = !!k.reviewAt;
   if (sort === 'place') {
     const groups = groupByPlace(list, k.sections || []);
-    box.replaceChildren(...groups.map((g) => el('div', { class: 'kt-group' },
-      groups.length > 1 || g.place ? el('div', { class: 'kt-gh' }, g.place || 'Sin apartado', el('span', { class: 'n' }, g.items.length)) : null,
-      ...rows(g.items))));
+    if (groups.length < 2) {
+      box.replaceChildren(...groups.map((g) => el('div', { class: 'kt-group' },
+        g.place ? el('div', { class: 'kt-gh' }, g.place, el('span', { class: 'n' }, g.items.length)) : null, ...rows(g.items))));
+      return;
+    }
+    // Varios apartados: índice fijo arriba (saltar a uno) y apartados plegables (v1.62.0)
+    const narrowed = V.filter !== 'all' || !!V.q.trim(); // buscando o filtrando: todo abierto
+    const open = openSet(k, total);
+    const flashGroup = V.flash ? groups.find((g) => g.items.some((it) => it.id === V.flash))?.place : null;
+    if (flashGroup != null && !open.has(flashGroup)) { open.add(flashGroup); saveOpen(k.id, open); }
+    const isOpen = (g) => narrowed || open.has(g.place);
+    const keyOf = (g) => `kt-sec-${groups.indexOf(g)}`;
+    const alertsOf = (g) => summarize(g.items);
+    const badge = (s) => (s.expired || s.d30 || s.missing ? el('span', { class: `kt-sec-alert ${s.expired ? 'st-expired' : 'st-d30'}`, title: [s.expired && `${s.expired} caducado${s.expired === 1 ? '' : 's'}`, s.d30 && `${s.d30} en < 30 días`, s.missing && `${s.missing} con faltas`].filter(Boolean).join(' · ') }, String(s.alerts)) : null);
+    const jump = (g) => {
+      if (!isOpen(g)) { open.add(g.place); saveOpen(k.id, open); renderListOnly(); }
+      requestAnimationFrame(() => {
+        const sec = document.getElementById(keyOf(g));
+        const idx = document.querySelector('#kt-list .kt-index');
+        const sc = $('#kt-scroll');
+        if (!sec || !sc) return;
+        markCurrent(keyOf(g));
+        spyHold = Date.now() + 900;
+        sc.scrollTo({ top: sc.scrollTop + sec.getBoundingClientRect().top - sc.getBoundingClientRect().top - (idx?.offsetHeight || 0) - 6, behavior: 'smooth' });
+      });
+    };
+    const allOpen = groups.every(isOpen);
+    const index = el('nav', { class: 'kt-index', 'aria-label': 'Apartados' },
+      el('div', { class: 'kt-index-chips' }, ...groups.map((g) => {
+        const s = alertsOf(g);
+        return el('button', { class: `kt-ichip ${isOpen(g) ? 'open' : ''}`, type: 'button', dataset: { sec: keyOf(g) }, onclick: () => jump(g), title: `Ir a «${g.place || 'Sin apartado'}»` },
+          el('span', { class: 'kt-ichip-t' }, g.place || 'Sin apartado'), el('span', { class: 'n' }, g.items.length), badge(s));
+      })),
+      narrowed ? null : el('button', {
+        class: 'kt-index-all', type: 'button', title: allOpen ? 'Plegar todos los apartados' : 'Desplegar todos los apartados',
+        onclick: () => { saveOpen(k.id, new Set(allOpen ? [] : groups.map((g) => g.place))); renderListOnly(); }
+      }, icon(allOpen ? 'chevrons-down-up' : 'chevrons-up-down'), el('span', {}, allOpen ? 'Plegar' : 'Desplegar')));
+    box.replaceChildren(index, ...groups.map((g) => {
+      const on = isOpen(g);
+      const s = alertsOf(g);
+      const need = g.items.length;
+      const done = review ? g.items.filter((it) => isChecked(it, k)).length : null;
+      return el('section', { class: `kt-group kt-sec-g ${on ? 'open' : 'closed'}`, id: keyOf(g) },
+        el('button', {
+          class: 'kt-gh kt-sgh', type: 'button', 'aria-expanded': String(on), disabled: narrowed,
+          onclick: () => { if (open.has(g.place)) open.delete(g.place); else open.add(g.place); saveOpen(k.id, open); renderListOnly(); }
+        }, narrowed ? null : icon('chevron-right'),
+        el('span', { class: 'kt-sgh-t' }, g.place || 'Sin apartado'),
+        el('span', { class: 'n' }, g.items.length),
+        el('span', { class: 'kt-sgh-st' },
+          s.expired ? el('span', { class: 'kt-chip st-expired' }, `${s.expired} cad.`) : null,
+          s.d30 ? el('span', { class: 'kt-chip st-d30' }, `${s.d30} < 30 d`) : null,
+          s.missing ? el('span', { class: 'kt-chip st-missing' }, `${s.missing} falta${s.missing === 1 ? '' : 'n'}`) : null,
+          done != null ? el('span', { class: `kt-chip ${done === g.items.length ? 'st-ok' : 'st-none'}` }, `✓ ${done}/${g.items.length}`)
+            : !s.expired && !s.d30 && !s.missing && need ? el('span', { class: 'kt-chip st-ok' }, icon('check')) : null)),
+        ...(on ? rows(g.items) : []));
+    }));
+    spy();
   } else if (sort === 'exp') {
     // Calendario: un grupo por mes de caducidad (lo caducado arriba, en rojo)
     box.replaceChildren(...groupByMonth(list).map((g) => {

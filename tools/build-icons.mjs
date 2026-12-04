@@ -30,7 +30,8 @@ const USED = [
   'gauge', 'rotate-ccw',
   // Maletín (v1.60.0)
   'briefcase-medical', 'clipboard-check', 'share-2',
-  'square-dashed', 'calendar', 'layout-template', 'house-plus', 'mountain', 'mountain-snow', 'sun', 'thermometer-snowflake', 'snowflake'
+  'square-dashed', 'calendar', 'layout-template', 'house-plus', 'mountain', 'mountain-snow', 'sun', 'thermometer-snowflake', 'snowflake',
+  'chevron-right', 'chevrons-down-up', 'chevrons-up-down'
 ];
 
 const dir = new URL('./node_modules/lucide-static/icons/', import.meta.url);
