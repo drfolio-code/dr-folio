@@ -1,9 +1,9 @@
-// Pruebas de Pacientes (v1.63.0): filtro de datos identificables, fechas, filtros y constantes.
+// Pruebas de Pacientes (v1.63.0; identificación local v1.64.0): filtro de datos identificables, fechas, filtros y constantes.
 // Ejecutar: node tools/tests/patients.test.mjs
 import assert from 'node:assert/strict';
 import {
   findPII, checkFields, dayKey, addDays, addMonths, relDay, dueOf, dueState, homeCounts, filterOk, sortPatients,
-  patientMatches, oldClosed, parseTA, readVitals, vitalSeries, vitalText
+  patientMatches, oldClosed, parseTA, readVitals, vitalSeries, vitalText, ageFrom, dobOk, normPhone, phoneKind, fmtPhone, normCIA, cleanLocal, localEmpty
 } from '../../public/js/patients.js';
 
 let n = 0;
@@ -159,6 +159,42 @@ t('constantes', () => {
   const s = vitalSeries([{ date: '2026-12-03', vitals: { tas: 150, tad: 95 } }, { date: '2026-12-01', vitals: { tas: 160, tad: 100, fc: 80 } }, { date: '2026-12-02', vitals: {} }], 'ta');
   assert.deepEqual(s, [{ date: '2026-12-01', v: 160, v2: 100 }, { date: '2026-12-03', v: 150, v2: 95 }]);
   assert.equal(vitalText({ temp: 37.8 }, 'temp'), '37,8');
+});
+
+t('edad desde la fecha de nacimiento', () => {
+  assert.equal(ageFrom('1958-05-03', NOW).text, '68 años');
+  assert.equal(ageFrom('1958-12-04', NOW).y, 68); // cumple hoy
+  assert.equal(ageFrom('1958-12-05', NOW).y, 67); // cumple mañana
+  assert.equal(ageFrom('2024-12-05', NOW).text, '23 meses');
+  assert.equal(ageFrom('2024-12-04', NOW).text, '2 años');
+  assert.equal(ageFrom('2026-11-04', NOW).text, '1 mes');
+  assert.equal(ageFrom('2026-11-20', NOW).text, '14 días');
+  assert.equal(ageFrom('2026-12-04', NOW).text, '0 días');
+  assert.equal(ageFrom('2000-02-29', new Date(2026, 1, 28)).y, 25);
+  assert.equal(ageFrom('2026-12-05', NOW), null); // futuro
+  assert.equal(ageFrom('1850-01-01', NOW), null);
+  assert.equal(ageFrom('03/05/1958', NOW), null);
+  assert.ok(dobOk('1990-01-01', NOW));
+  assert.ok(!dobOk('', NOW));
+});
+
+t('teléfonos y CIA (solo en el dispositivo)', () => {
+  assert.equal(normPhone('612 34 56 78'), '612345678');
+  assert.equal(normPhone('0034 612-345-678'), '+34612345678');
+  assert.equal(normPhone('+34 976 12 34 56'), '+34976123456');
+  assert.equal(normPhone('12345'), '');
+  assert.equal(normPhone('hola'), '');
+  assert.equal(phoneKind('612345678'), 'movil');
+  assert.equal(phoneKind('+34 712 345 678'), 'movil');
+  assert.equal(phoneKind('976123456'), 'fijo');
+  assert.equal(fmtPhone('612345678'), '612 345 678');
+  assert.equal(fmtPhone('976123456'), '976 12 34 56');
+  assert.equal(fmtPhone('+34612345678'), '+34 612 345 678');
+  assert.equal(normCIA(' ar 0123-456 789 '), 'AR0123456789');
+  const r = cleanLocal({ cia: 'ar1', dob: '2030-01-01', phones: [{ num: '976 123 456', note: ' casa ' }, { num: 'x' }, { kind: 'fijo', num: '612345678' }] });
+  assert.deepEqual(r, { cia: 'AR1', dob: '', phones: [{ kind: 'fijo', num: '976123456', note: 'casa' }, { kind: 'fijo', num: '612345678', note: '' }] });
+  assert.ok(localEmpty(cleanLocal({ phones: [{ num: '1' }] })));
+  assert.ok(!localEmpty(cleanLocal({ dob: '1990-01-01' })));
 });
 
 console.log(`\n${n} pruebas OK`);

@@ -13,15 +13,25 @@ import { SCALES, scaleById } from './scales.js';
 import {
   SCOPES, STATUSES, SEXES, PEND_KINDS, VITALS, FILTERS, pendKind, scopeOf, statusOf, findPII, dayKey, validDay, addDays, addMonths,
   fmtDay, relDay, openPend, dueOf, dueState, homeCounts, filterOk, sortPatients, patientMatches, oldClosed, readVitals, vitalSeries,
-  vitalText, vitalOf, fmtNum, patientLine
+  vitalText, vitalOf, fmtNum, patientLine, ageFrom, PHONE_KINDS, normPhone, phoneKind, fmtPhone, normCIA, localEmpty
 } from './patients.js';
+import {
+  supported as localSupported, hasVault, vaultKnown, vaultExists, isUnlocked, setupPin, unlock, lock, getLocal, putLocal, dropLocal,
+  pruneLocal, changePin, wipeAll, pinOk, onLocalChange, localCount
+} from './patlocal.js';
+import { copyText } from './snippets.js';
 
 const V = { id: null, q: '', filter: 'open', flash: null, built: false };
 let ctx = { open: () => {}, close: () => {}, isPublic: () => false, openDrug: () => {}, drugPop: () => {}, openScale: () => {} };
 /** ctx: { open(id|null), close(), isPublic(), openDrug(id), drugPop(id, anchor), openScale(id) } */
-export function initPatients(c) { ctx = { ...ctx, ...c }; }
+export function initPatients(c) {
+  ctx = { ...ctx, ...c };
+  onLocalChange(() => patientsChanged());
+}
+export { lock as lockPatientIds };
 
-export const RULE = 'Sin datos identificables: nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos. Al paciente se le busca en OMI-AP o en la historia clínica con tu referencia.';
+export const RULE = 'Sin datos identificables en lo que se sincroniza (referencia, motivo, etiquetas, pendientes, evolución): nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos. El CIA/AR, la fecha de nacimiento y los teléfonos solo en «Identificación»: cifrados con un PIN y solo en este dispositivo (nunca se suben ni van en la copia de seguridad).';
+const LOCAL_TXT = 'Solo en este dispositivo · cifrado con PIN · no se sube ni va en la copia';
 const LS_OK = 'drfolio.patientsOk';
 
 // ---------- Datos ----------
@@ -99,6 +109,7 @@ export function clearPatients() {
 }
 export function patientsShown(id) {
   build();
+  if (!vaultKnown() && localSupported()) hasVault().then(() => patientsChanged());
   if ((id || null) !== V.id) { const sc = $('#pt-scroll'); if (sc) sc.scrollTop = 0; }
   V.id = id || null;
   renderPatients();
@@ -160,7 +171,8 @@ function renderRule() {
     el('div', { class: 'pt-rule-box' },
       el('b', {}, 'Sin datos identificables'),
       el('ul', {},
-        el('li', {}, 'Nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos.'),
+        el('li', {}, 'Nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos en la referencia, el motivo, los pendientes ni la evolución.'),
+        el('li', {}, 'CIA/AR, fecha de nacimiento y teléfonos, solo en «Identificación»: cifrados con un PIN y guardados solo en ese móvil u ordenador.'),
         el('li', {}, 'Usa una referencia libre y corta: «Guardia 3/12 · box 4 · NAC», «Cupo · DM2 mal control».'),
         el('li', {}, 'Al paciente se le busca después en OMI-AP o en la historia clínica.'),
         el('li', {}, 'Si escribes algo que lo parece, no se guarda y te avisa.'))),
@@ -224,7 +236,7 @@ function renderListOnly() {
   const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
   const t = today();
   // Buscando: en todos (también cerrados); si no, por filtro
-  const list = sortPatients(all.filter((p) => (words.length ? true : filterOk(p, V.filter, t)) && (!words.length || patientMatches(p, words, entriesOf(p.id)))), t);
+  const list = sortPatients(all.filter((p) => (words.length ? true : filterOk(p, V.filter, t)) && (!words.length || patientMatches(p, words, [...entriesOf(p.id), localSearchEntry(p.id)]))), t);
   if (!list.length) { box.replaceChildren(el('div', { class: 'list-empty' }, words.length ? `Sin resultados para «${V.q.trim()}».` : 'Nada con este filtro.')); return; }
   box.replaceChildren(...list.map(patientRow));
 }
@@ -245,6 +257,7 @@ function patientRow(p) {
 function listMenu(anchor) {
   menu(anchor, [
     { icon: 'trash-2', label: 'Borrar cerrados antiguos…', onClick: () => purgeClosed() },
+    { icon: 'key-round', label: 'Identificación en este dispositivo…', onClick: () => manageLocal() },
     { icon: 'shield-check', label: 'Ver la regla de los datos', onClick: () => modal({ title: 'Sin datos identificables', body: el('p', {}, RULE), actions: [{ label: 'Entendido', primary: true }] }) }
   ]);
 }
@@ -270,6 +283,7 @@ async function purgeClosed() {
 }
 function deleteMany(ids) {
   const set = new Set(ids);
+  dropLocal(ids);
   const docs = [...ids.map((id) => ['patients', id]), ...[...store.patientEntries.values()].filter((e) => set.has(e.patientId)).map((e) => ['patientEntries', e.id])];
   for (let i = 0; i < docs.length; i += 400) {
     const b = writeBatch(db);
@@ -315,18 +329,32 @@ function renderPatient(p) {
     charts(entries),
     entries.length ? el('div', { class: 'pt-entries' }, ...entries.map((e) => entryCard(p, e)))
       : el('p', { class: 'muted small pt-none' }, 'Entradas por fecha: lo que ves, constantes (TA, FC, Sat O₂, glucemia, peso…) y cambios de tratamiento.'));
+  const loc = getLocal(p.id);
+  const age = ageFrom(loc?.dob);
+  if (age && age.y !== p.age) patch('patients', p.id, { age: age.y }); // la edad (sin la fecha) sí se sincroniza; sin updatedAt
+  const ageTxt = age ? age.text : p.age !== null && p.age !== undefined && p.age !== '' ? `${p.age} años` : '';
+  const sexName = SEXES.find((x) => x.id === p.sex)?.name || '';
+  const next = nextDue(p, t);
+  const last = lastVitals(entries);
   $('#pt-inner').replaceChildren(
     el('section', { class: 'pt-card pt-info' },
-      el('div', { class: 'pt-info-top' },
-        el('span', { class: `pt-scope sc-${p.scope || 'ap'}` }, scopeOf(p.scope).name),
-        p.age !== null && p.age !== undefined && p.age !== '' ? el('span', { class: 'pt-chip' }, `${p.age} años`) : null,
-        p.sex ? el('span', { class: 'pt-chip' }, SEXES.find((s) => s.id === p.sex)?.name || '') : null,
-        ...(p.tags || []).map((g) => el('span', { class: 'pt-tag' }, g)),
-        el('span', { class: 'spacer' }),
-        el('button', { class: 'btn sm', type: 'button', onclick: () => editPatient(p) }, icon('pencil'), ' Editar')),
+      el('div', { class: 'pt-info-head' },
+        el('div', { class: 'pt-avatar', 'aria-hidden': 'true' }, icon('user-round-search')),
+        el('div', { class: 'pt-info-main' },
+          el('div', { class: 'pt-info-ref' }, p.ref || 'Paciente'),
+          el('div', { class: 'pt-info-sub' },
+            el('span', { class: `pt-scope sc-${p.scope || 'ap'}` }, scopeOf(p.scope).name),
+            ageTxt ? el('span', { class: 'pt-chip', title: age ? 'Calculada con la fecha de nacimiento' : '' }, age ? icon('cake') : null, ` ${ageTxt}`) : null,
+            sexName ? el('span', { class: 'pt-chip' }, sexName) : null)),
+        el('button', { class: 'btn sm pt-edit-btn', type: 'button', onclick: () => editPatient(p) }, icon('pencil'), el('span', {}, ' Editar'))),
       p.reason ? el('p', { class: 'pt-reason' }, p.reason) : el('p', { class: 'muted small' }, 'Sin motivo ni diagnóstico.'),
+      (p.tags || []).length ? el('div', { class: 'pt-info-tags' }, ...(p.tags || []).map((g) => el('span', { class: 'pt-tag' }, g))) : null,
+      next || last ? el('div', { class: 'pt-glance' },
+        next ? el('div', { class: `pt-glance-i due-${next.st}` }, icon('calendar-check'), el('span', {}, el('b', {}, 'Próximo: '), next.text)) : null,
+        last ? el('div', { class: 'pt-glance-i' }, icon('heart-pulse'), el('span', {}, el('b', {}, 'Últimas constantes: '), last)) : null) : null,
       seg,
       closed && p.closedAt ? el('p', { class: 'muted small' }, `Cerrado el ${new Date(p.closedAt).toLocaleDateString('es-ES')}`) : null),
+    identCard(p, loc),
     closed ? null : review,
     pendBox,
     evo);
@@ -343,6 +371,8 @@ function renderPatient(p) {
 function patientMenu(anchor, p) {
   menu(anchor, [
     { icon: 'pencil', label: 'Editar datos', onClick: () => editPatient(p) },
+    { icon: 'copy', label: 'Copiar resumen (sin identificación)', onClick: () => copySummary(p) },
+    isUnlocked() ? { icon: 'lock', label: 'Bloquear la identificación', onClick: () => lock() } : null,
     p.status === 'closed' ? { icon: 'archive-restore', label: 'Reabrir', onClick: () => setStatus(p, 'active') } : { icon: 'archive', label: 'Cerrar (archivar)', onClick: () => setStatus(p, 'closed') },
     '-',
     { icon: 'trash-2', label: 'Borrar paciente…', danger: true, onClick: () => deletePatient(p) }
@@ -367,6 +397,245 @@ async function deletePatient(p) {
   toast('Paciente borrado', 'ok');
 }
 
+/** Lo próximo que toca: «Revisar» o el pendiente más cercano */
+function nextDue(p, t) {
+  if (p.status === 'closed') return null;
+  const cands = [];
+  if (validDay(p.reviewAt)) cands.push({ day: p.reviewAt, what: 'revisar' });
+  for (const x of openPend(p)) if (validDay(x.due)) cands.push({ day: x.due, what: `${pendKind(x.kind).name.toLowerCase()}${x.text ? ` (${x.text})` : ''}` });
+  if (!cands.length) return null;
+  cands.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const c = cands[0];
+  const st = c.day < t ? 'late' : c.day === t ? 'today' : 'later';
+  const when = relDay(c.day, t);
+  return { st, text: `${st === 'late' ? 'atrasado · ' : ''}${when}${when !== fmtDay(c.day, t) ? ` (${fmtDay(c.day, t)})` : ''} · ${c.what}` };
+}
+/** Últimas constantes (de la entrada más reciente que tenga alguna) */
+function lastVitals(entries) {
+  const e = entries.find((x) => x.vitals && Object.keys(x.vitals).length);
+  if (!e) return '';
+  const parts = VITALS.map((v) => { const t = vitalText(e.vitals, v.id); return t ? `${v.short || v.name} ${t}` : ''; }).filter(Boolean);
+  return parts.length ? `${parts.join(' · ')} — ${relDay(e.date)}` : '';
+}
+/** Texto local para el buscador (solo desbloqueado; nunca sale del dispositivo) */
+function localSearchEntry(pid) {
+  const r = getLocal(pid);
+  if (!r) return {};
+  return { text: [r.cia, ...(r.phones || []).flatMap((x) => [x.num, x.num.replace(/^\+34/, ''), x.note])].filter(Boolean).join(' ') };
+}
+/** Resumen para el pase o un informe: sin CIA, fecha de nacimiento ni teléfonos */
+function copySummary(p) {
+  const t = today();
+  const entries = entriesOf(p.id);
+  const lines = [`${p.ref || 'Paciente'} — ${patientLine(p) || scopeOf(p.scope).name}`];
+  if ((p.tags || []).length) lines.push(`Etiquetas: ${p.tags.join(', ')}`);
+  if (validDay(p.reviewAt) && p.status !== 'closed') lines.push(`Revisar: ${fmtDay(p.reviewAt, t)}`);
+  const op = openPend(p);
+  if (op.length) lines.push('Pendiente:', ...op.map((x) => `- ${pendKind(x.kind).name}${x.text ? `: ${x.text}` : ''}${validDay(x.due) ? ` (${fmtDay(x.due, t)})` : ''}`));
+  const done = (p.pend || []).filter((x) => x.done && x.result);
+  if (done.length) lines.push('Resultados:', ...done.map((x) => `- ${x.text || pendKind(x.kind).name}: ${x.result}`));
+  const e = entries[0];
+  if (e) {
+    const v = VITALS.map((x) => { const s = vitalText(e.vitals || {}, x.id); return s ? `${x.short || x.name} ${s}` : ''; }).filter(Boolean).join(', ');
+    lines.push(`Última evolución (${fmtDay(e.date, t)}): ${[e.text, v, e.tx ? `Tto: ${e.tx}` : ''].filter(Boolean).join(' · ')}`);
+  }
+  copyText(lines.join('\n')).then((ok) => toast(ok ? 'Resumen copiado ✓' : 'No se pudo copiar', ok ? 'ok' : 'error'));
+}
+
+// ---------- Identificación (solo en este dispositivo) ----------
+const pinInput = (label) => el('input', {
+  type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 8, autocomplete: 'off', class: 'pt-pin', 'aria-label': label, placeholder: '••••'
+});
+/** Pide el PIN (o lo crea si no hay). → true si queda desbloqueado. */
+export async function ensureUnlocked() {
+  if (!localSupported()) { toast('Este navegador no permite guardar datos cifrados', 'error'); return false; }
+  if (isUnlocked()) return true;
+  if (!await hasVault()) {
+    const a = pinInput('PIN nuevo'), b = pinInput('Repite el PIN');
+    const err = el('p', { class: 'pt-pin-err', role: 'alert' });
+    const ok = await modal({
+      title: 'Crear PIN de este dispositivo', cls: 'pt-pinbox',
+      body: [
+        el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, 'El CIA/AR, la fecha de nacimiento y los teléfonos se guardan ', el('b', {}, 'cifrados y solo en este móvil u ordenador'), '. No se suben a internet ni van en la copia de seguridad: si pierdes el dispositivo o borras los datos del navegador, se pierden (el resto de la ficha, no).')),
+        el('label', { class: 'pt-pin-row' }, el('span', {}, 'PIN (4 a 8 cifras)'), a),
+        el('label', { class: 'pt-pin-row' }, el('span', {}, 'Repite el PIN'), b),
+        el('p', { class: 'muted small' }, 'Si olvidas el PIN no hay forma de recuperarlos: solo se pueden borrar.'),
+        err],
+      actions: [{ label: 'Cancelar' }, { label: 'Crear PIN', primary: true, value: true, onClick: async () => {
+        if (!pinOk(a.value)) { err.textContent = 'El PIN son de 4 a 8 cifras.'; a.focus(); return false; }
+        if (a.value !== b.value) { err.textContent = 'Los dos PIN no coinciden.'; b.focus(); b.select(); return false; }
+        try { await setupPin(a.value); } catch (e) { err.textContent = e.message; return false; }
+        return true;
+      } }]
+    });
+    return !!ok && isUnlocked();
+  }
+  const a = pinInput('PIN');
+  const err = el('p', { class: 'pt-pin-err', role: 'alert' });
+  const ok = await modal({
+    title: 'Desbloquear identificación', cls: 'pt-pinbox',
+    body: [
+      el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, 'Escribe el PIN de este dispositivo para ver o cambiar el CIA/AR, la fecha de nacimiento y los teléfonos.')),
+      el('label', { class: 'pt-pin-row' }, el('span', {}, 'PIN'), a),
+      err,
+      el('button', { class: 'linklike small', type: 'button', onclick: () => forgotPin() }, '¿Has olvidado el PIN?')],
+    actions: [{ label: 'Cancelar' }, { label: 'Desbloquear', primary: true, value: true, onClick: async () => {
+      try {
+        if (await unlock(a.value)) { pruneDeleted(); return true; }
+        err.textContent = 'PIN incorrecto.';
+      } catch (e) { err.textContent = e.message; }
+      a.value = ''; a.focus();
+      return false;
+    } }]
+  });
+  return !!ok && isUnlocked();
+}
+/** Quita los datos locales de pacientes borrados desde otro dispositivo */
+function pruneDeleted() {
+  if (loaded() && store.patients.size) pruneLocal(new Set(store.patients.keys()));
+}
+async function forgotPin() {
+  if (!await confirm('Olvidé el PIN', 'Sin el PIN no se pueden recuperar. Se borrarán el PIN y TODOS los CIA, fechas de nacimiento y teléfonos guardados en este dispositivo. El resto de las fichas no cambia.', { okLabel: 'Borrar todo', danger: true })) return;
+  await wipeAll();
+  document.querySelectorAll('.modal-back.has-pt-pinbox').forEach((m) => m.querySelector('.modal-head .icon-btn')?.click());
+  toast('Identificación borrada de este dispositivo', 'ok');
+}
+async function manageLocal() {
+  await hasVault();
+  const has = vaultExists();
+  modal({
+    title: 'Identificación en este dispositivo', cls: 'dsheet',
+    body: [
+      el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, LOCAL_TXT, '. En tus otros dispositivos la ficha sale sin estos datos.')),
+      el('p', {}, !has ? 'Todavía no hay PIN en este dispositivo.' : isUnlocked() ? `Desbloqueado · ${localCount()} paciente${localCount() === 1 ? '' : 's'} con datos.` : 'Bloqueado.'),
+      el('p', { class: 'muted small' }, 'Se bloquea sola a los 15 minutos sin usarla, al volver a la app tras un rato y al cerrar sesión.'),
+      el('div', { class: 'pt-local-acts' },
+        !has ? el('button', { class: 'btn primary', type: 'button', onclick: async () => { if (await ensureUnlocked()) closeTop(); } }, icon('key-round'), ' Crear PIN') : null,
+        has && !isUnlocked() ? el('button', { class: 'btn primary', type: 'button', onclick: async () => { if (await ensureUnlocked()) closeTop(); } }, icon('lock-open'), ' Desbloquear') : null,
+        has && isUnlocked() ? el('button', { class: 'btn', type: 'button', onclick: () => { lock(); closeTop(); toast('Bloqueado'); } }, icon('lock'), ' Bloquear') : null,
+        has ? el('button', { class: 'btn', type: 'button', onclick: () => changePinUI() }, icon('key-round'), ' Cambiar PIN') : null,
+        has ? el('button', { class: 'btn danger', type: 'button', onclick: async () => { await forgotPin(); closeTop(); } }, icon('trash-2'), ' Borrar todo de este dispositivo') : null)]
+  });
+}
+const closeTop = () => [...document.querySelectorAll('.modal-back')].pop()?.querySelector('.modal-head .icon-btn')?.click();
+async function changePinUI() {
+  const a = pinInput('PIN actual'), b = pinInput('PIN nuevo'), c = pinInput('Repite el PIN nuevo');
+  const err = el('p', { class: 'pt-pin-err', role: 'alert' });
+  await modal({
+    title: 'Cambiar PIN', cls: 'pt-pinbox',
+    body: [el('label', { class: 'pt-pin-row' }, el('span', {}, 'PIN actual'), a), el('label', { class: 'pt-pin-row' }, el('span', {}, 'PIN nuevo'), b),
+      el('label', { class: 'pt-pin-row' }, el('span', {}, 'Repite el nuevo'), c), err],
+    actions: [{ label: 'Cancelar' }, { label: 'Cambiar', primary: true, onClick: async () => {
+      if (!pinOk(b.value)) { err.textContent = 'El PIN son de 4 a 8 cifras.'; return false; }
+      if (b.value !== c.value) { err.textContent = 'Los PIN nuevos no coinciden.'; return false; }
+      try { await changePin(a.value, b.value); } catch (e) { err.textContent = e.message; return false; }
+      toast('PIN cambiado ✓', 'ok');
+      return true;
+    } }]
+  });
+}
+
+function identCard(p, loc) {
+  const head = (...extra) => [el('div', { class: 'pt-card-h pt-ident-top' }, icon('id-card'), el('b', {}, 'Identificación'), el('span', { class: 'spacer' }), ...extra),
+    el('div', { class: 'pt-local-badge', title: LOCAL_TXT }, icon(isUnlocked() ? 'lock-open' : 'lock'), isUnlocked() ? ' Solo en este dispositivo · desbloqueado' : ' Solo en este dispositivo · cifrado con PIN')];
+  const box = (...kids) => el('section', { class: 'pt-card pt-ident' }, ...kids);
+  if (!localSupported()) return null;
+  if (!vaultKnown()) return null;
+  if (!vaultExists()) {
+    return box(head(), el('p', { class: 'muted small pt-none' }, 'CIA/AR, fecha de nacimiento (con la edad calculada) y teléfonos. Cifrados con un PIN y guardados solo aquí: no se suben ni van en la copia.'),
+      el('button', { class: 'btn sm', type: 'button', onclick: async () => { if (await ensureUnlocked()) editPatient(p, { focusIdent: true }); } }, icon('key-round'), ' Añadir (crear PIN)'));
+  }
+  if (!isUnlocked()) {
+    return box(head(), el('button', { class: 'pt-locked', type: 'button', onclick: () => ensureUnlocked() },
+      icon('lock'), el('span', {}, el('b', {}, 'Datos protegidos'), el('span', { class: 'muted small' }, 'Toca para desbloquear con el PIN'))));
+  }
+  const lockBtn = el('button', { class: 'icon-btn', type: 'button', title: 'Bloquear', 'aria-label': 'Bloquear la identificación', onclick: () => lock() }, icon('lock'));
+  if (localEmpty(loc)) {
+    return box(head(lockBtn), el('p', { class: 'muted small pt-none' }, 'Sin CIA, fecha de nacimiento ni teléfonos en este dispositivo.'),
+      el('button', { class: 'btn sm', type: 'button', onclick: () => editPatient(p, { focusIdent: true }) }, icon('plus'), ' Añadir'));
+  }
+  const copyBtn = (txt, what) => el('button', { class: 'icon-btn pt-id-copy', type: 'button', title: `Copiar ${what}`, 'aria-label': `Copiar ${what}`,
+    onclick: () => copyText(txt).then((ok) => toast(ok ? `${what[0].toUpperCase()}${what.slice(1)} copiado ✓` : 'No se pudo copiar', ok ? 'ok' : 'error')) }, icon('copy'));
+  const age = ageFrom(loc.dob);
+  const [y, m, d] = (loc.dob || '').split('-');
+  return box(head(lockBtn, el('button', { class: 'icon-btn', type: 'button', title: 'Editar', 'aria-label': 'Editar la identificación', onclick: () => editPatient(p, { focusIdent: true }) }, icon('pencil'))),
+    el('div', { class: 'pt-ids' },
+      loc.cia ? el('div', { class: 'pt-id' }, el('span', { class: 'pt-id-l' }, 'CIA / AR'), el('span', { class: 'pt-id-v mono' }, loc.cia), copyBtn(loc.cia, 'el CIA')) : null,
+      loc.dob ? el('div', { class: 'pt-id' }, el('span', { class: 'pt-id-l' }, 'Nacimiento'),
+        el('span', { class: 'pt-id-v' }, `${d}/${m}/${y}`, age ? el('span', { class: 'pt-id-age' }, ` · ${age.text}`) : null)) : null,
+      ...(loc.phones || []).map((x) => el('div', { class: 'pt-id' },
+        el('span', { class: 'pt-id-l' }, icon(x.kind === 'fijo' ? 'phone' : 'smartphone'), ` ${x.kind === 'fijo' ? 'Fijo' : 'Móvil'}`),
+        el('a', { class: 'pt-id-v pt-tel', href: `tel:${x.num}` }, fmtPhone(x.num), x.note ? el('span', { class: 'muted' }, ` · ${x.note}`) : null),
+        copyBtn(x.num, 'el teléfono')))));
+}
+
+/** Parte «Identificación» del editor. Devuelve { node, read() → datos | null si hay error, touched() } */
+function identEditor(pid) {
+  const wrap = el('div', { class: 'pt-ident-ed' });
+  let st = null; // { cia, dob, phones: [{kind, num, note, auto}] } mientras está desbloqueado
+  const ageOut = el('span', { class: 'pt-id-age' });
+  const draw = () => {
+    if (!localSupported()) { wrap.replaceChildren(); return; }
+    const title = el('div', { class: 'pt-ident-h' }, icon('id-card'), el('b', {}, 'Identificación'), el('span', { class: 'pt-local-badge' }, icon('lock'), ' solo en este dispositivo · cifrado'));
+    if (!isUnlocked()) {
+      wrap.replaceChildren(title, el('p', { class: 'muted small' }, 'CIA/AR, fecha de nacimiento (calcula la edad) y teléfonos. No se suben ni van en la copia de seguridad.'),
+        el('button', { class: 'btn sm', type: 'button', onclick: async () => { if (await ensureUnlocked()) draw(); } }, icon(vaultExists() ? 'lock-open' : 'key-round'), vaultExists() ? ' Desbloquear con el PIN' : ' Añadir (crear PIN)'));
+      return;
+    }
+    if (!st) {
+      const r = (pid && getLocal(pid)) || { cia: '', dob: '', phones: [] };
+      st = { cia: r.cia || '', dob: r.dob || '', phones: (r.phones || []).map((x) => ({ ...x })) };
+    }
+    const cia = el('input', { type: 'text', value: st.cia, maxlength: 24, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', class: 'mono', placeholder: 'p. ej. AR0123456789',
+      oninput: (e) => { st.cia = e.target.value; } });
+    const dob = el('input', { type: 'date', value: st.dob, max: dayKey(), class: 'pt-date', 'aria-label': 'Fecha de nacimiento',
+      oninput: (e) => { st.dob = e.target.value; showAge(); }, onchange: (e) => { st.dob = e.target.value; showAge(); } });
+    const phones = el('div', { class: 'pt-phones' });
+    const drawPhones = () => phones.replaceChildren(...st.phones.map((x, i) => {
+      const kinds = el('div', { class: 'kt-seg pt-ph-kind', role: 'radiogroup', 'aria-label': 'Tipo de teléfono' });
+      const drawK = () => kinds.replaceChildren(...PHONE_KINDS.map((k) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(x.kind === k.id), class: x.kind === k.id ? 'on' : '',
+        onclick: () => { x.kind = k.id; x.auto = false; drawK(); } }, k.name)));
+      drawK();
+      return el('div', { class: 'pt-phone' },
+        kinds,
+        el('input', { type: 'tel', inputmode: 'tel', value: x.num, maxlength: 20, autocomplete: 'off', placeholder: 'p. ej. 612 345 678', class: 'pt-ph-num', 'aria-label': 'Número',
+          oninput: (e) => { x.num = e.target.value; const k = phoneKind(x.num); if (k && x.auto !== false && k !== x.kind) { x.kind = k; drawK(); } } }),
+        el('input', { type: 'text', value: x.note || '', maxlength: 40, autocomplete: 'off', placeholder: 'p. ej. hija, residencia', class: 'pt-ph-note', 'aria-label': 'Nota del teléfono',
+          oninput: (e) => { x.note = e.target.value; } }),
+        el('button', { class: 'icon-btn', type: 'button', title: 'Quitar', 'aria-label': 'Quitar teléfono', onclick: () => { st.phones.splice(i, 1); drawPhones(); } }, icon('x')));
+    }));
+    drawPhones();
+    wrap.replaceChildren(title,
+      row('CIA / AR', cia),
+      row('Fecha de nacimiento', el('div', { class: 'pt-dob-row' }, dob, ageOut)),
+      row('Teléfonos', phones, el('button', { class: 'btn sm', type: 'button', onclick: () => {
+        st.phones.push({ kind: 'movil', num: '', note: '', auto: true }); drawPhones(); phones.querySelector('.pt-phone:last-child .pt-ph-num')?.focus();
+      } }, icon('plus'), ' Teléfono')));
+    showAge();
+  };
+  const listeners = [];
+  const showAge = () => {
+    const a = ageFrom(st?.dob);
+    ageOut.textContent = st?.dob ? (a ? `= ${a.text}` : 'fecha no válida') : '';
+    ageOut.classList.toggle('bad', !!st?.dob && !a);
+    listeners.forEach((fn) => fn(a));
+  };
+  draw();
+  return {
+    node: wrap,
+    onAge: (fn) => listeners.push(fn),
+    age: () => ageFrom(st?.dob),
+    /** null = no tocar (bloqueado) · false = error · objeto = guardar */
+    read() {
+      if (!st || !isUnlocked()) return null;
+      if (st.dob && !ageFrom(st.dob)) { toast('La fecha de nacimiento no es válida', 'error'); return false; }
+      const bad = st.phones.find((x) => String(x.num).trim() && !normPhone(x.num));
+      if (bad) { toast(`«${bad.num}» no parece un teléfono`, 'error'); return false; }
+      return { cia: normCIA(st.cia), dob: st.dob, phones: st.phones.filter((x) => normPhone(x.num)).map(({ kind, num, note }) => ({ kind, num, note })) };
+    }
+  };
+}
+
 // ---------- Editor del paciente ----------
 const seg = (items, cur, onPick, label) => {
   const box = el('div', { class: 'kt-seg', role: 'radiogroup', 'aria-label': label });
@@ -379,11 +648,20 @@ const seg = (items, cur, onPick, label) => {
 const row = (label, ...ctrl) => el('div', { class: 'rform-row' }, el('span', { class: 'rf-lbl' }, label), ...ctrl);
 const tagsOf = (s) => [...new Set(String(s || '').split(/[,;]/).map((x) => x.trim().slice(0, 30)).filter(Boolean))].slice(0, 12);
 
-export function editPatient(p, { preset = null } = {}) {
+export function editPatient(p, { preset = null, focusIdent = false } = {}) {
   const isNew = !p;
   const f = { ref: '', scope: 'ap', age: '', sex: '', reason: '', tags: [], status: 'active', reviewAt: '', ...(p || {}), ...(preset || {}) };
   const refIn = el('input', { type: 'text', value: f.ref, maxlength: 80, autocomplete: 'off', placeholder: 'p. ej. Guardia 3/12 · box 4 · NAC' });
   const ageIn = el('input', { type: 'number', inputmode: 'numeric', min: 0, max: 120, value: f.age ?? '', placeholder: 'p. ej. 67', class: 'pt-age', 'aria-label': 'Edad en años' });
+  const ageNote = el('span', { class: 'muted small' }, 'años');
+  const ident = identEditor(p?.id);
+  const syncAge = (a) => {
+    ageIn.disabled = !!a;
+    if (a) ageIn.value = String(a.y);
+    ageNote.textContent = a ? 'años · calculada' : 'años';
+  };
+  ident.onAge(syncAge);
+  syncAge(ident.age());
   const reasonIn = el('textarea', { rows: 2, maxlength: 300, placeholder: 'p. ej. NAC en tratamiento con amoxicilina' }, f.reason || '');
   const known = [...new Set(allPatients().flatMap((x) => x.tags || []))].sort((a, b) => a.localeCompare(b, 'es'));
   const tagsIn = el('input', { type: 'text', value: (f.tags || []).join(', '), maxlength: 200, autocomplete: 'off', placeholder: 'p. ej. DM2, EPOC, anticoagulado' });
@@ -402,14 +680,18 @@ export function editPatient(p, { preset = null } = {}) {
     if (age !== null && (!Number.isFinite(age) || age < 0 || age > 120)) { toast('La edad va en años (0-120)', 'error'); ageIn.focus(); return false; }
     const tags = tagsOf(tagsIn.value);
     if (!piiOk({ Referencia: ref0, 'Motivo o diagnóstico': reasonIn.value, Etiquetas: tags.join(', ') })) return false;
+    const loc = ident.read();
+    if (loc === false) return false;
     const now = Date.now();
     const data = { ref: ref0.slice(0, 80), scope: f.scope, age, sex: f.sex, reason: reasonIn.value.trim().slice(0, 300), tags, reviewAt: validDay(dateIn.value) ? dateIn.value : '', updatedAt: now };
     if (isNew) {
       const id = newId('patients');
+      if (loc) saveLocal(id, loc);
       put('patients', id, { ...data, status: f.status, pend: [], closedAt: 0, createdAt: now });
       setTimeout(() => ctx.open(id), 30);
     } else {
       if (f.status !== p.status) { data.status = f.status; data.closedAt = f.status === 'closed' ? now : 0; }
+      if (loc) saveLocal(p.id, loc);
       patch('patients', p.id, data);
     }
     return true;
@@ -417,18 +699,24 @@ export function editPatient(p, { preset = null } = {}) {
   modal({
     title: isNew ? 'Nuevo paciente' : 'Datos del paciente', cls: 'dsheet pt-edit', autofocus: isNew,
     body: el('div', { class: 'rform' },
-      el('p', { class: 'pt-rule-mini' }, icon('shield-check'), ' Sin nombre, apellidos, CIA, NHC, DNI, teléfono, dirección ni fecha de nacimiento.'),
+      el('p', { class: 'pt-rule-mini' }, icon('shield-check'), el('span', {}, ' En la referencia, el motivo y las etiquetas: sin nombre, apellidos, CIA, NHC, DNI, teléfono, dirección ni fecha de nacimiento (el CIA, la fecha de nacimiento y los teléfonos van abajo, en «Identificación»).')),
       row('Referencia', refIn),
       row('Ámbito', seg(SCOPES.map((s) => [s.id, s.name]), f.scope, (v) => { f.scope = v; }, 'Ámbito')),
       el('div', { class: 'pt-two' },
-        row('Edad (opcional)', el('div', { class: 'pt-age-row' }, ageIn, el('span', { class: 'muted' }, 'años'))),
+        row('Edad (opcional)', el('div', { class: 'pt-age-row' }, ageIn, ageNote)),
         row('Sexo (opcional)', seg([['', '—'], ...SEXES.map((s) => [s.id, s.name])], f.sex || '', (v) => { f.sex = v; }, 'Sexo'))),
       row('Motivo o diagnóstico', reasonIn),
       row('Etiquetas (separadas por comas)', tagsIn, tagSugg),
       row('Estado', seg(STATUSES.map((s) => [s.id, s.name]), f.status, (v) => { f.status = v; }, 'Estado')),
-      row('Revisar el día (opcional)', dateIn, quick)),
-    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, onClick: () => (save() ? undefined : false) }]
+      row('Revisar el día (opcional)', dateIn, quick),
+      ident.node),
+    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, onClick: () => (save() ? undefined : false) }],
+    onOpen: focusIdent ? () => setTimeout(() => { ident.node.scrollIntoView({ block: 'start' }); ident.node.querySelector('input')?.focus({ preventScroll: true }); }, 60) : undefined
   });
+}
+
+function saveLocal(id, loc) {
+  putLocal(id, loc).catch((e) => { console.warn(e); toast(`No se pudo guardar la identificación: ${e.message}`, 'error'); });
 }
 
 // ---------- Pendientes ----------

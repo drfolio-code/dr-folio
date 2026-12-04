@@ -28,7 +28,7 @@ import {
 import { legacyNotes, migrateNotes, snippetsToMigrate, migrateSnippets } from './migrate.js';
 import { icon, iconOr } from './icons.js';
 import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
-import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientSearch, patientCard, createPatient, patientsLoaded } from './patui.js';
+import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds } from './patui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
@@ -3110,6 +3110,7 @@ function clearTransient() {
   clearScales();
   clearKits();
   clearPatients();
+  lockPatientIds(); // identificación de pacientes (solo en el dispositivo): se vuelve a pedir el PIN
 }
 /** Arranque: la ruta guardada en la dirección se cambia por Inicio */
 function resetOnOpen() {
@@ -3241,6 +3242,7 @@ async function doLogout(reason) {
   revokeAll();
   clearDrugBodies();
   await clearBodies(); // copia local del contenido de las notas
+  lockPatientIds(); // la identificación de pacientes (cifrada) se queda en el dispositivo, bloqueada
   await logout();
   if (reason) sessionStorage.setItem('drfolio.logoutReason', reason);
   location.replace(location.pathname);

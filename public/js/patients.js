@@ -343,3 +343,56 @@ export { fmtNum };
 export function patientLine(p) {
   return [scopeOf(p.scope).name, Number(p.age) >= 0 && p.age !== null && p.age !== '' ? `${p.age} a` : '', p.sex === 'H' ? 'H' : p.sex === 'M' ? 'M' : '', p.reason].filter(Boolean).join(' · ');
 }
+
+// ====================== Identificación solo en este dispositivo (v1.64.0, ver patlocal.js) ======================
+// CIA/AR, fecha de nacimiento y teléfonos NO van nunca a Firebase ni a la copia: se guardan cifrados con un PIN en el dispositivo.
+/** Edad a partir de la fecha de nacimiento ('AAAA-MM-DD') → { y, m, d, text } o null. < 2 años en meses; < 1 mes en días. */
+export function ageFrom(dob, now = new Date()) {
+  if (!validDay(dob)) return null;
+  const [Y, M, D] = dob.split('-').map(Number);
+  const ny = now.getFullYear(), nm = now.getMonth() + 1, nd = now.getDate();
+  if (Y > ny || (Y === ny && (M > nm || (M === nm && D > nd)))) return null; // en el futuro
+  let months = (ny - Y) * 12 + (nm - M) - (nd < D ? 1 : 0);
+  const y = Math.floor(months / 12);
+  if (y > 130) return null;
+  const days = daysBetween(dob, dayKey(now));
+  const text = y >= 2 ? `${y} años` : months >= 1 ? `${months} ${months === 1 ? 'mes' : 'meses'}` : `${days} ${days === 1 ? 'día' : 'días'}`;
+  return { y, m: months, d: days, text };
+}
+/** Fecha de nacimiento válida (no futura, ≤ 130 años) */
+export const dobOk = (v, now = new Date()) => !!ageFrom(v, now);
+
+export const PHONE_KINDS = [{ id: 'movil', name: 'Móvil' }, { id: 'fijo', name: 'Fijo' }];
+/** Solo cifras (y + inicial). '' si no parece un teléfono (6-15 cifras). */
+export function normPhone(v) {
+  let s = String(v || '').trim().replace(/[^\d+]/g, '');
+  s = s.replace(/(?!^)\+/g, '');
+  if (s.startsWith('00')) s = `+${s.slice(2)}`;
+  const digits = s.replace(/\D/g, '');
+  return digits.length >= 6 && digits.length <= 15 ? s : '';
+}
+/** Móvil o fijo por la primera cifra (España: 6/7 móvil, 8/9 fijo) */
+export function phoneKind(v) {
+  const n = normPhone(v).replace(/^\+34/, '');
+  return /^[67]/.test(n) ? 'movil' : /^[89]/.test(n) ? 'fijo' : '';
+}
+/** «612 345 678», «976 12 34 56», «+34 612 345 678» */
+export function fmtPhone(v) {
+  const s = normPhone(v);
+  if (!s) return String(v || '');
+  const pre = s.startsWith('+34') ? '+34 ' : '';
+  const n = pre ? s.slice(3) : s;
+  if (/^\d{9}$/.test(n)) return pre + (/^[67]/.test(n) ? n.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3') : n.replace(/(\d{3})(\d{2})(\d{2})(\d{2})/, '$1 $2 $3 $4'));
+  return s;
+}
+/** CIA/AR: mayúsculas, sin espacios ni guiones, ≤ 24 caracteres */
+export const normCIA = (v) => String(v || '').toUpperCase().replace(/[\s.\-/]/g, '').replace(/[^A-Z0-9]/g, '').slice(0, 24);
+/** Ficha local saneada: { cia, dob, phones: [{kind, num, note}] } */
+export function cleanLocal(r) {
+  const phones = (Array.isArray(r?.phones) ? r.phones : []).map((x) => {
+    const num = normPhone(x?.num);
+    return num ? { kind: PHONE_KINDS.some((k) => k.id === x.kind) ? x.kind : (phoneKind(num) || 'movil'), num, note: String(x?.note || '').trim().slice(0, 40) } : null;
+  }).filter(Boolean).slice(0, 8);
+  return { cia: normCIA(r?.cia), dob: validDay(r?.dob) && dobOk(r.dob) ? r.dob : '', phones };
+}
+export const localEmpty = (r) => !r || (!r.cia && !r.dob && !(r.phones || []).length);
