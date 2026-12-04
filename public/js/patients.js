@@ -344,7 +344,7 @@ export function patientLine(p) {
   return [scopeOf(p.scope).name, Number(p.age) >= 0 && p.age !== null && p.age !== '' ? `${p.age} a` : '', p.sex === 'H' ? 'H' : p.sex === 'M' ? 'M' : '', p.reason].filter(Boolean).join(' · ');
 }
 
-// ====================== Identificación solo en este dispositivo (v1.64.0, ver patlocal.js) ======================
+// ====================== Identificación solo en este dispositivo (v1.65.0, ver patlocal.js) ======================
 // CIA/AR, fecha de nacimiento y teléfonos NO van nunca a Firebase ni a la copia: se guardan cifrados con un PIN en el dispositivo.
 /** Edad a partir de la fecha de nacimiento ('AAAA-MM-DD') → { y, m, d, text } o null. < 2 años en meses; < 1 mes en días. */
 export function ageFrom(dob, now = new Date()) {

@@ -1,4 +1,4 @@
-// Identificación de pacientes SOLO EN ESTE DISPOSITIVO (v1.64.0): CIA/AR, fecha de nacimiento y teléfonos.
+// Identificación de pacientes SOLO EN ESTE DISPOSITIVO (v1.65.0): CIA/AR, fecha de nacimiento y teléfonos.
 // Nunca se suben a Firebase ni van en la copia de seguridad. Se guardan cifrados (AES-GCM 256) en IndexedDB
 // `drfolio-patlocal` con una clave que sale del PIN (PBKDF2-SHA256, 250.000 vueltas, sal aleatoria). El PIN no se guarda:
 // solo un «testigo» cifrado para saber si es el correcto. La clave vive en memoria mientras está desbloqueado.
