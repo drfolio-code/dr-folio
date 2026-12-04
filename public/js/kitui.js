@@ -116,7 +116,9 @@ function build() {
  *  (el editor dejaba elegidos el último mes y el último año). Se quita una vez, con datos del servidor. */
 const LS_EXPFIX = 'drfolio.kitExpFix';
 function fixBogusExp() {
-  if (localStorage.getItem(LS_EXPFIX) || store.fromCache.kitItems || !loaded()) return;
+  if (store.fromCache.kitItems || !loaded()) return;
+  fixGlucose();
+  if (localStorage.getItem(LS_EXPFIX)) return;
   localStorage.setItem(LS_EXPFIX, '1');
   const bad = [...store.kitItems.values()].filter((it) => {
     const y = new Date(Number(it.updatedAt) || 0).getFullYear();
@@ -128,6 +130,16 @@ function fixBogusExp() {
     commitBatch(b);
   }
   if (bad.length) toast(`Maletín: quitada una caducidad que no era real en ${bad.length} elemento${bad.length === 1 ? '' : 's'}`, '', 4000);
+}
+
+/** v1.61.1: en la plantilla rural el suero glucosado es al 5 % (en la v1.61.0 llevaba una nota para comprobarlo) */
+const OLD_GLU_NOTE = 'En la lista pone «50 % 100 cc»: comprueba si es al 5 %';
+function fixGlucose() {
+  const bad = [...store.kitItems.values()].filter((it) => it.name === 'Suero glucosado' && it.note === OLD_GLU_NOTE);
+  if (!bad.length) return;
+  const b = writeBatch(db);
+  bad.slice(0, 400).forEach((it) => b.update(ref('kitItems', it.id), { name: 'Suero glucosado 5 %', note: '' }));
+  commitBatch(b);
 }
 
 export function renderKits() {

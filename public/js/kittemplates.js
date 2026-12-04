@@ -121,7 +121,7 @@ const RURAL = {
       ['Abocath nº 16, 18, 20 y 22', '', 4], ['Agujas IM', '', 4], ['Agujas IV', '', 2], ['Apósito transparente', '', 1],
       ['Compresor elástico (Smarch)', '', 1], ['Jeringas de 2, 5 y 10 mL', '', 3], ['Llave de 3 vías', '', 1], ['Palomillas 21, 23 y 25 G', '', 3],
       ['Sistema de gotero', '', 1], ['Suero fisiológico', '100 mL', 1],
-      ['Suero glucosado', '100 mL', 1, { n: 'En la lista pone «50 % 100 cc»: comprueba si es al 5 %' }],
+      ['Suero glucosado 5 %', '100 mL', 1, { d: 'Glucosa' }],
       ['Suero fisiológico', '500 mL', 1], ['Tapón de llave', '', 2]
     ]),
     S('Kit respiratorio', 'material', [
