@@ -215,6 +215,13 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
 // v1.35.0: aviso «Nueva versión disponible · Actualizar» (sin reinstalar la app)
+// La hoja de estilos de otra versión (caché de iOS) se vuelve a pedir con ?v= (v1.72.2)
+(function freshCss() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--css-v').trim().replace(/["']/g, '');
+  if (v === APP_VERSION) return;
+  const l = document.querySelector('link[rel="stylesheet"][href^="styles.css"]');
+  if (l) l.href = `styles.css?v=${encodeURIComponent(APP_VERSION)}`;
+})();
 initUpdates({ onBeforeReload: () => { saveSoon.flush(); flushSnippet(); flushDrug(); } });
 // v1.59.0: Escalas clínicas (las respuestas solo viven en memoria)
 initScales({

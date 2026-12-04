@@ -1,6 +1,6 @@
 // Service worker de Dr.Folio: guarda la app para usarla sin conexión.
 // Los datos (notas) los guarda Firestore por su cuenta, no este archivo.
-const VERSION = 'drfolio-v1.72.1';
+const VERSION = 'drfolio-v1.72.2';
 // Visor de PDF (PDF.js): caché aparte que solo cambia al actualizar PDF.js (pesa ~4 MB; no se descarga en cada versión)
 const PDFJS_CACHE = 'drfolio-pdfjs-6.5.438';
 const PDFJS_DIR = '/vendor/pdfjs/';
@@ -55,8 +55,10 @@ self.addEventListener('fetch', (e) => {
     }))));
     return;
   }
+  // Siempre se pregunta al servidor (no-cache): iOS a veces daba la hoja de estilos o un módulo de la versión anterior
+  const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req, { cache: 'no-cache' });
   e.respondWith(
-    fetch(req).then((res) => {
+    fresh.then((res) => {
       if (res.ok) {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(req, copy));

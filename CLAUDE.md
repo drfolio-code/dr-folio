@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js` **y** `VERSION` en `public/sw.js`.
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.72.2).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -493,6 +493,7 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 - En la ficha, «Aparece en estas notas y prerredactados» (`renderBacklinks` → `backlinkDoc`/`mentionHits` en drugs.js) muestra cada nota o prerredactado como tarjeta (`.bl-doc`: título, «N veces») y debajo **cada mención**: la sección donde está (los títulos H1–H3 de encima, como mucho dos, «Crisis convulsiva › Tratamiento»; «Al principio» si no hay) y la frase recortada con el nombre resaltado. Máximo 3 por documento + «＋ N más». Cálculo: el HTML guardado (cuerpo de la nota descargado o `htmlOf` del prerredactado) se sanea, se le aplica `markDrugMentions` como al leer y se buscan `[data-drug=ID], [data-auto-drug=ID]` (mismo orden que en pantalla); caché por documento + `updatedAt`.
 - Tocar una mención → `ctx.jumpMention({kind, id, drugId, n})` (`jumpToMention` en app.js): abre la nota/prerredactado **en lectura** (`openNote(…, {read: true})`, `openSnippet(…, {read: true})`), espera al contenido, despliega su sección si estaba plegada (`editor.reveal(node)`), la centra en pantalla y la resalta en amarillo 2,6 s (`.mention-flash`). Tocar el título del documento = primera mención.
 - **v1.72.1**: el salto ya no usa `scrollIntoView` (fallaba en iOS con capas fijas): desplaza a mano `#ed-scroll`/`#snip-scroll` hasta centrar la mención, espera a que el prerredactado esté visible (`#snip-wrap` sin `hidden`) y vuelve a colocarla a los 0,45 y 1 s (el editor puede repintar o subir arriba al abrir). Si no hay marcas (detección apagada), busca el texto del nombre (`name`). CSS de `.bl-*` con `#drug-backlinks` delante para que no parezcan píldoras centradas.
+- **v1.72.2, versiones mezcladas en iOS**: la captura de Adrián mostraba el HTML nuevo con la hoja de estilos antigua (botones por defecto de Safari). El SW pide ahora todo con `cache: 'no-cache'` (las navegaciones con `fetch(req.url, …)`), y `styles.css` lleva `--css-v` = versión: si no coincide con `APP_VERSION`, app.js la vuelve a pedir con `?v=`. **Al subir `APP_VERSION`, sube también `--css-v` en `:root` de styles.css.**
 
 ## Volver siempre al estado inicial (v1.38.0, app.js)
 - **Al abrir la app** (`resetOnOpen`, antes de `initHistory`) y **al volver a ella** tras ≥ N min en segundo plano (`visibilitychange` → `resumeCheck`; también `pageshow` desde la caché del navegador): Inicio (`#/inicio`), Vademécum **adulto**, sin filtro de etiquetas, sin búsquedas (`S.search`, `S.find`, `S.findFilter`, `S.searchAll`, `S.drugBoth`, `S.contentSearch`), sin peso ni elecciones en la calculadora (`resetDrugCalc`) y sin nota/prerredactado/ficha abierta (se guarda antes; `goHome`). `clearTransient()` = lo que se olvida.
