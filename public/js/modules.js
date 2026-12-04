@@ -8,14 +8,16 @@
 //   desc    una línea de descripción
 //   route   ruta (#/...) que abre el módulo
 //   status  'active' | 'soon' (Próximamente: visible pero desactivado)
-//   count   (opcional) clave para mostrar un recuento: 'notes' | 'snippets' | 'drugs' | 'chat' (mensajes nuevos)
+//   count   (opcional) clave para mostrar un recuento: 'notes' | 'snippets' | 'drugs' | 'chat' (mensajes nuevos) | 'scales'
 //   tab     (opcional) true = se puede elegir como «sección fija» de la barra inferior del móvil (v1.19.0).
 //           La barra es siempre: Inicio · [sección fija] · ＋ Crear · Buscar · Más. El resto, en «Más».
 export const MODULES = [
   { id: 'notes', name: 'Notas', icon: 'notebook-text', desc: 'Carpetas, etiquetas, bibliografía y PDFs', route: '#/notas', status: 'active', count: 'notes', tab: true },
   { id: 'snippets', name: 'Prerredactados', short: 'Prerredact.', icon: 'clipboard-list', desc: 'Textos para copiar con campos a rellenar', route: '#/snippets', status: 'active', count: 'snippets', tab: true },
   { id: 'drugs', name: 'Vademécum', icon: 'pill', desc: 'Tus fármacos: pautas para copiar al informe', route: '#/vademecum', status: 'active', count: 'drugs', tab: true },
-  { id: 'chat', name: 'Chat personal', short: 'Chat', icon: 'message-circle', desc: 'Envíate textos, fotos y documentos entre dispositivos', route: '#/chat', status: 'active', count: 'chat', tab: true }
+  { id: 'chat', name: 'Chat personal', short: 'Chat', icon: 'message-circle', desc: 'Envíate textos, fotos y documentos entre dispositivos', route: '#/chat', status: 'active', count: 'chat', tab: true },
+  // v1.59.0 (nombre provisional): escalas de AP y urgencias con resultado en directo y Copiar (scales.js + scaleui.js)
+  { id: 'scales', name: 'Escalas', icon: 'gauge', desc: 'Glasgow, CURB-65, Wells, CHA₂DS₂-VASc… con su interpretación', route: '#/escalas', status: 'active', count: 'scales', tab: true }
 ];
 
 // Sección fija de la barra inferior por defecto (se cambia en Más → «Personalizar barra» o en Ajustes; drfolio.tabFixed)

@@ -27,6 +27,7 @@ import {
 } from './bodies.js';
 import { legacyNotes, migrateNotes, snippetsToMigrate, migrateSnippets } from './migrate.js';
 import { icon, iconOr } from './icons.js';
+import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
@@ -197,9 +198,9 @@ function newDrugHere() {
   newDrug({ folderId: v.type === 'dfolder' ? v.id : null, favorite: v.type === 'dfav' });
 }
 /** Sección de una vista: 'home' | 'search' | id del árbol ('notes' | 'snippets' | 'drugs') — coincide con el id del módulo */
-const sectionOf = (type = S.view.type) => (type === 'search' ? 'search' : type === 'chat' ? 'chat' : treeOf(type)?.id || 'home');
+const sectionOf = (type = S.view.type) => (type === 'search' ? 'search' : type === 'chat' ? 'chat' : type === 'scales' ? 'scales' : treeOf(type)?.id || 'home');
 /** Secciones que ocupan la zona de lista + nota (sin barra lateral ni editor) */
-const FULL_SECTIONS = ['home', 'search', 'chat'];
+const FULL_SECTIONS = ['home', 'search', 'chat', 'scales'];
 /** Nuevo prerredactado en la carpeta abierta (o en Favoritos si estás ahí) */
 function newSnippetHere() {
   const v = S.view;
@@ -213,6 +214,8 @@ if ('serviceWorker' in navigator) {
 }
 // v1.35.0: aviso «Nueva versión disponible · Actualizar» (sin reinstalar la app)
 initUpdates({ onBeforeReload: () => { saveSoon.flush(); flushSnippet(); flushDrug(); } });
+// v1.59.0: Escalas clínicas (las respuestas solo viven en memoria)
+initScales({ open: (id) => openScales(id), close: () => closeScale(), copy: (text, btn) => copyOut(text, btn) });
 
 const setScreen = (s) => { document.body.dataset.screen = s; };
 initViewport();
@@ -502,6 +505,7 @@ function onData(name, changed) {
     if (isDrugView()) renderListSoon();
   } else if (name === 'settings') {
     settingsChanged(); // caducidad del chat
+    scalesSettingsChanged(); // favoritas de Escalas
     migrateDrugTags();
     if (isDrugView()) renderListSoon(); // aviso de la reorganización del Vademécum
   }
@@ -730,6 +734,7 @@ function hashFor(view, noteId) {
   if (view.type === 'home') return '#/inicio';
   if (view.type === 'search') return NAV_SEARCH.route;
   if (view.type === 'chat') return view.id === 'pins' ? '#/chat/fijados' : '#/chat';
+  if (view.type === 'scales') return view.id ? `#/escalas/${view.id}` : '#/escalas';
   const T = treeOf(view.type);
   let h = T && view.type === T.root ? T.rootHash : `#/${view.type}${view.id ? `/${view.id}` : ''}`;
   if (noteId) h += `/n/${noteId}`;
@@ -790,6 +795,7 @@ function parseHash(hash) {
   }
   else if (parts[0] === 'buscar') view = { type: 'search', id: null };
   else if (parts[0] === 'chat') view = { type: 'chat', id: parts[1] === 'fijados' ? 'pins' : null };
+  else if (parts[0] === 'escalas') view = { type: 'scales', id: parts[1] || null };
   else if (['snippets', 'sall', 'sfav', 'sused', 'srecent'].includes(parts[0])) {
     view = { type: parts[0], id: null };
     if (parts[1] === 's') snipId = parts[2];
@@ -888,6 +894,7 @@ function setView(view) {
   if (view.type === 'home') { goHome(); return Promise.resolve(); }
   if (view.type === 'search') return openFind();
   if (view.type === 'chat') return openChat();
+  if (view.type === 'scales') return openScales(view.id);
   saveSoon.flush();
   closeDrawer();
   if (isExplorer(view.type)) {
@@ -915,6 +922,7 @@ function renderSection() {
   if (sec === 'home') renderHome();
   if (sec === 'search') { if ($('#find-input').value !== S.find) $('#find-input').value = S.find; renderFind(); }
   if (sec === 'chat') chatShown();
+  if (sec === 'scales') scalesShown(S.view.id); else clearScales();
   renderNav();
   updateWakeLock();
 }
@@ -1022,7 +1030,38 @@ function navTo(item) {
   if (item.id === 'home') { goHome(); return; }
   if (item.id === 'search') { openFind(); return; }
   if (item.id === 'chat') { openChat(); return; }
+  if (item.id === 'scales') { openScales(); return; }
   setView(parseHash(item.route).view);
+}
+
+// ---------- Escalas clínicas (#/escalas, #/escalas/ID; v1.59.0, scaleui.js) ----------
+/**
+ * Abre Escalas (sección de primer nivel, como el chat): «atrás» vuelve a Inicio (o a Buscar, si se abrió desde allí).
+ * Con id, la escala se abre encima de la lista: «atrás» vuelve a la lista.
+ */
+async function openScales(id = null) {
+  saveSoon.flush(); flushSnippet(); flushDrug();
+  closeDrawer();
+  if (S.view.type !== 'scales') {
+    const fromSearch = S.view.type === 'search' && !S.noteId && !currentSnippet() && !currentDrug();
+    if (!fromSearch) await backTo(-1);
+    // Desde Buscar, la escala se abre directamente: «atrás» vuelve a Buscar
+    if (!fromSearch || !id) history.pushState({ d: (history.state?.d || 0) + 1, lv: 0, nt: 0 }, '', '#/escalas');
+    if (id) history.pushState({ d: (history.state?.d || 0) + 1, lv: 1, nt: 1 }, '', `#/escalas/${id}`);
+    applyHash();
+    return;
+  }
+  if (!id) { if (S.view.id) closeScale(); return; }
+  if (S.view.id === id) return;
+  if (S.view.id) history.replaceState({ ...(history.state || {}) }, '', `#/escalas/${id}`);
+  else history.pushState({ d: (history.state?.d || 0) + 1, lv: 1, nt: 1 }, '', `#/escalas/${id}`);
+  applyHash();
+}
+/** Cierra la escala abierta y vuelve a la lista (las respuestas se borran) */
+function closeScale() {
+  if (history.state?.nt && (history.state?.d || 0) > 0) { history.back(); return; }
+  history.replaceState({ ...(history.state || {}), nt: 0, lv: 0 }, '', '#/escalas');
+  applyHash();
 }
 
 // ---------- Chat personal (#/chat, #/chat/fijados) ----------
@@ -1116,6 +1155,13 @@ const SEARCH_SOURCES = [
     loaded: () => chatReady(),
     run: (words) => chatSearch(words),
     card: (m) => chatCard(m, { onOpen: (id) => openChat({ focusId: id }) })
+  },
+  {
+    // Escalas clínicas (v1.59.0): nombre, sinónimos, descripción y preguntas
+    id: 'scales', name: 'Escalas', icon: 'gauge', all: 'Ver todas las escalas', none: 'No hay escalas que coincidan.',
+    loaded: () => true,
+    run: (words) => scaleSearch(words),
+    card: (sc) => scaleCard(sc, { onOpen: (id) => openScales(id) })
   }
 ];
 
@@ -1171,7 +1217,7 @@ function renderFind() {
   const box = $('#find-results');
   if (!words.length) {
     box.replaceChildren(el('div', { class: 'find-hint' }, el('p', { class: 'big' }, icon('search')),
-      el('p', {}, 'Busca a la vez en tus notas, prerredactados, fármacos (también por nombre comercial) y el chat.'),
+      el('p', {}, 'Busca a la vez en tus notas, prerredactados, fármacos (también por nombre comercial), escalas y el chat.'),
       el('p', { class: 'small' }, 'Sin tildes ni mayúsculas: «tension» encuentra «Tensión». Varias palabras = deben aparecer todas.')));
     return;
   }
@@ -2276,7 +2322,7 @@ function renderHome() {
   const saludo = h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
   const fecha = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
   $('#home-hello').textContent = `${saludo} · ${fecha}`;
-  const counts = { notes: liveNotes().length, snippets: store.snippets.size, drugs: liveDrugs().length, chat: unreadCount() };
+  const counts = { notes: liveNotes().length, snippets: store.snippets.size, drugs: liveDrugs().length, chat: unreadCount(), scales: scalesCount() };
   $('#home-modules').replaceChildren(...MODULES.map((m) => {
     const soon = m.status !== 'active';
     const n = m.count ? counts[m.count] : null;
@@ -2965,6 +3011,7 @@ function clearTransient() {
   setTagFilter([]);
   setDrugProfile('adult');
   resetDrugCalc();
+  clearScales();
 }
 /** Arranque: la ruta guardada en la dirección se cambia por Inicio */
 function resetOnOpen() {

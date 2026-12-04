@@ -25,7 +25,9 @@ const USED = [
   // Vademécum v1.24.0: unir fichas repetidas
   'combine',
   // Vademécum v1.27.0: enlaces y bibliografía
-  'calculator'
+  'calculator',
+  // Escalas clínicas (v1.59.0)
+  'gauge', 'rotate-ccw'
 ];
 
 const dir = new URL('./node_modules/lucide-static/icons/', import.meta.url);
