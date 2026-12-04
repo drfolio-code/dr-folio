@@ -2884,6 +2884,35 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .pt-local-acts .btn { display: inline-flex; align-items: center; gap: 3px; }
 .linklike { background: none; border: 0; color: var(--accent); padding: 4px 0; cursor: pointer; font: inherit; text-decoration: underline; }
 .linklike.small { font-size: 13.5px; }
+.pt-warn { display: flex; gap: 6px; align-items: flex-start; }
+.pt-warn > .i { flex-shrink: 0; margin-top: 2px; }
+/* v1.68.0: Face ID, aprobar desde el móvil, código de recuperación */
+.pt-unlock .modal-body, .pt-unlock { --gap: 10px; }
+.pt-unlock-opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 10px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.pt-unlock-opt > .i { width: 26px; height: 26px; flex-shrink: 0; color: var(--accent); }
+.pt-unlock-opt > span { display: flex; flex-direction: column; gap: 2px; }
+.pt-unlock-opt.primary { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.pt-unlock-opt:hover { border-color: var(--accent); }
+.pt-unlock-pin { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+.pt-unlock-pin .pt-pin-row { margin: 0; }
+.pt-steps { margin: 0 0 12px; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
+.pt-code { display: flex; justify-content: center; gap: 8px; margin: 8px 0 12px; }
+.pt-code span { display: grid; place-items: center; width: 52px; height: 62px; border-radius: 12px; font: 700 34px/1 ui-monospace, monospace;
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.pt-wait { display: flex; align-items: center; gap: 8px; justify-content: center; }
+.pt-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: pt-spin .8s linear infinite; }
+@keyframes pt-spin { to { transform: rotate(360deg); } }
+.pt-reccode { font-size: 21px; letter-spacing: .06em; text-align: center; padding: 14px 10px; margin: 6px 0 12px; border-radius: 12px;
+  border: 2px dashed var(--accent); word-break: break-all; user-select: all; }
+.pt-code-check { font-size: 20px; letter-spacing: .3em; text-align: center; max-width: 160px; min-height: 46px; text-transform: uppercase; }
+.pt-pass.mono { font-size: 16px; letter-spacing: .04em; text-transform: uppercase; }
+.pt-recovery .pt-local-acts { margin-bottom: 12px; }
+.pt-status-list { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
+.pt-status-list li { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.pt-status-list li.on { color: inherit; }
+.pt-status-list li.on .i { color: #16a34a; }
+@media (max-width: 400px) { .pt-code span { width: 44px; height: 54px; font-size: 28px; } .pt-reccode { font-size: 18px; } }
 @media (prefers-color-scheme: dark) {
   .pt-ident { border-left-color: #2dd4bf; }
   .pt-ident .pt-card-h > .i, .pt-locked > .i, .pt-ident-h > .i, .pt-local-note > .i { color: #2dd4bf; }
@@ -2935,3 +2964,21 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
   #scales .sc-result.sc-wres { justify-content: space-between; }
   #scales .sc-result.sc-wres .btn.primary.sc-copy span { display: inline !important; }
 }
+/* ===== Pacientes v1.69.0: iniciales, próximo en la lista, editor con la identificación primero ===== */
+.pt-ini, .pt-avatar { --sc: var(--accent); }
+.pt-ini.sc-guardia, .pt-avatar.sc-guardia { --sc: #c2410c; }
+.pt-ini.sc-061, .pt-avatar.sc-061 { --sc: #b91c1c; }
+.pt-ini { width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; align-self: flex-start;
+  font-weight: 800; font-size: 14px; letter-spacing: .5px; color: var(--sc); background: color-mix(in srgb, var(--sc) 13%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--sc) 35%, transparent); }
+.pt-row.is-closed .pt-ini { filter: grayscale(1); }
+.pt-avatar { color: var(--sc); background: color-mix(in srgb, var(--sc) 13%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--sc) 35%, transparent); font-weight: 800; font-size: 16px; letter-spacing: .5px; }
+.pt-row-next { display: flex; align-items: flex-start; gap: 5px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.pt-row-next .i { width: 15px; height: 15px; margin-top: 2px; flex-shrink: 0; color: var(--muted); }
+.pt-row-next.due-late, .pt-row-next.due-late .i { color: var(--ks-expired); }
+.pt-row-next.due-today, .pt-row-next.due-today .i { color: var(--ks-d30); }
+.pt-row-next > span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.pt-edit .pt-ident-ed { margin-top: 0; }
+.pt-ed-sec { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+.pt-ed-sec > .i { color: var(--accent); }
+.rform input[type=number], .rform input[type=tel], .pt-months { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel); color: var(--text); }
+.rform input[type=number]:disabled { opacity: .7; }

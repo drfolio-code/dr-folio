@@ -28,7 +28,7 @@ import {
 import { legacyNotes, migrateNotes, snippetsToMigrate, migrateSnippets } from './migrate.js';
 import { icon, iconOr } from './icons.js';
 import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
-import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds } from './patui.js';
+import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds, checkUnlockRequests } from './patui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
@@ -439,7 +439,7 @@ function startApp(user) {
     toast(err.code === 'permission-denied'
       ? 'Sin permiso para leer tus datos. ¿Están publicadas las reglas de Firestore?'
       : `Error de sincronización: ${err.message}`, 'error', 6000);
-  }, { skip: getMode() === 'public' ? ['patients', 'patientEntries'] : [] }); // v1.63.0: nada de pacientes en ordenadores ajenos
+  }); // v1.67.0: también en público (la identificación va cifrada)
 
   // Chat personal: últimos mensajes y fijados en tiempo real (chat.js)
   startChat({
@@ -473,6 +473,7 @@ function onData(name, changed) {
   updateSync();
   if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders', 'kits', 'kitItems', 'patients', 'patientEntries'].includes(name)) renderHomeSoon();
   if (name === 'kits' || name === 'kitItems') { kitsChanged(); if (S.view.type === 'search') renderFindSoon(); }
+  if (name === 'settings') checkUnlockRequests(); // v1.68.0: «Aprobar desde el móvil»
   if (name === 'patients' || name === 'patientEntries' || name === 'settings') { patientsChanged(); renderNavSoon(); if (S.view.type === 'search') renderFindSoon(); }
   if (S.view.type === 'search' && ['notes', 'snippets', 'folders', 'snippetFolders', 'tags', 'drugs', 'drugFolders'].includes(name)) renderFindSoon();
   if (['notes', 'snippets'].includes(name)) renderNavSoon();
@@ -727,7 +728,7 @@ function bindUi() {
   window.addEventListener('beforeunload', () => { saveSoon.flush(); flushSnippet(); flushDrug(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { saveSoon.flush(); flushSnippet(); flushDrug(); hiddenAt = Date.now(); }
-    else resumeCheck();
+    else { resumeCheck(); setTimeout(checkUnlockRequests, 800); }
     updateWakeLock(); // el sistema suelta el bloqueo al ocultar la pestaña: lo pedimos otra vez al volver
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted) resumeCheck(); });
@@ -1244,7 +1245,7 @@ function createMenu(anchor) {
     { icon: 'pill', label: `Fármaco${inF(df)}`, onClick: () => (sec === 'drugs' ? newDrugHere() : setView({ type: 'drugs', id: null }).then(() => newDrug())) },
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
     { icon: 'briefcase-medical', label: 'Elemento del maletín', onClick: () => createKitItem() },
-    getMode() === 'public' ? null : { icon: 'user-round-search', label: 'Paciente', onClick: () => createPatient() },
+    { icon: 'user-round-search', label: 'Paciente', onClick: () => createPatient() },
     '-',
     ...(sec === 'notes' ? [folderItem(TREES.notes, nf)] : sec === 'snippets' ? [folderItem(TREES.snippets, sf)] : sec === 'drugs' ? [folderItem(TREES.drugs, df)]
       : [folderItem(TREES.notes, null), folderItem(TREES.snippets, null), folderItem(TREES.drugs, null)])
@@ -1298,9 +1299,8 @@ const SEARCH_SOURCES = [
     card: (it) => kitItemCard(it, { onOpen: (x) => openKits(x.kitId, { flash: x.id }) })
   },
   {
-    // Pacientes (v1.63.0): referencia, motivo, etiquetas, pendientes y evolución. No en «Ordenador público»
+    // Pacientes (v1.63.0): referencia, motivo, etiquetas, pendientes y evolución (v1.67.0: también en «Ordenador público»)
     id: 'patients', name: 'Pacientes', icon: 'user-round-search', all: 'Ver todos', none: 'Ningún paciente coincide.',
-    hide: () => getMode() === 'public',
     loaded: () => patientsLoaded(),
     run: (words) => patientSearch(words),
     card: (p) => patientCard(p, { onOpen: (x) => openPatients(x.id) })

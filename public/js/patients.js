@@ -340,6 +340,17 @@ export function vitalSeries(entries, id) {
 export { fmtNum };
 
 /** Línea corta de un paciente: «Guardia · 67 a · H · NAC» */
+/** Iniciales para el avatar (v1.69.0): «A.M.S. · DM2» → AMS · «AMS» → AMS · «Guardia 3/12 · box 4» → GB (máx. 3) */
+export function initialsOf(ref) {
+  const r = String(ref || '').trim();
+  const dots = r.match(/^((?:\p{Lu}\.\s*){1,4})/u);
+  if (dots) return dots[1].replace(/[.\s]/g, '').slice(0, 3);
+  const caps = r.match(/^(\p{Lu}{2,4})(?![\p{L}])/u);
+  if (caps) return caps[1].slice(0, 3);
+  const w = r.split(/[^\p{L}]+/u).filter(Boolean).slice(0, 2);
+  return w.map((x) => x[0].toUpperCase()).join('') || '?';
+}
+
 export function patientLine(p) {
   return [scopeOf(p.scope).name, Number(p.age) >= 0 && p.age !== null && p.age !== '' ? `${p.age} a` : '', p.sex === 'H' ? 'H' : p.sex === 'M' ? 'M' : '', p.reason].filter(Boolean).join(' · ');
 }
