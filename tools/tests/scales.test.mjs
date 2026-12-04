@@ -28,7 +28,7 @@ t('todas las escalas tienen fuente, ítems y nombre únicos', () => {
   for (const sc of SCALES) {
     assert.ok(!ids.has(sc.id), sc.id); ids.add(sc.id);
     assert.ok(sc.source?.length && sc.source.every((s) => s.text && /^https:\/\//.test(s.url)), `${sc.id}: fuente`);
-    assert.ok(sc.items.length, `${sc.id}: ítems`);
+    assert.ok(sc.items.length || sc.tool, `${sc.id}: ítems`);
     const iids = sc.items.map((i) => i.id);
     assert.equal(new Set(iids).size, iids.length, `${sc.id}: ids de ítems repetidos`);
     for (const it of sc.items) if (it.kind === 'choice') assert.ok(it.opts.length >= 2, `${sc.id}.${it.id}`);
@@ -38,7 +38,7 @@ t('todas las escalas tienen fuente, ítems y nombre únicos', () => {
       for (let i = 1; i < sc.bands.length; i++) assert.ok(sc.bands[i].max > sc.bands[i - 1].max, `${sc.id}: cortes ordenados`);
     }
   }
-  assert.equal(SCALES.length, 21);
+  assert.equal(SCALES.length, 22);
 });
 t('sin respuestas no hay resultado ni línea', () => {
   for (const sc of SCALES) {

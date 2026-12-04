@@ -2918,3 +2918,20 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 @media (max-width: 400px) { .kt-index-menu > span { display: none; } }
 .modal .mod-row-vis { flex-direction: row !important; white-space: nowrap; }
 .modal .mod-row-vis input { width: 18px !important; height: 18px; flex: none; }
+
+/* v1.67.0: Escalas → «Peso pediátrico» (reutiliza .wp-seg, .wp-type, .wp-est del Vademécum) */
+#scales .sc-wsegs { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 4px 0 6px; }
+#scales .sc-wnum { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 0; border: 0; background: none; }
+#scales .sc-wnum input { width: 4.2em; min-height: 46px; font-size: 22px; }
+#scales .sc-wtypes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin: 10px 0; }
+#scales .sc-wtypes .wp-type { min-height: 52px; }
+#scales .sc-result .sc-ract .sc-copy .i + span { white-space: nowrap; }
+@media (max-width: 400px) { #scales .sc-result .sc-ract .btn.sc-copy:not(.primary) span { display: none; } }
+#scales .sc-result.sc-wres .sc-rl { min-width: 0; }
+#scales .sc-result.sc-wres .sc-rl > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 430px) { #scales .sc-result.sc-wres .sc-reset { display: none; } }
+@media (max-width: 430px) {
+  #scales .sc-result.sc-wres .sc-rl { display: none; }
+  #scales .sc-result.sc-wres { justify-content: space-between; }
+  #scales .sc-result.sc-wres .btn.primary.sc-copy span { display: inline !important; }
+}

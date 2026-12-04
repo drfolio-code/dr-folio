@@ -33,7 +33,7 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, openUnify, openPresAudit,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, setDrugKg, openUnify, openPresAudit,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect } from './drugs.js';
 import { mergeResources, resFileIds } from './drugres.js';
 import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName } from './drugreorg.js';
@@ -217,7 +217,11 @@ if ('serviceWorker' in navigator) {
 // v1.35.0: aviso «Nueva versión disponible · Actualizar» (sin reinstalar la app)
 initUpdates({ onBeforeReload: () => { saveSoon.flush(); flushSnippet(); flushDrug(); } });
 // v1.59.0: Escalas clínicas (las respuestas solo viven en memoria)
-initScales({ open: (id) => openScales(id), close: () => closeScale(), copy: (text, btn) => copyOut(text, btn) });
+initScales({
+  open: (id) => openScales(id), close: () => closeScale(), copy: (text, btn) => copyOut(text, btn),
+  // v1.67.0: «Peso pediátrico» → el peso de la calculadora del Vademécum (pediátrico), sin guardar nada
+  useWeight: (v, src) => { if (setDrugKg(v, src)) useWeightInVademecum(v); }
+});
 // v1.60.0: Maletín (fármacos y material, caducidades y reposición)
 initKits({ open: (id, o) => openKits(id, o), close: () => closeKit(), copy: (text, btn) => copyOut(text, btn), openDrug: (id) => openDrugInVademecum(id) });
 // v1.63.0: Pacientes a revisar (sin datos identificables; no disponible en «Ordenador público»)
@@ -1091,6 +1095,14 @@ function navTo(item) {
   if (item.id === 'kits') { openKits(); return; }
   if (item.id === 'patients') { openPatients(); return; }
   setView(parseHash(item.route).view);
+}
+
+/** v1.67.0: desde Escalas → «Peso pediátrico»: el peso queda puesto y se abre el Vademécum pediátrico */
+function useWeightInVademecum(v) {
+  if (drugProfile() !== 'ped') setDrugProfile('ped');
+  S.search = ''; $('#search').value = '';
+  setView({ type: 'drugs', id: null });
+  toast(`Peso ${String(v).replace('.', ',')} kg puesto: abre un fármaco y toca «Dosis»`, 'ok', 4000);
 }
 
 // ---------- Escalas clínicas (#/escalas, #/escalas/ID; v1.59.0, scaleui.js) ----------

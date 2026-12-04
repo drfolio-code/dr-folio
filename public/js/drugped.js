@@ -741,3 +741,48 @@ export function kgByHeight(cm, build = 'normal') {
   const v = h < 115 ? (h - 55) / 4 + cc[0] : (h - 115) / 2 + cc[1];
   return Math.round(v * 4) / 4;
 }
+
+// ---------- Peso por edad y aproximado (v1.48.0; v1.67.0: aquí para Escalas y pruebas) ----------
+// Peso aproximado por tipo de paciente: el de la app «Urgencias pediátricas GIDEP/WEST» (capturas de Adrián)
+export const PED_TYPES = [
+  ['Neonato', '1-28 días o 3-5 kg', 4], ['Lactante pequeño', '1-6 meses o 6-7 kg', 6.5], ['Lactante', '7-11 meses o 8-9 kg', 8.5],
+  ['Preescolar pequeño', '1 año o 10-11 kg', 10.5], ['Preescolar', '2-3 años o 12-14 kg', 13], ['Niño pequeño', '4-5 años o 15-18 kg', 16.5],
+  ['Niño', '6-7 años o 19-23 kg', 21], ['Niño grande', '8-9 años o 24-29 kg', 26.5], ['Prepúber', '10 años o 30-36 kg', 33],
+  ['(Pre)adolescente', '11-14 años; 37-50 kg', 43.5]];
+/** Peso por edad (GIDEP/WEST): APLS 2011 0-12 meses 0,5 × meses + 4 · 1-5 años 2 × años + 8 · 6-12 años 3 × años + 7; BestGuess 13-14 años 4 × años */
+export function kgByAge(years, months = 0) {
+  const m = (Number(years) || 0) * 12 + (Number(months) || 0);
+  if (!(m >= 0) || m > 14 * 12 + 11) return 0;
+  if (m <= 12) return Math.round((0.5 * m + 4) * 10) / 10;
+  const y = Math.floor(m / 12);
+  return y <= 5 ? 2 * y + 8 : y <= 12 ? 3 * y + 7 : 4 * y;
+}
+/**
+ * v1.67.0 (Escalas → «Peso pediátrico»): w = { mode: 'height'|'age'|'approx', cm, build, years, months, type (índice de PED_TYPES) }
+ * → { kg, src (para la calculadora), line (para copiar), hint (si falta o está fuera de rango) }
+ */
+export function estimateWeight(w = {}) {
+  const kgTxt = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+  if (w.mode === 'approx') {
+    const t = PED_TYPES[w.type];
+    if (!t) return { kg: 0, hint: 'Elige el tipo de paciente' };
+    return { kg: t[2], src: `aproximado · ${t[0]}`, line: `Peso aproximado: ${kgTxt(t[2])} kg (${t[0].toLowerCase()}, ${t[1]})` };
+  }
+  if (w.mode === 'age') {
+    const yr = String(w.years ?? '').trim(), mo = String(w.months ?? '').trim();
+    if (!yr && !mo) return { kg: 0, hint: 'Escribe la edad' };
+    if (!/^\d{0,2}$/.test(yr) || !/^\d{0,2}$/.test(mo)) return { kg: 0, hint: 'De 0 a 14 años' };
+    const y = Number(yr) || 0, m = Number(mo) || 0, v = kgByAge(y, m);
+    if (!v) return { kg: 0, hint: 'De 0 a 14 años' };
+    const age = [y ? `${y} ${y === 1 ? 'año' : 'años'}` : '', m ? `${m} ${m === 1 ? 'mes' : 'meses'}` : ''].filter(Boolean).join(' y ') || '0 meses';
+    const how = y * 12 + m > 12 * 12 + 11 ? 'BestGuess' : 'APLS';
+    return { kg: v, src: `estimado por edad · ${age}`, line: `Peso estimado por edad: ${kgTxt(v)} kg (${age}; fórmula ${how})` };
+  }
+  const raw = String(w.cm ?? '').trim();
+  if (!raw) return { kg: 0, hint: 'Escribe la talla' };
+  const v = /^\d{2,3}([.,]\d)?$/.test(raw) ? kgByHeight(raw, w.build) : 0;
+  if (!v) return { kg: 0, hint: 'De 55 a 139,9 cm' };
+  const b = (BUILDS.find((x) => x[0] === (w.build || 'normal')) || BUILDS[1])[1].toLowerCase();
+  const cm = raw.replace('.', ',');
+  return { kg: v, src: `estimado por talla · ${cm} cm, ${b}`, line: `Peso estimado por talla: ${kgTxt(v)} kg (${cm} cm, complexión ${b}; fórmulas Bilbao)` };
+}

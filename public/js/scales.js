@@ -597,6 +597,23 @@ export const SCALES = [
     source: [
       { text: 'Merkel SI, Voepel-Lewis T, Shayevitz JR, Malviya S. The FLACC: a behavioral scale for scoring postoperative pain in young children. Pediatr Nurs. 1997;23(3):293-7.', url: pm('Merkel FLACC behavioral scale scoring postoperative pain young children 1997') }
     ]
+  },
+  // ---------------------------------------------------------------- Peso pediátrico (v1.67.0; herramienta, no puntúa)
+  {
+    id: 'pesoped', tool: 'weight', name: 'Peso pediátrico', full: 'Estimación del peso en urgencias pediátricas',
+    aka: ['peso', 'talla', 'estatura', 'kg', 'bilbao', 'apls', 'west', 'gidep', 'bestguess', 'estimacion', 'complexion', 'niño', 'nino'],
+    areas: ['ped', 'urg'], desc: 'Por talla (fórmulas Bilbao), por edad o aproximado', noScore: true, items: [],
+    notes: [
+      'Si puedes pesarlo o los padres saben el peso reciente, usa ese («Conocido» en la calculadora del Vademécum).',
+      'Mejor por talla que por edad: con las fórmulas Bilbao el error fue < 10 % en el 62 % y < 20 % en el 93 % de 780 niños de urgencias; las fórmulas por edad (APLS, ERC, BestGuess…) aciertan menos.',
+      'Talla de 55 a 139,9 cm con cinta métrica, tumbado o de pie. La complexión es a ojo: delgado, normal o grande/sobrepeso (73 % fueron «normal»).',
+      'Validadas en niños del País Vasco (poca obesidad infantil): en un niño con obesidad pueden quedarse cortas.',
+      'Por edad: hasta 12 meses 0,5 × meses + 4 · 1-5 años 2 × años + 8 · 6-12 años 3 × años + 7 (APLS) · 13-14 años 4 × años (BestGuess).'
+    ],
+    source: [
+      { text: 'Ballesteros-Peña S, et al. (Grupo WEST). Desarrollo y validación de una fórmula de estimación del peso para emergencias pediátricas. Enferm Clin. 2021;31(1):45-50.', url: doi('10.1016/j.enfcli.2019.12.012') },
+      { text: 'Advanced Paediatric Life Support (APLS): the practical approach. 5.ª ed. Wiley-Blackwell; 2011.', url: pm('APLS weight estimation formula children') }
+    ]
   }
 ];
 

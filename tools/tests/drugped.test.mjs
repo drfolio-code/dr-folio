@@ -247,3 +247,22 @@ console.log(`\n${n} pruebas correctas`);
   }
   console.log('✓ v1.66.0: fórmulas Bilbao');
 }
+
+// v1.67.0: Escalas → «Peso pediátrico» (estimateWeight) y peso por edad
+{
+  const { estimateWeight, kgByAge, PED_TYPES } = await import('../../public/js/drugped.js');
+  const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: ${a} ≠ ${b}`); };
+  eq(kgByAge(0, 6), 7, '6 meses'); eq(kgByAge(1), 10, '1 año'); eq(kgByAge(5), 18, '5 años'); eq(kgByAge(6), 25, '6 años');
+  eq(kgByAge(12), 43, '12 años'); eq(kgByAge(13), 52, '13 años'); eq(kgByAge(15), 0, '15 años fuera');
+  let r = estimateWeight({ mode: 'height', cm: '100', build: 'normal' });
+  eq(r.kg, 16.25, 'talla'); eq(r.line, 'Peso estimado por talla: 16,25 kg (100 cm, complexión normal; fórmulas Bilbao)', 'línea talla');
+  eq(estimateWeight({ mode: 'height', cm: '115', build: 'thin' }).kg, 18, 'talla delgado');
+  eq(estimateWeight({ mode: 'height', cm: '140' }).kg, 0, '140 fuera'); eq(estimateWeight({ mode: 'height', cm: '' }).hint, 'Escribe la talla', 'vacío');
+  r = estimateWeight({ mode: 'age', years: '3', months: '' });
+  eq(r.kg, 14, 'edad'); eq(r.line, 'Peso estimado por edad: 14 kg (3 años; fórmula APLS)', 'línea edad');
+  eq(estimateWeight({ mode: 'age', years: '13' }).line, 'Peso estimado por edad: 52 kg (13 años; fórmula BestGuess)', 'BestGuess');
+  eq(estimateWeight({ mode: 'age', years: 'x' }).kg, 0, 'edad no válida');
+  r = estimateWeight({ mode: 'approx', type: 4 }); eq(r.kg, PED_TYPES[4][2], 'aproximado'); eq(r.src, 'aproximado · Preescolar', 'origen');
+  eq(estimateWeight({ mode: 'approx', type: null }).kg, 0, 'sin tipo');
+  console.log('✓ v1.67.0: peso pediátrico en Escalas');
+}

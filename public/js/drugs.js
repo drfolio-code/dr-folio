@@ -35,7 +35,7 @@ import { runFill, fillPending } from './drugfill.js';
 import { tagOk, tagsOf, tagChip, setProfileFn } from './drugtags.js';
 import {
   parseNum, hasPerKg, fmt, validKg, CALC_UNITS, CALC_PER, CALC_FREQS, normCalc, calcFromReg, calcOf, needsKg, presOptions, pickAmount,
-  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc, reportDose, BUILDS, kgByHeight
+  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc, reportDose, BUILDS, kgByHeight, PED_TYPES, kgByAge
 } from './drugped.js';
 import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions } from './druglinks.js';
@@ -81,6 +81,12 @@ let pedPick = '';        // v1.48.0: opción abierta en pediatría: '' | 'est' |
 export const ADULT_KG = 75;
 // Peso con hasta 2 decimales (las fórmulas de talla dan cuartos de kilo: 16,25)
 const kgFmt = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+/** v1.67.0: peso estimado en Escalas → el de la calculadora del Vademécum (ya elegido y minimizado) */
+export function setDrugKg(v, src) {
+  if (!validKg(v)) return false;
+  kg = v; kgAuto = false; kgNoAuto = false; kgSrc = src || ''; pedPick = ''; wMin = true;
+  return true;
+}
 export function resetDrugCalc() { wMin = false; kg = 0; kgAuto = false; kgNoAuto = false; kgSrc = ''; pedPick = ''; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
 const isPed = (d) => profOf(d) === 'ped';
 const profExtra = () => (drugProfile() === 'ped' ? { profile: 'ped' } : {});
@@ -2141,21 +2147,7 @@ function unitsLong(un) {
   return whole ? `${whole} ${un.form} y medio` : `½ ${un.form}`;
 }
 // ---------- v1.48.0: peso en pediatría: conocido · estimado (por edad) · aproximado (por tipo de paciente) ----------
-// Peso aproximado por tipo de paciente: el de la app «Urgencias pediátricas GIDEP/WEST» (capturas de Adrián)
-export const PED_TYPES = [
-  ['Neonato', '1-28 días o 3-5 kg', 4], ['Lactante pequeño', '1-6 meses o 6-7 kg', 6.5], ['Lactante', '7-11 meses o 8-9 kg', 8.5],
-  ['Preescolar pequeño', '1 año o 10-11 kg', 10.5], ['Preescolar', '2-3 años o 12-14 kg', 13], ['Niño pequeño', '4-5 años o 15-18 kg', 16.5],
-  ['Niño', '6-7 años o 19-23 kg', 21], ['Niño grande', '8-9 años o 24-29 kg', 26.5], ['Prepúber', '10 años o 30-36 kg', 33],
-  ['(Pre)adolescente', '11-14 años; 37-50 kg', 43.5]];
-/** Peso por edad (fórmulas APLS): 0-12 meses 0,5 × meses + 4 · 1-5 años 2 × años + 8 · 6-12 años 3 × años + 7 */
-export function kgByAge(years, months = 0) {
-  // GIDEP/WEST: APLS 2011 (0-12 años) y BestGuess (13-14 años: 4 × años)
-  const m = (Number(years) || 0) * 12 + (Number(months) || 0);
-  if (!(m >= 0) || m > 14 * 12 + 11) return 0;
-  if (m <= 12) return Math.round((0.5 * m + 4) * 10) / 10;
-  const y = Math.floor(m / 12);
-  return y <= 5 ? 2 * y + 8 : y <= 12 ? 3 * y + 7 : 4 * y;
-}
+export { PED_TYPES, kgByAge }; // v1.67.0: en drugped.js (sin DOM, con pruebas; también los usa Escalas)
 export { BUILDS, kgByHeight }; // v1.66.0: en drugped.js (sin DOM, con pruebas)
 function setKg(v, src, d) {
   kg = validKg(v) ? v : 0; kgAuto = false; kgSrc = kg ? src : ''; // v1.52.1: la opción sigue elegida (el peso queda bloqueado)

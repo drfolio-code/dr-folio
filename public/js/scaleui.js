@@ -7,11 +7,13 @@ import { el, $, norm } from './util.js';
 import { icon } from './icons.js';
 import { toast } from './ui.js';
 import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, visibleItems, fmtN } from './scales.js';
+import { BUILDS, PED_TYPES, estimateWeight } from './drugped.js';
 
-const V = { q: '', filter: 'all', openId: null, sel: {}, built: false };
-let ctx = { open: () => {}, close: () => {}, copy: async () => {} };
+const W0 = () => ({ mode: 'height', cm: '', build: 'normal', years: '', months: '', type: null });
+const V = { q: '', filter: 'all', openId: null, sel: {}, w: W0(), built: false };
+let ctx = { open: () => {}, close: () => {}, copy: async () => {}, useWeight: () => {} };
 
-/** ctx: { open(id) — navega a #/escalas/ID, close() — vuelve a la lista, copy(texto, botón) } */
+/** ctx: { open(id) — navega a #/escalas/ID, close() — vuelve a la lista, copy(texto, botón), useWeight(kg, origen) — al Vademécum } */
 export function initScales(c) { ctx = { ...ctx, ...c }; }
 
 // ---------- Favoritas ----------
@@ -35,7 +37,7 @@ export function scalesSettingsChanged() { if (V.built && document.getElementById
 
 /** Olvida las respuestas, la búsqueda y la escala abierta (al salir o al volver a Inicio) */
 export function clearScales() {
-  V.sel = {}; V.openId = null; V.q = ''; V.filter = 'all';
+  V.sel = {}; V.w = W0(); V.openId = null; V.q = ''; V.filter = 'all';
   const i = document.getElementById('sc-search');
   if (i) i.value = '';
 }
@@ -44,7 +46,7 @@ export function clearScales() {
 export function scalesShown(id) {
   build();
   const sc = id ? scaleById(id) : null;
-  if ((sc?.id || null) !== V.openId) { V.sel = {}; V.openId = sc?.id || null; $('#sc-scroll').scrollTop = 0; }
+  if ((sc?.id || null) !== V.openId) { V.sel = {}; V.w = W0(); V.openId = sc?.id || null; $('#sc-scroll').scrollTop = 0; }
   renderScales();
 }
 
@@ -148,6 +150,7 @@ function renderDetail() {
     res.replaceChildren(); res.className = 'sc-result hidden';
     return;
   }
+  if (sc.tool === 'weight') { renderWeightTool(sc); return; }
   const r = evaluate(sc, V.sel);
   const items = visibleItems(sc, r.sel);
   const blocks = [];
@@ -238,6 +241,82 @@ function goMissing(r) {
   box.scrollIntoView({ behavior: 'smooth', block: 'center' });
   box.classList.add('flash');
   setTimeout(() => box.classList.remove('flash'), 1200);
+}
+
+// ---------- Peso pediátrico (v1.67.0): por talla (fórmulas Bilbao) · por edad · aproximado ----------
+// Nada se guarda: V.w vive en memoria y se borra como las respuestas de las escalas.
+const kgTxt = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+function scaleFoot(sc) {
+  return [
+    el('details', { class: 'sc-bands' }, el('summary', {}, 'A tener en cuenta'), el('ul', {}, ...sc.notes.map((x) => el('li', {}, x)))),
+    el('div', { class: 'sc-source' }, el('div', { class: 'sc-h2' }, 'Fuente'),
+      ...sc.source.map((s) => el('p', {}, s.text, ' ', el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), ' Ver')))),
+    el('p', { class: 'sc-priv muted small' }, icon('lock'), ' No se guarda nada: se borra al salir.')];
+}
+function renderWeightTool(sc) {
+  const w = V.w;
+  const seg = (k, ic, t) => el('button', {
+    type: 'button', class: `wp-seg ${w.mode === k ? 'on' : ''}`, 'aria-pressed': String(w.mode === k),
+    onclick: () => { if (w.mode !== k) { w.mode = k; renderWeightTool(sc); } }
+  }, icon(ic), el('span', {}, t));
+  const num = (key, label, max, mode = 'numeric') => el('input', {
+    type: 'text', inputmode: mode, maxlength: max, placeholder: '—', 'aria-label': label, autocomplete: 'off', value: w[key],
+    oninput: (e) => { w[key] = e.target.value; weightResult(sc); },
+    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); }
+  });
+  let panel, first = null;
+  if (w.mode === 'height') {
+    first = num('cm', 'Talla en cm', 5, 'decimal');
+    const chips = BUILDS.map(([k, t]) => el('button', {
+      type: 'button', class: `sc-opt ${w.build === k ? 'on' : ''}`, role: 'radio', 'aria-checked': String(w.build === k), 'data-b': k,
+      onclick: () => { w.build = k; for (const c of chips) { const on = c.dataset.b === k; c.classList.toggle('on', on); c.setAttribute('aria-checked', String(on)); } weightResult(sc); }
+    }, el('span', { class: 't' }, t)));
+    panel = [
+      el('div', { class: 'sc-item done' }, el('div', { class: 'sc-q' }, el('span', { class: 'sc-ql' }, 'Talla')),
+        el('div', { class: 'wp-est sc-wnum' }, el('label', {}, first, el('span', {}, 'cm'))),
+        el('div', { class: 'sc-help muted small' }, 'De 55 a 139,9 cm')),
+      el('div', { class: 'sc-item done' }, el('div', { class: 'sc-q' }, el('span', { class: 'sc-ql' }, 'Complexión (a ojo)')),
+        el('div', { class: 'sc-opts few', role: 'radiogroup', 'aria-label': 'Complexión' }, ...chips))];
+  } else if (w.mode === 'age') {
+    first = num('years', 'Años', 2);
+    panel = [el('div', { class: 'sc-item done' }, el('div', { class: 'sc-q' }, el('span', { class: 'sc-ql' }, 'Edad')),
+      el('div', { class: 'wp-est sc-wnum' }, el('label', {}, first, el('span', {}, 'años')), el('label', {}, num('months', 'Meses', 2), el('span', {}, 'meses'))),
+      el('div', { class: 'sc-help muted small' }, 'De 0 a 14 años. Menos fiable que por talla.'))];
+  } else {
+    panel = [el('div', { class: 'wp-list sc-wtypes' }, ...PED_TYPES.map(([n, r, v], i) => el('button', {
+      type: 'button', class: `wp-type ${w.type === i ? 'on' : ''}`, 'data-i': i,
+      onclick: () => { w.type = i; for (const b of document.querySelectorAll('#sc-inner .wp-type')) b.classList.toggle('on', Number(b.dataset.i) === i); weightResult(sc); }
+    }, el('span', { class: 'wp-tn' }, el('b', {}, n), el('small', {}, r)), el('span', { class: 'wp-kg' }, `${kgTxt(v)} kg`))))];
+  }
+  $('#sc-inner').replaceChildren(
+    el('div', { class: 'sc-top' }, el('h3', {}, sc.full), el('p', { class: 'muted' }, sc.desc)),
+    el('div', { class: 'wp-segs sc-wsegs', role: 'group', 'aria-label': 'Cómo estimar el peso' },
+      seg('height', 'arrow-up', 'Por talla'), seg('age', 'calculator', 'Por edad'), seg('approx', 'list', 'Aproximado')),
+    ...panel, ...scaleFoot(sc));
+  weightResult(sc);
+  if (first && !first.value && window.matchMedia('(pointer: fine)').matches) requestAnimationFrame(() => first.focus());
+}
+function weightResult() {
+  const r = estimateWeight(V.w);
+  const res = $('#sc-result');
+  res.className = `sc-result sc-wres ${r.kg ? 'lv-info' : 'pending'}`;
+  const any = V.w.cm || V.w.years || V.w.months || V.w.type != null || V.w.build !== 'normal';
+  const reset = el('button', {
+    class: 'icon-btn sc-reset', type: 'button', title: 'Borrar', 'aria-label': 'Borrar', disabled: !any,
+    onclick: () => { V.w = { ...W0(), mode: V.w.mode }; renderDetail(); }
+  }, icon('rotate-ccw'));
+  const copy = el('button', {
+    class: 'btn sc-copy', type: 'button', disabled: !r.kg, title: r.line || 'Primero estima el peso', onclick: (e) => ctx.copy(r.line, e.currentTarget)
+  }, icon('copy'), el('span', {}, ' Copiar'));
+  const use = el('button', {
+    class: 'btn primary sc-copy', type: 'button', disabled: !r.kg, title: 'Usar este peso en la calculadora de dosis del Vademécum',
+    onclick: () => ctx.useWeight(r.kg, r.src)
+  }, icon('pill'), el('span', {}, ' Usar en dosis'));
+  res.replaceChildren(
+    el('div', { class: 'sc-score' }, el('b', {}, r.kg ? kgTxt(r.kg) : '—'), el('span', {}, 'kg')),
+    el('div', { class: 'sc-rl' }, el('b', {}, r.kg ? (V.w.mode === 'approx' ? 'Peso aproximado' : 'Peso estimado') : r.hint),
+      r.kg ? el('span', { class: 'sc-rt' }, r.src.replace(/^[^·]*· /, '')) : null),
+    el('div', { class: 'sc-ract' }, reset, copy, use));
 }
 
 export const scalesCount = () => SCALES.length;
