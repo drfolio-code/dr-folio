@@ -715,6 +715,10 @@ function fixDoc(c, d) {
       id: s(v.id, 20) || Math.random().toString(36).slice(2, 10), kind: PEND_KINDS.some((k) => k.id === v.kind) ? v.kind : 'other',
       text: s(v.text, 150), due: validDay(v.due) ? v.due : '', done: v.done === true, doneAt: Number(v.doneAt) || 0, result: s(v.result, 200), createdAt: Number(v.createdAt) || 0
     })) : [];
+    // v1.67.0: identificación cifrada (solo texto ilegible: nunca se descifra aquí)
+    const b64 = (v, n) => typeof v === 'string' && v.length <= n && /^[A-Za-z0-9+/=]+$/.test(v);
+    if ('idx' in x) x.idx = isObj(x.idx) && b64(x.idx.iv, 40) && b64(x.idx.ct, 8000) && (x.idx.k == null || (typeof x.idx.k === 'string' && x.idx.k.length <= 64))
+      ? { iv: x.idx.iv, ct: x.idx.ct, k: x.idx.k || '' } : null;
   }
   if (c === 'patientEntries') {
     const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');

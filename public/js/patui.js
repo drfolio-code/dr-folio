@@ -16,8 +16,8 @@ import {
   vitalText, vitalOf, fmtNum, patientLine, ageFrom, PHONE_KINDS, normPhone, phoneKind, fmtPhone, normCIA, localEmpty
 } from './patients.js';
 import {
-  supported as localSupported, hasVault, vaultKnown, vaultExists, isUnlocked, setupPin, unlock, lock, getLocal, putLocal, dropLocal,
-  pruneLocal, changePin, wipeAll, pinOk, onLocalChange, localCount
+  supported as cryptoOk, keyKnown, hasKey, isUnlocked, passOk, pinOk, pinReady, loadPin, createKey, unlockPass, unlockPin, setPin, forgetPin,
+  changePass, lock, sealIds, idsOf, openAll, idsCached, wipeKey, legacyCount, legacyRead, legacyWipe, onLocalChange
 } from './patlocal.js';
 import { copyText } from './snippets.js';
 
@@ -31,11 +31,11 @@ export function initPatients(c) {
 export { lock as lockPatientIds };
 
 export const RULE = 'Sin datos identificables en lo que se sincroniza (referencia, motivo, etiquetas, pendientes, evolución): nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos. El CIA/AR, la fecha de nacimiento y los teléfonos solo en «Identificación»: cifrados con un PIN y solo en este dispositivo (nunca se suben ni van en la copia de seguridad).';
-const LOCAL_TXT = 'Solo en este dispositivo · cifrado con PIN · no se sube ni va en la copia';
+const LOCAL_TXT = 'Cifrada de extremo a extremo con tu frase de acceso: la ves en todos tus dispositivos, pero en Firebase y en la copia de seguridad solo hay texto ilegible';
 const LS_OK = 'drfolio.patientsOk';
 
 // ---------- Datos ----------
-const loaded = () => !ctx.isPublic() && !!(store.loaded.patients && store.loaded.patientEntries);
+const loaded = () => !!(store.loaded.patients && store.loaded.patientEntries);
 const allPatients = () => [...store.patients.values()];
 const entriesOf = (pid) => [...store.patientEntries.values()].filter((e) => e.patientId === pid)
   .sort((a, b) => (a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : a.date < b.date ? 1 : -1));
@@ -109,7 +109,7 @@ export function clearPatients() {
 }
 export function patientsShown(id) {
   build();
-  if (!vaultKnown() && localSupported()) hasVault().then(() => patientsChanged());
+  if (!ctx.isPublic()) loadPin().then(() => patientsChanged());
   if ((id || null) !== V.id) { const sc = $('#pt-scroll'); if (sc) sc.scrollTop = 0; }
   V.id = id || null;
   renderPatients();
@@ -144,13 +144,6 @@ export function renderPatients() {
   if (!V.built) return;
   const p = V.id ? store.patients.get(V.id) : null;
   $('#patients').classList.toggle('in-kit', !!V.id);
-  if (ctx.isPublic()) {
-    setHead('Pacientes', []); setBar(null);
-    $('#pt-inner').replaceChildren(el('div', { class: 'kt-empty' }, el('p', { class: 'big' }, icon('lock')),
-      el('p', {}, 'Pacientes no está disponible en «Ordenador público».'),
-      el('p', { class: 'muted small' }, 'Así no queda nada de tus pacientes en ordenadores ajenos. Ábrelo desde tu móvil o tu ordenador.')));
-    return;
-  }
   if (!accepted()) { renderRule(); return; }
   if (!loaded()) { setHead('Pacientes', []); setBar(null); $('#pt-inner').replaceChildren(el('div', { class: 'list-empty' }, 'Cargando…')); return; }
   if (p) renderPatient(p);
@@ -236,7 +229,7 @@ function renderListOnly() {
   const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
   const t = today();
   // Buscando: en todos (también cerrados); si no, por filtro
-  const list = sortPatients(all.filter((p) => (words.length ? true : filterOk(p, V.filter, t)) && (!words.length || patientMatches(p, words, [...entriesOf(p.id), localSearchEntry(p.id)]))), t);
+  const list = sortPatients(all.filter((p) => (words.length ? true : filterOk(p, V.filter, t)) && (!words.length || patientMatches(p, words, [...entriesOf(p.id), localSearchEntry(p)]))), t);
   if (!list.length) { box.replaceChildren(el('div', { class: 'list-empty' }, words.length ? `Sin resultados para «${V.q.trim()}».` : 'Nada con este filtro.')); return; }
   box.replaceChildren(...list.map(patientRow));
 }
@@ -257,7 +250,7 @@ function patientRow(p) {
 function listMenu(anchor) {
   menu(anchor, [
     { icon: 'trash-2', label: 'Borrar cerrados antiguos…', onClick: () => purgeClosed() },
-    { icon: 'key-round', label: 'Identificación en este dispositivo…', onClick: () => manageLocal() },
+    { icon: 'key-round', label: 'Identificación cifrada (frase y PIN)…', onClick: () => manageLocal() },
     { icon: 'shield-check', label: 'Ver la regla de los datos', onClick: () => modal({ title: 'Sin datos identificables', body: el('p', {}, RULE), actions: [{ label: 'Entendido', primary: true }] }) }
   ]);
 }
@@ -283,7 +276,6 @@ async function purgeClosed() {
 }
 function deleteMany(ids) {
   const set = new Set(ids);
-  dropLocal(ids);
   const docs = [...ids.map((id) => ['patients', id]), ...[...store.patientEntries.values()].filter((e) => set.has(e.patientId)).map((e) => ['patientEntries', e.id])];
   for (let i = 0; i < docs.length; i += 400) {
     const b = writeBatch(db);
@@ -329,8 +321,8 @@ function renderPatient(p) {
     charts(entries),
     entries.length ? el('div', { class: 'pt-entries' }, ...entries.map((e) => entryCard(p, e)))
       : el('p', { class: 'muted small pt-none' }, 'Entradas por fecha: lo que ves, constantes (TA, FC, Sat O₂, glucemia, peso…) y cambios de tratamiento.'));
-  const loc = getLocal(p.id);
-  const age = ageFrom(loc?.dob);
+  const loc = idsOf(p);
+  const age = loc && !loc.error ? ageFrom(loc.dob) : null;
   if (age && age.y !== p.age) patch('patients', p.id, { age: age.y }); // la edad (sin la fecha) sí se sincroniza; sin updatedAt
   const ageTxt = age ? age.text : p.age !== null && p.age !== undefined && p.age !== '' ? `${p.age} años` : '';
   const sexName = SEXES.find((x) => x.id === p.sex)?.name || '';
@@ -418,9 +410,9 @@ function lastVitals(entries) {
   return parts.length ? `${parts.join(' · ')} — ${relDay(e.date)}` : '';
 }
 /** Texto local para el buscador (solo desbloqueado; nunca sale del dispositivo) */
-function localSearchEntry(pid) {
-  const r = getLocal(pid);
-  if (!r) return {};
+function localSearchEntry(p) {
+  const r = idsCached(p);
+  if (!r || r.error) return {};
   return { text: [r.cia, ...(r.phones || []).flatMap((x) => [x.num, x.num.replace(/^\+34/, ''), x.note])].filter(Boolean).join(' ') };
 }
 /** Resumen para el pase o un informe: sin CIA, fecha de nacimiento ni teléfonos */
@@ -442,148 +434,262 @@ function copySummary(p) {
   copyText(lines.join('\n')).then((ok) => toast(ok ? 'Resumen copiado ✓' : 'No se pudo copiar', ok ? 'ok' : 'error'));
 }
 
-// ---------- Identificación (solo en este dispositivo) ----------
-const pinInput = (label) => el('input', {
-  type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 8, autocomplete: 'off', class: 'pt-pin', 'aria-label': label, placeholder: '••••'
-});
-/** Pide el PIN (o lo crea si no hay). → true si queda desbloqueado. */
+// ---------- Identificación cifrada de extremo a extremo (v1.67.0, patlocal.js) ----------
+const secretInput = (label, { pin = false } = {}) => el('input', pin
+  ? { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 8, autocomplete: 'off', class: 'pt-pin', 'aria-label': label, placeholder: '••••••' }
+  : { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', class: 'pt-pass', 'aria-label': label, placeholder: 'p. ej. cuatro palabras que solo tú sabes' });
+const pinRow = (label, input) => el('label', { class: 'pt-pin-row' }, el('span', {}, label), input);
+const errP = () => el('p', { class: 'pt-pin-err', role: 'alert' });
+const closeTop = () => [...document.querySelectorAll('.modal-back')].pop()?.querySelector('.modal-head .icon-btn')?.click();
+const trusted = () => !ctx.isPublic();
+
+/** Desbloquea (o crea la frase la primera vez). → true si queda desbloqueado. */
 export async function ensureUnlocked() {
-  if (!localSupported()) { toast('Este navegador no permite guardar datos cifrados', 'error'); return false; }
+  if (!cryptoOk()) { toast('Este navegador no permite el cifrado', 'error'); return false; }
   if (isUnlocked()) return true;
-  if (!await hasVault()) {
-    const a = pinInput('PIN nuevo'), b = pinInput('Repite el PIN');
-    const err = el('p', { class: 'pt-pin-err', role: 'alert' });
-    const ok = await modal({
-      title: 'Crear PIN de este dispositivo', cls: 'pt-pinbox',
-      body: [
-        el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, 'El CIA/AR, la fecha de nacimiento y los teléfonos se guardan ', el('b', {}, 'cifrados y solo en este móvil u ordenador'), '. No se suben a internet ni van en la copia de seguridad: si pierdes el dispositivo o borras los datos del navegador, se pierden (el resto de la ficha, no).')),
-        el('label', { class: 'pt-pin-row' }, el('span', {}, 'PIN (4 a 8 cifras)'), a),
-        el('label', { class: 'pt-pin-row' }, el('span', {}, 'Repite el PIN'), b),
-        el('p', { class: 'muted small' }, 'Si olvidas el PIN no hay forma de recuperarlos: solo se pueden borrar.'),
-        err],
-      actions: [{ label: 'Cancelar' }, { label: 'Crear PIN', primary: true, value: true, onClick: async () => {
-        if (!pinOk(a.value)) { err.textContent = 'El PIN son de 4 a 8 cifras.'; a.focus(); return false; }
-        if (a.value !== b.value) { err.textContent = 'Los dos PIN no coinciden.'; b.focus(); b.select(); return false; }
-        try { await setupPin(a.value); } catch (e) { err.textContent = e.message; return false; }
-        return true;
-      } }]
-    });
-    return !!ok && isUnlocked();
+  if (!keyKnown()) { toast('Espera a que carguen los datos', 'error'); return false; }
+  if (!hasKey()) return createKeyUI();
+  await loadPin();
+  if (trusted() && pinReady()) {
+    const r = await pinUI();
+    if (r === 'pass') return passUI();
+    return r === true;
   }
-  const a = pinInput('PIN');
-  const err = el('p', { class: 'pt-pin-err', role: 'alert' });
+  return passUI();
+}
+async function afterUnlock() {
+  openAll(allPatients());
+  if (trusted() && await legacyCount()) migrateLegacy();
+}
+async function createKeyUI() {
+  const a = secretInput('Frase de acceso'), b = secretInput('Repite la frase');
+  const err = errP();
+  const ok = await modal({
+    title: 'Crear frase de acceso', cls: 'pt-pinbox',
+    body: [
+      el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, 'El CIA/AR, la fecha de nacimiento y los teléfonos se ', el('b', {}, 'cifran en tu dispositivo con esta frase'), ' antes de guardarse. Así los ves en todos tus dispositivos (también en el ordenador del centro), pero nadie más puede leerlos: ni Google ni quien tenga la copia de seguridad.')),
+      pinRow('Frase de acceso (12 caracteres o más)', a),
+      pinRow('Repite la frase', b),
+      el('p', { class: 'pt-warn small' }, icon('triangle-alert'), el('span', {}, el('b', {}, 'Apúntala en un lugar seguro.'), ' La frase no se guarda en ningún sitio: si la olvidas, la identificación no se puede recuperar (el resto de las fichas sí).')),
+      err],
+    actions: [{ label: 'Cancelar' }, { label: 'Crear', primary: true, value: true, onClick: async () => {
+      if (!passOk(a.value)) { err.textContent = 'Al menos 12 caracteres (mejor varias palabras).'; a.focus(); return false; }
+      if (a.value !== b.value) { err.textContent = 'Las dos frases no coinciden.'; b.focus(); return false; }
+      err.textContent = 'Cifrando…';
+      try { await createKey(a.value); } catch (e) { err.textContent = e.message; return false; }
+      return true;
+    } }]
+  });
+  if (!ok || !isUnlocked()) return false;
+  await afterUnlock();
+  if (trusted()) await offerPin();
+  return true;
+}
+async function passUI() {
+  const a = secretInput('Frase de acceso');
+  const err = errP();
   const ok = await modal({
     title: 'Desbloquear identificación', cls: 'pt-pinbox',
     body: [
-      el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, 'Escribe el PIN de este dispositivo para ver o cambiar el CIA/AR, la fecha de nacimiento y los teléfonos.')),
-      el('label', { class: 'pt-pin-row' }, el('span', {}, 'PIN'), a),
+      el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, 'Escribe tu frase de acceso para ver el CIA/AR, la fecha de nacimiento y los teléfonos.', ctx.isPublic() ? ' En este ordenador no se guarda nada: se olvida al cerrar sesión.' : '')),
+      pinRow('Frase de acceso', a),
       err,
-      el('button', { class: 'linklike small', type: 'button', onclick: () => forgotPin() }, '¿Has olvidado el PIN?')],
+      el('button', { class: 'linklike small', type: 'button', onclick: () => forgotPass() }, '¿Has olvidado la frase?')],
     actions: [{ label: 'Cancelar' }, { label: 'Desbloquear', primary: true, value: true, onClick: async () => {
+      err.textContent = 'Comprobando…';
       try {
-        if (await unlock(a.value)) { pruneDeleted(); return true; }
-        err.textContent = 'PIN incorrecto.';
+        if (await unlockPass(a.value)) return true;
+        err.textContent = 'Frase incorrecta.';
       } catch (e) { err.textContent = e.message; }
       a.value = ''; a.focus();
       return false;
     } }]
   });
-  return !!ok && isUnlocked();
+  if (!ok || !isUnlocked()) return false;
+  await afterUnlock();
+  if (trusted() && !pinReady()) await offerPin();
+  return true;
 }
-/** Quita los datos locales de pacientes borrados desde otro dispositivo */
-function pruneDeleted() {
-  if (loaded() && store.patients.size) pruneLocal(new Set(store.patients.keys()));
+/** → true (desbloqueado) · 'pass' (usar la frase) · false */
+async function pinUI() {
+  const a = secretInput('PIN', { pin: true });
+  const err = errP();
+  let usePass = false;
+  const ok = await modal({
+    title: 'Desbloquear identificación', cls: 'pt-pinbox',
+    body: [pinRow('PIN de este dispositivo', a), err,
+      el('button', { class: 'linklike small', type: 'button', onclick: () => { usePass = true; closeTop(); } }, 'Usar la frase de acceso')],
+    actions: [{ label: 'Cancelar' }, { label: 'Desbloquear', primary: true, value: true, onClick: async () => {
+      try {
+        if (await unlockPin(a.value)) return true;
+        err.textContent = 'PIN incorrecto.';
+      } catch (e) { err.textContent = e.message; usePass = true; setTimeout(closeTop, 1600); }
+      a.value = ''; a.focus();
+      return false;
+    } }]
+  });
+  if (usePass) return 'pass';
+  if (!ok || !isUnlocked()) return false;
+  await afterUnlock();
+  return true;
 }
-async function forgotPin() {
-  if (!await confirm('Olvidé el PIN', 'Sin el PIN no se pueden recuperar. Se borrarán el PIN y TODOS los CIA, fechas de nacimiento y teléfonos guardados en este dispositivo. El resto de las fichas no cambia.', { okLabel: 'Borrar todo', danger: true })) return;
-  await wipeAll();
-  document.querySelectorAll('.modal-back.has-pt-pinbox').forEach((m) => m.querySelector('.modal-head .icon-btn')?.click());
-  toast('Identificación borrada de este dispositivo', 'ok');
-}
-async function manageLocal() {
-  await hasVault();
-  const has = vaultExists();
-  modal({
-    title: 'Identificación en este dispositivo', cls: 'dsheet',
-    body: [
-      el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, LOCAL_TXT, '. En tus otros dispositivos la ficha sale sin estos datos.')),
-      el('p', {}, !has ? 'Todavía no hay PIN en este dispositivo.' : isUnlocked() ? `Desbloqueado · ${localCount()} paciente${localCount() === 1 ? '' : 's'} con datos.` : 'Bloqueado.'),
-      el('p', { class: 'muted small' }, 'Se bloquea sola a los 15 minutos sin usarla, al volver a la app tras un rato y al cerrar sesión.'),
-      el('div', { class: 'pt-local-acts' },
-        !has ? el('button', { class: 'btn primary', type: 'button', onclick: async () => { if (await ensureUnlocked()) closeTop(); } }, icon('key-round'), ' Crear PIN') : null,
-        has && !isUnlocked() ? el('button', { class: 'btn primary', type: 'button', onclick: async () => { if (await ensureUnlocked()) closeTop(); } }, icon('lock-open'), ' Desbloquear') : null,
-        has && isUnlocked() ? el('button', { class: 'btn', type: 'button', onclick: () => { lock(); closeTop(); toast('Bloqueado'); } }, icon('lock'), ' Bloquear') : null,
-        has ? el('button', { class: 'btn', type: 'button', onclick: () => changePinUI() }, icon('key-round'), ' Cambiar PIN') : null,
-        has ? el('button', { class: 'btn danger', type: 'button', onclick: async () => { await forgotPin(); closeTop(); } }, icon('trash-2'), ' Borrar todo de este dispositivo') : null)]
+async function offerPin() {
+  const a = secretInput('PIN', { pin: true }), b = secretInput('Repite el PIN', { pin: true });
+  const err = errP();
+  await modal({
+    title: 'PIN para este dispositivo', cls: 'pt-pinbox',
+    body: [el('p', {}, 'Opcional: para no escribir la frase cada vez en este móvil u ordenador. El PIN solo vale aquí; en otros dispositivos se pide la frase.'),
+      pinRow('PIN (6 a 8 cifras)', a), pinRow('Repite el PIN', b), err],
+    actions: [{ label: 'Ahora no' }, { label: 'Guardar PIN', primary: true, onClick: async () => {
+      if (!pinOk(a.value)) { err.textContent = 'El PIN son de 6 a 8 cifras.'; a.focus(); return false; }
+      if (a.value !== b.value) { err.textContent = 'Los dos PIN no coinciden.'; b.focus(); return false; }
+      try { await setPin(a.value); } catch (e) { err.textContent = e.message; return false; }
+      toast('PIN guardado en este dispositivo ✓', 'ok');
+      return true;
+    } }]
   });
 }
-const closeTop = () => [...document.querySelectorAll('.modal-back')].pop()?.querySelector('.modal-head .icon-btn')?.click();
-async function changePinUI() {
-  const a = pinInput('PIN actual'), b = pinInput('PIN nuevo'), c = pinInput('Repite el PIN nuevo');
-  const err = el('p', { class: 'pt-pin-err', role: 'alert' });
+async function forgotPass() {
+  if (!await confirm('Olvidé la frase de acceso', 'Sin la frase no se pueden descifrar. Se borrarán la frase y el CIA, la fecha de nacimiento y los teléfonos de TODOS los pacientes, en todos tus dispositivos. El resto de las fichas no cambia.', { okLabel: 'Borrar la identificación', danger: true })) return;
+  await wipeKey(allPatients());
+  document.querySelectorAll('.modal-back.has-pt-pinbox').forEach((m) => m.querySelector('.modal-head .icon-btn')?.click());
+  toast('Identificación borrada. Puedes crear una frase nueva.', 'ok');
+}
+/** Pasa lo guardado «solo en este dispositivo» (v1.65.0) a la identificación cifrada sincronizada */
+async function migrateLegacy() {
+  const n = await legacyCount();
+  if (!n || !isUnlocked()) return;
+  const a = secretInput('PIN antiguo', { pin: true });
+  a.maxLength = 8; a.placeholder = '••••';
+  const err = errP();
+  const ok = await modal({
+    title: 'Pasar la identificación guardada en este dispositivo', cls: 'pt-pinbox',
+    body: [el('p', {}, `En este dispositivo hay identificación de ${n} paciente${n === 1 ? '' : 's'} guardada con el PIN de antes. Escríbelo para pasarla al sistema nuevo (cifrado con tu frase y visible en todos tus dispositivos).`),
+      pinRow('PIN antiguo', a), err],
+    actions: [{ label: 'Ahora no' }, { label: 'Pasar', primary: true, value: true, onClick: async () => {
+      const m = await legacyRead(a.value);
+      if (!m) { err.textContent = 'PIN incorrecto.'; a.value = ''; a.focus(); return false; }
+      let done = 0;
+      for (const [pid, data] of m) {
+        const p = store.patients.get(pid);
+        if (!p || localEmpty(data)) continue;
+        const cur = idsCached(p);
+        const merged = cur && !cur.error ? { cia: cur.cia || data.cia, dob: cur.dob || data.dob, phones: [...(cur.phones || []), ...data.phones.filter((x) => !(cur.phones || []).some((y) => y.num === x.num))] } : data;
+        patch('patients', pid, { idx: await sealIds(pid, merged) });
+        done++;
+      }
+      await legacyWipe();
+      toast(`Identificación pasada: ${done} paciente${done === 1 ? '' : 's'} ✓`, 'ok');
+      return true;
+    } }]
+  });
+  return ok;
+}
+async function manageLocal() {
+  await loadPin();
+  const has = hasKey();
+  const legacy = trusted() ? await legacyCount() : 0;
+  const btn = (ic, label, fn, cls = '') => el('button', { class: `btn ${cls}`, type: 'button', onclick: fn }, icon(ic), ` ${label}`);
+  modal({
+    title: 'Identificación cifrada', cls: 'dsheet',
+    body: [
+      el('p', { class: 'pt-local-note' }, icon('lock'), el('span', {}, LOCAL_TXT, '.')),
+      el('p', {}, !has ? 'Todavía no has creado la frase de acceso.' : isUnlocked() ? 'Desbloqueada en este dispositivo.' : 'Bloqueada.'),
+      has && trusted() ? el('p', { class: 'muted small' }, pinReady() ? 'Este dispositivo tiene PIN.' : 'Este dispositivo no tiene PIN (se pide la frase).') : null,
+      legacy ? el('p', { class: 'pt-warn small' }, icon('triangle-alert'), el('span', {}, `Hay identificación antigua de ${legacy} paciente${legacy === 1 ? '' : 's'} solo en este dispositivo: desbloquea para pasarla.`)) : null,
+      el('p', { class: 'muted small' }, 'Se bloquea sola a los 15 minutos sin usarla, al volver a la app tras un rato y al cerrar sesión.'),
+      el('div', { class: 'pt-local-acts' },
+        !has ? btn('key-round', 'Crear frase de acceso', async () => { closeTop(); await ensureUnlocked(); }, 'primary') : null,
+        has && !isUnlocked() ? btn('lock-open', 'Desbloquear', async () => { closeTop(); await ensureUnlocked(); }, 'primary') : null,
+        has && isUnlocked() ? btn('lock', 'Bloquear', () => { lock(); closeTop(); toast('Bloqueada'); }) : null,
+        has && isUnlocked() && legacy ? btn('folder-input', 'Pasar la antigua', async () => { closeTop(); await migrateLegacy(); }) : null,
+        has && trusted() && isUnlocked() ? btn('key-round', pinReady() ? 'Cambiar PIN' : 'Crear PIN', async () => { closeTop(); await offerPin(); }) : null,
+        has && trusted() && pinReady() ? btn('x', 'Quitar PIN de este dispositivo', async () => { await forgetPin(); closeTop(); toast('PIN quitado'); }) : null,
+        has ? btn('key-round', 'Cambiar frase de acceso', () => changePassUI()) : null,
+        has ? btn('trash-2', 'Olvidé la frase: borrar la identificación', async () => { closeTop(); await forgotPass(); }, 'danger') : null)]
+  });
+}
+async function changePassUI() {
+  const a = secretInput('Frase actual'), b = secretInput('Frase nueva'), c = secretInput('Repite la nueva');
+  const err = errP();
   await modal({
-    title: 'Cambiar PIN', cls: 'pt-pinbox',
-    body: [el('label', { class: 'pt-pin-row' }, el('span', {}, 'PIN actual'), a), el('label', { class: 'pt-pin-row' }, el('span', {}, 'PIN nuevo'), b),
-      el('label', { class: 'pt-pin-row' }, el('span', {}, 'Repite el nuevo'), c), err],
+    title: 'Cambiar frase de acceso', cls: 'pt-pinbox',
+    body: [pinRow('Frase actual', a), pinRow('Frase nueva (12 caracteres o más)', b), pinRow('Repite la nueva', c),
+      el('p', { class: 'muted small' }, 'Los datos no cambian y los PIN de tus dispositivos siguen valiendo.'), err],
     actions: [{ label: 'Cancelar' }, { label: 'Cambiar', primary: true, onClick: async () => {
-      if (!pinOk(b.value)) { err.textContent = 'El PIN son de 4 a 8 cifras.'; return false; }
-      if (b.value !== c.value) { err.textContent = 'Los PIN nuevos no coinciden.'; return false; }
-      try { await changePin(a.value, b.value); } catch (e) { err.textContent = e.message; return false; }
-      toast('PIN cambiado ✓', 'ok');
+      if (!passOk(b.value)) { err.textContent = 'Al menos 12 caracteres.'; return false; }
+      if (b.value !== c.value) { err.textContent = 'Las frases nuevas no coinciden.'; return false; }
+      err.textContent = 'Cifrando…';
+      try { await changePass(a.value, b.value); } catch (e) { err.textContent = e.message; return false; }
+      toast('Frase cambiada ✓', 'ok');
       return true;
     } }]
   });
 }
 
 function identCard(p, loc) {
+  if (!cryptoOk() || !keyKnown()) return null;
   const head = (...extra) => [el('div', { class: 'pt-card-h pt-ident-top' }, icon('id-card'), el('b', {}, 'Identificación'), el('span', { class: 'spacer' }), ...extra),
-    el('div', { class: 'pt-local-badge', title: LOCAL_TXT }, icon(isUnlocked() ? 'lock-open' : 'lock'), isUnlocked() ? ' Solo en este dispositivo · desbloqueado' : ' Solo en este dispositivo · cifrado con PIN')];
-  const box = (...kids) => el('section', { class: 'pt-card pt-ident' }, ...kids);
-  if (!localSupported()) return null;
-  if (!vaultKnown()) return null;
-  if (!vaultExists()) {
-    return box(head(), el('p', { class: 'muted small pt-none' }, 'CIA/AR, fecha de nacimiento (con la edad calculada) y teléfonos. Cifrados con un PIN y guardados solo aquí: no se suben ni van en la copia.'),
-      el('button', { class: 'btn sm', type: 'button', onclick: async () => { if (await ensureUnlocked()) editPatient(p, { focusIdent: true }); } }, icon('key-round'), ' Añadir (crear PIN)'));
+    el('div', { class: 'pt-local-badge', title: LOCAL_TXT }, icon(isUnlocked() ? 'lock-open' : 'lock'), isUnlocked() ? ' Cifrada · desbloqueada' : ' Cifrada · solo tú puedes leerla')];
+  const box = (...kids) => el('section', { class: 'pt-card pt-ident' }, ...kids.flat());
+  if (!hasKey()) {
+    return box(head(), el('p', { class: 'muted small pt-none' }, 'CIA/AR, fecha de nacimiento (con la edad calculada) y teléfonos, cifrados con tu frase de acceso: los ves en todos tus dispositivos y nadie más puede leerlos.'),
+      el('button', { class: 'btn sm', type: 'button', onclick: async () => { if (await ensureUnlocked()) editPatient(p, { focusIdent: true }); } }, icon('key-round'), ' Añadir (crear frase de acceso)'));
   }
   if (!isUnlocked()) {
     return box(head(), el('button', { class: 'pt-locked', type: 'button', onclick: () => ensureUnlocked() },
-      icon('lock'), el('span', {}, el('b', {}, 'Datos protegidos'), el('span', { class: 'muted small' }, 'Toca para desbloquear con el PIN'))));
+      icon('lock'), el('span', {}, el('b', {}, p.idx ? 'Datos protegidos' : 'Sin datos o protegidos'), el('span', { class: 'muted small' }, 'Toca para desbloquear'))));
   }
   const lockBtn = el('button', { class: 'icon-btn', type: 'button', title: 'Bloquear', 'aria-label': 'Bloquear la identificación', onclick: () => lock() }, icon('lock'));
+  if (loc === undefined) return box(head(lockBtn), el('p', { class: 'muted small pt-none' }, 'Descifrando…'));
+  if (loc?.error) return box(head(lockBtn), el('p', { class: 'pt-warn small' }, icon('triangle-alert'), el('span', {}, 'No se puede descifrar (¿se cifró con otra frase que ya se borró?). Edítala para volver a guardarla.')),
+    el('button', { class: 'btn sm', type: 'button', onclick: () => editPatient(p, { focusIdent: true }) }, icon('pencil'), ' Editar'));
   if (localEmpty(loc)) {
-    return box(head(lockBtn), el('p', { class: 'muted small pt-none' }, 'Sin CIA, fecha de nacimiento ni teléfonos en este dispositivo.'),
+    return box(head(lockBtn), el('p', { class: 'muted small pt-none' }, 'Sin CIA, fecha de nacimiento ni teléfonos.'),
       el('button', { class: 'btn sm', type: 'button', onclick: () => editPatient(p, { focusIdent: true }) }, icon('plus'), ' Añadir'));
   }
   const copyBtn = (txt, what) => el('button', { class: 'icon-btn pt-id-copy', type: 'button', title: `Copiar ${what}`, 'aria-label': `Copiar ${what}`,
     onclick: () => copyText(txt).then((ok) => toast(ok ? `${what[0].toUpperCase()}${what.slice(1)} copiado ✓` : 'No se pudo copiar', ok ? 'ok' : 'error')) }, icon('copy'));
   const age = ageFrom(loc.dob);
   const [y, m, d] = (loc.dob || '').split('-');
+  const sexName = SEXES.find((x) => x.id === p.sex)?.name || '';
   return box(head(lockBtn, el('button', { class: 'icon-btn', type: 'button', title: 'Editar', 'aria-label': 'Editar la identificación', onclick: () => editPatient(p, { focusIdent: true }) }, icon('pencil'))),
     el('div', { class: 'pt-ids' },
-      loc.cia ? el('div', { class: 'pt-id' }, el('span', { class: 'pt-id-l' }, 'CIA / AR'), el('span', { class: 'pt-id-v mono' }, loc.cia), copyBtn(loc.cia, 'el CIA')) : null,
+      loc.cia ? el('div', { class: 'pt-id pt-id-cia' }, el('span', { class: 'pt-id-l' }, 'CIA / AR'), el('span', { class: 'pt-id-v mono' }, loc.cia), copyBtn(loc.cia, 'el CIA')) : null,
       loc.dob ? el('div', { class: 'pt-id' }, el('span', { class: 'pt-id-l' }, 'Nacimiento'),
-        el('span', { class: 'pt-id-v' }, `${d}/${m}/${y}`, age ? el('span', { class: 'pt-id-age' }, ` · ${age.text}`) : null)) : null,
+        el('span', { class: 'pt-id-v' }, `${d}/${m}/${y}`, age ? el('span', { class: 'pt-id-age' }, ` · ${age.text}`) : null, sexName ? el('span', { class: 'muted' }, ` · ${sexName}`) : null),
+        copyBtn(`${d}/${m}/${y}`, 'la fecha')) : null,
       ...(loc.phones || []).map((x) => el('div', { class: 'pt-id' },
         el('span', { class: 'pt-id-l' }, icon(x.kind === 'fijo' ? 'phone' : 'smartphone'), ` ${x.kind === 'fijo' ? 'Fijo' : 'Móvil'}`),
         el('a', { class: 'pt-id-v pt-tel', href: `tel:${x.num}` }, fmtPhone(x.num), x.note ? el('span', { class: 'muted' }, ` · ${x.note}`) : null),
         copyBtn(x.num, 'el teléfono')))));
 }
 
-/** Parte «Identificación» del editor. Devuelve { node, read() → datos | null si hay error, touched() } */
-function identEditor(pid) {
+/** Parte «Identificación» del editor. read() → null (no tocar) · false (error) · datos */
+function identEditor(p) {
   const wrap = el('div', { class: 'pt-ident-ed' });
-  let st = null; // { cia, dob, phones: [{kind, num, note, auto}] } mientras está desbloqueado
+  let st = null;
   const ageOut = el('span', { class: 'pt-id-age' });
+  const listeners = [];
+  const showAge = () => {
+    const a = ageFrom(st?.dob);
+    ageOut.textContent = st?.dob ? (a ? `= ${a.text}` : 'fecha no válida') : '';
+    ageOut.classList.toggle('bad', !!st?.dob && !a);
+    listeners.forEach((fn) => fn(a));
+  };
   const draw = () => {
-    if (!localSupported()) { wrap.replaceChildren(); return; }
-    const title = el('div', { class: 'pt-ident-h' }, icon('id-card'), el('b', {}, 'Identificación'), el('span', { class: 'pt-local-badge' }, icon('lock'), ' solo en este dispositivo · cifrado'));
-    if (!isUnlocked()) {
-      wrap.replaceChildren(title, el('p', { class: 'muted small' }, 'CIA/AR, fecha de nacimiento (calcula la edad) y teléfonos. No se suben ni van en la copia de seguridad.'),
-        el('button', { class: 'btn sm', type: 'button', onclick: async () => { if (await ensureUnlocked()) draw(); } }, icon(vaultExists() ? 'lock-open' : 'key-round'), vaultExists() ? ' Desbloquear con el PIN' : ' Añadir (crear PIN)'));
+    if (!cryptoOk() || !keyKnown()) { wrap.replaceChildren(); return; }
+    const title = el('div', { class: 'pt-ident-h' }, icon('id-card'), el('b', {}, 'Identificación'), el('span', { class: 'pt-local-badge' }, icon('lock'), ' cifrada con tu frase de acceso'));
+    const cur = p ? idsOf(p) : null;
+    if (!isUnlocked() || cur === undefined) {
+      wrap.replaceChildren(title, el('p', { class: 'muted small' }, 'CIA/AR, fecha de nacimiento (calcula la edad) y teléfonos. Solo tú puedes leerlos, en cualquiera de tus dispositivos.'),
+        isUnlocked() ? el('p', { class: 'muted small' }, 'Descifrando…') : el('button', { class: 'btn sm', type: 'button', onclick: async () => { if (await ensureUnlocked()) draw(); } },
+          icon(hasKey() ? 'lock-open' : 'key-round'), hasKey() ? ' Desbloquear' : ' Añadir (crear frase de acceso)'));
+      if (isUnlocked()) setTimeout(draw, 300);
       return;
     }
     if (!st) {
-      const r = (pid && getLocal(pid)) || { cia: '', dob: '', phones: [] };
+      const r = cur && !cur.error ? cur : { cia: '', dob: '', phones: [] };
       st = { cia: r.cia || '', dob: r.dob || '', phones: (r.phones || []).map((x) => ({ ...x })) };
     }
     const cia = el('input', { type: 'text', value: st.cia, maxlength: 24, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', class: 'mono', placeholder: 'p. ej. AR0123456789',
@@ -613,19 +719,11 @@ function identEditor(pid) {
       } }, icon('plus'), ' Teléfono')));
     showAge();
   };
-  const listeners = [];
-  const showAge = () => {
-    const a = ageFrom(st?.dob);
-    ageOut.textContent = st?.dob ? (a ? `= ${a.text}` : 'fecha no válida') : '';
-    ageOut.classList.toggle('bad', !!st?.dob && !a);
-    listeners.forEach((fn) => fn(a));
-  };
   draw();
   return {
     node: wrap,
     onAge: (fn) => listeners.push(fn),
     age: () => ageFrom(st?.dob),
-    /** null = no tocar (bloqueado) · false = error · objeto = guardar */
     read() {
       if (!st || !isUnlocked()) return null;
       if (st.dob && !ageFrom(st.dob)) { toast('La fecha de nacimiento no es válida', 'error'); return false; }
@@ -654,7 +752,7 @@ export function editPatient(p, { preset = null, focusIdent = false } = {}) {
   const refIn = el('input', { type: 'text', value: f.ref, maxlength: 80, autocomplete: 'off', placeholder: 'p. ej. Guardia 3/12 · box 4 · NAC' });
   const ageIn = el('input', { type: 'number', inputmode: 'numeric', min: 0, max: 120, value: f.age ?? '', placeholder: 'p. ej. 67', class: 'pt-age', 'aria-label': 'Edad en años' });
   const ageNote = el('span', { class: 'muted small' }, 'años');
-  const ident = identEditor(p?.id);
+  const ident = identEditor(p);
   const syncAge = (a) => {
     ageIn.disabled = !!a;
     if (a) ageIn.value = String(a.y);
@@ -686,12 +784,12 @@ export function editPatient(p, { preset = null, focusIdent = false } = {}) {
     const data = { ref: ref0.slice(0, 80), scope: f.scope, age, sex: f.sex, reason: reasonIn.value.trim().slice(0, 300), tags, reviewAt: validDay(dateIn.value) ? dateIn.value : '', updatedAt: now };
     if (isNew) {
       const id = newId('patients');
-      if (loc) saveLocal(id, loc);
       put('patients', id, { ...data, status: f.status, pend: [], closedAt: 0, createdAt: now });
+      if (loc) saveIds(id, loc);
       setTimeout(() => ctx.open(id), 30);
     } else {
       if (f.status !== p.status) { data.status = f.status; data.closedAt = f.status === 'closed' ? now : 0; }
-      if (loc) saveLocal(p.id, loc);
+      if (loc) saveIds(p.id, loc);
       patch('patients', p.id, data);
     }
     return true;
@@ -699,7 +797,7 @@ export function editPatient(p, { preset = null, focusIdent = false } = {}) {
   modal({
     title: isNew ? 'Nuevo paciente' : 'Datos del paciente', cls: 'dsheet pt-edit', autofocus: isNew,
     body: el('div', { class: 'rform' },
-      el('p', { class: 'pt-rule-mini' }, icon('shield-check'), el('span', {}, ' En la referencia, el motivo y las etiquetas: sin nombre, apellidos, CIA, NHC, DNI, teléfono, dirección ni fecha de nacimiento (el CIA, la fecha de nacimiento y los teléfonos van abajo, en «Identificación»).')),
+      el('p', { class: 'pt-rule-mini' }, icon('shield-check'), el('span', {}, ' En la referencia, el motivo y las etiquetas: sin nombre, apellidos, CIA, NHC, DNI, teléfono, dirección ni fecha de nacimiento (el CIA, la fecha de nacimiento y los teléfonos van abajo, en «Identificación», cifrados).')),
       row('Referencia', refIn),
       row('Ámbito', seg(SCOPES.map((s) => [s.id, s.name]), f.scope, (v) => { f.scope = v; }, 'Ámbito')),
       el('div', { class: 'pt-two' },
@@ -715,8 +813,9 @@ export function editPatient(p, { preset = null, focusIdent = false } = {}) {
   });
 }
 
-function saveLocal(id, loc) {
-  putLocal(id, loc).catch((e) => { console.warn(e); toast(`No se pudo guardar la identificación: ${e.message}`, 'error'); });
+function saveIds(id, loc) {
+  sealIds(id, loc).then((box) => patch('patients', id, { idx: box }))
+    .catch((e) => { console.warn(e); toast(`No se pudo guardar la identificación: ${e.message}`, 'error'); });
 }
 
 // ---------- Pendientes ----------
@@ -944,7 +1043,6 @@ function editEntry(p, e) {
 
 /** ＋ Crear → «Paciente» */
 export function createPatient() {
-  if (ctx.isPublic()) { toast('Pacientes no está disponible en «Ordenador público»', 'error'); return; }
   if (!accepted()) { ctx.open(null); return; }
   editPatient(null);
 }
