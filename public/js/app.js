@@ -16,7 +16,7 @@ import {
   onSnippetEditorChange, onSnippetSectionCopy, snippetImageOwner, isSnippetReading
 } from './snippets.js';
 import { snippetFileIds } from './snipbody.js';
-import { MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT } from './modules.js';
+import { MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesInOrder, hiddenModules, setModuleOrder, setModuleHidden, resetModules } from './modules.js';
 import { initViewport, initTitles, fitTitle, screenInfo, zoomable } from './viewport.js';
 import { initUpdates, checkForUpdate } from './update.js';
 import { openPdfViewer } from './pdfviewer.js';
@@ -957,7 +957,7 @@ const navBtn = (cls, item, soon) => el('button', {
 /** Construye la franja (tablet/PC) y la barra inferior (móvil) a partir de MODULES */
 function buildNav() {
   // Franja: Inicio, Buscar y todos los módulos (los «Próximamente» en gris)
-  const rail = [NAV_HOME, NAV_SEARCH, ...MODULES].map((m) => navBtn('rail-btn', m, m.status && m.status !== 'active'));
+  const rail = [NAV_HOME, NAV_SEARCH, ...modulesInOrder()].map((m) => navBtn('rail-btn', m, m.status && m.status !== 'active'));
   $('#rail-items').replaceChildren(...rail);
   // Arrastrar una nota o carpeta encima de «Notas»/«Prerredactados» la saca a la raíz
   rail.forEach((b) => { const T = TREES[b.dataset.nav]; if (T) dropTarget(b, null, T); });
@@ -966,7 +966,7 @@ function buildNav() {
 
 // ---------- Barra inferior (móvil, v1.19.0): Inicio · [sección fija] · ＋ Crear · Buscar · Más ----------
 const TAB_KEY = 'drfolio.tabFixed';
-const tabChoices = () => MODULES.filter((m) => m.tab && m.status === 'active');
+const tabChoices = () => modulesInOrder().filter((m) => m.tab && m.status === 'active');
 function tabFixed() {
   const v = localStorage.getItem(TAB_KEY);
   return (tabChoices().find((m) => m.id === v) || tabChoices().find((m) => m.id === TAB_DEFAULT) || tabChoices()[0]).id;
@@ -994,7 +994,7 @@ function openMoreSheet() {
     class: `more-tile ${active ? 'active' : ''}`, type: 'button', onclick: () => { close(); onClick(); }
   }, el('span', { class: 'more-ico' }, iconOr(ico), badge ? el('span', { class: 'nav-badge' }, badge > 99 ? '99+' : badge) : null),
   el('span', { class: 'more-lbl' }, label), sub ? el('span', { class: 'more-sub' }, sub) : null);
-  const mods = MODULES.filter((m) => m.status === 'active').map((m) => tile(m.icon, m.name, () => navTo(m), {
+  const mods = modulesInOrder().filter((m) => m.status === 'active').map((m) => tile(m.icon, m.name, () => navTo(m), {
     badge: m.count === 'chat' ? unread : 0, active: sec === m.id, sub: m.id === tabFixed() ? 'en la barra' : ''
   }));
   modal({
@@ -1002,7 +1002,44 @@ function openMoreSheet() {
     body: [el('div', { class: 'more-grid' }, ...mods),
       el('div', { class: 'more-grid more-grid-2' },
         tile('settings', 'Ajustes', () => openSettings()),
-        tile('sliders-horizontal', 'Personalizar barra', () => customizeTabbar()))],
+        tile('sliders-horizontal', 'Personalizar barra', () => customizeTabbar()),
+        tile('layout-grid', 'Ordenar módulos', () => openModuleOrder()))],
+    onOpen: (_b, c) => { close = c; }
+  });
+}
+
+/** v1.64.0: ordenar y ocultar módulos (Inicio, franja y «Más»). Por dispositivo. */
+function openModuleOrder() {
+  let close = () => {};
+  const box = el('div', { class: 'mod-order' });
+  const apply = () => { buildNav(); renderNav(); if (sectionOf() === 'home') renderHome(); draw(); };
+  function draw() {
+    const list = modulesInOrder({ all: true });
+    const hidden = new Set(hiddenModules());
+    box.replaceChildren(...list.map((m, i) => {
+      const vis = !hidden.has(m.id);
+      const move = (d) => { const ids = list.map((x) => x.id); const j = i + d; [ids[i], ids[j]] = [ids[j], ids[i]]; setModuleOrder(ids); apply(); };
+      return el('div', { class: `mod-row ${vis ? '' : 'off'}` },
+        el('span', { class: 'mod-row-ico' }, iconOr(m.icon)),
+        el('span', { class: 'mod-row-name' }, m.name),
+        el('label', { class: 'mod-row-vis', title: vis ? 'Ocultar' : 'Mostrar' },
+          el('input', { type: 'checkbox', checked: vis, onchange: (e) => {
+            const h = new Set(hiddenModules());
+            if (e.target.checked) h.delete(m.id); else {
+              if (list.length - h.size <= 1) { e.target.checked = true; toast('Deja al menos un módulo visible', 'error'); return; }
+              h.add(m.id);
+            }
+            setModuleHidden([...h]); apply();
+          } }), el('span', {}, 'Visible')),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Subir ${m.name}`, disabled: i === 0, onclick: () => move(-1) }, icon('chevron-up')),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Bajar ${m.name}`, disabled: i === list.length - 1, onclick: () => move(1) }, icon('chevron-down')));
+    }));
+  }
+  draw();
+  modal({
+    title: 'Ordenar módulos',
+    body: [el('p', { class: 'muted small' }, 'Orden de Inicio, de la franja lateral y de «Más». Los ocultos no salen en ningún sitio (sus datos se conservan). Se recuerda en este dispositivo.'), box],
+    actions: [{ label: 'Orden por defecto', onClick: () => { resetModules(); apply(); return false; } }, { label: 'Listo', primary: true }],
     onOpen: (_b, c) => { close = c; }
   });
 }
@@ -2416,7 +2453,7 @@ function renderHome() {
   const fecha = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
   $('#home-hello').textContent = `${saludo} · ${fecha}`;
   const counts = { notes: liveNotes().length, snippets: store.snippets.size, drugs: liveDrugs().length, chat: unreadCount(), scales: scalesCount(), kits: kitAlertCount(), patients: patientAlertCount() };
-  $('#home-modules').replaceChildren(...MODULES.map((m) => {
+  $('#home-modules').replaceChildren(...modulesInOrder().map((m) => {
     const soon = m.status !== 'active';
     const n = m.count ? counts[m.count] : null;
     return el('button', {
@@ -3162,6 +3199,8 @@ function openSettings() {
         el('select', { onchange: (e) => { localStorage.setItem('drfolio.noteMode', e.target.value); toast('Guardado', 'ok'); } },
           el('option', { value: 'read', selected: openMode() === 'read' }, '📖 Lectura'),
           el('option', { value: 'edit', selected: openMode() === 'edit' }, '✏️ Edición'))),
+      el('div', { class: 'settings-row' }, el('span', {}, 'Módulos', el('br'), el('span', { class: 'muted small' }, 'Orden en Inicio y cuáles se ven · solo en este dispositivo')),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => openModuleOrder() }, 'Ordenar…')),
       el('div', { class: 'settings-row' }, el('span', {}, 'Barra inferior del móvil', el('br'), el('span', { class: 'muted small' }, 'Sección fija entre Inicio y ＋ · solo en este dispositivo')),
         el('select', { onchange: (e) => { setTabFixed(e.target.value); toast('Guardado', 'ok'); } },
           tabChoices().map((m) => el('option', { value: m.id, selected: m.id === tabFixed() }, m.name)))),

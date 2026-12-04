@@ -501,6 +501,11 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 - **Notas y prerredactados**: sin el consejo final de los prerredactados (`.snip-hint`) ni «Añade citas, enlaces o PDFs…» (queda «Sin referencias.»). Fecha en una línea discreta (`setEditedMeta`/`editedLabel` en util.js): «Editado ahora / hace 5 min / hace 2 h / ayer / 12 nov»; `title` (ratón) = «Creado: … · Modificado: … · N palabras» (prerredactados: caracteres, campos, veces copiado); tocarla (o Intro) alterna la línea completa (`.ed-meta.open`).
 - Probado con Firebase simulado (Firestore en memoria + DOMPurify real) y Playwright: 39 comprobaciones (solapes en 5 tamaños × 2 letras × 2 perfiles, raíz/⋯/＋ Crear sin Chuletario ni plantilla, «Aa» los 4 modos + Deshacer/Rehacer en uno y varios párrafos, «Aa» dentro de «Más» en el móvil, fechas en nota y prerredactado).
 
+## Orden de los módulos (v1.64.0, modules.js)
+- Orden por defecto (`MODULES`; Inicio en 2 columnas): Notas · Prerredactados / Vademécum · Escalas / Maletín · Pacientes / Chat.
+- **Ordenar y ocultar** (Ajustes → «Módulos · Ordenar…» o Más → «Ordenar módulos», `openModuleOrder` en app.js): ↑/↓ y «Visible»; «Orden por defecto». Por dispositivo: `drfolio.modOrder` (ids) y `drfolio.modHidden`. `modulesInOrder({all})` lo usan Inicio, la franja, «Más» y las opciones de la barra inferior (un módulo oculto no puede ser la sección fija). Los nuevos módulos se añaden al final. Al menos uno visible.
+- **Maletín**: además de deslizar, botón «Apartados ▾» (`.kt-index-menu`) con la lista de todos los apartados (nº de elementos y avisos; tocar = ir y desplegar) y botón ▾ (`.kt-tab-menu`) delante de las pestañas con todos los maletines + «Nuevo maletín».
+
 ## Hoja de ruta
 1. ✅ Notas: carpetas/subcarpetas, etiquetas, editor enriquecido, imágenes, bibliografía con PDF, índice, enlaces entre notas, offline, modo lectura con copiar sección, copia de seguridad y restauración
 2. ✅ Prerredactados (plantillas para copiar, con campos rellenables y texto enriquecido)
