@@ -516,7 +516,9 @@ async function afterUnlock() {
 }
 /** Ventana de desbloqueo con todas las formas posibles */
 async function unlockUI() {
+  await loadPin();
   const bio = trusted() && bioReady(), pin = trusted() && pinReady();
+  const canBio = !bio && trusted() && await bioSupported().catch(() => false);
   let result = false;
   const err = errP();
   const pinIn = pin ? secretInput('PIN', { pin: true }) : null;
@@ -536,16 +538,20 @@ async function unlockUI() {
       bio ? big('scan-face', 'Face ID / huella', 'En este dispositivo', async () => {
         try { if (await bioUnlock()) { result = true; closeTop(); } } catch (e) { if (!e.cancelled) err.textContent = e.message; }
       }, 'primary') : null,
+      canBio ? big('scan-face', 'Activar Face ID en este dispositivo', 'No está activado aquí: entra una vez con el código de recuperación y queda activado', () => {
+        closeTop(); result = 'secret-bio';
+      }, 'primary') : null,
       pinBox,
-      big('smartphone', 'Aprobar desde el móvil', 'Abre Dr.Folio en tu móvil y aprueba con Face ID', async () => {
+      big('smartphone', 'Aprobar desde otro dispositivo', 'Abre Dr.Folio en el móvil donde tengas Face ID y aprueba', async () => {
         closeTop(); result = 'phone';
-      }, bio ? '' : 'primary'),
+      }, bio || canBio ? '' : 'primary'),
       big('key-round', `Usar el ${secretName()}`, usesRecovery() ? 'El que imprimiste al configurar' : null, () => { closeTop(); result = 'secret'; }),
       err],
     actions: [{ label: 'Cancelar' }]
   });
   if (result === 'phone') return phoneUI();
   if (result === 'secret') return secretUI();
+  if (result === 'secret-bio') return secretUI({ wantBio: true });
   if (result === true) { await afterUnlock(); return true; }
   return false;
 }
@@ -574,7 +580,7 @@ async function phoneUI() {
   return false;
 }
 /** Código de recuperación (o frase de acceso de v1.67.0) */
-async function secretUI() {
+async function secretUI({ wantBio = false } = {}) {
   const a = secretInput(secretName(), { code: usesRecovery() });
   const err = errP();
   const ok = await modal({
@@ -598,7 +604,7 @@ async function secretUI() {
   });
   if (!ok || !isUnlocked()) return false;
   await afterUnlock();
-  if (trusted() && !bioReady() && !pinReady()) await offerQuick();
+  if (trusted() && !bioReady() && (wantBio || !pinReady())) await offerQuick();
   if (!usesRecovery()) await recoveryUI({ upgrade: true });
   return true;
 }

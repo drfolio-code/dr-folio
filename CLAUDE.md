@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.74.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.74.1).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -632,3 +632,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Ficha**: cabecera `.pt-hero` (franja de color arriba, avatar grande, referencia grande, chips ámbito · edad corta «68 a»/«8 m» (`ageShort`) · sexo · estado con su color), motivo destacado, etiquetas, recuadro «Próximo» (`.pt-next`, icono + qué + chip; rojo/ámbar), últimas constantes. Apartados en tarjetas con marco, icono, número (`.pt-n`) y ＋. Pendientes: icono del tipo, texto, chip de fecha, casilla grande a la derecha; hechos apagados con el resultado en verde. Evolución: línea de tiempo (`.pt-timeline`, `.pt-tl-dot`), constantes en chips y gráficas plegadas en «Ver gráficas» (`details.pt-charts-d`, abierto se recuerda en `V.chartsOpen`).
 - Arreglo: la ficha pintaba «null» si no había tarjeta de identificación o el paciente estaba cerrado (`replaceChildren(null)`).
 - Probado con Firebase simulado (`vendor/libs.js` sustituido) + Playwright en 390×844, 320×640 (también letra al 130 %) y 1366×860, claro y oscuro: todos los tramos de edad y sexo, los 3 ámbitos y estados, atrasado, hoy y futuro; nada se sale.
+- **v1.74.1, Face ID que «desaparecía»**: `readPin` (patlocal.js) daba por perdidos Face ID y PIN para toda la sesión si iOS fallaba al abrir IndexedDB (pasa al volver del segundo plano). Ahora reintenta 3 veces y, si sigue fallando, lo vuelve a leer la próxima vez. En «Desbloquear identificación», en un dispositivo de confianza sin Face ID activado (y que lo admite) sale «Activar Face ID en este dispositivo» → código de recuperación → se ofrece activarlo (`secretUI({wantBio})`). «Aprobar desde el móvil» pasa a «Aprobar desde otro dispositivo».

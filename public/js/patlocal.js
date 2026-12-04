@@ -81,10 +81,16 @@ async function idbDo(stores, mode, fn) {
 const hasIDB = () => typeof indexedDB !== 'undefined';
 async function readPin() {
   if (pinRec === undefined || bioRec === undefined) {
-    try {
-      const [a, b] = hasIDB() ? await idbDo('meta', 'readonly', (s) => [s.get('pin'), s.get('bio')]) : [null, null];
-      pinRec = a?.result || null; bioRec = b?.result || null;
-    } catch (e) { console.warn(e); pinRec = null; bioRec = null; }
+    // v1.74.1: en iOS, al volver del segundo plano, abrir IndexedDB a veces falla una vez («connection lost»): se reintenta
+    // y, si sigue fallando, NO se da por perdido el Face ID/PIN (se vuelve a leer la próxima vez).
+    for (let i = 0; i < 3; i++) {
+      try {
+        const [a, b] = hasIDB() ? await idbDo('meta', 'readonly', (s) => [s.get('pin'), s.get('bio')]) : [null, null];
+        pinRec = a?.result || null; bioRec = b?.result || null;
+        break;
+      } catch (e) { console.warn(e); await new Promise((r) => setTimeout(r, 250 * (i + 1))); }
+    }
+    if (pinRec === undefined || bioRec === undefined) return null;
   }
   return pinRec;
 }
