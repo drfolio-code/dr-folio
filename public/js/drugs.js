@@ -74,11 +74,12 @@ let perfSel = {};        // v1.45.0: perfusión: { key (id de la pauta), pres, a
 let kgAuto = false;      // v1.48.0: el peso es el predeterminado del adulto (75 kg), no escrito
 let kgNoAuto = false;    // v1.48.0: se borró a mano: no se vuelve a poner 75 hasta abrir otra ficha
 let kgSrc = '';          // v1.48.0: de dónde sale el peso pediátrico («aproximado · Preescolar», «estimado por edad · 3 años»)
+let wMin = false;        // v1.57.0: recuadro del peso minimizado (pediatría) tras elegir el peso
 let pedPick = '';        // v1.48.0: opción abierta en pediatría: '' | 'est' | 'approx'
 export const ADULT_KG = 75;
 // Peso con hasta 2 decimales (las fórmulas de talla dan cuartos de kilo: 16,25)
 const kgFmt = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
-export function resetDrugCalc() { kg = 0; kgAuto = false; kgNoAuto = false; kgSrc = ''; pedPick = ''; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
+export function resetDrugCalc() { wMin = false; kg = 0; kgAuto = false; kgNoAuto = false; kgSrc = ''; pedPick = ''; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
 const isPed = (d) => profOf(d) === 'ped';
 const profExtra = () => (drugProfile() === 'ped' ? { profile: 'ped' } : {});
 export const currentDrug = () => curId;
@@ -1494,7 +1495,7 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
 function calcAction(a) {
   const d = store.drugs.get(curId);
   if (!d) return;
-  if (a === 'kg-clear') { kg = 0; kgAuto = false; kgSrc = ''; kgNoAuto = true; refreshCalc(d); renderScopes(); return; }
+  if (a === 'kg-clear') { wMin = false; kg = 0; kgAuto = false; kgSrc = ''; kgNoAuto = true; refreshCalc(d); renderScopes(); return; }
   const was = calcOpen;
   if (a === 'tab:ficha') calcOpen = false;
   else if (a === 'tab:dosis' || a === 'open') calcOpen = true;
@@ -1515,7 +1516,30 @@ function calcAction(a) {
     if (calcOpen && inp && !validKg(kg) && matchMedia('(pointer: fine)').matches) inp.focus();
   });
 }
-function refreshCalc(d) { renderCalc(d); renderRegs(); }
+function refreshCalc(d) {
+  const sc = $('#drug-scroll'), y = sc ? sc.scrollTop : 0;
+  renderCalc(d); renderRegs();
+  if (sc && sc.scrollTop !== y) sc.scrollTop = y; // v1.57.0: elegir una opción no mueve la pantalla
+}
+/** v1.57.0: cierra el teclado si se está escribiendo en la calculadora (si no, en iOS al tocar una opción
+ *  el teclado se cierra, la pantalla salta y el toque cae en otro sitio) */
+function dropCalcFocus() {
+  const a = document.activeElement;
+  if (a && a !== document.body && $('#drug-calc')?.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.blur();
+}
+/** v1.57.0: tras elegir el peso, el recuadro se minimiza y se deja a la vista el siguiente paso */
+function minimizeWeight(d) {
+  if (!isPed(d) || !validKg(kg)) return;
+  wMin = true;
+  dropCalcFocus();
+  refreshCalc(d);
+  requestAnimationFrame(() => {
+    const card = $('#drug-calc .dc-wcard'), sc = $('#drug-scroll');
+    if (!card || !sc) return;
+    const y = card.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 8;
+    if (y < sc.scrollTop) sc.scrollTop = Math.max(0, y);
+  });
+}
 /** v1.40.1 (pediátrico): Copiar una pauta por peso sin peso → abre la calculadora en esa indicación y pide el peso */
 function askWeight(key) {
   calcSel = { key };
@@ -1551,7 +1575,7 @@ function renderCalc(d) {
   if (!box.querySelector('.dc-weight')) {
     const inp = el('input', { type: 'text', inputmode: 'decimal', enterkeyhint: 'done', placeholder: '—', maxlength: 6, autocomplete: 'off', 'aria-label': 'Peso en kg' });
     inp.addEventListener('input', () => onWeight());
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { inp.blur(); const dd = store.drugs.get(curId); if (dd) minimizeWeight(dd); } });
     const step = (dlt) => { const v = Math.max(0, Math.round(((validKg(kg) ? kg : 0) + dlt) * 2) / 2); kg = validKg(v) ? v : 0; inp.value = kg ? kgFmt(kg) : ''; onWeight({ keep: true }); };
     box.replaceChildren(
       el('div', { class: 'dc-wcard' }, el('div', { class: 'wp-head' }), el('div', { class: 'dc-weight' },
@@ -1582,7 +1606,7 @@ function renderCalc(d) {
   const { r } = cur;
   const st = resolveCalc(d, cur, calcSel);
   const c = st.c;
-  const set = (k, v) => { calcSel[k] = v; if (k === 'pres') { delete calcSel.conc; delete calcSel.concU; } refreshCalc(d); };
+  const set = (k, v) => { dropCalcFocus(); calcSel[k] = v; if (k === 'pres') { delete calcSel.conc; delete calcSel.concU; } refreshCalc(d); };
   // Un paso = una fila: nº, nombre, lo elegido en pequeño y las opciones (chips si hay ≤ 4; si no, desplegable)
   const stepRow = (n, label, value, control, cls = '') => el('div', { class: `dc-step ${cls}` },
     el('div', { class: 'dc-sh' }, el('span', { class: 'dc-n' }, String(n)), el('span', { class: 'dc-lbl' }, label), value ? el('span', { class: 'dc-val' }, value) : null),
@@ -2065,7 +2089,8 @@ export function kgByHeight(cm, build = 'normal') {
 function setKg(v, src, d) {
   kg = validKg(v) ? v : 0; kgAuto = false; kgSrc = kg ? src : ''; // v1.52.1: la opción sigue elegida (el peso queda bloqueado)
   const inp = $('#drug-calc .dc-weight input'); if (inp) inp.value = kg ? kgFmt(kg) : '';
-  refreshCalc(d); renderScopes();
+  renderScopes();
+  if (kg && isPed(d)) minimizeWeight(d); else refreshCalc(d);
 }
 function renderWeightPick(d, anyKg) {
   const card = $('#drug-calc .dc-wcard');
@@ -2084,14 +2109,28 @@ function renderWeightPick(d, anyKg) {
   const wi = w?.querySelector('input');
   if (wi) { wi.readOnly = lock; if (lock && document.activeElement === wi) wi.blur(); }
   for (const b of w?.querySelectorAll('.w-step') || []) b.disabled = lock;
-  if (!ped) { head.replaceChildren(); box.replaceChildren(); delete box.dataset.mode; return; }
+  if (!ped) { head.replaceChildren(); box.replaceChildren(); delete box.dataset.mode; card.classList.remove('min'); return; }
+  // v1.57.0: con el peso elegido, el recuadro se queda en una línea («Peso 17,25 kg · por talla … · Cambiar»)
+  const min = wMin && validKg(kg);
+  card.classList.toggle('min', min);
+  let bar = card.querySelector('.wp-minbar');
+  if (!bar) { bar = el('div', { class: 'wp-minbar' }); card.prepend(bar); }
+  if (min) {
+    bar.replaceChildren(
+      el('span', { class: 'wp-mk' }, icon('check')),
+      el('span', { class: 'wp-mt' }, el('b', {}, `Peso ${kgFmt(kg)} kg`), kgSrc ? el('small', {}, kgSrc) : null),
+      el('button', { class: 'btn sm', type: 'button', 'aria-expanded': 'false', onclick: () => { wMin = false; renderWeightPick(d, anyKg); } }, icon('chevron-down'), ' Cambiar'));
+    return;
+  }
+  bar.replaceChildren();
   // v1.49.0: un solo recuadro: título + selector de 3 opciones + peso + panel de la opción
   const mode = pedPick || 'known';
   const seg = (k, ic, t) => el('button', { type: 'button', class: `wp-seg ${mode === k ? 'on' : ''}`, 'aria-pressed': String(mode === k),
     onclick: () => { pedPick = k === 'known' ? '' : k; renderWeightPick(d, anyKg); if (k === 'known') w.querySelector('input')?.focus(); } },
     icon(ic), el('span', {}, t));
   head.replaceChildren(
-    el('b', { class: 'wp-title' }, 'Peso del paciente'),
+    el('div', { class: 'wp-top' }, el('b', { class: 'wp-title' }, 'Peso del paciente'),
+      validKg(kg) ? el('button', { class: 'btn sm wp-hide', type: 'button', 'aria-expanded': 'true', onclick: () => minimizeWeight(d) }, icon('chevron-up'), ' Minimizar') : null),
     el('div', { class: 'wp-segs', role: 'group', 'aria-label': 'Cómo obtener el peso' },
       seg('known', 'pencil', 'Conocido'), seg('height', 'arrow-up', 'Por talla'), seg('est', 'calculator', 'Por edad'), seg('approx', 'list', 'Aproximado')));
   if (box.dataset.mode === mode && mode !== 'approx') return;
