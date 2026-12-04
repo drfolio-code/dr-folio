@@ -184,12 +184,6 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
 - Todo HTML pasa por `sanitize()` de `editor.js`. No usar `innerHTML` con datos sin sanear.
 - Datos de pacientes identificables: **nunca en claro** en Firebase ni en la copia. Única excepción (v1.67.0/v1.68.0, decisión de Adrián): CIA/AR, fecha de nacimiento y teléfonos, **cifrados en el dispositivo** (`patlocal.js`: Face ID, aprobación desde el móvil o código de recuperación) en `patients.idx`, y se borran al cerrar el paciente; en Firestore, la copia y el .zip solo hay texto cifrado. Nunca guardar la frase, la clave descifrada ni esos datos sin cifrar.
 
-### Iniciales e Identificación primero (v1.69.0)
-- **Editor del paciente**: arriba «Identificación» (cifrada); debajo «Datos clínicos · se sincronizan sin cifrar»: «Iniciales o referencia» (p. ej. «A.M.S. · box 4»; las iniciales pasan `findPII`), ámbito, edad, sexo, motivo, etiquetas, revisar el día y, solo al editar, el estado.
-- **Iniciales** (`initialsOf(ref)` en patients.js: «A.M.S.» → AMS, «AMS» → AMS, si no la primera letra de 2 palabras) en un círculo del color del ámbito (AP azul, Guardia naranja, 061 rojo) en la lista (`.pt-ini`) y en la ficha (`.pt-avatar`).
-- **Lista**: bajo la línea, lo próximo que toca si es un pendiente («Analítica: HbA1c…», en rojo si atrasado; `nextLine`, `nextDue` devuelve `what`/`icon`); el chip «N pendientes» solo si hay más.
-- **Ficha**: orden Datos · Identificación · Pendientes · Revisar el día · Evolución.
-
 ## Vademécum personal (v1.18.0)
 - Fichas propias (sin fuentes externas). **Mismo explorador** que Notas y Prerredactados: `TREES.drugs` (carpetas `drugFolders`, vista raíz `drugs`, carpeta `dfolder`, `extraActions`/`menuExtra` = «Añadir varios» e «Importar»). Accesos fijos: Favoritos, Recientes (`lastViewedAt`, máx. 1 escritura cada 10 min por ficha), A-Z (con letras y barra para saltar) y «Por revisar» si hay. Papelera propia (`dtrash`). Carpetas por nombre por defecto (`drfolio.drugFolderSort`). La lista va siempre A-Z (sin selector «Ordenar»).
 - **Ficha** (`#drug-wrap`): principio activo (`#drug-title`), nombres comerciales (chips), presentaciones (una por línea), pautas y «Mis notas». Lectura/edición de toda la ficha a la vez (`drfolio.noteMode`, A−/A+, Wake Lock). En el móvil la barra de formato solo aparece al escribir en «Mis notas» (`.notes-focus`).
@@ -610,3 +604,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Al cerrar un paciente se borra su identificación** (`idx: null`; «Deshacer» la devuelve). Los cerrados antes de esta versión se limpian solos (`purgeClosedIds`, con datos del servidor). La tarjeta dice «Se borró al cerrar el paciente».
 - Gestión (Pacientes ⋯ → «Identificación cifrada (Face ID, código)…»): estado (código, Face ID, PIN), activar/quitar Face ID y PIN, nuevo código de recuperación, bloquear, «He perdido el código» (`wipeKey`).
 - Probado con Firebase simulado (con sincronización entre pestañas) + Playwright y un autenticador virtual con PRF: móvil 390×844 + ordenador público 1366×860 a la vez (23 comprobaciones: configurar, código y su comprobación, Face ID, editor, nada legible en Firebase, Face ID al recargar, petición con el mismo código en los dos, aprobar y volver a bloquear, rechazar, código en el PC, cerrar borra y Deshacer) + paso de frase a código (7). **No probado en un iPhone real.**
+
+### Iniciales e Identificación primero (v1.69.0)
+- **Editor del paciente**: arriba «Identificación» (cifrada); debajo «Datos clínicos · se sincronizan sin cifrar»: «Iniciales o referencia» (p. ej. «A.M.S. · box 4»; las iniciales pasan `findPII`), ámbito, edad, sexo, motivo, etiquetas, revisar el día y, solo al editar, el estado.
+- **Iniciales** (`initialsOf(ref)` en patients.js: «A.M.S.» → AMS, «AMS» → AMS, si no la primera letra de 2 palabras) en un círculo del color del ámbito (AP azul, Guardia naranja, 061 rojo) en la lista (`.pt-ini`) y en la ficha (`.pt-avatar`).
+- **Lista**: bajo la línea, lo próximo que toca si es un pendiente («Analítica: HbA1c…», en rojo si atrasado; `nextLine`, `nextDue` devuelve `what`/`icon`); el chip «N pendientes» solo si hay más.
+- **Ficha**: orden Datos · Identificación · Pendientes · Revisar el día · Evolución.
