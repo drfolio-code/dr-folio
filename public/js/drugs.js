@@ -38,6 +38,8 @@ import {
   doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc, reportDose
 } from './drugped.js';
 import { formatBytes } from './util.js';
+import { buildNameIndex, findDrugMentions } from './druglinks.js';
+import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 
 const str = (x) => (x == null ? '' : String(x));
@@ -250,10 +252,88 @@ async function copyLine(text, btn = null) {
 
 // ====================== Selector (enlazar un fármaco desde una nota) ======================
 /** Buscador de fármacos (principio activo o nombre comercial). Resuelve con {id, name} o null. */
-export function pickDrug() {
+export function pickDrug(query = '') {
   const items = liveDrugs('all').sort(byName).map((d) => ({ id: d.id, label: `${d.name || 'Sin nombre'}${isPed(d) ? ' (pediátrico)' : ''}`, sub: [(d.brands || []).join(', '), drugPathText(d.folderId)].filter(Boolean).join(' · ') }));
-  return picker('Insertar fármaco', items, { placeholder: 'Principio activo o nombre comercial…', emptyText: 'No hay fármacos que coincidan (créalos en el Vademécum)' })
+  return picker(query ? 'Enlazar a fármaco' : 'Insertar fármaco', items, { query, placeholder: 'Principio activo o nombre comercial…', emptyText: 'No hay fármacos que coincidan (créalos en el Vademécum)' })
     .then((id) => (id ? { id, name: store.drugs.get(id)?.name || 'Fármaco' } : null));
+}
+
+// ---------- Ventanita de un fármaco enlazado o mencionado en una nota (v1.58.0) ----------
+const SHEET_MQ = '(max-width: 639px), (max-height: 520px) and (orientation: landscape) and (max-width: 1099px)';
+let popClose = null;
+export function closeDrugPopover() { popClose?.(); }
+/** Nombre, presentaciones, indicaciones con Copiar y «Abrir ficha». Popover junto al texto; hoja desde abajo en el móvil. */
+export function drugPopover(id, anchor, { onOpen } = {}) {
+  closeDrugPopover();
+  let d = store.drugs.get(id);
+  if (d?.trashed && d.mergedInto && store.drugs.get(d.mergedInto) && !store.drugs.get(d.mergedInto).trashed) d = store.drugs.get(d.mergedInto);
+  if (!d || d.trashed) { toast(store.loaded.drugs ? 'Ese fármaco ya no está en el Vademécum' : 'Cargando el Vademécum…', store.loaded.drugs ? 'error' : 'info'); return; }
+  const name = d.name || 'Sin nombre';
+  const brands = (d.brands || []).filter(Boolean);
+  const pres = (d.presentations || []).filter(Boolean);
+  const maxPres = 8;
+  const presRow = pres.length ? el('div', { class: 'dp-pres' }, ...pres.slice(0, maxPres).map((p) => {
+    const lb = presLabel(p, name, presBrandsOf(d, p));
+    return el('span', { class: 'chip dp-chip', title: p }, lb.main, lb.sub ? el('span', { class: 'pc-conc' }, ` · ${lb.sub}`) : null);
+  }), pres.length > maxPres ? el('span', { class: 'muted small' }, `+${pres.length - maxPres} más`) : null) : null;
+  const regRow = (r) => {
+    const sc = structuredCalc(r) ? normCalc(r.calc) : null;
+    const main = sc && str(r.text).trim() === calcText(sc) ? [calcAmountText(sc), calcFreqText(sc, { all: true }), sc.duration].filter(Boolean).join(' · ')
+      : str(r.text).trim() || [r.dose, r.freq, r.duration].map((x) => str(x).trim()).filter(Boolean).join(' · ') || calcDesc(normCalc(r.calc)) || str(r.route).trim();
+    const line = lineOf(name, r);
+    const tag = routeTag(regCat(r));
+    const note = str(r.note).trim();
+    return el('div', { class: 'dp-reg' },
+      el('div', { class: 'dp-reg-body' },
+        note ? el('div', { class: 'reg-note' }, note) : null,
+        el('div', { class: 'reg-main' }, tag ? rtTag(tag) : null, el('span', { class: 'reg-text' }, markMax(main || line)))),
+      el('button', { class: 'reg-copy mini', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`, onclick: (e) => copyLine(line, e.currentTarget) }, icon('copy')));
+  };
+  const groups = indGroups(d.regimens || []);
+  const regs = groups.length ? el('div', { class: 'dp-regs reading-regs' }, ...groups.map((g) => el('div', { class: 'dp-ind' },
+    g.title && !isGeneralInd(g.title) ? el('div', { class: 'dp-ind-t' }, g.title) : null,
+    ...catOrder(g.items).map(({ r }) => regRow(r))))) : el('p', { class: 'muted small' }, 'Sin indicaciones todavía.');
+  let close = () => {};
+  const openBtn = el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); onOpen?.(d.id); } }, icon('pill'), ' Abrir ficha');
+  const body = [
+    brands.length ? el('div', { class: 'dp-brands muted small' }, brands.join(' · ')) : null,
+    d.reviewed === false ? el('div', { class: 'dp-review small' }, icon('triangle-alert'), ' Pendiente de revisar') : null,
+    presRow, regs,
+    el('div', { class: 'dp-foot' }, openBtn)
+  ].filter(Boolean);
+  if (window.matchMedia(SHEET_MQ).matches || !anchor?.getBoundingClientRect) {
+    modal({ title: name, body: el('div', { class: 'drug-pop-body' }, ...body), actions: [], cls: 'dsheet drug-pop', autofocus: false,
+      onOpen: (_b, c) => { close = () => c(); popClose = close; } }).then(() => { popClose = null; });
+    return;
+  }
+  const box = el('div', { class: 'drug-popover', role: 'dialog', 'aria-label': name },
+    el('div', { class: 'dp-head' }, el('strong', { class: 'dp-name' }, name),
+      el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Cerrar', onclick: () => close() }, icon('x'))),
+    el('div', { class: 'drug-pop-body' }, ...body));
+  document.body.append(box);
+  const r = anchor.getBoundingClientRect();
+  const W = Math.min(400, window.innerWidth - 16);
+  box.style.width = `${W}px`;
+  const h = box.offsetHeight;
+  const below = window.innerHeight - r.bottom - 8;
+  const top = below >= Math.min(h, 320) || below > r.top ? r.bottom + 6 : Math.max(8, r.top - 6 - h);
+  box.style.top = `${Math.round(top)}px`;
+  box.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - W - 8)))}px`;
+  box.style.maxHeight = `${Math.round(Math.max(200, top > r.top ? window.innerHeight - top - 8 : r.top - 14))}px`;
+  const outside = (e) => { if (!box.contains(e.target) && e.target !== anchor) close(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const onScroll = (e) => { if (!box.contains(e.target)) close(); };
+  close = () => {
+    box.remove(); popClose = null;
+    document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', close);
+  };
+  popClose = close;
+  setTimeout(() => {
+    document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', onKey, true);
+    window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', close);
+  }, 0);
+  openBtn.focus({ preventScroll: true });
 }
 
 // ====================== Crear ======================
@@ -2247,13 +2327,56 @@ function pedFromAdult(id) {
   openDrug(nid, { push: true });
 }
 
-// ---------- Aparece en estas notas ----------
+// ---------- Fármacos mencionados en notas y prerredactados (v1.58.0) ----------
+/** Ajustes → «Detectar fármacos en notas» (drfolio.drugDetect = on|off, por defecto sí) */
+export const drugDetectOn = () => { try { return localStorage.getItem('drfolio.drugDetect') !== 'off'; } catch { return true; } };
+export function setDrugDetect(on) { try { localStorage.setItem('drfolio.drugDetect', on ? 'on' : 'off'); } catch { /* */ } }
+// Índice de nombres (principio activo + marcas) precalculado: se rehace solo si cambian las fichas o el perfil
+let nameIx = null, nameIxKey = '', ixVer = 0;
+export function drugNameIndex() {
+  if (!store.loaded.drugs) return null;
+  const k = `${ixVer}|${drugProfile()}|${store.drugs.size}`;
+  if (!nameIx || nameIxKey !== k) { nameIx = buildNameIndex([...store.drugs.values()], drugProfile()); nameIxKey = k; mentionCache.clear(); }
+  return nameIx;
+}
+/** Índice para el editor: null si el ajuste está apagado */
+export const detectIndex = () => (drugDetectOn() ? drugNameIndex() : null);
+const mentionCache = new Map(); // `n:ID` | `s:ID` → { k, ids:Set }
+function mentionIds(key, ver, text) {
+  const c = mentionCache.get(key);
+  if (c && c.k === ver) return c.ids;
+  const ids = new Set(findDrugMentions(text || '', drugNameIndex()).map((m) => m.id));
+  mentionCache.set(key, { k: ver, ids });
+  return ids;
+}
+
+// ---------- Aparece en estas notas y prerredactados ----------
 function renderBacklinks() {
   const id = curId;
-  const back = liveNotes().filter((n) => (Array.isArray(n.drugs) ? n.drugs.includes(id) : typeof n.html === 'string' && n.html.includes(`data-drug="${id}"`)))
-    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  $('#drug-backlinks').classList.toggle('hidden', !back.length);
-  $('#drug-backlink-list').replaceChildren(...back.map((n) => el('button', { class: 'chip', type: 'button', onclick: () => { saveSoon.flush(); ctx.openNote(n.id); } }, icon('notebook-text'), ` ${n.title || 'Sin título'}`)));
+  const auto = drugDetectOn() && !!drugNameIndex();
+  const linked = (html) => typeof html === 'string' && html.includes(`data-drug="${id}"`);
+  const notes = [];
+  for (const n of liveNotes()) {
+    const manual = Array.isArray(n.drugs) ? n.drugs.includes(id) : linked(n.html);
+    const b = auto && !manual ? bodyOf(n.id) : null;
+    const text = b ? b.text : n.text ?? n.preview;
+    const ment = !manual && auto && mentionIds(`n:${n.id}`, `${n.updatedAt}|${b ? 1 : 0}`, `${n.title || ''}\n${text || ''}`).has(id);
+    if (manual || ment) notes.push({ n, manual });
+  }
+  const snips = [];
+  for (const sn of store.snippets.values()) {
+    const manual = linked(sn.html);
+    const ment = !manual && auto && mentionIds(`s:${sn.id}`, `${sn.updatedAt}`, `${sn.title || ''}\n${sn.body || ''}`).has(id);
+    if (manual || ment) snips.push({ n: sn, manual });
+  }
+  const by = (a, b) => (b.manual - a.manual) || (b.n.updatedAt || 0) - (a.n.updatedAt || 0);
+  notes.sort(by); snips.sort(by);
+  const chip = (x, kind) => el('button', {
+    class: `chip ${x.manual ? '' : 'auto'}`, type: 'button', title: x.manual ? 'Enlazado' : 'Mencionado en el texto',
+    onclick: () => { saveSoon.flush(); if (kind === 'n') ctx.openNote(x.n.id); else ctx.openSnippet?.(x.n.id); }
+  }, icon(kind === 'n' ? 'notebook-text' : 'clipboard-list'), ` ${x.n.title || 'Sin título'}`);
+  $('#drug-backlinks').classList.toggle('hidden', !notes.length && !snips.length);
+  $('#drug-backlink-list').replaceChildren(...notes.map((x) => chip(x, 'n')), ...snips.map((x) => chip(x, 's')));
 }
 export function refreshDrugBacklinks() { if (curId) renderBacklinks(); }
 
@@ -2310,6 +2433,7 @@ export const drugImageOwner = () => curId;
 
 /** Cambios llegados de otro dispositivo (o de la importación) */
 export function onDrugsChange(changed) {
+  ixVer++; // el índice de nombres se rehace al pedirlo
   if (!curId) return;
   const d = store.drugs.get(curId);
   if (!d) { curId = null; reading = false; ctx.showPane('empty'); ctx.pushHash(true); return; }

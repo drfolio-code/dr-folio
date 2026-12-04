@@ -30,7 +30,8 @@ import { icon, iconOr } from './icons.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, openUnify, openPresAudit } from './drugs.js';
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, openUnify, openPresAudit,
+  drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect } from './drugs.js';
 import { mergeResources, resFileIds } from './drugres.js';
 import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName } from './drugreorg.js';
 import { liveTags, tagFilter, setTagFilter, toggleTagFilter, tagChip, manageTags, migrateDrugTags } from './drugtags.js';
@@ -102,7 +103,7 @@ const TREES = {
   },
   snippets: {
     id: 'snippets', col: 'snippetFolders', itemCol: 'snippets', map: () => store.snippetFolders,
-    root: 'snippets', folder: 'sfolder', views: ['sall', 'sfav', 'sused', 'srecent'],
+    root: 'snippets', folder: 'sfolder', views: ['sall', 'sfav', 'sused', 'srecent', 'stag'],
     rootHash: '#/snippets', rootName: 'Prerredactados', rootIcon: 'clipboard-list',
     one: 'prerredactado', many: 'prerredactados',
     items: () => allSnippets(),
@@ -202,7 +203,7 @@ const FULL_SECTIONS = ['home', 'search', 'chat'];
 /** Nuevo prerredactado en la carpeta abierta (o en Favoritos si estás ahí) */
 function newSnippetHere() {
   const v = S.view;
-  newSnippet({ folderId: v.type === 'sfolder' ? v.id : null, favorite: v.type === 'sfav' });
+  newSnippet({ folderId: v.type === 'sfolder' ? v.id : null, favorite: v.type === 'sfav', tags: v.type === 'stag' && store.tags.has(v.id) ? [v.id] : [] });
 }
 
 
@@ -275,6 +276,12 @@ function startApp(user) {
     toast(e.code === 'permission-denied' ? 'Sin permiso para guardar. Revisa las reglas de seguridad.' : `Error al guardar: ${e.message}`, 'error', 5000);
   });
 
+  const drugLinkOpts = {
+    pickDrug,
+    onDrugLink: (id, anchor) => drugPopover(id, anchor, { onOpen: (did) => openDrugInVademecum(did) }),
+    drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed,
+    drugIndex: detectIndex
+  };
   editor = createEditor({
     onChange: onEditorChange,
     onNoteLink: (id) => {
@@ -290,10 +297,9 @@ function startApp(user) {
     tabs: true,
     pickSnippet: pickSnippetText,
     onCopy: (text, btn) => copyOut(text, btn),
-    // Vademécum: ＋ → «Fármaco» inserta un enlace a su ficha (data-drug); se guarda en notes.drugs (datos ligeros)
-    pickDrug,
-    onDrugLink: (id) => openDrugInVademecum(id),
-    drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed
+    // Vademécum: ＋ → «Fármaco» (o «Enlazar a fármaco» al seleccionar) inserta un enlace a su ficha (data-drug); se guarda en notes.drugs.
+    // v1.58.0: tocar un fármaco (enlazado o reconocido en el texto) abre su ventanita; en lectura se marcan los mencionados.
+    ...drugLinkOpts
   });
 
   // Editor de prerredactados: el MISMO editor (createEditor) con sus propios elementos y la MISMA barra de formato
@@ -321,7 +327,8 @@ function startApp(user) {
     noteExists: (id) => store.notes.has(id) && !store.notes.get(id).trashed,
     onDropFiles: () => toast('En los prerredactados solo se pueden añadir imágenes', 'error'),
     pickSnippet: pickSnippetText,
-    onCopy: onSnippetSectionCopy
+    onCopy: onSnippetSectionCopy,
+    ...drugLinkOpts // v1.58.0: también en los prerredactados
   });
 
   // «Mis notas» de cada fármaco: el MISMO editor y la MISMA barra de formato
@@ -369,7 +376,8 @@ function startApp(user) {
     pushHash: (replace) => pushHash(replace),
     showList: () => showList(),
     showPane,
-    newFolder: (parentId) => newFolder(parentId, TREES.snippets)
+    newFolder: (parentId) => newFolder(parentId, TREES.snippets),
+    renderTags: (sn) => renderSnipTags(sn) // v1.58.0
   });
 
   initDrugs({
@@ -386,6 +394,7 @@ function startApp(user) {
     newFolder: (parentId) => newFolder(parentId, TREES.drugs),
     onProfile: () => onDrugProfile(false),
     openNote: (id) => openNote(id, { push: true }),
+    openSnippet: (id) => openSnippetFromSearch(id),
     openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }),
     openImage: (fileId, name) => openViewer({ fileId, name, kind: 'image', full: true }),
     dropFiles: (ids) => dropUnusedFiles(ids)
@@ -439,6 +448,7 @@ function startApp(user) {
 }
 
 // ---------- Datos entrantes ----------
+const remarkDrugsSoon = debounce(() => { editor?.remarkDrugs(); snipEditor?.remarkDrugs(); }, 400);
 const renderListSoon = debounce(() => renderList(), 60);
 const renderSidebarSoon = debounce(() => renderSidebar(), 60);
 
@@ -462,6 +472,7 @@ function onData(name, changed) {
     renderSidebarSoon();
     renderListSoon();
     if (S.noteId) renderNoteChrome();
+    if (name === 'tags' && currentSnippet()) renderSnipTags(store.snippets.get(currentSnippet()));
   } else if (name === 'files') {
     if (S.noteId) renderRefs();
     refreshChat();
@@ -479,6 +490,7 @@ function onData(name, changed) {
     renderSidebarSoon();
     if (isDrugView()) renderListSoon();
     if (S.noteId) editor.markLinks(); // enlaces a fármacos eliminados
+    remarkDrugsSoon(); // fármacos reconocidos en la nota o el prerredactado abiertos
   } else if (name === 'drugTags') {
     migrateDrugTags(); // v1.31.0: ámbito → etiquetas (idempotente, solo con datos del servidor)
     onDrugsChange(null);
@@ -676,17 +688,6 @@ function bindUi() {
   $('#btn-delete-forever').addEventListener('click', () => deleteForever(S.noteId));
   $('#btn-add-ref').addEventListener('click', () => editRef(null));
 
-  const tagInput = $('#tag-input');
-  tagInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTagToNote(tagInput.value); }
-    if (e.key === 'Backspace' && !tagInput.value) {
-      const n = store.notes.get(S.noteId);
-      if (n?.tags?.length) removeTagFromNote(n.tags[n.tags.length - 1]);
-    }
-  });
-  tagInput.addEventListener('change', () => { if (tagInput.value.trim()) addTagToNote(tagInput.value); });
-  tagInput.addEventListener('blur', () => { if (tagInput.value.trim()) addTagToNote(tagInput.value); });
-
   $('#file-pdf').addEventListener('change', (e) => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -793,8 +794,8 @@ function parseHash(hash) {
     view = { type: parts[0], id: null };
     if (parts[1] === 's') snipId = parts[2];
   }
-  else if (parts[0] === 'sfolder' && parts[1]) {
-    view = { type: 'sfolder', id: parts[1] };
+  else if ((parts[0] === 'sfolder' || parts[0] === 'stag') && parts[1]) {
+    view = { type: parts[0], id: parts[1] };
     if (parts[2] === 's') snipId = parts[3];
   }
   else if (parts[0] === 'notas') {
@@ -812,6 +813,7 @@ function parseHash(hash) {
 }
 function applyHash() {
   const { view, noteId, snipId, drugId } = parseHash(location.hash);
+  closeDrugPopover();
   if (view.type !== S.view.type || view.id !== S.view.id) {
     S.search = ''; $('#search').value = ''; S.searchAll = false;
     $('#note-list').scrollTop = 0; // cada carpeta empieza arriba
@@ -1227,7 +1229,6 @@ function renderAll() { renderSidebar(); renderList(); }
 function renderSidebar() {
   const live = liveNotes();
   const tags = [...store.tags.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  $('#tag-suggest').replaceChildren(...tags.map((t) => el('option', { value: t.name }))); // sugerencias del editor
   const sec = sectionOf();
   const T = TREES[sec];
   $('#app').dataset.side = T ? '1' : '0';
@@ -1308,6 +1309,22 @@ function renderSidebar() {
         el('span', { class: 'count' }, tagCount.get(t.id) || ''),
         el('button', { class: 'more', 'aria-label': 'Opciones de etiqueta', onclick: (e) => { e.stopPropagation(); tagMenu(e.currentTarget, t); } }, icon('ellipsis'))
       )) : el('div', { class: 'side-empty' }, 'Añade etiquetas desde una nota'))));
+  }
+  if (sec === 'snippets') { // v1.58.0: las mismas etiquetas que las notas
+    const cnt = new Map();
+    for (const x of allSnippets()) for (const t of x.tags || []) cnt.set(t, (cnt.get(t) || 0) + 1);
+    const used = tags.filter((t) => cnt.get(t.id));
+    body.push(el('div', { class: 'side-section' },
+      el('div', { class: 'side-title' }, el('span', {}, 'Etiquetas')),
+      el('div', { class: 'tag-list' }, used.length ? used.map((t) => el('div', {
+        class: `tag-item ${v.type === 'stag' && v.id === t.id ? 'active' : ''}`, role: 'button', tabindex: '0',
+        onclick: (e) => { if (!e.target.closest('.more')) setView({ type: 'stag', id: t.id }); }
+      },
+        el('span', { class: 'hash', style: t.color ? { color: t.color } : {} }, icon('tag')),
+        el('span', { class: 'lbl' }, t.name),
+        el('span', { class: 'count' }, cnt.get(t.id) || ''),
+        el('button', { class: 'more', 'aria-label': 'Opciones de etiqueta', onclick: (e) => { e.stopPropagation(); tagMenu(e.currentTarget, t); } }, icon('ellipsis'))
+      )) : el('div', { class: 'side-empty' }, 'Añade etiquetas desde un prerredactado'))));
   }
   if (sec === 'drugs') {
     const f = tagFilter();
@@ -1580,40 +1597,114 @@ function tagMenu(anchor, t) {
     } },
     '-',
     { icon: 'trash-2', label: 'Eliminar etiqueta', danger: true, onClick: async () => {
-      if (!await confirm('Eliminar etiqueta', `Se quitará «${t.name}» de todas las notas. Las notas no se borran.`, { okLabel: 'Eliminar', danger: true })) return;
+      if (!await confirm('Eliminar etiqueta', `Se quitará «${t.name}» de todas las notas y prerredactados. No se borra nada más.`, { okLabel: 'Eliminar', danger: true })) return;
       for (const n of store.notes.values()) {
         if ((n.tags || []).includes(t.id)) patch('notes', n.id, { tags: n.tags.filter((x) => x !== t.id) });
       }
+      for (const sn of store.snippets.values()) {
+        if ((sn.tags || []).includes(t.id)) patch('snippets', sn.id, { tags: sn.tags.filter((x) => x !== t.id) });
+      }
       remove('tags', t.id);
       if (S.view.type === 'tag' && S.view.id === t.id) setView({ type: 'all', id: null });
+      if (S.view.type === 'stag' && S.view.id === t.id) setView({ type: 'snippets', id: null });
     } }
   ]);
 }
 
-function addTagToNote(raw) {
-  const input = $('#tag-input');
-  input.value = '';
-  const n = store.notes.get(S.noteId);
-  if (!n || n.trashed) return;
-  const names = raw.split(',').map((s) => s.trim().replace(/^#/, '')).filter(Boolean);
-  const tags = [...(n.tags || [])];
-  for (const name of names) {
-    let t = tagByName(name);
-    if (!t) {
-      const id = newId('tags');
-      t = { id, name: name.slice(0, 60), color: null, createdAt: Date.now() };
-      store.tags.set(id, t); // visible al instante
-      put('tags', id, { name: t.name, color: null, createdAt: t.createdAt });
-    }
-    if (!tags.includes(t.id)) tags.push(t.id);
+// ---------- Etiquetas de notas y prerredactados (v1.58.0: la MISMA colección `tags` para los dos) ----------
+/** Id de la etiqueta con ese nombre (sin tildes/mayúsculas); la crea si no existe */
+function ensureTag(name) {
+  name = String(name || '').replace(/^#/, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) return null;
+  let t = tagByName(name);
+  if (!t) {
+    const id = newId('tags');
+    t = { id, name, color: null, createdAt: Date.now() };
+    store.tags.set(id, t); // visible al instante
+    put('tags', id, { name, color: null, createdAt: t.createdAt });
   }
+  return t.id;
+}
+const tagsSorted = () => [...store.tags.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+/** «＋ Etiqueta»: buscar una etiqueta o crearla escribiendo su nombre → id (o null) */
+function pickTagFor(current = []) {
+  const search = el('input', { type: 'search', placeholder: 'Busca o escribe una etiqueta nueva…', autocomplete: 'off', maxlength: 60, enterkeyhint: 'done' });
+  const list = el('div', { class: 'pick-list' });
+  let chosen = null, closeFn = () => {};
+  const pick = (id) => { chosen = id; closeFn(); };
+  const render = () => {
+    const raw = search.value.replace(/^#/, '').trim();
+    const q = norm(raw);
+    const free = tagsSorted().filter((t) => !current.includes(t.id) && (!q || norm(t.name).includes(q)));
+    const exact = q && [...store.tags.values()].some((t) => norm(t.name) === q);
+    list.replaceChildren(
+      ...free.slice(0, 200).map((t, i) => el('button', { type: 'button', class: `pick-item ${i === 0 ? 'kb' : ''}`, onclick: () => pick(t.id) },
+        el('span', { style: t.color ? { color: t.color } : {} }, icon('tag')), ` ${t.name}`)),
+      ...(raw && !exact ? [el('button', { type: 'button', class: `pick-item tag-new ${free.length ? '' : 'kb'}`, onclick: () => pick(ensureTag(raw)) }, icon('plus'), ` Crear «${raw}»`)] : []),
+      ...(!free.length && !raw ? [el('div', { class: 'list-empty' }, store.tags.size ? 'Ya tiene todas tus etiquetas.' : 'Escribe el nombre de la primera etiqueta (p. ej. Cardio).')] : []));
+  };
+  search.addEventListener('input', render);
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); list.querySelector('.pick-item.kb, .pick-item')?.click(); } });
+  render();
+  return modal({ title: 'Añadir etiqueta', body: [search, list], actions: [], onOpen: (_b, close) => { closeFn = () => close(); } }).then(() => chosen);
+}
+/** Chips de color + «＋ Etiqueta» bajo el título (notas y prerredactados; también en el móvil y en lectura) */
+function renderTagRow(box, ids = [], { onAdd, onRemove, onOpen, editable = true } = {}) {
+  const tags = (ids || []).map((id) => store.tags.get(id)).filter(Boolean);
+  box.replaceChildren(...tags.map((t) => el('span', { class: 'chip tag-chip', style: t.color ? { '--tc': t.color } : {} },
+    el('span', { role: 'button', tabindex: '0', class: 'tag-open', title: 'Ver todo lo que tiene esta etiqueta', onclick: () => onOpen?.(t.id) }, icon('tag'), ` ${t.name}`),
+    editable ? el('button', { class: 'x', type: 'button', title: `Quitar «${t.name}»`, 'aria-label': `Quitar ${t.name}`, onclick: () => onRemove?.(t.id) }, '×') : null)),
+  editable ? el('button', { class: 'chip tag-add', type: 'button', onclick: async () => { const id = await pickTagFor(ids || []); if (id) onAdd?.(id); } }, icon('plus'), ' Etiqueta') : null);
+}
+function addTagToNote(tagId) {
+  const n = store.notes.get(S.noteId);
+  if (!n || n.trashed || !tagId) return;
+  const tags = [...(n.tags || [])];
+  if (!tags.includes(tagId)) tags.push(tagId);
+  n.tags = tags;
   patch('notes', n.id, { tags, updatedAt: Date.now() });
+  renderNoteChrome();
 }
 
 function removeTagFromNote(tagId) {
   const n = store.notes.get(S.noteId);
   if (!n) return;
-  patch('notes', n.id, { tags: (n.tags || []).filter((t) => t !== tagId), updatedAt: Date.now() });
+  n.tags = (n.tags || []).filter((t) => t !== tagId);
+  patch('notes', n.id, { tags: n.tags, updatedAt: Date.now() });
+  renderNoteChrome();
+}
+/** Etiquetas del prerredactado abierto (mismas etiquetas que las notas) */
+function setSnippetTags(id, tags) {
+  const sn = store.snippets.get(id);
+  if (!sn) return;
+  sn.tags = tags;
+  patch('snippets', id, { tags, updatedAt: Date.now() });
+  renderSnipTags(sn);
+  renderSidebarSoon(); renderListSoon();
+}
+function renderSnipTags(sn) {
+  if (!sn) return;
+  renderTagRow($('#snip-tags'), sn.tags, {
+    onAdd: (id) => setSnippetTags(sn.id, [...new Set([...(sn.tags || []), id])]),
+    onRemove: (id) => setSnippetTags(sn.id, (sn.tags || []).filter((x) => x !== id)),
+    onOpen: (id) => { flushSnippet(); setView({ type: 'stag', id }); }
+  });
+}
+/** Filtro por etiqueta arriba de la lista (Notas y Prerredactados): Todas · #Cardio · … (solo las que se usan en ese árbol) */
+function tagBar(T) {
+  const isNotes = T.id === 'notes';
+  const cnt = new Map();
+  for (const x of isNotes ? liveNotes() : allSnippets()) for (const t of x.tags || []) cnt.set(t, (cnt.get(t) || 0) + 1);
+  const tags = tagsSorted().filter((t) => cnt.get(t.id));
+  if (!tags.length) return null;
+  const vt = isNotes ? 'tag' : 'stag';
+  const active = S.view.type === vt ? S.view.id : null;
+  return el('div', { class: 'scope-bar tag-bar ntag-bar', role: 'group', 'aria-label': 'Filtrar por etiqueta' },
+    el('button', { type: 'button', class: `find-chip ${active ? '' : 'on'}`, 'aria-pressed': String(!active), onclick: () => setView({ type: T.root, id: null }) }, 'Todas'),
+    ...tags.map((t) => el('button', {
+      type: 'button', class: `find-chip ntag ${active === t.id ? 'on' : ''}`, 'aria-pressed': String(active === t.id), style: t.color ? { '--tc': t.color } : {},
+      onclick: () => setView(active === t.id ? { type: T.root, id: null } : { type: vt, id: t.id })
+    }, el('span', { class: 'hash' }, icon('tag')), ` ${t.name} `, el('span', { class: 'n' }, String(cnt.get(t.id))))));
 }
 
 // ====================== Lista de notas ======================
@@ -1678,7 +1769,7 @@ function viewTitle() {
   if (v.type === 'dfolder') return store.drugFolders.get(v.id)?.name || 'Carpeta';
   if (v.type === 'folder') return store.folders.get(v.id)?.name || 'Carpeta';
   if (v.type === 'sfolder') return store.snippetFolders.get(v.id)?.name || 'Carpeta';
-  if (v.type === 'tag') return `#${store.tags.get(v.id)?.name || 'etiqueta'}`;
+  if (v.type === 'tag' || v.type === 'stag') return `#${store.tags.get(v.id)?.name || 'etiqueta'}`;
   return 'Todas las notas';
 }
 
@@ -1745,7 +1836,7 @@ function renderList() {
     return;
   }
   if (v.type === 'trash') { box.replaceChildren(lazyBlock('trash-list', notes, (n) => noteCard(n))); return; }
-  box.replaceChildren(el('div', { class: `fx ${S.layout === 'grid' ? 'grid' : ''}` }, notesBlock(notes)));
+  box.replaceChildren(el('div', { class: `fx ${S.layout === 'grid' ? 'grid' : ''}` }, v.type === 'tag' ? tagBar(TREES.notes) : null, notesBlock(notes)));
 }
 
 // ---------- Listas largas: se pintan por partes ----------
@@ -1792,16 +1883,17 @@ function renderSnippetView(box, T) {
     return;
   }
   if (v.type === T.root || v.type === T.folder) { renderExplorer(box, T); return; }
-  let list = snippetsForView(v.type);
+  let list = v.type === 'stag' ? sortSnippets(allSnippets().filter((s) => (s.tags || []).includes(v.id))) : snippetsForView(v.type);
   const q = norm(S.search.trim());
   if (q) list = list.filter((s) => snippetMatches(s, q.split(/\s+/)));
   if (!list.length) {
     box.replaceChildren(el('div', { class: 'list-empty' }, q ? 'No hay prerredactados que coincidan.'
       : v.type === 'sfav' ? 'Aún no tienes favoritos. Toca ☆ en un prerredactado para añadirlo.'
-        : v.type === 'sused' ? 'Todavía no has copiado ni insertado ningún prerredactado.' : 'Aún no hay prerredactados.'));
+        : v.type === 'sused' ? 'Todavía no has copiado ni insertado ningún prerredactado.'
+          : v.type === 'stag' ? 'Ningún prerredactado tiene esta etiqueta.' : 'Aún no hay prerredactados.'));
     return;
   }
-  box.replaceChildren(el('div', { class: `fx ${S.layout === 'grid' ? 'grid' : ''}` }, snippetsBlock(list, { showPath: true })));
+  box.replaceChildren(el('div', { class: `fx ${S.layout === 'grid' ? 'grid' : ''}` }, v.type === 'stag' ? tagBar(T) : null, snippetsBlock(list, { showPath: true })));
 }
 
 /** Vademécum: explorador de carpetas o una vista fija (A-Z, Favoritos, Recientes, Por revisar, Papelera) */
@@ -1999,6 +2091,7 @@ function renderExplorer(box, T) {
   if (q) { renderExplorerSearch(wrap, folderId, q.split(/\s+/), totals, T); box.replaceChildren(wrap); return; }
 
   if (!folderId) {
+    if (T.id === 'notes' || T.id === 'snippets') { const tb = tagBar(T); if (tb) wrap.append(tb); } // v1.58.0
     const tiles = T.shortcuts();
     wrap.append(el('div', { class: `fx-short n${tiles.length}` }, tiles.map(([ico, label, count, type]) =>
       el('button', { class: 'fx-tile', type: 'button', onclick: () => setView({ type, id: null }) },
@@ -2363,10 +2456,7 @@ function renderNoteChrome() {
   const path = n.folderId ? folderPath(n.folderId) : [];
   $('#ed-folder').replaceChildren(icon('folder'), ` ${path.length ? path.map((f) => f.name).join(' › ') : 'Sin carpeta'}`);
 
-  $('#tag-chips').replaceChildren(...(n.tags || []).map((tid) => store.tags.get(tid)).filter(Boolean).map((t) =>
-    el('span', { class: 'chip', style: t.color ? { color: t.color } : {} },
-      el('span', { role: 'button', style: { cursor: 'pointer' }, onclick: () => setView({ type: 'tag', id: t.id }) }, `#${t.name}`),
-      el('button', { class: 'x', type: 'button', 'aria-label': `Quitar ${t.name}`, onclick: () => removeTagFromNote(t.id) }, '×'))));
+  renderTagRow($('#tag-chips'), n.tags, { editable: !trashed, onAdd: addTagToNote, onRemove: removeTagFromNote, onOpen: (id) => setView({ type: 'tag', id }) }); // v1.58.0
 
   renderRefs();
   renderBacklinks();
@@ -2942,6 +3032,11 @@ function openSettings() {
         el('select', { onchange: (e) => { localStorage.setItem('drfolio.autoToc', e.target.value); if (S.noteId) renderToc(); toast('Guardado', 'ok'); } },
           el('option', { value: 'off', selected: !autoToc() }, 'No'),
           el('option', { value: 'on', selected: autoToc() }, 'Sí'))),
+      el('div', { class: 'settings-row' }, el('span', {}, 'Detectar fármacos en notas',
+        el('br'), el('span', { class: 'muted small' }, 'En lectura, los fármacos del Vademécum se marcan y se pueden tocar · también en prerredactados')),
+        el('select', { 'aria-label': 'Detectar fármacos en notas', onchange: (e) => { setDrugDetect(e.target.value === 'on'); editor.remarkDrugs(); snipEditor.remarkDrugs(); refreshDrugBacklinks(); toast('Guardado', 'ok'); } },
+          el('option', { value: 'on', selected: drugDetectOn() }, 'Sí'),
+          el('option', { value: 'off', selected: !drugDetectOn() }, 'No'))),
       el('div', { class: 'settings-row' }, el('span', {}, 'Pantalla encendida al leer una nota',
         el('br'), el('span', { class: 'muted small' }, 'wakeLock' in navigator ? 'Solo en este dispositivo' : 'Este navegador no lo permite')),
         el('select', { disabled: !('wakeLock' in navigator), onchange: (e) => { localStorage.setItem('drfolio.wakeLock', e.target.value); updateWakeLock(); toast('Guardado', 'ok'); } },

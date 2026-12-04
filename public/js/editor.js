@@ -4,6 +4,8 @@ import { DOMPurify } from '../vendor/libs.js';
 import { $, $$, el, htmlToText, nodesToPlain } from './util.js';
 import { modal, colorPicker, prompt, toast, menu } from './ui.js';
 import { FIELD_RE } from './snipbody.js';
+import { markDrugMentions, unmarkDrugMentions } from './druglinks.js';
+import { icon } from './icons.js';
 
 // ---------------- Limpieza de HTML ----------------
 const ALLOWED_TAGS = ['p', 'div', 'br', 'span', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'mark', 'sub', 'sup',
@@ -222,7 +224,8 @@ export function createEditor(opts) {
   // opts: { onChange(), onNoteLink(id), onImage(fileId), pickNote() → Promise<{id,title}>,
   //         uploadImages(files) → Promise<[{id,url}]>, resolveImage(id) → Promise<url>,
   //         noteExists(id) → bool, onCopy(text, btn), pickSnippet() → Promise<{html, text}|string>,
-  //         pickDrug() → Promise<{id,name}> (Vademécum), onDrugLink(id), drugExists(id) → bool,
+  //         pickDrug(query) → Promise<{id,name}> (Vademécum), onDrugLink(id, elemento) (ventanita del fármaco), drugExists(id) → bool,
+//         drugIndex() → índice de nombres (druglinks.js) o null: marca los fármacos mencionados en lectura (v1.58.0),
   //         els: elementos propios (para tener varios editores: notas y prerredactados),
   //         markFields: resalta {campo} en lectura, tabs: el tabulador escribe una tabulación }
   const E = opts.els || {};
@@ -319,7 +322,7 @@ export function createEditor(opts) {
         { icon: 'table', label: 'Tabla', run: () => runAct('table', b) },
         { icon: 'link', label: 'Enlace web', run: () => runAct('link', b) },
         { icon: 'notebook-text', label: 'Enlace a una nota', run: () => runAct('notelink', b) },
-        opts.pickDrug ? { icon: 'pill', label: 'Fármaco (Vademécum)', run: () => runAct('druglink', b) } : null,
+        opts.pickDrug ? { icon: 'pill', label: 'Fármaco', run: () => runAct('druglink', b) } : null,
         { icon: 'table-of-contents', label: 'Índice', run: () => runAct('tocblock', b) },
         { icon: 'clipboard-list', label: 'Prerredactado', run: () => runAct('snippet', b) },
         opts.fields ? { icon: 'braces', label: 'Campo a rellenar {…}', run: () => runAct('field', b) } : null,
@@ -503,7 +506,7 @@ export function createEditor(opts) {
     updateTableTools();
   }
   document.addEventListener('selectionchange', () => {
-    if (document.activeElement === content) { updateToolbar(); saveRange(); }
+    if (document.activeElement === content) { updateToolbar(); saveRange(); selCheck(); }
   });
 
   // ---------- Listas de tareas ----------
@@ -649,13 +652,37 @@ export function createEditor(opts) {
   }
 
   /** Enlace a la ficha de un fármaco del Vademécum (como los enlaces entre notas) */
-  async function insertDrugLink() {
+  // v1.58.0: con texto seleccionado, ese texto pasa a ser el enlace (y se busca por él)
+  async function insertDrugLink(range = savedRange) {
     if (!opts.pickDrug) return;
-    const target = await opts.pickDrug();
+    const r = range && !range.collapsed && inContent(range.commonAncestorContainer) ? range.cloneRange() : null;
+    const selText = r ? r.toString().replace(/\s+/g, ' ').trim() : '';
+    const target = await opts.pickDrug(selText.slice(0, 60));
     if (!target) return;
+    if (r) savedRange = r;
     restoreRange();
-    exec('insertHTML', `<a href="#farmaco/${escapeAttr(target.id)}" data-drug="${escapeAttr(target.id)}" class="drug-link">${escapeHtml(target.name || 'Fármaco')}</a>&nbsp;`);
+    const attrs = `href="#farmaco/${escapeAttr(target.id)}" data-drug="${escapeAttr(target.id)}" class="drug-link"`;
+    if (selText) exec('insertHTML', `<a ${attrs}>${escapeHtml(selText)}</a>`);
+    else exec('insertHTML', `<a ${attrs}>${escapeHtml(target.name || 'Fármaco')}</a>&nbsp;`);
     changed();
+  }
+  // Al seleccionar una palabra (editando): botón «Enlazar a fármaco» bajo la selección
+  let selBubble = null;
+  const selCheck = (() => { let t; return () => { clearTimeout(t); t = setTimeout(checkSelBubble, 280); }; })();
+  function checkSelBubble() {
+    if (!opts.pickDrug || readOnly) return;
+    const s = window.getSelection();
+    const r = s.rangeCount ? s.getRangeAt(0) : null;
+    const txt = r && !r.collapsed && inContent(r.commonAncestorContainer) ? r.toString().trim() : '';
+    const inLink = r && (r.startContainer.parentElement?.closest('a') || r.endContainer.parentElement?.closest('a'));
+    if (!txt || txt.length < 3 || txt.length > 60 || /\n/.test(txt) || inLink) {
+      if (selBubble) { selBubble = null; hideBubble(); }
+      return;
+    }
+    selBubble = r.cloneRange();
+    const rng = selBubble;
+    showBubble({ getBoundingClientRect: () => rng.getBoundingClientRect() }, [{ label: 'Enlazar a fármaco', icon: 'pill', onClick: () => insertDrugLink(rng) }]);
+    bubble.classList.add('sel-bubble');
   }
 
   async function insertSnippet() {
@@ -681,11 +708,12 @@ export function createEditor(opts) {
 
   // ---------- Burbuja (enlaces e imágenes) ----------
   function showBubble(target, buttons) {
+    bubble.classList.remove('sel-bubble');
     bubble.replaceChildren(...buttons.map((b) => el('button', {
       type: 'button', class: b.danger ? 'danger' : '',
       onmousedown: (e) => e.preventDefault(),
-      onclick: () => { hideBubble(); b.onClick(); }
-    }, b.label)));
+      onclick: () => { selBubble = null; hideBubble(); b.onClick(); }
+    }, b.icon ? icon(b.icon) : null, b.icon ? ' ' : '', b.label)));
     bubble.classList.remove('hidden');
     const r = target.getBoundingClientRect();
     const br = editorBox.getBoundingClientRect();
@@ -700,6 +728,9 @@ export function createEditor(opts) {
 
   content.addEventListener('click', (e) => {
     hideBubble();
+    // v1.58.0: fármaco reconocido en el texto (solo lectura) → ventanita del fármaco
+    const auto = e.target.closest('span.drug-auto');
+    if (auto && inContent(auto)) { e.preventDefault(); opts.onDrugLink?.(auto.dataset.autoDrug, auto); return; }
     // Modo lectura: «📋 Copiar sección»
     const cp = e.target.closest('.sec-copy');
     if (cp && inContent(cp)) {
@@ -759,9 +790,9 @@ export function createEditor(opts) {
       const noteId = a.dataset.note;
       const drugId = a.dataset.drug;
       if (drugId) {
-        if (readOnly || e.metaKey || e.ctrlKey || !opts.onDrugLink) { opts.onDrugLink?.(drugId); return; }
+        if (readOnly || e.metaKey || e.ctrlKey || !opts.onDrugLink) { opts.onDrugLink?.(drugId, a); return; }
         showBubble(a, [
-          { label: '💊 Abrir ficha', onClick: () => opts.onDrugLink(drugId) },
+          { label: 'Ver fármaco', icon: 'pill', onClick: () => opts.onDrugLink(drugId, a) },
           { label: 'Quitar enlace', onClick: () => { unwrap(a); changed(); } }
         ]);
       } else if (noteId) {
@@ -1076,6 +1107,19 @@ export function createEditor(opts) {
     }
   }
 
+  // v1.58.0: fármacos mencionados en el texto (solo en lectura; nunca se guardan)
+  function markDrugs() {
+    if (!opts.drugIndex) return;
+    unmarkDrugMentions(content);
+    if (!readOnly) return;
+    const ix = opts.drugIndex();
+    if (ix) markDrugMentions(content, ix);
+  }
+  content.addEventListener('keydown', (e) => {
+    const sp = e.target.closest?.('span.drug-auto');
+    if (sp && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); opts.onDrugLink?.(sp.dataset.autoDrug, sp); }
+  });
+
   // Botón flotante «↑ Índice» para volver tras saltar a una sección
   let lastTocBlock = null;
   const tocBack = el('button', { type: 'button', class: 'toc-back hidden', onclick: () => {
@@ -1103,6 +1147,7 @@ export function createEditor(opts) {
       applyFolds();
       updateCopyButtons();
       markFields();
+      markDrugs();
       this.resolveImages();
       this.markLinks();
     },
@@ -1123,7 +1168,7 @@ export function createEditor(opts) {
     getContent() {
       const clone = content.cloneNode(true);
       clone.querySelectorAll('.sec-copy').forEach((b) => b.remove());
-      clone.querySelectorAll('span.fld').forEach((sp) => sp.replaceWith(...sp.childNodes));
+      clone.querySelectorAll('span.fld, span.drug-auto').forEach((sp) => sp.replaceWith(...sp.childNodes));
       clone.querySelectorAll('img[data-file]').forEach((i) => i.removeAttribute('src'));
       clone.querySelectorAll('.selected,.loading,.flash,.broken,.fold-hidden,.foldable').forEach((n) => n.classList.remove('selected', 'loading', 'flash', 'broken', 'fold-hidden', 'foldable'));
       clone.querySelectorAll('.note-toc').forEach((n) => { n.replaceChildren(); n.removeAttribute('contenteditable'); n.classList.remove('toc-closed'); });
@@ -1178,7 +1223,10 @@ export function createEditor(opts) {
       refreshTocBlocks();
       updateCopyButtons();
       markFields();
+      markDrugs();
     },
+    /** Vuelve a marcar los fármacos (cambió el Vademécum o el ajuste) */
+    remarkDrugs() { markDrugs(); },
     focus() { content.focus(); },
     isFocused() { return document.activeElement === content || content.contains(document.activeElement); },
     hideFloating() { hideBubble(); tableTools.classList.add('hidden'); hideTocBack(); },

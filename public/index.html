@@ -199,6 +199,7 @@
         <div class="ed-scroll" id="snip-scroll">
           <div class="ed-inner">
             <textarea rows="1" enterkeyhint="next" spellcheck="true" id="snip-title" class="ed-title" placeholder="Título (p. ej. Exploración neurológica normal)" autocomplete="off" maxlength="200"></textarea>
+            <div class="ed-tags chips" id="snip-tags"></div>
             <div id="snip-content" class="content snip-content" contenteditable="true" spellcheck="true" data-placeholder="Escribe aquí el texto que quieras copiar.  Campos a rellenar: {edad}, {lado:derecho|izquierdo}"></div>
             <p class="ed-meta muted small" id="snip-info"></p>
           </div>
@@ -319,7 +320,7 @@
               </div>
             </div>
             <section id="drug-backlinks" class="backlinks hidden">
-              <h4>Aparece en estas notas</h4>
+              <h4>Aparece en estas notas y prerredactados</h4>
               <div id="drug-backlink-list" class="chips"></div>
             </section>
             <div id="drug-source" class="drug-source"></div>
@@ -374,8 +375,6 @@
             <textarea rows="1" enterkeyhint="next" spellcheck="true" id="ed-title" class="ed-title" placeholder="Título" autocomplete="off" maxlength="300"></textarea>
             <div class="ed-tags" id="ed-tags">
               <div id="tag-chips" class="chips"></div>
-              <input id="tag-input" list="tag-suggest" placeholder="＋ etiqueta" autocomplete="off" maxlength="60">
-              <datalist id="tag-suggest"></datalist>
             </div>
 
             <details id="toc" class="toc hidden" open>

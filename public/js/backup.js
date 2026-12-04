@@ -377,7 +377,7 @@ async function exportZip() {
     // Los prerredactados se exportan como «notas» de la carpeta Prerredactados (id «s:…»)
     const snips = [...store.snippets.values()].sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'));
     const snipNotes = new Map(snips.map((s) => [s.id, {
-      id: `s:${s.id}`, snippetFolder: s.folderId, title: s.title, html: htmlOf(s), refs: [], tags: [],
+      id: `s:${s.id}`, snippetFolder: s.folderId, title: s.title, html: htmlOf(s), refs: [], tags: s.tags || [],
       createdAt: s.createdAt, updatedAt: s.updatedAt, snippet: true
     }]));
     // Los fármacos, como «notas» de la carpeta Vademécum (id «d:…»), con sus pautas en una tabla
@@ -596,6 +596,7 @@ function fixDoc(c, d) {
     x.title = typeof x.title === 'string' ? x.title : '';
     x.body = typeof x.body === 'string' ? x.body : '';
     if ('html' in x) x.html = sanitize(typeof x.html === 'string' ? x.html : ''); // la huella `bh` dice si sigue al día
+    if ('tags' in x) x.tags = Array.isArray(x.tags) ? x.tags.filter((t) => typeof t === 'string') : []; // v1.58.0: las mismas etiquetas que las notas
   }
   if (c === 'drugs') {
     for (const f of DRUG_DERIVED) delete x[f]; // se recalculan al escribir

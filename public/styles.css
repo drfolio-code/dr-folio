@@ -310,8 +310,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .ed-inner { max-width: 860px; margin: 0 auto; padding: 18px 22px calc(60px + var(--safe-bottom)); }
 .ed-title { border: 0 !important; outline: 0 !important; font-size: 26px; font-weight: 750; padding: 0 !important; background: transparent !important; width: 100%; }
 .ed-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 14px; }
-.ed-tags input { width: 130px !important; border: 1px dashed var(--border) !important; border-radius: 20px !important; padding: 3px 10px !important; font-size: 13px; background: transparent !important; }
-.readonly .ed-tags input { display: none; }
+/* v1.58.0: etiquetas de notas y prerredactados (chips de color + «＋ Etiqueta», también en lectura y en el móvil) */
+#tag-chips { display: contents; }
+.chip.tag-chip { --tc: var(--accent); background: color-mix(in srgb, var(--tc) 14%, var(--panel)); color: color-mix(in srgb, var(--tc) 80%, var(--text)); }
+.chip.tag-chip .tag-open { cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.chip.tag-chip .i, .chip.tag-add .i { width: 13px; height: 13px; }
+.chip.tag-add { background: transparent; border: 1px dashed var(--border); color: var(--muted); cursor: pointer; font-weight: 600; }
+.chip.tag-add:hover { color: var(--accent); border-color: var(--accent); }
+.ntag-bar .find-chip.ntag .hash { color: var(--tc, var(--accent)); }
+.ntag-bar .find-chip.ntag.on .hash { color: #fff; }
+.ntag-bar .find-chip .i { width: 13px; height: 13px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--accent);
@@ -348,10 +356,31 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .content a.note-link { background: var(--accent-soft); padding: 1px 6px; border-radius: 6px; text-decoration: none; font-weight: 600; }
 .content a.note-link::before { content: "↪ "; }
 .content a.note-link.broken { color: var(--muted); text-decoration: line-through; }
-.content a.drug-link { background: #ecfdf5; color: #047857; padding: 1px 6px; border-radius: 6px; text-decoration: none; font-weight: 600; }
-.content a.drug-link::before { content: "💊 "; }
+/* v1.58.0: fármacos enlazados (a mano) o reconocidos en el texto (solo lectura): texto normal con subrayado punteado fino */
+.content a.drug-link, .content span.drug-auto { color: inherit; font-weight: inherit; background: none; padding: 0; text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: pointer; border-radius: 3px; }
+.content a.drug-link:hover, .content span.drug-auto:hover, .content span.drug-auto:focus-visible { background: var(--accent-soft); outline: none; }
 .content a.drug-link.broken { color: var(--muted); text-decoration: line-through; }
-@media (prefers-color-scheme: dark) { .content a.drug-link { background: #0f2f26; color: #6ee7b7; } }
+.float-tools .i { width: 15px; height: 15px; vertical-align: -3px; }
+/* Ventanita del fármaco: popover en tablet/PC, hoja desde abajo en el móvil (modal.dsheet.drug-pop) */
+.drug-popover { position: fixed; z-index: 60; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, .22); padding: 10px 12px 12px; overflow: auto; overscroll-behavior: contain; animation: pop-in .12s ease; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+.drug-popover .dp-head { display: flex; align-items: center; gap: 8px; }
+.drug-popover .dp-name { font-size: 16px; flex: 1; min-width: 0; }
+.drug-pop-body { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.drug-pop-body .dp-pres { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.drug-pop-body .dp-chip { font-size: 12.5px; padding: 2px 8px; cursor: default; }
+.drug-pop-body .dp-review { color: var(--warn, #b45309); display: flex; align-items: center; gap: 4px; }
+.drug-pop-body .dp-regs { display: flex; flex-direction: column; gap: 8px; }
+.drug-pop-body .dp-ind { border-left: 3px solid var(--accent); padding-left: 8px; display: flex; flex-direction: column; gap: 4px; }
+.drug-pop-body .dp-ind-t { font-weight: 700; font-size: 13.5px; }
+.drug-pop-body .dp-reg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; }
+.drug-pop-body .dp-reg .reg-main { font-size: 13.5px; }
+.drug-pop-body .reading-regs .reg-text { font-size: 14px; }
+.drug-pop-body .reading-regs .dp-reg .reg-copy.mini { width: 32px; height: 32px; margin-top: -4px; }
+.drug-pop-body .dp-foot { display: flex; justify-content: flex-end; padding-top: 2px; }
+.modal.drug-pop .dp-foot .btn { width: 100%; justify-content: center; }
+@media (min-width: 640px) { .modal.drug-pop { max-width: 420px; } }
+.backlinks .chip.auto { border-style: dashed; }
 .content mark { background: var(--mark); color: inherit; padding: 0 2px; border-radius: 2px; }
 .content img { max-width: 100%; height: auto; border-radius: 6px; display: inline-block; vertical-align: top; cursor: zoom-in; }
 .content img.loading { min-width: 120px; min-height: 80px; background: var(--panel-2); }
@@ -724,7 +753,7 @@ body.kb-open { --safe-bottom: 0px; }
 body.kb-open .ed-head { padding-top: calc(2px + var(--safe-top)); padding-bottom: 2px; }
 body.kb-open .ed-inner { padding-bottom: 24px; }
 @media print {
-  #sidebar, #rail, #tabbar, #pubbar, #find, #chat, #list, #home, .ed-head, .toolbar, .biblio-head button, .ref-row .more, .ed-tags input { display: none !important; }
+  #sidebar, #rail, #tabbar, #pubbar, #find, #chat, #list, #home, .ed-head, .toolbar, .biblio-head button, .ref-row .more, .chip.tag-add { display: none !important; }
   #app { display: block !important; position: static; height: auto; }
   body, html { overflow: visible; height: auto; }
   .ed-scroll { overflow: visible; }
@@ -896,7 +925,6 @@ body.kb-open .ed-inner { padding-bottom: 24px; }
 .reading .content h3 { font-size: 1.04em; }
 .content .note-toc .toc-head, .reading .content .note-toc .toc-head { margin: 0; }
 .content .note-toc.toc-closed { padding-bottom: 6px; }
-.reading .ed-tags:not(:has(.chip)) { display: none; }
 /* «📋 Copiar sección» (solo en lectura; el botón no lleva texto para no ensuciar el índice) */
 .content .sec-copy {
   display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;

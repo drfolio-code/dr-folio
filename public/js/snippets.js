@@ -233,7 +233,8 @@ export function snippetsForView(type) {
 
 /** Busca en título y texto (sin tildes ni mayúsculas) */
 export function snippetMatches(s, words) {
-  const t = norm(`${s.title || ''}\n${s.body || ''}`);
+  const tagNames = (s.tags || []).map((id) => store.tags.get(id)?.name || '').join(' ');
+  const t = norm(`${s.title || ''}\n${tagNames}\n${s.body || ''}`);
   return words.every((w) => t.includes(w));
 }
 
@@ -480,11 +481,11 @@ function browseSnippets() {
 
 // ---------- Editor ----------
 /** Crea un prerredactado. folderId = carpeta donde se crea; favorite si se crea desde «Favoritos». */
-export function newSnippet({ folderId = null, favorite = false } = {}) {
+export function newSnippet({ folderId = null, favorite = false, tags = [] } = {}) {
   saveSoon.flush();
   const id = newId('snippets');
   const now = Date.now();
-  const data = { title: '', body: '', html: '', bh: bodyHash(''), category: '', folderId: folderId || null, favorite: !!favorite, order: now, uses: 0, lastUsedAt: null, createdAt: now, updatedAt: now };
+  const data = { title: '', body: '', html: '', bh: bodyHash(''), category: '', folderId: folderId || null, favorite: !!favorite, tags: [...tags], order: now, uses: 0, lastUsedAt: null, createdAt: now, updatedAt: now };
   store.snippets.set(id, { id, ...data });
   put('snippets', id, data);
   openSnippet(id, { push: true, focusTitle: true });
@@ -575,6 +576,7 @@ function renderChrome(s) {
   fav.classList.toggle('on', !!s.favorite);
   fav.title = s.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos';
   renderInfo(s);
+  ctx.renderTags?.(s); // v1.58.0: etiquetas (las mismas que las notas)
 }
 
 function renderInfo(s) {

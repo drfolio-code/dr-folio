@@ -122,8 +122,8 @@ export function closeMenu() {
 }
 
 /** Selector con buscador. items: [{id, label, sub, depth}]. Resuelve con id o undefined. */
-export function picker(title, items, { placeholder = 'Buscar…', emptyText = 'Sin resultados' } = {}) {
-  const search = el('input', { type: 'search', placeholder, autocomplete: 'off' });
+export function picker(title, items, { placeholder = 'Buscar…', emptyText = 'Sin resultados', query = '' } = {}) {
+  const search = el('input', { type: 'search', placeholder, autocomplete: 'off', value: query });
   const list = el('div', { class: 'pick-list' });
   let chosen;
   let shown = [];
