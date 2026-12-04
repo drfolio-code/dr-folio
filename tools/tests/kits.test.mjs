@@ -1,9 +1,10 @@
 // Pruebas del Maletín (v1.60.0): caducidades, faltas, orden y lista de reposición.
 // Ejecutar: node tools/tests/kits.test.mjs
 import assert from 'node:assert/strict';
+import { KIT_TEMPLATES, templateItems, templateFromKit, condsFromKeys, CONDS } from '../../public/js/kittemplates.js';
 import {
   parseExp, fmtExp, longExp, expStatus, daysLeft, missingOf, itemState, needsRestock, summarize,
-  sortItems, groupByPlace, restockLine, restockText, inventoryText, itemMatches, isChecked
+  sortItems, groupByPlace, groupByMonth, missingFromTemplate, restockLine, restockText, inventoryText, itemMatches, isChecked
 } from '../../public/js/kits.js';
 
 let n = 0;
@@ -108,7 +109,7 @@ t('inventario, búsqueda y revisión', () => {
   const inv = inventoryText({ name: 'Mochila' }, items, NOW);
   assert.ok(inv.includes('Bolsillo rojo:\n- Adrenalina 1 mg/1 mL amp: 1/3 · cad. 05/2028'));
   assert.ok(inv.includes('Midazolam 15 mg/3 mL amp: 2/3 · cad. 10/2026 (CADUCADO) · lote AB12'));
-  assert.ok(inv.includes('Sin ubicación:\n- Salbutamol'));
+  assert.ok(inv.includes('Sin apartado:\n- Salbutamol'));
   assert.ok(itemMatches(items[0], ['midaz', 'rojo']));
   assert.ok(itemMatches(items[0], ['ab12']));
   assert.ok(itemMatches(items[2], ['gasas', 'curas']));
@@ -116,6 +117,51 @@ t('inventario, búsqueda y revisión', () => {
   assert.ok(isChecked({ checkedAt: 200 }, { reviewAt: 100 }));
   assert.ok(!isChecked({ checkedAt: 50 }, { reviewAt: 100 }));
   assert.ok(!isChecked({ checkedAt: 200 }, { reviewAt: null }));
+});
+
+t('apartados en el orden del maletín y calendario por meses', () => {
+  const g = groupByPlace(items, ['Vía aérea', 'Bolsillo rojo']);
+  assert.deepEqual(g.map((x) => x.place), ['Bolsillo rojo', 'Curas', '']); // sin «Vía aérea» porque salbutamol no tiene apartado
+  const g2 = groupByPlace([{ place: 'B' }, { place: 'A' }, { place: 'C' }], ['C', 'A']);
+  assert.deepEqual(g2.map((x) => x.place), ['C', 'A', 'B']);
+  const m = groupByMonth(items);
+  assert.deepEqual(m.map((x) => x.exp), ['2026-10', '2026-12', '2027-02', '2028-05', '']);
+});
+
+t('plantillas: rural del PDF, rescate y actividades de montaña', () => {
+  assert.deepEqual(KIT_TEMPLATES.map((x) => x.id), ['rural', 'rescate', 'actividades']);
+  for (const tpl of KIT_TEMPLATES) {
+    const its = templateItems(tpl);
+    assert.ok(its.length > 30, tpl.id);
+    for (const it of its) {
+      assert.ok(it.name && it.place && ['drug', 'material'].includes(it.kind), `${tpl.id}: ${it.name}`);
+      assert.ok(Number.isInteger(it.qty) && it.qty >= 0);
+    }
+    // nada repetido dentro de un mismo apartado
+    const keys = its.map((x) => `${x.place}|${x.name}|${x.pres}`);
+    assert.equal(new Set(keys).size, keys.length, tpl.id);
+  }
+  const rural = templateItems(KIT_TEMPLATES[0]);
+  assert.equal(rural.length, 198);
+  assert.deepEqual(rural.find((x) => x.name === 'Glucagón').cond, ['fridge']);
+  assert.deepEqual(rural.find((x) => x.name === 'Insulina rápida').cond, ['fridge']);
+  assert.deepEqual(rural.find((x) => x.name === 'Adrenalina').cond, ['light']);
+  assert.equal(rural.filter((x) => x.place === 'Fármacos vía parenteral' && x.cond.includes('light')).length, 14);
+  assert.deepEqual(condsFromKeys('lzx'), ['light', 'frost']);
+  assert.equal(CONDS.length, 4);
+});
+
+t('añadir desde plantilla no repite y guardar como plantilla conserva el orden', () => {
+  const tplIts = templateItems(KIT_TEMPLATES[2]);
+  const have = [{ name: 'paracetamol', pres: '1 G COMP' }, { name: 'Silbato', pres: '' }];
+  const add = missingFromTemplate(have, tplIts);
+  assert.equal(add.length, tplIts.length - 2);
+  const kit = { sections: ['Fármacos', 'Curas'] };
+  const its = [{ name: 'Gasas', place: 'Curas', qty: 4, kind: 'material' }, { name: 'Ibuprofeno', pres: '600 mg comp', place: 'Fármacos', qty: 10, kind: 'drug', cond: ['light'] }, { name: 'Manta', place: '', qty: 1, kind: 'material' }];
+  const tpl = templateFromKit(kit, its, { id: 'x', name: 'Mío' });
+  assert.deepEqual(tpl.sections.map((x) => x.name), ['Fármacos', 'Curas', 'Sin apartado']);
+  const back = templateItems(tpl);
+  assert.deepEqual(back.map((x) => [x.name, x.place, x.kind, x.cond.join()]), [['Ibuprofeno', 'Fármacos', 'drug', 'light'], ['Gasas', 'Curas', 'material', ''], ['Manta', 'Sin apartado', 'material', '']]);
 });
 
 console.log(`\n${n} pruebas del Maletín correctas`);

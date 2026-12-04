@@ -1,11 +1,12 @@
 // Maletín (v1.60.0): lógica sin DOM ni Firebase (se prueba con node: tools/tests/kits.test.mjs).
 //
 // Datos (Firestore, users/{uid}/):
-//   kits/{id}      { name, color, order, reviewAt (revisión en curso desde…|null), lastReviewAt, lastReviewDone, lastReviewTotal, createdAt, updatedAt }
+//   kits/{id}      { name, color, order, sections [apartados en orden, v1.61.0], tpl (plantilla de origen), reviewAt (revisión en curso desde…|null), lastReviewAt, lastReviewDone, lastReviewTotal, createdAt, updatedAt }
 //   kitItems/{id}  { kitId, name, drugId|null, kind: 'drug'|'material', pres, qty (debe haber), have (hay), lot, exp ('AAAA-MM' | ''),
-//                    place (ubicación), note, checkedAt, prevCheckedAt, createdAt, updatedAt }
+//                    place (apartado), cond [fridge|light|heat|frost] (conservación, v1.61.0), note, checkedAt, prevCheckedAt, createdAt, updatedAt }
 // Caducidad «05/2027» = vale hasta el último día de mayo de 2027 (como se lee en el envase).
 import { norm } from './util.js';
+import { condList, condOf } from './kittemplates.js';
 
 const DAY = 86400000;
 export const SOON = 30;   // < 30 días → ámbar
@@ -140,8 +141,11 @@ export function sortItems(items, mode = 'place', now = Date.now()) {
 }
 const placeKey = (it) => (String(it.place || '').trim() ? `0${String(it.place).trim()}` : '1');
 
-/** Grupos por ubicación: [{place, items}] (sin ubicación, al final) */
-export function groupByPlace(items) {
+/**
+ * Grupos por apartado (ubicación): [{place, items}]. order = apartados del maletín en su orden (kits.sections, v1.61.0);
+ * los que no están en order van detrás por nombre y «sin apartado» al final.
+ */
+export function groupByPlace(items, order = []) {
   const out = new Map();
   for (const it of items) {
     const p = String(it.place || '').trim();
@@ -149,7 +153,29 @@ export function groupByPlace(items) {
     if (!out.has(k)) out.set(k, { place: p, items: [] });
     out.get(k).items.push(it);
   }
-  return [...out.values()].sort((a, b) => (!a.place) - (!b.place) || a.place.localeCompare(b.place, 'es', { sensitivity: 'base' }));
+  const rank = new Map((order || []).map((x, i) => [norm(String(x).trim()), i]));
+  const r = (g) => (rank.has(norm(g.place)) ? rank.get(norm(g.place)) : Infinity);
+  return [...out.values()].sort((a, b) => (!a.place) - (!b.place) || r(a) - r(b) || a.place.localeCompare(b.place, 'es', { sensitivity: 'base' }));
+}
+
+/** Calendario de caducidades (v1.61.0): grupos por mes, de la más antigua a la más lejana; sin fecha al final */
+export function groupByMonth(items) {
+  const out = new Map();
+  for (const it of sortItems(items, 'exp')) {
+    const k = validExp(it.exp) ? it.exp : '';
+    if (!out.has(k)) out.set(k, { exp: k, items: [] });
+    out.get(k).items.push(it);
+  }
+  return [...out.values()];
+}
+
+/** Clave para no repetir un elemento al añadir desde una plantilla: nombre + presentación */
+export const itemKey = (it) => `${norm(String(it?.name || '').trim())}|${norm(String(it?.pres || '').trim())}`;
+/** Elementos de la plantilla que el maletín aún no tiene */
+export function missingFromTemplate(existing, tplItems) {
+  const have = new Set(existing.map(itemKey));
+  const seen = new Set();
+  return tplItems.filter((t) => { const k = itemKey(t); if (have.has(k) || seen.has(k)) return false; seen.add(k); return true; });
 }
 
 /** Texto de búsqueda de un elemento */
@@ -203,14 +229,16 @@ export function restockText(groups, now = Date.now(), soon = 'd30') {
 /** Lista completa de un maletín (para copiar o el .zip en texto) */
 export function inventoryText(kit, items, now = Date.now()) {
   const lines = [`${kit?.name || 'Maletín'} — inventario (${dateEs(now)})`];
-  for (const g of groupByPlace(sortItems(items, 'place', now))) {
+  for (const g of groupByPlace(sortItems(items, 'place', now), kit?.sections)) {
     if (g.place) lines.push('', `${g.place}:`);
-    else if (lines.length > 1) lines.push('', 'Sin ubicación:');
+    else if (lines.length > 1) lines.push('', 'Sin apartado:');
     for (const it of g.items) {
       const st = itemState(it, now);
       const bits = [`${num(it.have)}/${num(it.qty)}`];
       if (validExp(it.exp)) bits.push(`cad. ${fmtExp(it.exp)}${st.key === 'expired' ? ' (CADUCADO)' : ''}`);
       if (it.lot) bits.push(`lote ${it.lot}`);
+      const cs = condList(it.cond).map((c) => condOf(c).name.toLowerCase());
+      if (cs.length) bits.push(cs.join(', '));
       lines.push(`- ${itemLabel(it)}: ${bits.join(' · ')}`);
     }
   }

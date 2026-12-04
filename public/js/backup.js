@@ -26,6 +26,7 @@ import { htmlOf } from './snipbody.js';
 import { ensureAllDrugBodies, fullDrug, deriveDrugLight, rememberDrugBody, DRUG_DERIVED, lineOf, regSummary, presBrandsOf } from './drugbody.js';
 import { normResources, folderResources, byKind, domainOf } from './drugres.js';
 import { validExp, fmtExp, itemState, sortItems, groupByPlace, EXP_STATES, summarize } from './kits.js';
+import { condList, condOf } from './kittemplates.js';
 
 export const BACKUP_FORMAT = 'drfolio-backup';
 export const BACKUP_VERSION = 1;
@@ -505,11 +506,11 @@ function kitPageHtml(k, items) {
   const now = Date.now();
   const s = summarize(items, now);
   const color = { expired: '#b91c1c', d30: '#b45309', d90: '#a16207', ok: '#15803d', none: '#6b7a86' };
-  const rows = groupByPlace(sortItems(items, 'place', now)).map((g) => {
-    const head = g.place ? `<h2>${e(g.place)}</h2>` : (items.some((it) => it.place) ? '<h2>Sin ubicación</h2>' : '');
+  const rows = groupByPlace(sortItems(items, 'place', now), k.sections || []).map((g) => {
+    const head = g.place ? `<h2>${e(g.place)}</h2>` : (items.some((it) => it.place) ? '<h2>Sin apartado</h2>' : '');
     const trs = g.items.map((it) => {
       const st = itemState(it, now);
-      return `<tr><td>${e(it.name || '')}${it.pres ? ` <span class="muted">${e(it.pres)}</span>` : ''}${it.note ? `<br><small class="muted">${e(it.note)}</small>` : ''}</td>`
+      return `<tr><td>${e(it.name || '')}${it.pres ? ` <span class="muted">${e(it.pres)}</span>` : ''}${condList(it.cond).length ? `<br><small>${e(condList(it.cond).map((c) => condOf(c).long).join(' · '))}</small>` : ''}${it.note ? `<br><small class="muted">${e(it.note)}</small>` : ''}</td>`
         + `<td>${Number(it.have) || 0} / ${Number(it.qty) || 0}${st.missing ? ` <b style="color:${color.d30}">(faltan ${st.missing})</b>` : ''}</td>`
         + `<td>${e(it.lot || '')}</td><td style="color:${color[st.key]}">${validExp(it.exp) ? `${e(fmtExp(it.exp))} · ${e(EXP_STATES[st.key].short)}` : 'Sin fecha'}</td></tr>`;
     }).join('');
@@ -663,6 +664,8 @@ function fixDoc(c, d) {
     x.name = typeof x.name === 'string' ? x.name.slice(0, 80) : 'Maletín';
     x.color = typeof x.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(x.color) ? x.color : null;
     for (const f of ['reviewAt', 'lastReviewAt', 'lastReviewDone', 'lastReviewTotal']) if (f in x) x[f] = Number(x[f]) || (f === 'reviewAt' ? null : 0);
+    if ('sections' in x) x.sections = Array.isArray(x.sections) ? [...new Set(x.sections.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim().slice(0, 60)))] : []; // v1.61.0
+    if ('tpl' in x) x.tpl = typeof x.tpl === 'string' ? x.tpl.slice(0, 40) : null;
   }
   if (c === 'kitItems') {
     const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
@@ -673,6 +676,7 @@ function fixDoc(c, d) {
     x.exp = validExp(x.exp) ? x.exp : '';
     x.qty = Math.max(0, Math.floor(Number(x.qty) || 0)); x.have = Math.max(0, Math.floor(Number(x.have) || 0));
     x.checkedAt = Number(x.checkedAt) || 0;
+    if ('cond' in x) x.cond = condList(x.cond); // v1.61.0
   }
   if (c === 'files') {
     x.size = Number(x.size) || 0;

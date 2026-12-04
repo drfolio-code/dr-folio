@@ -29,7 +29,8 @@ const USED = [
   // Escalas clínicas (v1.59.0)
   'gauge', 'rotate-ccw',
   // Maletín (v1.60.0)
-  'briefcase-medical', 'clipboard-check', 'share-2'
+  'briefcase-medical', 'clipboard-check', 'share-2',
+  'square-dashed', 'calendar', 'layout-template', 'house-plus', 'mountain', 'mountain-snow', 'sun', 'thermometer-snowflake', 'snowflake'
 ];
 
 const dir = new URL('./node_modules/lucide-static/icons/', import.meta.url);

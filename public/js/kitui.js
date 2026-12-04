@@ -7,22 +7,23 @@ import { store, put, patch, remove, newId, ref, commitBatch } from './store.js';
 import { el, $, norm, download, debounce } from './util.js';
 import { icon } from './icons.js';
 import { toast, undoToast, modal, menu, prompt, confirm, picker, colorPicker } from './ui.js';
-import { liveDrugs, drugMatches, rankDrugs } from './drugbody.js';
+import { liveDrugs, drugMatches, rankDrugs, drugByName, drugByBase } from './drugbody.js';
 import {
   EXP_STATES, MONTH_NAMES, parseExp, fmtExp, longExp, expStatus, itemState, needsRestock, summarize, sortItems, groupByPlace,
-  restockText, inventoryText, itemMatches, itemLabel, isChecked, validExp
+  groupByMonth, missingFromTemplate, restockText, inventoryText, itemMatches, itemLabel, isChecked, validExp
 } from './kits.js';
+import { KIT_TEMPLATES, CONDS, condOf, condList, templateItems, templateFromKit } from './kittemplates.js';
 
 const KIT_COLORS = ['#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0e7490', '#2563eb', '#7c3aed', '#db2777', '#475569'];
-const SUGGEST = ['Mochila 061', 'Maletín domicilios', 'Montaña'];
 const FILTERS = [
   { id: 'all', name: 'Todos' },
   { id: 'expired', name: 'Caducados' },
   { id: 'd30', name: '< 30 días' },
   { id: 'd90', name: '< 90 días' },
-  { id: 'missing', name: 'Faltan' }
+  { id: 'missing', name: 'Faltan' },
+  { id: 'cond', name: 'Conservación' }
 ];
-const SORTS = [['place', 'Ubicación'], ['exp', 'Caducidad'], ['name', 'A-Z']];
+const SORTS = [['place', 'Apartados'], ['exp', 'Caducidad (calendario)'], ['name', 'A-Z']];
 const LS_SORT = 'drfolio.kitSort';
 
 const V = { kitId: null, q: '', filter: 'all', aFilter: 'all', flash: null, built: false };
@@ -106,14 +107,35 @@ function build() {
       el('h2', { id: 'kt-title' }),
       el('span', { class: 'spacer' }),
       el('div', { class: 'kt-actions', id: 'kt-actions' })),
+    el('div', { class: 'kt-tabs hidden', id: 'kt-tabs', role: 'tablist', 'aria-label': 'Maletines' }),
     el('div', { class: 'kt-scroll', id: 'kt-scroll' }, el('div', { class: 'kt-inner', id: 'kt-inner' })),
     el('div', { class: 'kt-bar hidden', id: 'kt-bar' }));
 }
 
+/** v1.61.0: la v1.60.0 guardaba «12/(año + 12)» como caducidad al guardar un elemento sin fecha
+ *  (el editor dejaba elegidos el último mes y el último año). Se quita una vez, con datos del servidor. */
+const LS_EXPFIX = 'drfolio.kitExpFix';
+function fixBogusExp() {
+  if (localStorage.getItem(LS_EXPFIX) || store.fromCache.kitItems || !loaded()) return;
+  localStorage.setItem(LS_EXPFIX, '1');
+  const bad = [...store.kitItems.values()].filter((it) => {
+    const y = new Date(Number(it.updatedAt) || 0).getFullYear();
+    return it.exp === `${y + 12}-12` || it.exp === `${y + 11}-12`;
+  });
+  for (let i = 0; i < bad.length; i += 400) {
+    const b = writeBatch(db);
+    bad.slice(i, i + 400).forEach((it) => b.update(ref('kitItems', it.id), { exp: '' }));
+    commitBatch(b);
+  }
+  if (bad.length) toast(`Maletín: quitada una caducidad que no era real en ${bad.length} elemento${bad.length === 1 ? '' : 's'}`, '', 4000);
+}
+
 export function renderKits() {
   if (!V.built) return;
+  fixBogusExp();
   const kit = V.kitId && V.kitId !== 'avisos' ? store.kits.get(V.kitId) : null;
   $('#kits').classList.toggle('in-kit', !!V.kitId);
+  renderTabs();
   if (!loaded()) {
     setHead('Maletín', []);
     $('#kt-inner').replaceChildren(el('div', { class: 'list-empty' }, 'Cargando…'));
@@ -138,6 +160,25 @@ export function renderKits() {
       setTimeout(() => row.classList.remove('flash'), 1600);
     }, 60);
   }
+}
+
+/** Pestañas: Todos · cada maletín (con nº de avisos) · ＋ */
+function renderTabs() {
+  const box = $('#kt-tabs');
+  const kits = loaded() ? liveKits() : [];
+  if (!kits.length || V.kitId === 'avisos') { box.classList.add('hidden'); box.replaceChildren(); return; }
+  box.classList.remove('hidden');
+  const tab = (on, label, onclick, extra = {}) => el('button', { class: `kt-tab ${on ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(on), onclick, ...extra }, ...label);
+  box.replaceChildren(
+    tab(!V.kitId, [icon('layout-grid'), el('span', {}, 'Todos')], () => ctx.open(null)),
+    ...kits.map((k) => {
+      const a = summarize(itemsOf(k.id)).alerts;
+      return tab(V.kitId === k.id, [el('span', { class: 'kt-dot', style: { '--kc': kitColor(k) } }), el('span', {}, k.name || 'Maletín'),
+        a ? el('span', { class: 'kt-tab-n', title: `${a} por cambiar o reponer` }, String(a)) : null], () => ctx.open(k.id), { dataset: { kit: k.id } });
+    }),
+    el('button', { class: 'kt-tab kt-tab-add', type: 'button', 'aria-label': 'Nuevo maletín', title: 'Nuevo maletín', onclick: () => newKit() }, icon('plus')));
+  const on = box.querySelector('.kt-tab.on');
+  if (on) requestAnimationFrame(() => { const r = on.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.left < b.left || r.right > b.right) on.scrollIntoView({ block: 'nearest', inline: 'center' }); });
 }
 
 function setHead(title, actions, color = null) {
@@ -184,9 +225,10 @@ function renderRoot() {
     out.push(el('div', { class: 'kt-empty' },
       el('p', { class: 'big' }, icon('briefcase-medical')),
       el('p', {}, 'Controla lo que llevas en el maletín o la mochila: fármacos, material, cantidades y caducidades.'),
-      el('p', { class: 'muted small' }, 'Empieza creando uno:'),
-      el('div', { class: 'kt-sugg-btns' }, ...SUGGEST.map((n) => el('button', { class: 'btn', type: 'button', onclick: () => createKit(n) }, icon('plus'), ` ${n}`)),
-        el('button', { class: 'btn', type: 'button', onclick: () => newKit() }, 'Otro nombre…'))));
+      el('p', { class: 'muted small' }, 'Empieza con un tipo de maletín ya rellenado (luego lo cambias todo) o con uno vacío:'),
+      el('div', { class: 'kt-tpl-btns' }, ...KIT_TEMPLATES.map((t) => el('button', { class: 'kt-tpl-btn', type: 'button', onclick: () => newKit(t.id) },
+        icon(t.icon), el('span', {}, el('b', {}, t.name), el('small', {}, `${templateItems(t).length} elementos`)))),
+      el('button', { class: 'kt-tpl-btn', type: 'button', onclick: () => newKit('') }, icon('plus'), el('span', {}, el('b', {}, 'Vacío'), el('small', {}, 'Lo rellenas tú'))))));
   } else {
     out.push(el('div', { class: 'kt-kits' }, ...kits.map((k) => {
       const items = itemsOf(k.id);
@@ -210,12 +252,13 @@ function renderRoot() {
 // ---------- Un maletín ----------
 function filterOk(it, f) {
   if (f === 'all') return true;
+  if (f === 'cond') return condList(it.cond).length > 0;
   const st = itemState(it);
   return f === 'missing' ? st.missing > 0 : st.key === f;
 }
 function counts(items) {
   const s = summarize(items);
-  return { all: s.total, expired: s.expired, d30: s.d30, d90: s.d90, missing: s.missing };
+  return { all: s.total, expired: s.expired, d30: s.d30, d90: s.d90, missing: s.missing, cond: items.filter((it) => condList(it.cond).length).length };
 }
 
 function renderKit(k) {
@@ -290,10 +333,20 @@ function renderListOnly(k = store.kits.get(V.kitId), list = null, sort = localSt
   if (!list.length) { box.replaceChildren(el('div', { class: 'list-empty' }, V.q.trim() ? `Sin resultados para «${V.q.trim()}».` : 'Nada con este filtro.')); return; }
   const rows = (arr) => arr.map((it) => itemRow(it, k));
   if (sort === 'place') {
-    const groups = groupByPlace(list);
+    const groups = groupByPlace(list, k.sections || []);
     box.replaceChildren(...groups.map((g) => el('div', { class: 'kt-group' },
-      groups.length > 1 || g.place ? el('div', { class: 'kt-gh' }, g.place || 'Sin ubicación', el('span', { class: 'n' }, g.items.length)) : null,
+      groups.length > 1 || g.place ? el('div', { class: 'kt-gh' }, g.place || 'Sin apartado', el('span', { class: 'n' }, g.items.length)) : null,
       ...rows(g.items))));
+  } else if (sort === 'exp') {
+    // Calendario: un grupo por mes de caducidad (lo caducado arriba, en rojo)
+    box.replaceChildren(...groupByMonth(list).map((g) => {
+      const st = expStatus(g.exp);
+      const lbl = g.exp ? longExp(g.exp) : 'Sin fecha de caducidad';
+      return el('div', { class: `kt-group kt-month st-${st.key}` },
+        el('div', { class: 'kt-gh kt-mh' }, icon('calendar'), el('span', { class: 'kt-mh-t' }, lbl.charAt(0).toUpperCase() + lbl.slice(1)),
+          g.exp ? el('small', {}, st.key === 'expired' ? 'Caducado' : st.text) : null, el('span', { class: 'n' }, g.items.length)),
+        ...rows(g.items));
+    }));
   } else box.replaceChildren(el('div', { class: 'kt-group' }, ...rows(list)));
 }
 
@@ -324,7 +377,8 @@ function itemRow(it, k, { showKit = false } = {}) {
       'aria-label': `Revisado: ${itemLabel(it)}`, onclick: () => toggleCheck(it, k)
     }, checked ? icon('check') : null) : null,
     el('button', { class: 'kt-row-main', type: 'button', onclick: () => editItem(it.kitId, it) },
-      el('span', { class: 'kt-n' }, el('span', {}, it.name || 'Sin nombre'), it.pres ? el('span', { class: 'kt-pres' }, ` ${it.pres}`) : null),
+      el('span', { class: 'kt-n' }, el('span', {}, it.name || 'Sin nombre'), it.pres ? el('span', { class: 'kt-pres' }, ` ${it.pres}`) : null,
+        ...condList(it.cond).map((c) => el('span', { class: `kt-cond c-${c}`, title: condOf(c).long, 'aria-label': condOf(c).long }, icon(condOf(c).icon)))),
       sub || showKit ? el('span', { class: 'kt-sub' }, showKit ? `${store.kits.get(it.kitId)?.name || ''}${sub ? ' · ' : ''}` : '', sub) : null),
     drug && !drug.trashed ? el('button', { class: 'icon-btn kt-drug', type: 'button', title: `Abrir la ficha de ${drug.name}`, 'aria-label': `Abrir la ficha de ${drug.name}`, onclick: () => ctx.openDrug(drug.id) }, icon('pill')) : null,
     el('span', { class: 'kt-side' }, expBadge(it, st), qtyBox));
@@ -369,30 +423,217 @@ function renderAlerts() {
   ] : null);
 }
 
-// ---------- Maletines: crear, renombrar, color, borrar ----------
-async function newKit() {
-  const name = await prompt('Nuevo maletín', '', { placeholder: 'p. ej. Mochila 061', okLabel: 'Crear' });
-  if (name) createKit(name);
+// ---------- Maletines: crear (desde una plantilla), renombrar, color, apartados, plantillas, borrar ----------
+const ownTemplates = () => (Array.isArray(store.settings.get('kitTemplates')?.list) ? store.settings.get('kitTemplates').list : []);
+const allTemplates = () => [...KIT_TEMPLATES, ...ownTemplates()];
+const tplById = (id) => allTemplates().find((t) => t.id === id) || null;
+const nextColor = () => { const used = new Set(liveKits().map((k) => k.color)); return KIT_COLORS.find((c) => !used.has(c)) || KIT_COLORS[0]; };
+const fullCheck = (on = true) => {
+  const cb = el('input', { type: 'checkbox', checked: on });
+  return { cb, box: el('label', { class: 'kt-full' }, cb, el('span', {}, el('b', {}, 'Ya lo tengo todo'), el('small', { class: 'muted' }, ' (hay = debe haber). Desmárcalo para ir contando lo que hay: hasta entonces saldrá como «falta».'))) };
+};
+/** Ficha del Vademécum para un elemento de plantilla (por principio activo; si no, nada) */
+function drugFor(t) {
+  if (t.kind !== 'drug') return null;
+  const n = t.drugName || t.name;
+  return (drugByName(n) || drugByBase(n))?.id || null;
 }
-function createKit(name) {
+/** Escribe elementos (de plantilla) en lotes de 400 */
+function writeItems(kitId, list, full) {
+  const now = Date.now();
+  for (let i = 0; i < list.length; i += 400) {
+    const b = writeBatch(db);
+    list.slice(i, i + 400).forEach((t, j) => {
+      b.set(ref('kitItems', newId('kitItems')), {
+        kitId, name: t.name.slice(0, 120), drugId: drugFor(t), kind: t.kind === 'drug' ? 'drug' : 'material', pres: (t.pres || '').slice(0, 120),
+        qty: t.qty, have: full ? t.qty : 0, lot: '', exp: '', place: (t.place || '').slice(0, 60), note: (t.note || '').slice(0, 400),
+        cond: condList(t.cond), checkedAt: 0, createdAt: now + i + j, updatedAt: now
+      });
+    });
+    commitBatch(b);
+  }
+}
+
+/** «＋ Maletín»: nombre + tipo (plantilla) */
+async function newKit(preset = null) {
+  let sel = preset ?? '';
+  const nameIn = el('input', { type: 'text', maxlength: 80, placeholder: 'p. ej. Maletín de rural', autocomplete: 'off', value: sel ? tplById(sel)?.name || '' : '' });
+  let touched = false;
+  nameIn.addEventListener('input', () => { touched = true; });
+  const list = el('div', { class: 'kt-tpls', role: 'radiogroup', 'aria-label': 'Tipo de maletín' });
+  const full = fullCheck(true);
+  const draw = () => {
+    const card = (t) => {
+      const n = t ? templateItems(t).length : 0;
+      const on = (t?.id || '') === sel;
+      return el('div', { class: `kt-tpl ${on ? 'on' : ''}` },
+        el('button', {
+          class: 'kt-tpl-main', type: 'button', role: 'radio', 'aria-checked': String(on),
+          onclick: () => { sel = t?.id || ''; if (!touched) nameIn.value = t ? t.name : ''; draw(); }
+        }, icon(t ? t.icon || 'layout-template' : 'square-dashed'),
+        el('span', { class: 'kt-tpl-t' }, el('b', {}, t ? t.name : 'Vacío'),
+          el('small', {}, t ? `${n} elementos · ${(t.sections || []).length} apartados${t.own ? ' · tuya' : ''}` : 'Sin nada: lo rellenas tú'),
+          t?.desc ? el('small', { class: 'muted' }, t.desc) : null)),
+        t?.own ? el('button', { class: 'icon-btn', type: 'button', title: 'Borrar esta plantilla', 'aria-label': `Borrar la plantilla ${t.name}`, onclick: () => deleteTemplate(t, draw) }, icon('trash-2')) : null);
+    };
+    list.replaceChildren(card(null), ...allTemplates().map(card));
+    full.box.classList.toggle('hidden', !sel);
+  };
+  draw();
+  const ok = await modal({
+    title: 'Nuevo maletín', cls: 'dsheet kt-new-kit', autofocus: false,
+    body: el('div', { class: 'rform' },
+      el('div', { class: 'rform-row' }, el('span', { class: 'rf-lbl' }, 'Nombre'), nameIn),
+      el('div', { class: 'rform-row' }, el('span', { class: 'rf-lbl' }, 'Tipo'), list),
+      full.box,
+      el('p', { class: 'muted small' }, 'Todo se puede cambiar después: elementos, cantidades, apartados y caducidades.')),
+    actions: [{ label: 'Cancelar' }, {
+      label: 'Crear', primary: true, value: true,
+      onClick: () => { if (!nameIn.value.trim()) { toast('Escribe el nombre', 'error'); nameIn.focus(); return false; } }
+    }]
+  });
+  if (!ok) return;
+  createKit(nameIn.value.trim(), sel ? tplById(sel) : null, full.cb.checked);
+}
+function createKit(name, tpl = null, full = true) {
   const id = newId('kits');
   const now = Date.now();
-  const used = new Set(liveKits().map((k) => k.color));
-  put('kits', id, { name: name.slice(0, 80), color: KIT_COLORS.find((c) => !used.has(c)) || KIT_COLORS[0], order: 0, reviewAt: null, lastReviewAt: 0, createdAt: now, updatedAt: now });
+  const its = tpl ? templateItems(tpl) : [];
+  put('kits', id, {
+    name: name.slice(0, 80), color: nextColor(), order: liveKits().length, reviewAt: null, lastReviewAt: 0,
+    sections: tpl ? (tpl.sections || []).map((x) => String(x.name).slice(0, 60)) : [], tpl: tpl?.id || null, createdAt: now, updatedAt: now
+  });
+  if (its.length) writeItems(id, its, full);
   ctx.open(id);
+  if (its.length) toast(`«${name}» creado con ${its.length} elementos`, 'ok', 2600);
 }
+async function deleteTemplate(t, redraw) {
+  const ok = await confirm('Borrar plantilla', `Se borra la plantilla «${t.name}». Los maletines creados con ella no cambian.`, { okLabel: 'Borrar', danger: true });
+  if (!ok) return;
+  put('settings', 'kitTemplates', { list: ownTemplates().filter((x) => x.id !== t.id), updatedAt: Date.now() });
+  setTimeout(redraw, 50);
+}
+async function saveAsTemplate(k) {
+  const items = itemsOf(k.id);
+  if (!items.length) { toast('El maletín está vacío', 'error'); return; }
+  const name = await prompt('Guardar como plantilla', k.name || '', { label: 'Nombre de la plantilla', okLabel: 'Guardar' });
+  if (!name) return;
+  const tpl = templateFromKit(k, items, { id: `own-${Date.now().toString(36)}`, name: name.slice(0, 80), desc: `Creada a partir de «${k.name}»` });
+  const list = ownTemplates().filter((x) => norm(x.name) !== norm(tpl.name));
+  put('settings', 'kitTemplates', { list: [...list, tpl], updatedAt: Date.now() });
+  toast(`Plantilla «${tpl.name}» guardada: sale al crear un maletín`, 'ok', 3000);
+}
+async function addFromTemplate(k) {
+  const tpls = allTemplates();
+  const id = await picker('Añadir desde plantilla', tpls.map((t) => ({ id: t.id, label: `${t.name} (${templateItems(t).length})` })), { placeholder: 'Buscar plantilla…' });
+  const tpl = id && tplById(id);
+  if (!tpl) return;
+  const add = missingFromTemplate(itemsOf(k.id), templateItems(tpl));
+  if (!add.length) { toast(`Ya tienes todo lo de «${tpl.name}»`, 'ok'); return; }
+  const full = fullCheck(false);
+  const secs = [...new Set(add.map((t) => t.place))];
+  const ok = await modal({
+    title: 'Añadir desde plantilla', cls: 'kt-add-tpl', autofocus: false,
+    body: el('div', { class: 'rform' },
+      el('p', {}, `Se añaden ${add.length} elemento${add.length === 1 ? '' : 's'} de «${tpl.name}» que no tiene este maletín (mismo nombre y presentación no se repite).`),
+      el('p', { class: 'muted small' }, `Apartados: ${secs.join(' · ')}`), full.box),
+    actions: [{ label: 'Cancelar' }, { label: `Añadir ${add.length}`, primary: true, value: true }]
+  });
+  if (!ok) return;
+  const cur = [...(k.sections || [])];
+  for (const p of secs) if (p && !cur.includes(p)) cur.push(p);
+  patch('kits', k.id, { sections: cur, updatedAt: Date.now() });
+  writeItems(k.id, add, full.cb.checked);
+  toast(`${add.length} elemento${add.length === 1 ? '' : 's'} añadido${add.length === 1 ? '' : 's'}`, 'ok');
+}
+async function duplicateKit(k) {
+  const name = await prompt('Duplicar maletín', `${k.name || 'Maletín'} (2)`, { label: 'Nombre del nuevo', okLabel: 'Duplicar' });
+  if (!name) return;
+  const id = newId('kits');
+  const now = Date.now();
+  put('kits', id, { name: name.slice(0, 80), color: nextColor(), order: liveKits().length, reviewAt: null, lastReviewAt: 0, sections: [...(k.sections || [])], tpl: k.tpl || null, createdAt: now, updatedAt: now });
+  const items = itemsOf(k.id);
+  for (let i = 0; i < items.length; i += 400) {
+    const b = writeBatch(db);
+    items.slice(i, i + 400).forEach((it, j) => {
+      b.set(ref('kitItems', newId('kitItems')), {
+        kitId: id, name: it.name || '', drugId: it.drugId || null, kind: it.kind || 'drug', pres: it.pres || '', qty: Number(it.qty) || 0, have: Number(it.qty) || 0,
+        lot: '', exp: '', place: it.place || '', note: it.note || '', cond: condList(it.cond), checkedAt: 0, createdAt: now + i + j, updatedAt: now
+      });
+    });
+    commitBatch(b);
+  }
+  ctx.open(id);
+  toast(`Duplicado: ${items.length} elementos, sin lotes ni caducidades`, 'ok', 2800);
+}
+
+/** Apartados del maletín: orden, nombres, añadir y quitar */
+async function editSections(k) {
+  const items = itemsOf(k.id);
+  const used = groupByPlace(items, k.sections || []).map((g) => g.place).filter(Boolean);
+  const names = [...new Set([...(k.sections || []), ...used])];
+  const rows = names.map((n) => ({ orig: n, name: n }));
+  const box = el('div', { class: 'kt-secs' });
+  const countOf = (n) => items.filter((it) => String(it.place || '').trim() === n).length;
+  const draw = () => box.replaceChildren(...rows.map((r, i) => {
+    const inp = el('input', { type: 'text', value: r.name, maxlength: 60, 'aria-label': `Apartado ${i + 1}`, placeholder: 'Nombre del apartado' });
+    inp.addEventListener('input', () => { r.name = inp.value; });
+    const n = r.orig ? countOf(r.orig) : 0;
+    return el('div', { class: 'kt-sec' },
+      inp, el('span', { class: 'muted small kt-sec-n' }, String(n)),
+      el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Subir', disabled: i === 0, onclick: () => { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); } }, icon('chevron-up')),
+      el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Bajar', disabled: i === rows.length - 1, onclick: () => { [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); } }, icon('chevron-down')),
+      el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Quitar', title: n ? `Quitar (sus ${n} elementos pasan a «Sin apartado»)` : 'Quitar', onclick: () => { rows.splice(i, 1); draw(); } }, icon('x')));
+  }));
+  draw();
+  const ok = await modal({
+    title: 'Apartados', cls: 'dsheet kt-secs-modal', autofocus: false,
+    body: el('div', { class: 'rform' },
+      el('p', { class: 'muted small' }, 'Ordena y renombra los apartados (bolsillos, compartimentos…). Al renombrar, sus elementos cambian con él. Al quitar uno, sus elementos quedan «Sin apartado».'),
+      box,
+      el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.push({ orig: null, name: '' }); draw(); box.querySelector('.kt-sec:last-child input')?.focus(); } }, icon('plus'), ' Apartado')),
+    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: true }]
+  });
+  if (!ok) return;
+  const final = [];
+  const ren = new Map();
+  for (const r of rows) {
+    const nm = r.name.trim().slice(0, 60);
+    if (r.orig) ren.set(r.orig, nm || '');
+    if (nm && !final.includes(nm)) final.push(nm);
+  }
+  const changes = [];
+  for (const it of items) {
+    const p = String(it.place || '').trim();
+    if (!p) continue;
+    const to = ren.has(p) ? ren.get(p) : names.includes(p) ? '' : p; // quitado → sin apartado
+    if (to !== p) changes.push([it.id, to]);
+  }
+  for (let i = 0; i < changes.length; i += 400) {
+    const b = writeBatch(db);
+    changes.slice(i, i + 400).forEach(([id, place]) => b.update(ref('kitItems', id), { place }));
+    commitBatch(b);
+  }
+  patch('kits', k.id, { sections: final, updatedAt: Date.now() });
+  toast(changes.length ? `Apartados guardados · ${changes.length} elemento${changes.length === 1 ? '' : 's'} movido${changes.length === 1 ? '' : 's'}` : 'Apartados guardados', 'ok');
+}
+
 function kitMenu(anchor, k) {
   const items = itemsOf(k.id);
   menu(anchor, [
     V.kitId !== k.id ? { icon: 'folder-open', label: 'Abrir', onClick: () => ctx.open(k.id) } : null,
     { icon: 'plus', label: 'Añadir elemento', onClick: () => editItem(k.id, null) },
+    { icon: 'layout-template', label: 'Añadir desde plantilla…', onClick: () => addFromTemplate(k) },
     items.length ? (k.reviewAt ? { icon: 'clipboard-check', label: 'Continuar la revisión', onClick: () => ctx.open(k.id) }
       : { icon: 'clipboard-check', label: 'Empezar revisión', onClick: () => startReview(k) }) : null,
     items.length ? { icon: 'copy', label: 'Lista de reposición…', onClick: () => openRestock([k.id]) } : null,
     items.length ? { icon: 'list', label: 'Copiar inventario completo', onClick: () => ctx.copy(inventoryText(k, items)) } : null,
     '-',
+    { icon: 'list-ordered', label: 'Apartados…', onClick: () => editSections(k) },
     { icon: 'pencil', label: 'Renombrar', onClick: async () => { const n = await prompt('Renombrar maletín', k.name || ''); if (n) patch('kits', k.id, { name: n.slice(0, 80), updatedAt: Date.now() }); } },
     { icon: 'palette', label: 'Color', onClick: async () => { const c = await colorPicker('Color del maletín', KIT_COLORS, 'label'); if (c !== undefined) patch('kits', k.id, { color: c || null, updatedAt: Date.now() }); } },
+    { icon: 'copy-plus', label: 'Duplicar maletín', onClick: () => duplicateKit(k) },
+    items.length ? { icon: 'save', label: 'Guardar como plantilla', onClick: () => saveAsTemplate(k) } : null,
     '-',
     { icon: 'trash-2', label: 'Eliminar maletín', danger: true, onClick: () => deleteKit(k) }
   ]);
@@ -557,11 +798,11 @@ export function editItem(kitId, item, { preset = null } = {}) {
   const y0 = new Date().getFullYear();
   const cur = validExp(f.exp) ? f.exp : '';
   const monthSel = el('select', { 'aria-label': 'Mes de caducidad' }, el('option', { value: '' }, 'Mes'),
-    ...MONTH_NAMES.map((m, i) => el('option', { value: String(i + 1).padStart(2, '0'), selected: cur && +cur.slice(5) === i + 1 }, `${String(i + 1).padStart(2, '0')} · ${m}`)));
+    ...MONTH_NAMES.map((m, i) => el('option', { value: String(i + 1).padStart(2, '0'), selected: !!cur && +cur.slice(5) === i + 1 }, `${String(i + 1).padStart(2, '0')} · ${m}`)));
   const years = []; for (let y = y0 - 3; y <= y0 + 12; y++) years.push(y);
   if (cur && !years.includes(+cur.slice(0, 4))) years.unshift(+cur.slice(0, 4));
   const yearSel = el('select', { 'aria-label': 'Año de caducidad' }, el('option', { value: '' }, 'Año'),
-    ...years.map((y) => el('option', { value: String(y), selected: cur && +cur.slice(0, 4) === y }, String(y))));
+    ...years.map((y) => el('option', { value: String(y), selected: !!cur && +cur.slice(0, 4) === y }, String(y))));
   const expTxt = el('input', { type: 'text', placeholder: 'o escríbela: 05/27', inputmode: 'numeric', autocomplete: 'off', class: 'kt-exp-txt', 'aria-label': 'Caducidad escrita', maxlength: 20 });
   const status = el('div', { class: 'kt-status' });
   const readExp = () => (monthSel.value && yearSel.value ? `${yearSel.value}-${monthSel.value}` : '');
@@ -587,8 +828,18 @@ export function editItem(kitId, item, { preset = null } = {}) {
   });
   const clearExp = el('button', { class: 'btn sm', type: 'button', onclick: () => { monthSel.value = ''; yearSel.value = ''; expTxt.value = ''; drawStatus(); } }, 'Sin caducidad');
   const lotIn = el('input', { type: 'text', value: f.lot, placeholder: 'p. ej. AB1234', autocomplete: 'off', maxlength: 40 });
-  const places = [...new Set(itemsOf(kitId).map((it) => String(it.place || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-  const placeIn = el('input', { type: 'text', value: f.place, placeholder: 'p. ej. Bolsillo rojo, Vía aérea…', list: 'kt-place-list', autocomplete: 'off', maxlength: 60 });
+  const places = groupByPlace(itemsOf(kitId), kit.sections || []).map((g) => g.place).filter(Boolean);
+  for (const p of kit.sections || []) if (!places.includes(p)) places.push(p);
+  const placeIn = el('input', { type: 'text', value: f.place, placeholder: 'p. ej. Fármacos vía parenteral, Bolsillo rojo…', list: 'kt-place-list', autocomplete: 'off', maxlength: 60 });
+  // Conservación (varias a la vez)
+  f.cond = condList(f.cond);
+  const condBox = el('div', { class: 'kt-conds', role: 'group', 'aria-label': 'Conservación' });
+  const drawCond = () => condBox.replaceChildren(...CONDS.map((c) => {
+    const on = f.cond.includes(c.id);
+    return el('button', { class: `kt-cond-btn c-${c.id} ${on ? 'on' : ''}`, type: 'button', 'aria-pressed': String(on), title: c.long,
+      onclick: () => { f.cond = on ? f.cond.filter((x) => x !== c.id) : [...f.cond, c.id]; drawCond(); } }, icon(c.icon), el('span', {}, c.name));
+  }));
+  drawCond();
   const placeList = el('datalist', { id: 'kt-place-list' }, ...places.map((p) => el('option', { value: p })));
   const noteIn = el('textarea', { rows: 2, placeholder: 'p. ej. Pedir en farmacia del centro', maxlength: 400 }, f.note || '');
   drawKind(); drawLink(); drawStatus();
@@ -596,7 +847,7 @@ export function editItem(kitId, item, { preset = null } = {}) {
   const collect = () => ({
     kitId, name: nameIn.value.trim().slice(0, 120), drugId: f.kind === 'drug' ? f.drugId || null : null, kind: f.kind,
     pres: presIn.value.trim().slice(0, 120), qty: num(f.qty), have: num(f.have), lot: lotIn.value.trim().slice(0, 40),
-    exp: readExp(), place: placeIn.value.trim().slice(0, 60), note: noteIn.value.trim().slice(0, 400), updatedAt: Date.now()
+    exp: readExp(), place: placeIn.value.trim().slice(0, 60), note: noteIn.value.trim().slice(0, 400), cond: condList(f.cond), updatedAt: Date.now()
   });
   const save = () => {
     const data = collect();
@@ -618,7 +869,7 @@ export function editItem(kitId, item, { preset = null } = {}) {
   const actions = [
     isNew ? null : { label: 'Eliminar', danger: true, onClick: () => { deleteItem(item); } },
     { label: 'Cancelar' },
-    isNew ? { label: 'Guardar y otro', onClick: () => { const id = save(); if (!id) return false; const d = collect(); close(); editItem(kitId, null, { preset: { kind: d.kind, place: d.place } }); toast('Guardado ✓', 'ok', 1400); return false; } } : null,
+    isNew ? { label: 'Guardar y otro', onClick: () => { const id = save(); if (!id) return false; const d = collect(); close(); editItem(kitId, null, { preset: { kind: d.kind, place: d.place, cond: d.cond } }); toast('Guardado ✓', 'ok', 1400); return false; } } : null,
     { label: 'Guardar', primary: true, onClick: () => (save() ? undefined : false) }
   ].filter(Boolean);
   modal({
@@ -631,7 +882,8 @@ export function editItem(kitId, item, { preset = null } = {}) {
       row('Caducidad (mes/año)', el('div', { class: 'kt-exp-row' }, monthSel, yearSel), el('div', { class: 'kt-exp-row' }, expTxt, clearExp)),
       status,
       row('Lote (opcional)', lotIn),
-      row('Ubicación (opcional)', placeIn, placeList),
+      row('Apartado (opcional)', placeIn, placeList),
+      row('Conservación (opcional)', condBox),
       row('Nota (opcional)', noteIn),
       more),
     actions,
