@@ -13,7 +13,7 @@ import { SCALES, scaleById } from './scales.js';
 import {
   SCOPES, STATUSES, SEXES, PEND_KINDS, VITALS, FILTERS, pendKind, scopeOf, statusOf, findPII, dayKey, validDay, addDays, addMonths,
   fmtDay, relDay, openPend, dueOf, dueState, homeCounts, filterOk, sortPatients, patientMatches, oldClosed, readVitals, vitalSeries,
-  vitalText, vitalOf, fmtNum, patientLine, initialsOf, ageFrom, PHONE_KINDS, normPhone, phoneKind, fmtPhone, normCIA, localEmpty
+  vitalText, vitalOf, fmtNum, patientLine, initialsOf, patientEmoji, ageFrom, PHONE_KINDS, normPhone, phoneKind, fmtPhone, normCIA, localEmpty
 } from './patients.js';
 import {
   supported as cryptoOk, keyKnown, hasKey, isUnlocked, pinOk, pinReady, loadPin, createKey, unlockPass, unlockPin, setPin, forgetPin,
@@ -215,9 +215,9 @@ function renderList() {
   const hc = homeCounts(all, t);
   $('#pt-inner').replaceChildren(...[
     all.length ? el('div', { class: 'pt-sum' },
-      el('button', { class: `pt-sum-b ${hc.today ? 'on-today' : ''}`, type: 'button', onclick: () => { V.filter = 'today'; renderPatients(); } }, el('b', {}, String(hc.today)), el('span', {}, 'Hoy revisar')),
-      el('button', { class: `pt-sum-b ${hc.late ? 'on-late' : ''}`, type: 'button', onclick: () => { V.filter = 'late'; renderPatients(); } }, el('b', {}, String(hc.late)), el('span', {}, 'Atrasados')),
-      el('button', { class: 'pt-sum-b', type: 'button', onclick: () => { V.filter = 'waiting'; renderPatients(); } }, el('b', {}, String(c.waiting)), el('span', {}, 'Pend. resultados'))) : null,
+      ...[['today', hc.today, 'Hoy', 'calendar-check', 'on-today'], ['late', hc.late, 'Atrasados', 'triangle-alert', 'on-late'], ['waiting', c.waiting, 'Pend. resultados', 'hourglass', 'on-waiting']]
+        .map(([f, n, l, ic, on]) => el('button', { class: `pt-sum-b k-${f} ${n ? on : ''} ${V.filter === f ? 'sel' : ''}`, type: 'button', 'aria-label': `${l}: ${n}`, onclick: () => { V.filter = f; renderPatients(); } },
+          el('span', { class: 'pt-sum-l' }, icon(ic), el('span', {}, l)), el('b', {}, String(n))))) : null,
     all.length ? el('div', { class: 'kt-tools' }, el('div', { class: 'kt-tools-row' }, search),
       el('div', { class: 'find-filters kt-filters', role: 'tablist', 'aria-label': 'Filtrar' }, ...FILTERS.map(chip))) : null,
     el('div', { id: 'pt-list' })
@@ -244,28 +244,51 @@ function renderListOnly() {
   if (!list.length) { box.replaceChildren(el('div', { class: 'list-empty' }, words.length ? `Sin resultados para «${V.q.trim()}».` : 'Nada con este filtro.')); return; }
   box.replaceChildren(...list.map(patientRow));
 }
+/** Avatar (v1.74.0): emoji según edad y sexo en un círculo del color del ámbito + iniciales en una etiqueta debajo */
+function avatar(p, { big = false, age = null } = {}) {
+  const ini = initialsOf(p.ref);
+  return el('span', { class: `pt-av ${big ? 'big' : ''} sc-${p.scope || 'ap'}`, 'aria-hidden': 'true' },
+    el('span', { class: 'pt-av-c' }, el('span', { class: 'pt-av-e' }, patientEmoji(p, age))),
+    ini && ini !== '?' ? el('span', { class: 'pt-av-ini' }, ini) : null);
+}
+/** Chip de fecha: rojo atrasado, ámbar hoy, gris futuro */
+function dayChip(day, t = today(), { plain = false } = {}) {
+  if (!validDay(day)) return null;
+  const st = day < t ? 'late' : day === t ? 'today' : 'later';
+  const r = relDay(day, t);
+  const f = fmtDay(day, t);
+  return el('span', { class: `pt-dchip due-${st}`, title: f }, st === 'late' && !plain ? `atrasado · ${r}` : r, r !== f && st !== 'today' ? el('span', { class: 'pt-dchip-f' }, ` · ${f}`) : null);
+}
+/** Edad corta: «68 a», «8 m», «12 d» */
+function ageShort(p, age) {
+  if (age) return age.y >= 2 ? `${age.y} a` : age.m >= 1 ? `${age.m} m` : `${age.d} d`;
+  return p.age !== null && p.age !== undefined && p.age !== '' && Number(p.age) >= 0 ? `${p.age} a` : '';
+}
+const statusDot = (p) => el('span', { class: `pt-stdot st-${p.status || 'active'}`, title: statusOf(p.status).name, 'aria-label': statusOf(p.status).name });
+
 function patientRow(p) {
   const op = openPend(p);
   const st = dueState(p, today());
   const nx = nextLine(p);
-  return el('button', { class: `pt-row due-${st} ${p.status === 'closed' ? 'is-closed' : ''}`, type: 'button', dataset: { pid: p.id }, onclick: () => ctx.open(p.id) },
-    el('span', { class: `pt-ini sc-${p.scope || 'ap'}`, 'aria-hidden': 'true' }, initialsOf(p.ref)),
+  const closed = p.status === 'closed';
+  const meta = [ageShort(p), SEXES.find((x) => x.id === p.sex)?.name.charAt(0) || ''].filter(Boolean).join(' · ');
+  return el('button', { class: `pt-row sc-${p.scope || 'ap'} due-${closed ? 'none' : st} ${closed ? 'is-closed' : ''}`, type: 'button', dataset: { pid: p.id }, onclick: () => ctx.open(p.id) },
+    avatar(p),
     el('span', { class: 'pt-row-main' },
-      el('span', { class: 'pt-row-t' }, p.ref || 'Paciente'),
-      el('span', { class: 'pt-row-s muted' }, patientLine(p)),
+      el('span', { class: 'pt-row-t' }, el('span', { class: 'pt-row-ref' }, p.ref || 'Paciente'), meta ? el('span', { class: 'pt-row-meta' }, meta) : null),
+      p.reason ? el('span', { class: 'pt-row-s' }, p.reason) : null,
       nx,
-      el('span', { class: 'pt-row-chips' },
-        dueBadge(p),
-        p.status === 'waiting' ? el('span', { class: 'pt-chip st-waiting' }, 'Pendiente de resultados') : null,
-        op.length > (nx ? 1 : 0) ? el('span', { class: 'pt-chip' }, icon('list-checks'), ` ${op.length} pendiente${op.length === 1 ? '' : 's'}`) : null,
-        ...(p.tags || []).map((g) => el('span', { class: 'pt-tag' }, g)))),
-    icon('chevron-right'));
+      op.length > (nx?.dataset.pend ? 1 : 0) || (p.tags || []).length ? el('span', { class: 'pt-row-chips' },
+        op.length > (nx?.dataset.pend ? 1 : 0) ? el('span', { class: 'pt-chip' }, icon('list-checks'), ` ${op.length} pendiente${op.length === 1 ? '' : 's'}`) : null,
+        ...(p.tags || []).map((g) => el('span', { class: 'pt-tag' }, g))) : null),
+    el('span', { class: 'pt-row-end' }, statusDot(p), icon('chevron-right')));
 }
-/** Lo próximo que toca, en una línea (lista) */
+/** Lo próximo que toca, en una línea con su chip de fecha (lista) */
 function nextLine(p) {
-  if (p.status === 'closed') return null;
+  if (p.status === 'closed') return el('span', { class: 'pt-row-next is-closed' }, icon('archive'), el('span', { class: 'pt-rn-t' }, p.closedAt ? `Cerrado el ${new Date(p.closedAt).toLocaleDateString('es-ES')}` : 'Cerrado'));
   const n = nextDue(p, today());
-  return n && n.what && n.what !== 'Revisar' ? el('span', { class: `pt-row-next due-${n.st}` }, icon(n.icon || 'calendar-check'), el('span', {}, n.what)) : null;
+  if (!n) return null;
+  return el('span', { class: `pt-row-next due-${n.st}`, dataset: n.kind ? { pend: '1' } : {} }, icon(n.icon || 'calendar-check'), el('span', { class: 'pt-rn-t' }, n.what), dayChip(n.day));
 }
 function listMenu(anchor) {
   menu(anchor, [
@@ -329,17 +352,17 @@ function renderPatient(p) {
   const pend = Array.isArray(p.pend) ? p.pend : [];
   const sortedPend = [...pend].sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : (a.due || '9') < (b.due || '9') ? -1 : 1));
   const pendBox = el('section', { class: 'pt-card' },
-    el('div', { class: 'pt-card-h' }, icon('list-checks'), el('b', {}, 'Pendientes'), el('span', { class: 'n muted' }, openPend(p).length ? `${openPend(p).length} sin hacer` : ''),
-      el('span', { class: 'spacer' }), el('button', { class: 'btn sm', type: 'button', onclick: () => editPend(p, null) }, icon('plus'), ' Pendiente')),
+    el('div', { class: 'pt-card-h' }, icon('list-checks'), el('b', {}, 'Pendientes'), pend.length ? el('span', { class: 'pt-n', title: `${openPend(p).length} sin hacer de ${pend.length}` }, openPend(p).length ? `${openPend(p).length}/${pend.length}` : `${pend.length} ✓`) : null,
+      el('span', { class: 'spacer' }), el('button', { class: 'btn sm pt-add', type: 'button', 'aria-label': 'Añadir pendiente', title: 'Añadir pendiente', onclick: () => editPend(p, null) }, icon('plus'), el('span', {}, 'Pendiente'))),
     sortedPend.length ? el('div', { class: 'pt-pends' }, ...sortedPend.map((x) => pendRow(p, x, t)))
       : el('p', { class: 'muted small pt-none' }, 'Analíticas, cultivos, imagen, interconsultas, llamadas… con su fecha.'));
   // Evolución
   const entries = entriesOf(p.id);
   const evo = el('section', { class: 'pt-card' },
-    el('div', { class: 'pt-card-h' }, icon('activity'), el('b', {}, 'Evolución'), el('span', { class: 'n muted' }, entries.length ? String(entries.length) : ''),
-      el('span', { class: 'spacer' }), el('button', { class: 'btn sm', type: 'button', onclick: () => editEntry(p, null) }, icon('plus'), ' Entrada')),
+    el('div', { class: 'pt-card-h' }, icon('activity'), el('b', {}, 'Evolución'), entries.length ? el('span', { class: 'pt-n' }, String(entries.length)) : null,
+      el('span', { class: 'spacer' }), el('button', { class: 'btn sm pt-add', type: 'button', 'aria-label': 'Añadir entrada', title: 'Añadir entrada', onclick: () => editEntry(p, null) }, icon('plus'), el('span', {}, 'Entrada'))),
     charts(entries),
-    entries.length ? el('div', { class: 'pt-entries' }, ...entries.map((e) => entryCard(p, e)))
+    entries.length ? el('div', { class: 'pt-entries pt-timeline' }, ...entries.map((e) => entryCard(p, e)))
       : el('p', { class: 'muted small pt-none' }, 'Entradas por fecha: lo que ves, constantes (TA, FC, Sat O₂, glucemia, peso…) y cambios de tratamiento.'));
   const loc = idsOf(p);
   const age = loc && !loc.error ? ageFrom(loc.dob) : null;
@@ -348,28 +371,30 @@ function renderPatient(p) {
   const sexName = SEXES.find((x) => x.id === p.sex)?.name || '';
   const next = nextDue(p, t);
   const last = lastVitals(entries);
+  const ageTx = ageShort(p, age);
+  const nextBox = next ? el('div', { class: `pt-next due-${next.st}` },
+    el('span', { class: 'pt-next-ic' }, icon(next.icon || 'calendar-check')),
+    el('span', { class: 'pt-next-m' }, el('small', {}, next.st === 'late' ? 'Atrasado' : next.st === 'today' ? 'Hoy' : 'Próximo'), el('b', {}, next.what)),
+    dayChip(next.day, t, { plain: true })) : null;
   $('#pt-inner').replaceChildren(
-    el('section', { class: 'pt-card pt-info' },
+    el('section', { class: `pt-card pt-info pt-hero sc-${p.scope || 'ap'}` },
       el('div', { class: 'pt-info-head' },
-        el('div', { class: `pt-avatar sc-${p.scope || 'ap'}`, 'aria-hidden': 'true' }, initialsOf(p.ref)),
+        avatar(p, { big: true, age: age ? age.y : null }),
         el('div', { class: 'pt-info-main' },
           el('div', { class: 'pt-info-ref' }, p.ref || 'Paciente'),
           el('div', { class: 'pt-info-sub' },
-            el('span', { class: `pt-scope sc-${p.scope || 'ap'}` }, scopeOf(p.scope).name),
-            ageTxt ? el('span', { class: 'pt-chip', title: age ? 'Calculada con la fecha de nacimiento' : '' }, age ? icon('cake') : null, ` ${ageTxt}`) : null,
-            sexName ? el('span', { class: 'pt-chip' }, sexName) : null)),
+            el('span', { class: `pt-scope sc-${p.scope || 'ap'}`, title: scopeOf(p.scope).long }, scopeOf(p.scope).name),
+            ageTx ? el('span', { class: 'pt-chip', title: age ? `${age.text} · calculada con la fecha de nacimiento` : `${p.age} años` }, age ? icon('cake') : null, ` ${ageTx}`) : null,
+            sexName ? el('span', { class: 'pt-chip' }, sexName) : null,
+            el('span', { class: `pt-chip pt-st st-${p.status || 'active'}` }, el('span', { class: `pt-stdot st-${p.status || 'active'}` }), ` ${statusOf(p.status).name}`))),
         el('button', { class: 'btn sm pt-edit-btn', type: 'button', onclick: () => editPatient(p) }, icon('pencil'), el('span', {}, ' Editar'))),
-      p.reason ? el('p', { class: 'pt-reason' }, p.reason) : el('p', { class: 'muted small' }, 'Sin motivo ni diagnóstico.'),
-      (p.tags || []).length ? el('div', { class: 'pt-info-tags' }, ...(p.tags || []).map((g) => el('span', { class: 'pt-tag' }, g))) : null,
-      next || last ? el('div', { class: 'pt-glance' },
-        next ? el('div', { class: `pt-glance-i due-${next.st}` }, icon('calendar-check'), el('span', {}, el('b', {}, 'Próximo: '), next.text)) : null,
-        last ? el('div', { class: 'pt-glance-i' }, icon('heart-pulse'), el('span', {}, el('b', {}, 'Últimas constantes: '), last)) : null) : null,
+      p.reason ? el('p', { class: 'pt-reason' }, p.reason) : el('p', { class: 'muted small pt-reason-none' }, 'Sin motivo ni diagnóstico.'),
+      (p.tags || []).length ? el('div', { class: 'pt-info-tags' }, ...(p.tags || []).map((g) => el('span', { class: 'pt-tag' }, icon('tag'), g))) : null,
+      nextBox,
+      last ? el('div', { class: 'pt-lastv' }, icon('heart-pulse'), el('span', {}, el('b', {}, 'Últimas constantes: '), last)) : null,
       seg,
       closed && p.closedAt ? el('p', { class: 'muted small' }, `Cerrado el ${new Date(p.closedAt).toLocaleDateString('es-ES')}`) : null),
-    identCard(p, loc),
-    pendBox,
-    closed ? null : review,
-    evo);
+    ...[identCard(p, loc), pendBox, closed ? null : review, evo].filter(Boolean)); // replaceChildren(null) pinta «null»
   setBar(closed ? [
     el('span', { class: 'kt-bar-t' }, 'Paciente cerrado (archivado)'),
     el('button', { class: 'btn primary', type: 'button', onclick: () => setStatus(p, 'active') }, icon('archive-restore'), el('span', {}, ' Reabrir'))
@@ -422,7 +447,7 @@ function nextDue(p, t) {
   const st = c.day < t ? 'late' : c.day === t ? 'today' : 'later';
   const when = relDay(c.day, t);
   const what = c.kind ? `${pendKind(c.kind).name}${c.label ? `: ${c.label}` : ''}` : 'Revisar';
-  return { st, what, icon: c.kind ? pendKind(c.kind).icon : 'calendar-check', text: `${st === 'late' ? 'atrasado · ' : ''}${when}${when !== fmtDay(c.day, t) ? ` (${fmtDay(c.day, t)})` : ''} · ${c.what}` };
+  return { st, what, day: c.day, kind: c.kind || '', icon: c.kind ? pendKind(c.kind).icon : 'calendar-check', text: `${st === 'late' ? 'atrasado · ' : ''}${when}${when !== fmtDay(c.day, t) ? ` (${fmtDay(c.day, t)})` : ''} · ${c.what}` };
 }
 /** Últimas constantes (de la entrada más reciente que tenga alguna) */
 function lastVitals(entries) {
@@ -991,14 +1016,16 @@ function pendRow(p, x, t) {
   const k = pendKind(x.kind);
   const late = !x.done && validDay(x.due) && x.due < t;
   const isToday = !x.done && x.due === t;
-  return el('div', { class: `pt-pend ${x.done ? 'done' : ''} ${late ? 'late' : isToday ? 'today' : ''}`, dataset: { pend: x.id } },
-    el('button', { class: 'pt-check', type: 'button', 'aria-pressed': String(!!x.done), 'aria-label': x.done ? 'Marcar como no hecho' : 'Marcar como hecho', title: x.done ? 'Hecho' : 'Marcar como hecho',
-      onclick: () => togglePend(p, x) }, icon(x.done ? 'square-check' : 'square')),
+  return el('div', { class: `pt-pend k-${k.id} ${x.done ? 'done' : ''} ${late ? 'late' : isToday ? 'today' : ''}`, dataset: { pend: x.id } },
     el('button', { class: 'pt-pend-main', type: 'button', onclick: () => editPend(p, x) },
-      el('span', { class: 'pt-pend-t' }, icon(k.icon), el('b', {}, k.name), x.text ? el('span', {}, ` · ${x.text}`) : null),
-      validDay(x.due) && !x.done ? el('span', { class: 'pt-pend-d' }, late ? `Atrasado · ${fmtDay(x.due)}` : `${relDay(x.due)} · ${fmtDay(x.due)}`) : null,
-      x.done && x.result ? el('span', { class: 'pt-pend-r' }, '→ ', x.result) : null,
-      x.done && !x.result ? el('span', { class: 'pt-pend-d muted' }, `Hecho${x.doneAt ? ` el ${new Date(x.doneAt).toLocaleDateString('es-ES')}` : ''}`) : null));
+      el('span', { class: 'pt-pend-ic', title: k.name }, icon(k.icon)),
+      el('span', { class: 'pt-pend-b' },
+        el('span', { class: 'pt-pend-t' }, el('b', {}, k.name), x.text ? el('span', {}, ` · ${x.text}`) : null),
+        !x.done && validDay(x.due) ? el('span', { class: 'pt-pend-when' }, dayChip(x.due, t)) : null,
+        x.done ? el('span', { class: 'pt-pend-d' }, `Hecho${x.doneAt ? ` el ${new Date(x.doneAt).toLocaleDateString('es-ES')}` : ''}`) : null,
+        x.done && x.result ? el('span', { class: 'pt-pend-r' }, icon('check'), el('span', {}, x.result)) : null)),
+    el('button', { class: `pt-check ${x.done ? 'on' : ''}`, type: 'button', 'aria-pressed': String(!!x.done), 'aria-label': x.done ? 'Marcar como no hecho' : 'Marcar como hecho', title: x.done ? 'Hecho' : 'Marcar como hecho',
+      onclick: () => togglePend(p, x) }, icon(x.done ? 'square-check' : 'square')));
 }
 function writePend(p, list) { patch('patients', p.id, { pend: list, updatedAt: Date.now() }); }
 async function askResult(x) {
@@ -1079,12 +1106,13 @@ function editPend(p, x) {
 function entryCard(p, e) {
   const vit = VITALS.map((v) => [v, vitalText(e.vitals, v.id)]).filter(([, s]) => s);
   return el('div', { class: 'pt-entry', dataset: { entry: e.id } },
+    el('span', { class: 'pt-tl-dot', 'aria-hidden': 'true' }),
     el('div', { class: 'pt-entry-h' },
       el('b', {}, fmtDay(e.date) || '—'), el('span', { class: 'muted small' }, relDay(e.date)),
       el('span', { class: 'spacer' }),
       el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Editar entrada', title: 'Editar', onclick: () => editEntry(p, e) }, icon('pencil'))),
-    vit.length ? el('div', { class: 'pt-vits' }, ...vit.map(([v, s]) => el('span', { class: 'pt-vit' }, el('small', {}, v.name), ` ${s}`, v.unit ? el('small', {}, ` ${v.unit}`) : null))) : null,
     e.text ? el('p', { class: 'pt-entry-t' }, e.text) : null,
+    vit.length ? el('div', { class: 'pt-vits' }, ...vit.map(([v, s]) => el('span', { class: 'pt-vit' }, el('small', {}, v.short || v.name), ` ${s}`, v.unit && v.unit !== 'mmHg' ? el('small', {}, ` ${v.unit}`) : null))) : null,
     e.tx ? el('p', { class: 'pt-entry-tx' }, icon('pill'), el('span', {}, el('b', {}, 'Tratamiento: '), e.tx)) : null,
     linkChips(e));
 }
@@ -1108,7 +1136,11 @@ function charts(entries) {
       el('div', { class: 'pt-chart-h' }, el('b', {}, v.name), el('span', {}, `${lastTxt}${v.unit ? ` ${v.unit}` : ''}`), el('small', { class: 'muted' }, fmtDay(last.date))),
       s.length >= 2 ? spark(s, v) : null));
   }
-  return out.length ? el('div', { class: 'pt-charts' }, ...out) : null;
+  if (!out.length) return null;
+  const det = el('details', { class: 'pt-charts-d', open: V.chartsOpen || undefined, ontoggle: (ev) => { V.chartsOpen = ev.currentTarget.open; } },
+    el('summary', {}, icon('activity'), el('span', {}, 'Ver gráficas'), el('span', { class: 'pt-n' }, String(out.length)), icon('chevron-down')),
+    el('div', { class: 'pt-charts' }, ...out));
+  return det;
 }
 function spark(s, v) {
   const W = 260, H = 70, PX = 6, PY = 10;

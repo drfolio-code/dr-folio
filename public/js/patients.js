@@ -351,6 +351,21 @@ export function initialsOf(ref) {
   return w.map((x) => x[0].toUpperCase()).join('') || '?';
 }
 
+/** Avatar con emoji (v1.74.0) según edad (años) y sexo. Bebé < 2 · niño/a 2–12 · adolescente 13–17 · adulto 18–64 · mayor ≥ 65.
+ *  Sin sexo: 🧒 / 🧑 / 🧓 según la edad · sin edad: 👨 / 👩 / 🧑. `age` opcional (p. ej. la calculada con la fecha de nacimiento). */
+export function patientEmoji(p, age) {
+  const a0 = age ?? p?.age;
+  const a = a0 === null || a0 === undefined || a0 === '' || !Number.isFinite(Number(a0)) || Number(a0) < 0 ? null : Number(a0);
+  const sx = p?.sex === 'H' ? 'H' : p?.sex === 'M' ? 'M' : '';
+  const pick = (h, m, x) => (sx === 'H' ? h : sx === 'M' ? m : x);
+  if (a === null) return pick('👨', '👩', '🧑');
+  if (a < 2) return '👶';
+  if (a <= 12) return pick('👦', '👧', '🧒');
+  if (a <= 17) return '🧑';
+  if (a <= 64) return pick('👨', '👩', '🧑');
+  return pick('👴', '👵', '🧓');
+}
+
 export function patientLine(p) {
   return [scopeOf(p.scope).name, Number(p.age) >= 0 && p.age !== null && p.age !== '' ? `${p.age} a` : '', p.sex === 'H' ? 'H' : p.sex === 'M' ? 'M' : '', p.reason].filter(Boolean).join(' · ');
 }

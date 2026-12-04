@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   findPII, checkFields, dayKey, addDays, addMonths, relDay, dueOf, dueState, homeCounts, filterOk, sortPatients,
-  patientMatches, oldClosed, parseTA, readVitals, vitalSeries, vitalText, ageFrom, dobOk, normPhone, phoneKind, fmtPhone, normCIA, cleanLocal, localEmpty
+  patientMatches, oldClosed, parseTA, readVitals, vitalSeries, vitalText, ageFrom, dobOk, normPhone, phoneKind, fmtPhone, normCIA, cleanLocal, localEmpty, patientEmoji
 } from '../../public/js/patients.js';
 
 let n = 0;
@@ -195,6 +195,33 @@ t('teléfonos y CIA (solo en el dispositivo)', () => {
   assert.deepEqual(r, { cia: 'AR1', dob: '', phones: [{ kind: 'fijo', num: '976123456', note: 'casa' }, { kind: 'fijo', num: '612345678', note: '' }] });
   assert.ok(localEmpty(cleanLocal({ phones: [{ num: '1' }] })));
   assert.ok(!localEmpty(cleanLocal({ dob: '1990-01-01' })));
+});
+
+t('emoji del avatar por edad y sexo', () => {
+  const E = (age, sex) => patientEmoji({ age, sex });
+  // bebé < 2 años (cualquier sexo)
+  for (const sx of ['H', 'M', '']) { assert.equal(E(0, sx), '👶'); assert.equal(E(1, sx), '👶'); }
+  // niño/niña 2–12
+  assert.equal(E(2, 'H'), '👦'); assert.equal(E(12, 'H'), '👦');
+  assert.equal(E(2, 'M'), '👧'); assert.equal(E(12, 'M'), '👧');
+  assert.equal(E(2, ''), '🧒'); assert.equal(E(12, ''), '🧒');
+  // adolescente 13–17
+  for (const sx of ['H', 'M', '']) { assert.equal(E(13, sx), '🧑'); assert.equal(E(17, sx), '🧑'); }
+  // adulto 18–64
+  assert.equal(E(18, 'H'), '👨'); assert.equal(E(64, 'H'), '👨');
+  assert.equal(E(18, 'M'), '👩'); assert.equal(E(64, 'M'), '👩');
+  assert.equal(E(18, ''), '🧑'); assert.equal(E(64, ''), '🧑');
+  // mayor ≥ 65
+  assert.equal(E(65, 'H'), '👴'); assert.equal(E(98, 'H'), '👴');
+  assert.equal(E(65, 'M'), '👵'); assert.equal(E(98, 'M'), '👵');
+  assert.equal(E(65, ''), '🧓'); assert.equal(E(98, ''), '🧓');
+  // sin edad
+  for (const v of [null, undefined, '', 'x', -1]) { assert.equal(E(v, 'H'), '👨'); assert.equal(E(v, 'M'), '👩'); assert.equal(E(v, ''), '🧑'); }
+  assert.equal(patientEmoji({}), '🧑');
+  assert.equal(patientEmoji(null), '🧑');
+  // la edad calculada (fecha de nacimiento) manda sobre la guardada
+  assert.equal(patientEmoji({ age: 40, sex: 'M' }, 70), '👵');
+  assert.equal(patientEmoji({ age: '8', sex: 'H' }), '👦');
 });
 
 console.log(`\n${n} pruebas OK`);

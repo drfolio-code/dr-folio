@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.72.2).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.74.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -624,3 +624,11 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Iniciales** (`initialsOf(ref)` en patients.js: «A.M.S.» → AMS, «AMS» → AMS, si no la primera letra de 2 palabras) en un círculo del color del ámbito (AP azul, Guardia naranja, 061 rojo) en la lista (`.pt-ini`) y en la ficha (`.pt-avatar`).
 - **Lista**: bajo la línea, lo próximo que toca si es un pendiente («Analítica: HbA1c…», en rojo si atrasado; `nextLine`, `nextDue` devuelve `what`/`icon`); el chip «N pendientes» solo si hay más.
 - **Ficha**: orden Datos · Identificación · Pendientes · Revisar el día · Evolución.
+
+### Aspecto de la lista y la ficha (v1.74.0, solo diseño)
+- **Avatar con emoji** (`patientEmoji(p, edad?)` en patients.js, pruebas en `patients.test.mjs`): < 2 años 👶 · 2–12 👦/👧 · 13–17 🧑 · 18–64 👨/👩 · ≥ 65 👴/👵; sin sexo 🧒/🧑/🧓; sin edad 👨/👩/🧑. La edad calculada con la fecha de nacimiento manda. En patui.js `avatar(p, {big, age})`: círculo con fondo suave y anillo del color del ámbito + iniciales (`initialsOf`) en una etiqueta debajo (`.pt-av`, `.pt-av-c`, `.pt-av-ini`). Sustituye a `.pt-ini`/`.pt-avatar` de v1.69.0. Es contenido, no navegación.
+- **Colores** (bloque v1.74.0 al final de styles.css): `--sc-ap` = `--accent`, `--sc-guardia` = `--ks-d30`, `--sc-061` = `--ks-expired`; estados `--st-active` (`--ks-ok`), `--st-waiting` (violeta), `--st-closed` (`--ks-none`); `--pt-shadow`. Clase `sc-*` → `--sc`.
+- **Lista**: tarjeta con franja izquierda del ámbito, avatar, referencia en negrita + «68 a · M», motivo en gris (1 línea), lo próximo con su chip de fecha (`dayChip`: rojo atrasado, ámbar hoy, gris futuro), punto de estado a la derecha (`statusDot`). Atrasado = borde rojo suave; hoy = ámbar suave. Resumen arriba: 3 tarjetas con número grande (Hoy · Atrasados · Pend. resultados).
+- **Ficha**: cabecera `.pt-hero` (franja de color arriba, avatar grande, referencia grande, chips ámbito · edad corta «68 a»/«8 m» (`ageShort`) · sexo · estado con su color), motivo destacado, etiquetas, recuadro «Próximo» (`.pt-next`, icono + qué + chip; rojo/ámbar), últimas constantes. Apartados en tarjetas con marco, icono, número (`.pt-n`) y ＋. Pendientes: icono del tipo, texto, chip de fecha, casilla grande a la derecha; hechos apagados con el resultado en verde. Evolución: línea de tiempo (`.pt-timeline`, `.pt-tl-dot`), constantes en chips y gráficas plegadas en «Ver gráficas» (`details.pt-charts-d`, abierto se recuerda en `V.chartsOpen`).
+- Arreglo: la ficha pintaba «null» si no había tarjeta de identificación o el paciente estaba cerrado (`replaceChildren(null)`).
+- Probado con Firebase simulado (`vendor/libs.js` sustituido) + Playwright en 390×844, 320×640 (también letra al 130 %) y 1366×860, claro y oscuro: todos los tramos de edad y sexo, los 3 ámbitos y estados, atrasado, hoy y futuro; nada se sale.
