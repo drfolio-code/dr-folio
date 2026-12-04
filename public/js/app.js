@@ -1332,25 +1332,55 @@ function openSnippetFromSearch(id, opts = {}) {
  * v1.72.0: desde «Aparece en estas notas y prerredactados» de una ficha: abre la nota o el prerredactado en lectura
  * y lleva a la mención n.º `n` del fármaco (enlace a mano o reconocido), desplegando su sección y resaltándola.
  */
-function jumpToMention({ kind, id, drugId, n = 0 }) {
+function jumpToMention({ kind, id, drugId, n = 0, name = '' }) {
   if (kind === 'n') openNote(id, { push: true, read: true }); else openSnippetFromSearch(id, { read: true });
   const box = kind === 'n' ? '#content' : '#snip-content';
+  const scroller = kind === 'n' ? '#ed-scroll' : '#snip-scroll';
   const ed = kind === 'n' ? editor : snipEditor;
   const sel = `[data-drug="${drugId}"], [data-auto-drug="${drugId}"]`;
   const t0 = Date.now();
-  const tick = () => {
-    if (kind === 'n' && (S.noteId !== id || !S.bodyReady)) { if (Date.now() - t0 < 6000) setTimeout(tick, 150); return; }
-    const all = [...document.querySelectorAll(`${box} :is(${sel})`)];
-    if (!all.length) { if (Date.now() - t0 < 2500) setTimeout(tick, 150); return; }
-    const target = all[Math.min(n, all.length - 1)];
-    ed?.reveal?.(target);
-    requestAnimationFrame(() => {
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      target.classList.add('mention-flash');
-      setTimeout(() => target.classList.remove('mention-flash'), 2600);
-    });
+  // Si no hay marcas (detección apagada o nombre escrito de otra forma), se busca el texto tal cual
+  const byText = () => {
+    const want = norm(name || '');
+    if (want.length < 3) return [];
+    const root = document.querySelector(box), out = [];
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      if (t.parentElement?.closest('.note-toc, .sec-copy, button')) continue;
+      if (norm(t.data).includes(want)) out.push(t.parentElement);
+    }
+    return out;
   };
-  setTimeout(tick, 120);
+  const find = () => {
+    let all = [...document.querySelectorAll(`${box} ${sel.split(', ').join(`, ${box} `)}`)];
+    if (!all.length && Date.now() - t0 > 1200) all = byText();
+    return all.length ? all[Math.min(n, all.length - 1)] : null;
+  };
+  // Desplazamiento a mano en el contenedor de la nota (scrollIntoView falla a veces en iOS con capas fijas)
+  const center = (t, smooth) => {
+    const sc = document.querySelector(scroller);
+    if (!sc || !t.isConnected) return;
+    const r = t.getBoundingClientRect(), rs = sc.getBoundingClientRect();
+    const top = sc.scrollTop + (r.top - rs.top) - (sc.clientHeight / 2) + r.height / 2;
+    sc.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
+  };
+  const flash = (t) => { t.classList.remove('mention-flash'); void t.offsetWidth; t.classList.add('mention-flash'); setTimeout(() => t.classList.remove('mention-flash'), 2600); };
+  const tick = () => {
+    const ready = kind === 'n' ? S.noteId === id && S.bodyReady : !$('#snip-wrap')?.classList.contains('hidden');
+    const target = ready ? find() : null;
+    if (!target) { if (Date.now() - t0 < 6000) setTimeout(tick, 150); return; }
+    ed?.reveal?.(target);
+    requestAnimationFrame(() => { center(target, true); flash(target); });
+    // Al abrir, el editor puede volver a pintar el contenido o subir arriba: se recoloca después
+    [450, 1000].forEach((ms) => setTimeout(() => {
+      const t2 = find();
+      if (!t2) return;
+      if (t2 !== target) { ed?.reveal?.(t2); flash(t2); }
+      const r = t2.getBoundingClientRect(), sc = document.querySelector(scroller)?.getBoundingClientRect();
+      if (sc && (r.top < sc.top + 40 || r.bottom > sc.bottom - 40)) center(t2, false);
+    }, ms));
+  };
+  setTimeout(tick, 150);
 }
 
 /**

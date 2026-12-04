@@ -2399,7 +2399,7 @@ const blOpen = new Set();
 function backlinkDoc(x, drugId, auto) {
   const kind = x.kind;
   const hits = mentionHits(kind, x.n, drugId, auto);
-  const go = (n) => { saveSoon.flush(); if (ctx.jumpMention) ctx.jumpMention({ kind, id: x.n.id, drugId, n }); else if (kind === 'n') ctx.openNote(x.n.id); else ctx.openSnippet?.(x.n.id); };
+  const go = (n) => { saveSoon.flush(); if (ctx.jumpMention) ctx.jumpMention({ kind, id: x.n.id, drugId, n, name: hits[n]?.name || hits[0]?.name || '' }); else if (kind === 'n') ctx.openNote(x.n.id); else ctx.openSnippet?.(x.n.id); };
   const k = `${kind}:${x.n.id}`;
   const shown = blOpen.has(k) ? hits : hits.slice(0, 3);
   const box = el('div', { class: 'bl-doc' });
