@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.75.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.76.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3233,3 +3233,44 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .sc-ext-a { display: flex; align-items: center; gap: 8px; padding: 10px 2px; color: var(--accent); text-decoration: none; font-weight: 600; border-bottom: 1px solid var(--border); }
 .sc-ext-a .i { font-size: 15px; flex-shrink: 0; }
 @media (max-width: 420px) { .sc-big span { max-width: 5.5em; font-size: 12px; } .sc-big b { font-size: 24px; } }
+
+/* ---------- Escalas: etiquetas propias y categorías (v1.76.0) ---------- */
+.sc-tagsbtn { gap: 4px; white-space: nowrap; }
+@media (max-width: 979px) { #scales.open .sc-tagsbtn { display: none; } }
+@media (max-width: 360px) { .sc-tagsbtn span { display: none; } }
+.sc-filters .dtag.find-chip { opacity: .8; gap: 4px; }
+.sc-filters .dtag.find-chip.on { opacity: 1; box-shadow: 0 0 0 2px var(--tc); background: color-mix(in srgb, var(--tc) 22%, var(--panel)); }
+.sc-filters .dtag .i { font-size: 12px; }
+.sc-filters .sc-addtag { border-style: dashed; color: var(--accent); gap: 4px; white-space: nowrap; }
+.sc-row-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.dtag.xs { min-height: 20px; padding: 0 8px; font-size: 11.5px; font-weight: 650; }
+.sc-row-tag { width: 40px; height: 44px; color: var(--muted); opacity: .55; }
+.sc-row-tag.on { opacity: 1; color: var(--accent); }
+.sc-row:hover .sc-row-tag, .sc-row-tag:focus-visible { opacity: 1; }
+.sc-row-star { margin-right: 4px; }
+.sc-tagrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; }
+.sc-tagrow .dtag { min-height: 28px; gap: 4px; }
+.sc-tagrow .dtag .i { font-size: 12px; }
+.sc-area-chip { border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 20px; min-height: 28px; padding: 1px 10px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sc-area-chip:hover { color: var(--text); }
+.sc-tag-add { border: 1px dashed var(--accent); background: transparent; color: var(--accent); border-radius: 20px; min-height: 28px; padding: 1px 11px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.sc-tag-add .i { font-size: 13px; }
+.sc-tag-add:hover { background: var(--accent-soft); }
+.sc-cls .sc-h2 { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.sc-cls .sc-cls-h { margin-top: 20px; }
+.sc-cls-reset { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }
+.sc-tag-pick { margin: 4px 0 10px; }
+.sc-tag-pick .dtag { gap: 5px; }
+.sc-tag-pick .dtag .i { font-size: 14px; }
+.sc-newtag { display: flex; gap: 8px; margin: 6px 0 2px; }
+.sc-newtag .sc-newtag-in { flex: 1; min-width: 0; font-size: 16px; }
+.sc-newtag .btn { flex: none; display: inline-flex; align-items: center; gap: 3px; }
+.sc-area-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+.sc-area-pick .find-chip { min-height: 36px; display: inline-flex; align-items: center; gap: 4px; }
+.sc-cls-manage { display: inline-flex; align-items: center; gap: 4px; margin-top: 16px; font-size: 14px; text-align: left; padding-left: 0; }
+.sc-tag-admin .tag-row { flex-wrap: wrap; }
+.sc-tag-admin .tag-row .dtag { max-width: 100%; }
+.sc-tag-admin .icon-btn:disabled { opacity: .3; }
+.sc-tag-admin .sc-newtag { margin-top: 10px; }
+.sc-areas-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sc-areas-note .link { display: inline-flex; align-items: center; gap: 3px; }

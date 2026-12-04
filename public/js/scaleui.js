@@ -2,11 +2,13 @@
 // Los datos y el cálculo están en scales.js. Las respuestas NO se guardan: viven solo en memoria mientras la escala
 // está abierta y se borran al abrir otra, al salir de Escalas o al volver a Inicio (clearScales).
 // Favoritas: settings/scales { fav: [ids], updatedAt } (comunes a todos los dispositivos; no son datos de pacientes).
+// v1.76.0: etiquetas propias y categorías cambiadas a mano en el mismo documento (tags, byScale, areas: ver scaletags.js).
 import { store, put } from './store.js';
 import { el, $, norm } from './util.js';
 import { icon } from './icons.js';
-import { toast } from './ui.js';
-import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, visibleItems, fmtN, numValue, numRange } from './scales.js';
+import { toast, modal, prompt, confirm, colorPicker } from './ui.js';
+import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, visibleItems, fmtN, numValue, numRange, scaleText } from './scales.js';
+import * as ST from './scaletags.js';
 import { BUILDS, PED_TYPES, estimateWeight } from './drugped.js';
 
 const W0 = () => ({ mode: 'height', cm: '', build: 'normal', years: '', months: '', type: null });
@@ -32,6 +34,156 @@ function toggleFav(id) {
   else store.settings?.set('scales', { fav: next });
   renderScales();
 }
+
+// ---------- Etiquetas propias y categorías (v1.76.0) ----------
+const AREA_IDS = AREAS.map((a) => a.id);
+const areaName = (id) => AREAS.find((a) => a.id === id)?.name || id;
+function sset() {
+  const s = store.settings?.get('scales') || {};
+  return Array.isArray(s.fav) ? s : { ...s, fav: favs() };
+}
+/** Guarda un cambio (merge) y repinta. Se aplica también en memoria al momento. */
+function saveSet(p) {
+  if (!p) return;
+  const next = ST.applyPatch(store.settings?.get('scales') || {}, p);
+  store.settings?.set('scales', next);
+  if (store.uid) put('settings', 'scales', { ...p, updatedAt: Date.now() });
+  renderScales();
+}
+const areasFor = (sc) => ST.areasOf(sset(), sc, AREA_IDS);
+const tagChip = (t, attrs = {}, ...kids) => el(attrs.onclick ? 'button' : 'span', {
+  type: attrs.onclick ? 'button' : null, ...attrs, class: `dtag ${attrs.class || ''}`, style: t.color ? { '--tc': t.color } : {}
+}, ...(kids.length ? kids : [t.name]));
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+
+/** Busca también por el nombre de las etiquetas */
+function findScales(words) {
+  const s = sset();
+  const hit = searchScales(words);
+  const ws = words.map((w) => norm(w)).filter(Boolean);
+  if (!ws.length || !ST.tagList(s).length) return hit;
+  const seen = new Set(hit.map((x) => x.id));
+  const extra = SCALES.filter((sc) => !seen.has(sc.id) && ws.every((w) => `${scaleText(sc)} ${ST.tagSearchText(s, sc.id)}`.includes(w)));
+  return [...hit, ...extra];
+}
+
+/** Crea una etiqueta (sin repetir nombre). Devuelve su id o null */
+function createTag(name) {
+  const r = ST.addTag(sset(), name);
+  if (!r.id) return null;
+  if (r.existed) toast(`Ya tienes «${ST.tagById(sset(), r.id).name}»`, 'ok', 1600);
+  else saveSet(r.patch);
+  return r.id;
+}
+
+/** Hoja «Clasificar»: mis etiquetas (poner/quitar/crear) y categorías de la escala */
+async function openClassify(scId) {
+  const sc = scaleById(scId);
+  if (!sc) return;
+  const box = el('div', { class: 'sc-cls' });
+  const input = el('input', {
+    type: 'text', class: 'sc-newtag-in', placeholder: 'Nueva etiqueta, p. ej. «Guardia»', maxlength: 40, autocomplete: 'off', enterkeyhint: 'done', 'data-own-enter': '',
+    'aria-label': 'Nombre de la nueva etiqueta',
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }
+  });
+  const add = () => {
+    const v = ST.cleanName(input.value);
+    if (!v) { input.focus(); return; }
+    const id = createTag(v);
+    if (id && !ST.tagIdsOf(sset(), sc.id).includes(id)) saveSet(ST.toggleScaleTag(sset(), sc.id, id));
+    input.value = '';
+    render();
+  };
+  const render = () => {
+    const s = sset();
+    const mine = ST.tagIdsOf(s, sc.id);
+    const tags = ST.tagList(s);
+    const ar = areasFor(sc);
+    box.replaceChildren(
+      el('div', { class: 'sc-h2' }, icon('tag'), ' Mis etiquetas'),
+      tags.length ? el('div', { class: 'tag-pick sc-tag-pick' }, ...tags.map((t) => {
+        const on = mine.includes(t.id);
+        return tagChip(t, {
+          class: on ? 'on' : '', 'aria-pressed': String(on), title: on ? `Quitar «${t.name}»` : `Poner «${t.name}»`,
+          onclick: () => { saveSet(ST.toggleScaleTag(sset(), sc.id, t.id)); render(); }
+        }, on ? icon('check') : icon('plus'), el('span', {}, t.name));
+      })) : el('p', { class: 'muted small' }, 'Aún no tienes etiquetas. Crea la primera: «Guardia», «Residencia», «Para el informe»…'),
+      el('div', { class: 'sc-newtag' }, input, el('button', { class: 'btn sm primary', type: 'button', onclick: add }, icon('plus'), ' Crear')),
+      el('div', { class: 'sc-h2 sc-cls-h' }, icon('sliders-horizontal'), ' Categorías',
+        ST.areasChanged(s, sc) ? el('button', { class: 'link sc-cls-reset', type: 'button', onclick: () => { saveSet(ST.resetScaleAreas(sc)); render(); } }, icon('rotate-ccw'), ' Restablecer') : null),
+      el('p', { class: 'muted small' }, 'Los filtros de arriba de la lista donde aparece esta escala.'),
+      el('div', { class: 'sc-area-pick' }, ...AREAS.map((a) => {
+        const on = ar.includes(a.id);
+        return el('button', {
+          type: 'button', class: `find-chip ${on ? 'on' : ''}`, 'aria-pressed': String(on),
+          onclick: () => { saveSet(ST.toggleScaleArea(sset(), sc, a.id, AREA_IDS)); render(); }
+        }, on ? icon('check') : null, a.name);
+      })),
+      tags.length ? el('button', { class: 'link sc-cls-manage', type: 'button', onclick: async () => { await manageScaleTags(); render(); } }, icon('pencil'), ' Renombrar, colores, orden y borrar etiquetas…') : null);
+  };
+  render();
+  await modal({ title: `Etiquetas · ${sc.name}`, body: [box], cls: 'sc-cls-modal', autofocus: false, actions: [{ label: 'Listo', value: true, primary: true }] });
+  renderScales();
+}
+
+/** Gestionar etiquetas: crear, renombrar, color, orden, borrar; restablecer categorías */
+async function manageScaleTags() {
+  const box = el('div', { class: 'tag-admin sc-tag-admin' });
+  let closeMgr = () => {};
+  const input = el('input', {
+    type: 'text', class: 'sc-newtag-in', placeholder: 'Nueva etiqueta', maxlength: 40, autocomplete: 'off', enterkeyhint: 'done', 'data-own-enter': '', 'aria-label': 'Nombre de la nueva etiqueta',
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }
+  });
+  const add = () => { if (createTag(input.value)) { input.value = ''; render(); } else input.focus(); };
+  const render = () => {
+    const s = sset();
+    const list = ST.tagList(s);
+    const counts = ST.tagCounts(s, SCALES.map((x) => x.id));
+    const nAreas = ST.changedAreaCount(s);
+    box.replaceChildren(
+      ...(list.length ? list.map((t, i) => el('div', { class: 'tag-row' },
+        tagChip(t, { title: 'Ver sus escalas', onclick: () => { V.filter = `t:${t.id}`; V.q = ''; const q = $('#sc-search'); if (q) q.value = ''; closeMgr(); if (V.openId) ctx.close(); else renderList(); } }),
+        el('span', { class: 'muted small tag-n' }, plural(counts[t.id] || 0, 'escala', 'escalas')), el('span', { class: 'spacer' }),
+        el('button', { class: 'icon-btn', type: 'button', title: 'Subir', 'aria-label': `Subir ${t.name}`, disabled: i === 0, onclick: () => { saveSet(ST.moveTag(sset(), t.id, -1)); render(); } }, icon('arrow-up')),
+        el('button', { class: 'icon-btn', type: 'button', title: 'Bajar', 'aria-label': `Bajar ${t.name}`, disabled: i === list.length - 1, onclick: () => { saveSet(ST.moveTag(sset(), t.id, 1)); render(); } }, icon('arrow-down')),
+        el('button', { class: 'icon-btn', type: 'button', title: 'Color', 'aria-label': `Color de ${t.name}`, onclick: () => recolor(t) }, icon('palette')),
+        el('button', { class: 'icon-btn', type: 'button', title: 'Renombrar', 'aria-label': `Renombrar ${t.name}`, onclick: () => rename(t) }, icon('pencil')),
+        el('button', { class: 'icon-btn', type: 'button', title: 'Borrar', 'aria-label': `Borrar ${t.name}`, onclick: () => del(t, counts[t.id] || 0) }, icon('trash-2'))))
+        : [el('p', { class: 'muted small' }, 'Aún no tienes etiquetas.')]),
+      el('div', { class: 'sc-newtag' }, input, el('button', { class: 'btn sm primary', type: 'button', onclick: add }, icon('plus'), ' Crear')),
+      nAreas ? el('div', { class: 'sc-areas-note' }, el('span', { class: 'muted small' }, `Has cambiado las categorías de ${plural(nAreas, 'escala', 'escalas')}.`),
+        el('button', { class: 'link', type: 'button', onclick: async () => {
+          if (!await confirm('Restablecer categorías', `¿Volver a las categorías originales en ${plural(nAreas, 'escala', 'escalas')}? Tus etiquetas no cambian.`, { okLabel: 'Restablecer' })) return;
+          saveSet(ST.resetAllAreas(sset())); render();
+        } }, icon('rotate-ccw'), ' Restablecer')) : null);
+  };
+  const rename = async (t) => {
+    const v = await prompt('Renombrar etiqueta', t.name, { okLabel: 'Guardar' });
+    if (v == null) return;
+    const r = ST.renameTag(sset(), t.id, v);
+    if (r.error === 'dup') { toast(`Ya tienes «${r.dup.name}»`, 'error'); return; }
+    saveSet(r.patch); render();
+  };
+  const recolor = async (t) => {
+    const c = await colorPicker(`Color de «${t.name}»`, ST.SCALE_TAG_COLORS, 'label');
+    if (c === undefined) return;
+    saveSet(ST.recolorTag(sset(), t.id, c)); render();
+  };
+  const del = async (t, n) => {
+    if (!await confirm('Borrar etiqueta', `¿Borrar «${t.name}»?${n ? ` Se quitará de ${plural(n, 'escala', 'escalas')} (las escalas no se borran).` : ''}`, { okLabel: 'Borrar', danger: true })) return;
+    if (V.filter === `t:${t.id}`) V.filter = 'all';
+    saveSet(ST.deleteTag(sset(), t.id)); render();
+    toast(`Etiqueta «${t.name}» borrada`, 'ok', 1600);
+  };
+  render();
+  await modal({
+    title: 'Etiquetas de Escalas',
+    body: [el('p', { class: 'muted small' }, 'Agrupa las escalas a tu manera, p. ej. «Guardia», «Residencia», «Para el informe». Una escala puede tener varias. Para ponerlas, toca ', icon('tag'), ' junto a una escala.'), box],
+    cls: 'sc-cls-modal', autofocus: false, actions: [{ label: 'Cerrar' }], onOpen: (_b, close) => { closeMgr = () => close(); }
+  });
+  renderScales();
+}
+
 /** Llamar cuando cambian los ajustes comunes (favoritas desde otro dispositivo) */
 export function scalesSettingsChanged() { if (V.built && document.getElementById('app')?.dataset.section === 'scales') renderList(); }
 
@@ -57,7 +209,7 @@ export function scaleCard(sc, { onOpen }) {
     el('div', { class: 's' }, sc.desc),
     el('div', { class: 'm' }, icon('gauge'), el('span', {}, `Escalas · ${sc.full}`)));
 }
-export const scaleSearch = (words) => searchScales(words);
+export const scaleSearch = (words) => findScales(words);
 
 // ---------- Estructura ----------
 function build() {
@@ -74,6 +226,7 @@ function build() {
       el('button', { class: 'icon-btn sc-back', type: 'button', id: 'sc-back', 'aria-label': 'Volver a la lista', title: 'Volver a la lista', onclick: () => ctx.close() }, icon('arrow-left')),
       el('h2', { id: 'sc-title' }),
       el('span', { class: 'spacer' }),
+      el('button', { class: 'btn sm sc-tagsbtn', type: 'button', id: 'sc-tagsbtn', title: 'Crear y editar tus etiquetas', onclick: () => manageScaleTags() }, icon('tag'), el('span', {}, ' Etiquetas')),
       el('button', { class: 'icon-btn sc-fav', type: 'button', id: 'sc-fav', onclick: () => V.openId && toggleFav(V.openId) }, icon('star'))),
     el('div', { class: 'sc-body' },
       el('div', { class: 'sc-listpane' },
@@ -86,9 +239,12 @@ function build() {
 
 function listed() {
   const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
-  let list = searchScales(words);
-  if (V.filter === 'fav') list = list.filter((s) => isFav(s.id));
-  else if (V.filter !== 'all') list = list.filter((s) => s.areas.includes(V.filter));
+  let list = findScales(words);
+  const s = sset();
+  if (V.filter.startsWith('t:') && !ST.tagById(s, V.filter.slice(2))) V.filter = 'all';
+  if (V.filter === 'fav') list = list.filter((x) => isFav(x.id));
+  else if (V.filter.startsWith('t:')) { const id = V.filter.slice(2); list = list.filter((x) => ST.tagIdsOf(s, x.id).includes(id)); }
+  else if (V.filter !== 'all') list = list.filter((x) => areasFor(x).includes(V.filter));
   if (!words.length) {
     const f = favs();
     list.sort((a, b) => (f.includes(b.id) - f.includes(a.id)) || a.name.localeCompare(b.name, 'es'));
@@ -104,6 +260,7 @@ export function renderScales() {
   $('#sc-title').classList.toggle('in-detail', !!sc);
   const fb = $('#sc-fav');
   fb.classList.toggle('hidden', !sc);
+  $('#scales').classList.toggle('has-tags', ST.tagList(sset()).length > 0);
   if (sc) {
     const on = isFav(sc.id);
     fb.classList.toggle('on', on);
@@ -121,13 +278,29 @@ function renderList() {
     class: `find-chip ${V.filter === id ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(V.filter === id),
     onclick: () => { V.filter = id; renderList(); }
   }, label);
-  $('#sc-filters').replaceChildren(chip('all', 'Todas'), chip('fav', [icon('star'), ' Favoritas']), ...AREAS.map((a) => chip(a.id, a.name)));
+  const s = sset();
+  const tags = ST.tagList(s);
+  const tchip = (t) => tagChip(t, {
+    class: `find-chip ${V.filter === `t:${t.id}` ? 'on' : ''}`, role: 'tab', 'aria-selected': String(V.filter === `t:${t.id}`),
+    onclick: () => { V.filter = `t:${t.id}`; renderList(); }
+  }, icon('tag'), el('span', {}, t.name));
   const list = listed();
+  $('#sc-filters').replaceChildren(chip('all', 'Todas'), chip('fav', [icon('star'), ' Favoritas']), ...tags.map(tchip), ...AREAS.map((a) => chip(a.id, a.name)),
+    el('button', { class: 'find-chip sc-addtag', type: 'button', title: 'Crear y editar tus etiquetas', onclick: () => manageScaleTags() },
+      icon(tags.length ? 'pencil' : 'plus'), tags.length ? ' Editar etiquetas' : ' Crear etiqueta'));
+  const on2 = $('#sc-filters .find-chip.on');
+  if (on2 && V.filterScroll !== V.filter) { V.filterScroll = V.filter; on2.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   const rows = list.map((sc) => {
     const on = fav.includes(sc.id);
+    const mine = ST.tagsOf(s, sc.id);
     return el('div', { class: `sc-row ${sc.id === V.openId ? 'active' : ''}` },
       el('button', { class: 'sc-row-main', type: 'button', onclick: () => ctx.open(sc.id) },
-        el('span', { class: 'n' }, sc.name), el('span', { class: 'd' }, sc.desc)),
+        el('span', { class: 'n' }, sc.name), el('span', { class: 'd' }, sc.desc),
+        mine.length ? el('span', { class: 'sc-row-tags' }, ...mine.map((t) => tagChip(t, { class: 'xs' }))) : null),
+      el('button', {
+        class: `icon-btn sc-row-tag ${mine.length ? 'on' : ''}`, type: 'button', title: 'Etiquetas', 'aria-label': `Etiquetas de ${sc.name}`,
+        onclick: () => openClassify(sc.id)
+      }, icon('tag')),
       el('button', {
         class: `icon-btn sc-row-star ${on ? 'on' : ''}`, type: 'button', title: on ? 'Quitar de favoritas' : 'Añadir a favoritas',
         'aria-label': `${on ? 'Quitar de' : 'Añadir a'} favoritas: ${sc.name}`, 'aria-pressed': String(on), onclick: () => toggleFav(sc.id)
@@ -137,8 +310,11 @@ function renderList() {
   const ext = V.filter === 'all' ? (words.length ? searchExternal(words) : []) : [];
   const extBox = ext.length ? [el('div', { class: 'sc-ext' }, el('div', { class: 'sc-h2' }, 'Con derechos de autor (solo enlace)'),
     ...ext.map((x) => el('a', { class: 'sc-ext-a', href: x.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), el('span', {}, x.name))))] : [];
-  $('#sc-list').replaceChildren(...(rows.length || ext.length ? [...rows, ...extBox] : [el('div', { class: 'list-empty' },
-    V.filter === 'fav' && !V.q ? 'Aún no tienes favoritas: toca ☆ junto a una escala.' : `Sin resultados para «${V.q.trim()}».`)]));
+  const tagF = V.filter.startsWith('t:') ? ST.tagById(s, V.filter.slice(2)) : null;
+  const empty = V.filter === 'fav' && !V.q.trim() ? 'Aún no tienes favoritas: toca ☆ junto a una escala.'
+    : tagF && !V.q.trim() ? `Aún no hay escalas con «${tagF.name}»: toca la etiqueta junto a una escala para ponérsela.`
+      : V.q.trim() ? `Sin resultados para «${V.q.trim()}».` : 'No hay escalas en este filtro.';
+  $('#sc-list').replaceChildren(...(rows.length || ext.length ? [...rows, ...extBox] : [el('div', { class: 'list-empty' }, empty)]));
 }
 
 // ---------- Escala abierta ----------
@@ -159,7 +335,7 @@ function renderDetail() {
   const items = visibleItems(sc, r.sel);
   const blocks = [];
   blocks.push(el('div', { class: 'sc-top' }, el('h3', {}, sc.full), el('p', { class: 'muted' }, sc.desc),
-    sc.updated ? el('p', { class: 'sc-upd' }, icon('calendar-check'), ` Actualizada: ${sc.updated}`) : null));
+    sc.updated ? el('p', { class: 'sc-upd' }, icon('calendar-check'), ` Actualizada: ${sc.updated}`) : null, tagRow(sc)));
   for (const it of items) {
     if (it.head) blocks.push(el('div', { class: 'sc-h2' }, it.head));
     blocks.push(it.kind === 'check' ? checkItem(sc, it) : it.kind === 'num' ? numItem(sc, it, r) : choiceItem(sc, it, r));
@@ -189,6 +365,16 @@ function renderDetail() {
   blocks.push(el('p', { class: 'sc-priv muted small' }, icon('lock'), ' No se guarda nada: las respuestas se borran al salir de la escala.'));
   inner.replaceChildren(...blocks);
   renderResult(sc, r);
+}
+
+/** Fila de etiquetas bajo el título: las tuyas (color), las categorías (gris) y el botón para cambiarlas */
+function tagRow(sc) {
+  const s = sset();
+  const mine = ST.tagsOf(s, sc.id);
+  return el('div', { class: 'sc-tagrow' },
+    ...mine.map((t) => tagChip(t, { onclick: () => { V.filter = `t:${t.id}`; ctx.close(); } }, icon('tag'), el('span', {}, t.name))),
+    ...areasFor(sc).map((a) => el('button', { type: 'button', class: 'sc-area-chip', title: `Ver las de ${areaName(a)}`, onclick: () => { V.filter = a; ctx.close(); } }, areaName(a))),
+    el('button', { class: 'sc-tag-add', type: 'button', onclick: () => openClassify(sc.id) }, icon(mine.length ? 'pencil' : 'plus'), mine.length ? ' Etiquetas' : ' Etiqueta'));
 }
 
 function interpBlock(r) {
