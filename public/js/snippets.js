@@ -491,7 +491,7 @@ export function newSnippet({ folderId = null, favorite = false, tags = [] } = {}
   openSnippet(id, { push: true, focusTitle: true });
 }
 
-export function openSnippet(id, { push = false, focusTitle = false, fromHash = false } = {}) {
+export function openSnippet(id, { push = false, focusTitle = false, fromHash = false, read = false } = {}) {
   const s = store.snippets.get(id);
   if (!s) {
     if (!store.loaded.snippets) { setTimeout(() => openSnippet(id, { push, focusTitle, fromHash }), 300); return; }
@@ -504,7 +504,7 @@ export function openSnippet(id, { push = false, focusTitle = false, fromHash = f
   curId = id;
   dirty = false;
   // Los nuevos (focusTitle) se abren en edición; el resto, según Ajustes (como las notas; por defecto, lectura)
-  if (!same || focusTitle) reading = !focusTitle && ctx.openMode() === 'read';
+  if (!same || focusTitle || read) reading = read || (!focusTitle && ctx.openMode() === 'read'); // read: salto desde el Vademécum (v1.72.0)
   ctx.showPane('snip');
   fillForm(s);
   if (!same) $('#snip-scroll').scrollTop = 0;

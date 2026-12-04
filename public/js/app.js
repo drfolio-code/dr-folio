@@ -412,6 +412,7 @@ function startApp(user) {
     onProfile: () => onDrugProfile(false),
     openNote: (id) => openNote(id, { push: true }),
     openSnippet: (id) => openSnippetFromSearch(id),
+    jumpMention: (o) => jumpToMention(o),
     openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }),
     openImage: (fileId, name) => openViewer({ fileId, name, kind: 'image', full: true }),
     dropFiles: (ids) => dropUnusedFiles(ids)
@@ -1320,11 +1321,36 @@ async function openFind() {
 }
 
 /** Prerredactado abierto desde Buscar: se abre dentro de Prerredactados y «atrás» vuelve a Buscar */
-function openSnippetFromSearch(id) {
+function openSnippetFromSearch(id, opts = {}) {
   S.view = { type: 'snippets', id: null };
   S.search = ''; $('#search').value = '';
   renderSection(); renderSidebar(); renderList();
-  openSnippet(id, { push: true });
+  openSnippet(id, { push: true, ...opts });
+}
+
+/**
+ * v1.72.0: desde «Aparece en estas notas y prerredactados» de una ficha: abre la nota o el prerredactado en lectura
+ * y lleva a la mención n.º `n` del fármaco (enlace a mano o reconocido), desplegando su sección y resaltándola.
+ */
+function jumpToMention({ kind, id, drugId, n = 0 }) {
+  if (kind === 'n') openNote(id, { push: true, read: true }); else openSnippetFromSearch(id, { read: true });
+  const box = kind === 'n' ? '#content' : '#snip-content';
+  const ed = kind === 'n' ? editor : snipEditor;
+  const sel = `[data-drug="${drugId}"], [data-auto-drug="${drugId}"]`;
+  const t0 = Date.now();
+  const tick = () => {
+    if (kind === 'n' && (S.noteId !== id || !S.bodyReady)) { if (Date.now() - t0 < 6000) setTimeout(tick, 150); return; }
+    const all = [...document.querySelectorAll(`${box} :is(${sel})`)];
+    if (!all.length) { if (Date.now() - t0 < 2500) setTimeout(tick, 150); return; }
+    const target = all[Math.min(n, all.length - 1)];
+    ed?.reveal?.(target);
+    requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      target.classList.add('mention-flash');
+      setTimeout(() => target.classList.remove('mention-flash'), 2600);
+    });
+  };
+  setTimeout(tick, 120);
 }
 
 /**
@@ -2527,7 +2553,7 @@ function newNote() {
   renderList(); renderSidebar();
 }
 
-function openNote(id, { push = false, focusTitle = false, fromHash = false } = {}) {
+function openNote(id, { push = false, focusTitle = false, fromHash = false, read = false } = {}) {
   const n = store.notes.get(id);
   if (!n) {
     // Puede que aún no hayan llegado los datos: lo intentamos al cargar
@@ -2543,7 +2569,7 @@ function openNote(id, { push = false, focusTitle = false, fromHash = false } = {
   S.noteId = id;
   S.dirty = false;
   // Las notas nuevas (focusTitle) se abren en edición; el resto, según Ajustes (por defecto, lectura)
-  S.reading = !focusTitle && openMode() === 'read';
+  S.reading = read || (!focusTitle && openMode() === 'read');
   showPane('note');
   $('#ed-title').value = n.title || '';
   requestAnimationFrame(() => fitTitle($('#ed-title')));

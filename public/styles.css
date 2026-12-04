@@ -2982,3 +2982,20 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .pt-ed-sec > .i { color: var(--accent); }
 .rform input[type=number], .rform input[type=tel], .pt-months { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel); color: var(--text); }
 .rform input[type=number]:disabled { opacity: .7; }
+
+/* v1.72.0: «Aparece en estas notas y prerredactados»: sección y frase de cada mención */
+.bl-list { display: flex; flex-direction: column; gap: 8px; }
+.bl-doc { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.bl-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.bl-head.auto .bl-title { text-decoration: underline dotted; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.bl-head .i { color: var(--accent); flex: none; }
+.bl-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-n { flex: none; font-size: 12px; font-weight: 500; color: var(--muted); }
+.bl-hit { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 12px 9px 36px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.bl-hit:hover, .bl-head:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.bl-sec { font-size: 13px; font-weight: 600; color: var(--accent); }
+.bl-ctx { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+.bl-ctx mark { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); border-radius: 3px; padding: 0 2px; }
+.bl-more { width: 100%; padding: 7px 12px 8px 36px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--accent); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.mention-flash { animation: mention-flash 2.6s ease-out; border-radius: 4px; }
+@keyframes mention-flash { 0%, 55% { background: color-mix(in srgb, #f5b400 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, #f5b400 55%, transparent); } 100% { background: transparent; box-shadow: none; } }

@@ -1227,6 +1227,20 @@ export function createEditor(opts) {
     },
     /** Vuelve a marcar los fármacos (cambió el Vademécum o el ajuste) */
     remarkDrugs() { markDrugs(); },
+    /** v1.72.0: despliega las secciones plegadas que esconden `node` (salto desde «Aparece en…» del Vademécum) */
+    reveal(node) {
+      let top = node;
+      while (top && top.parentElement !== content) top = top.parentElement;
+      if (!top) return;
+      let lv = /^H[1-3]$/.test(top.tagName) ? +top.tagName[1] : 4;
+      for (let n = top.previousElementSibling; n; n = n.previousElementSibling) {
+        if (/^H[1-3]$/.test(n.tagName) && +n.tagName[1] < lv) {
+          if (n.dataset.collapsed === '1') n.removeAttribute('data-collapsed');
+          lv = +n.tagName[1];
+        }
+      }
+      applyFolds();
+    },
     focus() { content.focus(); },
     isFocused() { return document.activeElement === content || content.contains(document.activeElement); },
     hideFloating() { hideBubble(); tableTools.classList.add('hidden'); hideTocBack(); },

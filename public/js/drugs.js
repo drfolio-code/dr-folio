@@ -38,7 +38,8 @@ import {
   doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc, reportDose, BUILDS, kgByHeight, PED_TYPES, kgByAge
 } from './drugped.js';
 import { formatBytes } from './util.js';
-import { buildNameIndex, findDrugMentions } from './druglinks.js';
+import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
+import { htmlOf } from './snipbody.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 
@@ -2355,12 +2356,62 @@ function renderBacklinks() {
   }
   const by = (a, b) => (b.manual - a.manual) || (b.n.updatedAt || 0) - (a.n.updatedAt || 0);
   notes.sort(by); snips.sort(by);
-  const chip = (x, kind) => el('button', {
-    class: `chip ${x.manual ? '' : 'auto'}`, type: 'button', title: x.manual ? 'Enlazado' : 'Mencionado en el texto',
-    onclick: () => { saveSoon.flush(); if (kind === 'n') ctx.openNote(x.n.id); else ctx.openSnippet?.(x.n.id); }
-  }, icon(kind === 'n' ? 'notebook-text' : 'clipboard-list'), ` ${x.n.title || 'Sin título'}`);
-  $('#drug-backlinks').classList.toggle('hidden', !notes.length && !snips.length);
-  $('#drug-backlink-list').replaceChildren(...notes.map((x) => chip(x, 'n')), ...snips.map((x) => chip(x, 's')));
+  const docs = [...notes.map((x) => ({ ...x, kind: 'n' })), ...snips.map((x) => ({ ...x, kind: 's' }))];
+  $('#drug-backlinks').classList.toggle('hidden', !docs.length);
+  $('#drug-backlink-list').replaceChildren(...docs.map((x) => backlinkDoc(x, id, auto)));
+}
+
+// v1.72.0: dónde aparece el fármaco dentro de cada nota o prerredactado (sección y frase), para ir directo
+const hitCache = new Map();
+function mentionHits(kind, doc, drugId, auto) {
+  const html = kind === 'n' ? (bodyOf(doc.id)?.html ?? doc.html ?? '') : htmlOf(doc);
+  const key = `${kind}:${doc.id}|${doc.updatedAt || 0}|${drugId}|${auto ? 1 : 0}|${html.length}`;
+  if (hitCache.has(key)) return hitCache.get(key);
+  const hits = [];
+  if (html) {
+    const body = new DOMParser().parseFromString(sanitize(html), 'text/html').body;
+    if (auto) markDrugMentions(body, detectIndex()); // igual que al leer la nota: los índices coinciden
+    const els = [...body.querySelectorAll(`[data-drug="${drugId}"], [data-auto-drug="${drugId}"]`)];
+    els.forEach((m, i) => {
+      // Sección: los títulos (H1–H3) que tiene encima, del más general al más concreto
+      let top = m;
+      while (top.parentElement && top.parentElement !== body) top = top.parentElement;
+      const path = [];
+      let lv = /^H[1-3]$/.test(top.tagName) ? +top.tagName[1] : 4;
+      for (let n = top.previousElementSibling; n && lv > 1; n = n.previousElementSibling) {
+        if (/^H[1-3]$/.test(n.tagName) && +n.tagName[1] < lv && n.textContent.trim()) { path.unshift(n.textContent.trim()); lv = +n.tagName[1]; }
+      }
+      // Frase: el texto del párrafo, elemento de lista o celda, recortado alrededor del nombre
+      const block = m.closest('li, td, th, p, h1, h2, h3, h4, blockquote') || top;
+      const full = block.textContent.replace(/\s+/g, ' ').trim();
+      const name = m.textContent.replace(/\s+/g, ' ').trim();
+      let at = full.indexOf(name);
+      if (at < 0) at = 0;
+      const a = Math.max(0, at - 50), b = Math.min(full.length, at + name.length + 70);
+      hits.push({ i, path: path.slice(-2), before: (a > 0 ? '…' : '') + full.slice(a, at), name, after: full.slice(at + name.length, b) + (b < full.length ? '…' : '') });
+    });
+  }
+  if (hitCache.size > 300) hitCache.clear();
+  hitCache.set(key, hits);
+  return hits;
+}
+const blOpen = new Set();
+function backlinkDoc(x, drugId, auto) {
+  const kind = x.kind;
+  const hits = mentionHits(kind, x.n, drugId, auto);
+  const go = (n) => { saveSoon.flush(); if (ctx.jumpMention) ctx.jumpMention({ kind, id: x.n.id, drugId, n }); else if (kind === 'n') ctx.openNote(x.n.id); else ctx.openSnippet?.(x.n.id); };
+  const k = `${kind}:${x.n.id}`;
+  const shown = blOpen.has(k) ? hits : hits.slice(0, 3);
+  const box = el('div', { class: 'bl-doc' });
+  box.append(...[
+    el('button', { class: `bl-head ${x.manual ? '' : 'auto'}`, type: 'button', title: x.manual ? 'Enlazado' : 'Mencionado en el texto', onclick: () => go(0) },
+      icon(kind === 'n' ? 'notebook-text' : 'clipboard-list'), el('span', { class: 'bl-title' }, x.n.title || 'Sin título'),
+      hits.length > 1 ? el('span', { class: 'bl-n' }, `${hits.length} veces`) : null),
+    ...shown.map((h) => el('button', { class: 'bl-hit', type: 'button', title: 'Ir a este punto', onclick: () => go(h.i) },
+      el('span', { class: 'bl-sec' }, h.path.length ? h.path.join(' › ') : 'Al principio'),
+      el('span', { class: 'bl-ctx' }, h.before, el('mark', {}, h.name), h.after))),
+    hits.length > shown.length ? el('button', { class: 'bl-more', type: 'button', onclick: () => { blOpen.add(k); renderBacklinks(); } }, `＋ ${hits.length - shown.length} más`) : null].filter(Boolean));
+  return box;
 }
 export function refreshDrugBacklinks() { if (curId) renderBacklinks(); }
 
