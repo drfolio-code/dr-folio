@@ -7,6 +7,12 @@
 // - En un dispositivo de confianza se puede añadir un PIN (6-8 cifras): la DEK envuelta con el PIN se guarda solo en ese
 //   dispositivo (IndexedDB `drfolio-patlocal`, clave `pin`). 5 PIN fallidos → se borra el PIN y se pide la frase.
 // - Descifrado solo en memoria; se bloquea a los 15 min sin usarlo, al volver a la app tras un rato y al cerrar sesión.
+// - v1.68.0: en lugar de una frase, un CÓDIGO DE RECUPERACIÓN aleatorio (meta.mode = 'recovery', 24 caracteres, se imprime
+//   y se guarda) + Face ID / huella en el móvil (WebAuthn con la extensión PRF: la clave que sale del Face ID envuelve la DEK,
+//   en IndexedDB clave `bio`) + «Aprobar desde el móvil» para los demás dispositivos: el otro dispositivo publica una clave
+//   pública ECDH (P-256) en `settings/unlockReq` y enseña un código de 4 cifras (sale de la huella SHA-256 de esa clave); el
+//   móvil enseña el mismo código, se aprueba con Face ID y devuelve la DEK cifrada solo para esa clave (ECDH + HKDF +
+//   AES-GCM). Firebase solo ve claves públicas y texto cifrado. La petición caduca a los 3 min.
 // - Compatibilidad v1.65.0: lo guardado «solo en este dispositivo» (`meta.vault` + `recs`) se pasa a `idx` con `legacy*`.
 import { store, put, patch, remove } from './store.js';
 import { cleanLocal, localEmpty } from './patients.js';
@@ -27,6 +33,7 @@ let lockTimer = null;
 const LOCK_MS = 15 * 60 * 1000;
 const listeners = new Set();
 let pinRec;                // undefined = sin leer · null = no hay · objeto
+let bioRec;                // igual, para Face ID / huella
 
 export const supported = () => !!globalThis.crypto?.subtle;
 export const onLocalChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -73,8 +80,11 @@ async function idbDo(stores, mode, fn) {
 }
 const hasIDB = () => typeof indexedDB !== 'undefined';
 async function readPin() {
-  if (pinRec === undefined) {
-    try { pinRec = hasIDB() ? (await idbDo('meta', 'readonly', (s) => s.get('pin'))) || null : null; } catch (e) { console.warn(e); pinRec = null; }
+  if (pinRec === undefined || bioRec === undefined) {
+    try {
+      const [a, b] = hasIDB() ? await idbDo('meta', 'readonly', (s) => [s.get('pin'), s.get('bio')]) : [null, null];
+      pinRec = a?.result || null; bioRec = b?.result || null;
+    } catch (e) { console.warn(e); pinRec = null; bioRec = null; }
   }
   return pinRec;
 }
@@ -97,7 +107,8 @@ function touch() { clearTimeout(lockTimer); lockTimer = setTimeout(lock, LOCK_MS
 function setDek(key, raw) { dek = key; dekRaw = raw; cache = new Map(); fails = 0; pinFails = 0; touch(); emit(); }
 
 /** Crea la frase de acceso (primera vez, en cualquier dispositivo). Queda desbloqueado. */
-export async function createKey(pass) {
+export async function createKey(pass, { mode = 'pass' } = {}) {
+  if (mode === 'recovery') pass = normRecovery(pass);
   if (!passOk(pass)) throw new Error('La frase de acceso debe tener al menos 12 caracteres');
   if (!keyKnown()) throw new Error('Espera a que carguen los datos');
   if (hasKey()) throw new Error('Ya hay una frase de acceso: desbloquea con ella');
@@ -107,7 +118,7 @@ export async function createKey(pass) {
   const kek = await deriveKey(pass, salt, ITER_PASS);
   const wrapped = await sealBytes(kek, raw, `drfolio-dek:${keyId}`);
   const now = Date.now();
-  put('settings', KEY_DOC, { v: 1, salt: b64(salt), iter: ITER_PASS, wrapped, keyId, createdAt: now, updatedAt: now });
+  put('settings', KEY_DOC, { v: 1, mode, salt: b64(salt), iter: ITER_PASS, wrapped, keyId, createdAt: now, updatedAt: now });
   setDek(await importDek(raw), raw);
 }
 
@@ -118,7 +129,7 @@ export async function unlockPass(pass) {
   if (Date.now() < waitUntil) throw new Error(`Demasiados intentos. Espera ${Math.ceil((waitUntil - Date.now()) / 1000)} s.`);
   let raw;
   try {
-    const kek = await deriveKey(pass, unb64(m.salt), m.iter || ITER_PASS);
+    const kek = await deriveKey(m.mode === 'recovery' ? normRecovery(pass) : pass, unb64(m.salt), m.iter || ITER_PASS);
     raw = await openBytes(kek, m.wrapped, `drfolio-dek:${m.keyId}`);
   } catch {
     fails++;
@@ -140,7 +151,7 @@ export async function unlockPin(pin) {
     return true;
   } catch {
     pinFails++;
-    if (pinFails >= 5) { await forgetPin(); throw new Error('5 PIN incorrectos: se ha borrado el PIN de este dispositivo. Usa la frase de acceso.'); }
+    if (pinFails >= 5) { await forgetPin(); throw new Error('5 PIN incorrectos: se ha borrado el PIN de este dispositivo. Usa otra forma de desbloquear.'); }
     return false;
   }
 }
@@ -179,6 +190,185 @@ export function lock() {
   if (!dek && !cache.size) return;
   dek = null; dekRaw = null; cache = new Map();
   emit();
+}
+
+// ---------- código de recuperación (v1.68.0) ----------
+const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // Crockford: sin I, L, O, U
+/** ¿La clave usa código de recuperación (y no frase)? */
+export const usesRecovery = () => meta()?.mode === 'recovery';
+/** Normaliza lo escrito: mayúsculas, sin guiones ni espacios, O→0, I/L→1 */
+export const normRecovery = (s) => String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+/** Código nuevo de 24 caracteres (120 bits) en grupos de 4: «7K2M-…» */
+export function newRecoveryCode() {
+  const r = rnd(24);
+  const c = [...r].map((x) => B32[x & 31]).join('');
+  return c.match(/.{4}/g).join('-');
+}
+/** Sustituye la frase (o el código anterior) por un código de recuperación nuevo. Hay que estar desbloqueado. */
+export async function setRecovery(code) {
+  if (!dekRaw) throw new Error('Desbloquea primero');
+  const m = meta();
+  const salt = rnd(16);
+  const kek = await deriveKey(normRecovery(code), salt, ITER_PASS);
+  const wrapped = await sealBytes(kek, dekRaw, `drfolio-dek:${m.keyId}`);
+  patch('settings', KEY_DOC, { mode: 'recovery', salt: b64(salt), iter: ITER_PASS, wrapped, updatedAt: Date.now() });
+}
+
+// ---------- Face ID / huella (WebAuthn PRF, v1.68.0) ----------
+const PRF_INFO = enc.encode('drfolio-bio-v1');
+async function prfKey(out) {
+  const base = await crypto.subtle.importKey('raw', out, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: PRF_INFO }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+/** ¿Este navegador puede usar Face ID / huella? */
+export async function bioSupported() {
+  try {
+    if (!globalThis.PublicKeyCredential || !navigator.credentials?.create) return false;
+    return !!await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch { return false; }
+}
+/** ¿Este dispositivo tiene Face ID activado para la clave actual? (leer antes con loadPin) */
+export const bioReady = () => !!(bioRec && hasKey() && bioRec.keyId === meta().keyId);
+const bioErr = (e) => {
+  if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return Object.assign(new Error('Cancelado'), { cancelled: true });
+  return e;
+};
+async function prfGet(credId, salt) {
+  const cred = await navigator.credentials.get({ publicKey: {
+    challenge: rnd(32), rpId: location.hostname, timeout: 60000, userVerification: 'required',
+    allowCredentials: [{ type: 'public-key', id: unb64(credId) }],
+    extensions: { prf: { eval: { first: unb64(salt) } } }
+  } });
+  const out = cred?.getClientExtensionResults?.().prf?.results?.first;
+  if (!out) throw new Error('Este navegador no permite usar Face ID aquí (falta PRF). Usa un PIN.');
+  return out;
+}
+/**
+ * Activa Face ID / huella en este dispositivo. Hay que estar desbloqueado.
+ * → 'ok' · 'again' (el navegador pide confirmar otra vez: llamar a bioFinish() desde un botón)
+ */
+let bioPending = null;
+export async function bioSetup() {
+  if (!dekRaw) throw new Error('Desbloquea primero');
+  const salt = rnd(32);
+  let cred;
+  try {
+    cred = await navigator.credentials.create({ publicKey: {
+      rp: { name: 'Dr.Folio', id: location.hostname },
+      user: { id: rnd(16), name: 'Dr.Folio · pacientes', displayName: 'Dr.Folio · identificación de pacientes' },
+      challenge: rnd(32), timeout: 60000,
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+      extensions: { prf: { eval: { first: salt } } }
+    } });
+  } catch (e) { throw bioErr(e); }
+  const ext = cred?.getClientExtensionResults?.().prf;
+  if (ext && ext.enabled === false) throw new Error('Este navegador no permite usar Face ID para cifrar. Usa un PIN.');
+  bioPending = { credId: b64(cred.rawId), salt: b64(salt) };
+  if (ext?.results?.first) { await bioStore(ext.results.first); return 'ok'; }
+  return 'again';
+}
+/** Segundo paso de bioSetup (desde un toque: Safari lo exige) */
+export async function bioFinish() {
+  if (!bioPending) throw new Error('Vuelve a empezar');
+  let out;
+  try { out = await prfGet(bioPending.credId, bioPending.salt); } catch (e) { throw bioErr(e); }
+  await bioStore(out);
+}
+async function bioStore(out) {
+  const keyId = meta().keyId;
+  const k = await prfKey(out);
+  const rec = { v: 1, keyId, ...bioPending, wrapped: await sealBytes(k, dekRaw, `drfolio-bio:${keyId}`), createdAt: Date.now() };
+  await idbDo('meta', 'readwrite', (s) => s.put(rec, 'bio'));
+  bioRec = rec; bioPending = null;
+  emit();
+}
+/** Desbloquea con Face ID → true. Lanza { cancelled } si se cancela. */
+export async function bioUnlock() {
+  await readPin();
+  if (!bioReady()) return false;
+  let out;
+  try { out = await prfGet(bioRec.credId, bioRec.salt); } catch (e) { throw bioErr(e); }
+  const raw = await openBytes(await prfKey(out), bioRec.wrapped, `drfolio-bio:${bioRec.keyId}`);
+  setDek(await importDek(raw), raw);
+  return true;
+}
+export async function bioForget() {
+  bioRec = null;
+  try { if (hasIDB()) await idbDo('meta', 'readwrite', (s) => s.delete('bio')); } catch (e) { console.warn(e); }
+  emit();
+}
+
+// ---------- aprobar desde el móvil (v1.68.0) ----------
+const REQ_DOC = 'unlockReq';
+const REQ_MS = 3 * 60 * 1000;
+const tabId = b64(rnd(9));
+const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
+/** Código de 4 cifras que sale de la clave pública (lo enseñan los dos dispositivos) */
+export async function reqCode(pub) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', unb64(pub)));
+  return String(((h[0] << 16) | (h[1] << 8) | h[2]) % 10000).padStart(4, '0');
+}
+async function xferKey(priv, pubB64, rid) {
+  const pub = await crypto.subtle.importKey('raw', unb64(pubB64), ECDH, false, []);
+  const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, priv, 256);
+  const base = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode(rid), info: enc.encode('drfolio-xfer-v1') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+/** Petición pendiente de otro dispositivo (o null) */
+export function pendingReq() {
+  const r = store.settings?.get(REQ_DOC);
+  if (!r || r.status !== 'pending' || r.tab === tabId || !r.pub || !r.id) return null;
+  if (Date.now() > (r.expiresAt || 0) + 60000) return null;
+  return r;
+}
+/**
+ * Pide acceso desde este dispositivo. → { code, done: Promise<'ok'|'denied'|'expired'|'cancel'>, cancel() }
+ */
+export async function requestUnlock(label) {
+  if (!hasKey()) throw new Error('Todavía no hay clave');
+  const kp = await crypto.subtle.generateKey(ECDH, false, ['deriveBits']);
+  const pub = b64(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const id = b64(rnd(9)).replace(/[+/=]/g, 'x');
+  const now = Date.now();
+  put('settings', REQ_DOC, { id, tab: tabId, pub, label: String(label || '').slice(0, 80), status: 'pending', resp: null, createdAt: now, expiresAt: now + REQ_MS, updatedAt: now });
+  const code = await reqCode(pub);
+  let stop = false, timer = null;
+  const done = new Promise((res) => {
+    const end = (v) => { stop = true; clearInterval(timer); res(v); };
+    timer = setInterval(async () => {
+      if (stop) return;
+      const r = store.settings?.get(REQ_DOC);
+      if (!r || r.id !== id) return end('cancel');
+      if (r.status === 'denied') { remove('settings', REQ_DOC); return end('denied'); }
+      if (Date.now() > now + REQ_MS) { remove('settings', REQ_DOC); return end('expired'); }
+      if (r.status === 'approved' && r.resp?.pub) {
+        stop = true;
+        try {
+          const k = await xferKey(kp.privateKey, r.resp.pub, id);
+          const raw = await openBytes(k, r.resp, `drfolio-xfer:${id}:${meta().keyId}`);
+          setDek(await importDek(raw), raw);
+          remove('settings', REQ_DOC);
+          end('ok');
+        } catch (e) { console.warn(e); remove('settings', REQ_DOC); end('denied'); }
+      }
+    }, 600);
+  });
+  return { code, done, cancel: () => { if (stop) return; stop = true; clearInterval(timer); const r = store.settings?.get(REQ_DOC); if (r?.id === id) remove('settings', REQ_DOC); } };
+}
+/** Aprueba la petición (este dispositivo tiene que estar desbloqueado) */
+export async function approveReq(req) {
+  if (!dekRaw) throw new Error('Desbloquea primero');
+  const cur = store.settings?.get(REQ_DOC);
+  if (!cur || cur.id !== req.id || cur.pub !== req.pub || cur.status !== 'pending') throw new Error('La petición ya no está');
+  const kp = await crypto.subtle.generateKey(ECDH, false, ['deriveBits']);
+  const k = await xferKey(kp.privateKey, req.pub, req.id);
+  const box = await sealBytes(k, dekRaw, `drfolio-xfer:${req.id}:${meta().keyId}`);
+  patch('settings', REQ_DOC, { status: 'approved', resp: { ...box, pub: b64(await crypto.subtle.exportKey('raw', kp.publicKey)) }, updatedAt: Date.now() });
+}
+export function denyReq(req) {
+  const cur = store.settings?.get(REQ_DOC);
+  if (cur?.id === req.id) patch('settings', REQ_DOC, { status: 'denied', updatedAt: Date.now() });
 }
 
 // ---------- datos de un paciente ----------
@@ -226,6 +416,7 @@ export async function wipeKey(patients) {
   for (const p of patients) if (p.idx) patch('patients', p.id, { idx: null });
   remove('settings', KEY_DOC);
   await forgetPin();
+  await bioForget();
 }
 
 // ---------- datos antiguos «solo en este dispositivo» (v1.65.0) ----------

@@ -28,7 +28,7 @@ import {
 import { legacyNotes, migrateNotes, snippetsToMigrate, migrateSnippets } from './migrate.js';
 import { icon, iconOr } from './icons.js';
 import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
-import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds } from './patui.js';
+import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds, checkUnlockRequests } from './patui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
@@ -469,6 +469,7 @@ function onData(name, changed) {
   updateSync();
   if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders', 'kits', 'kitItems', 'patients', 'patientEntries'].includes(name)) renderHomeSoon();
   if (name === 'kits' || name === 'kitItems') { kitsChanged(); if (S.view.type === 'search') renderFindSoon(); }
+  if (name === 'settings') checkUnlockRequests(); // v1.68.0: «Aprobar desde el móvil»
   if (name === 'patients' || name === 'patientEntries' || name === 'settings') { patientsChanged(); renderNavSoon(); if (S.view.type === 'search') renderFindSoon(); }
   if (S.view.type === 'search' && ['notes', 'snippets', 'folders', 'snippetFolders', 'tags', 'drugs', 'drugFolders'].includes(name)) renderFindSoon();
   if (['notes', 'snippets'].includes(name)) renderNavSoon();
@@ -723,7 +724,7 @@ function bindUi() {
   window.addEventListener('beforeunload', () => { saveSoon.flush(); flushSnippet(); flushDrug(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { saveSoon.flush(); flushSnippet(); flushDrug(); hiddenAt = Date.now(); }
-    else resumeCheck();
+    else { resumeCheck(); setTimeout(checkUnlockRequests, 800); }
     updateWakeLock(); // el sistema suelta el bloqueo al ocultar la pestaña: lo pedimos otra vez al volver
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted) resumeCheck(); });
