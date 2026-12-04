@@ -77,6 +77,7 @@ let kgAuto = false;      // v1.48.0: el peso es el predeterminado del adulto (75
 let kgNoAuto = false;    // v1.48.0: se borró a mano: no se vuelve a poner 75 hasta abrir otra ficha
 let kgSrc = '';          // v1.48.0: de dónde sale el peso pediátrico («aproximado · Preescolar», «estimado por edad · 3 años»)
 let wMin = false;        // v1.57.0: recuadro del peso minimizado (pediatría) tras elegir el peso
+let doseFirst = false;   // v1.71.0: peso puesto desde Escalas → las fichas se abren en la pestaña Dosis
 let pedPick = '';        // v1.48.0: opción abierta en pediatría: '' | 'est' | 'approx'
 export const ADULT_KG = 75;
 // Peso con hasta 2 decimales (las fórmulas de talla dan cuartos de kilo: 16,25)
@@ -84,10 +85,10 @@ const kgFmt = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
 /** v1.67.0: peso estimado en Escalas → el de la calculadora del Vademécum (ya elegido y minimizado) */
 export function setDrugKg(v, src) {
   if (!validKg(v)) return false;
-  kg = v; kgAuto = false; kgNoAuto = false; kgSrc = src || ''; pedPick = ''; wMin = true;
+  kg = v; kgAuto = false; kgNoAuto = false; kgSrc = src || ''; pedPick = ''; wMin = true; doseFirst = true;
   return true;
 }
-export function resetDrugCalc() { wMin = false; kg = 0; kgAuto = false; kgNoAuto = false; kgSrc = ''; pedPick = ''; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
+export function resetDrugCalc() { doseFirst = false; wMin = false; kg = 0; kgAuto = false; kgNoAuto = false; kgSrc = ''; pedPick = ''; calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; }
 const isPed = (d) => profOf(d) === 'ped';
 const profExtra = () => (drugProfile() === 'ped' ? { profile: 'ped' } : {});
 export const currentDrug = () => curId;
@@ -802,7 +803,7 @@ export function openDrug(id, { push = false, focusTitle = false, fromHash = fals
   // v1.32.0: cada ficha se abre en su perfil (enlaces desde notas, Buscar en los dos perfiles)
   if (profOf(d) !== drugProfile()) { setDrugProfile(profOf(d)); ctx.onProfile?.(); }
   const same = curId === id;
-  if (!same) { saveSoon.flush(); calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; kgNoAuto = false; pedPick = ''; if (kgAuto && isPed(d)) { kg = 0; kgAuto = false; } } // v1.39.0: el peso se conserva (mismo paciente)
+  if (!same) { saveSoon.flush(); calcSel = {}; calcOpen = false; doseMode = ''; perfSel = {}; kgNoAuto = false; pedPick = ''; if (kgAuto && isPed(d)) { kg = 0; kgAuto = false; } if (doseFirst && kg) calcOpen = true; } // v1.39.0: el peso se conserva (mismo paciente)
   curId = id;
   if (!same || focusTitle) {
     dirtyLight = false; dirtyBody = false;
@@ -1581,7 +1582,7 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
 function calcAction(a) {
   const d = store.drugs.get(curId);
   if (!d) return;
-  if (a === 'kg-clear') { wMin = false; kg = 0; kgAuto = false; kgSrc = ''; kgNoAuto = true; refreshCalc(d); renderScopes(); return; }
+  if (a === 'kg-clear') { doseFirst = false; wMin = false; kg = 0; kgAuto = false; kgSrc = ''; kgNoAuto = true; refreshCalc(d); renderScopes(); return; }
   const was = calcOpen;
   if (a === 'tab:ficha') calcOpen = false;
   else if (a === 'tab:dosis' || a === 'open') calcOpen = true;
