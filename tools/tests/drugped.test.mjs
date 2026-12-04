@@ -230,3 +230,20 @@ console.log(`\n${n} pruebas correctas`);
   eq(regCalcLine('X', { route: 'Nebulizado', calc: t2 }, 15, []), 'X 5 mg/ml sol.: 1 ml Nebulizado cada 20 min', 'tramos en ml con la presentación');
   console.log('✓ v1.40.0: combinaciones, texto y líneas');
 }
+
+// v1.66.0: Fórmulas Bilbao (Ballesteros-Peña 2021, tabla 1): las del artículo, rango 55-139,9 cm, múltiplos de 0,25 kg
+{
+  const { kgByHeight } = await import('../../public/js/drugped.js');
+  const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: ${a} ≠ ${b}`); };
+  eq(kgByHeight(55), 5, '55 normal'); eq(kgByHeight(55, 'thin'), 4, '55 delgado'); eq(kgByHeight(55, 'big'), 6, '55 grande');
+  eq(kgByHeight(100), 16.25, '100 normal'); eq(kgByHeight(114), 19.75, '114 normal'); eq(kgByHeight('114,9'), 20, '114,9');
+  eq(kgByHeight(115), 22, '115 normal'); eq(kgByHeight(115, 'thin'), 18, '115 delgado'); eq(kgByHeight(115, 'big'), 28, '115 grande');
+  eq(kgByHeight(130), 29.5, '130 normal'); eq(kgByHeight(139), 34, '139 normal'); eq(kgByHeight('139,9', 'big'), 40.5, '139,9 grande');
+  eq(kgByHeight('100,5'), 16.5, 'decimal redondeado a 0,25'); eq(kgByHeight(140), 0, '140 fuera'); eq(kgByHeight(54), 0, '54 fuera');
+  // mismas que la versión anterior (enteros 55-139) salvo el redondeo a 0,25
+  for (let h = 55; h < 140; h++) for (const b of ['thin', 'normal', 'big']) {
+    const low = h <= 114, old = (low ? 0.25 * h - 8.75 : 0.5 * h - 35.5) + (b === 'thin' ? (low ? -1 : -4) : b === 'big' ? (low ? 1 : 6) : 0);
+    eq(kgByHeight(h, b), old, `igual que antes ${h} ${b}`);
+  }
+  console.log('✓ v1.66.0: fórmulas Bilbao');
+}

@@ -35,7 +35,7 @@ import { runFill, fillPending } from './drugfill.js';
 import { tagOk, tagsOf, tagChip, setProfileFn } from './drugtags.js';
 import {
   parseNum, hasPerKg, fmt, validKg, CALC_UNITS, CALC_PER, CALC_FREQS, normCalc, calcFromReg, calcOf, needsKg, presOptions, pickAmount,
-  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc, reportDose
+  doseCalc, doseMain, calcLine, regCalcLine, calcDesc, calcListOf, tableOnly, rankPres, defaultLevel, doseShort, COMMON_FREQS, bracketTxt, routeOf, bracketFor, calcText, calcAmountText, calcFreqText, structuredCalc, reportDose, BUILDS, kgByHeight
 } from './drugped.js';
 import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions } from './druglinks.js';
@@ -2156,16 +2156,7 @@ export function kgByAge(years, months = 0) {
   const y = Math.floor(m / 12);
   return y <= 5 ? 2 * y + 8 : y <= 12 ? 3 * y + 7 : 4 * y;
 }
-// v1.50.0: Fórmulas Bilbao 2018 (como GIDEP/WEST): talla entera 55-140 cm + complexión
-export const BUILDS = [['thin', 'Delgado'], ['normal', 'Normal'], ['big', 'Grande']];
-export function kgByHeight(cm, build = 'normal') {
-  const h = Number(cm);
-  if (!Number.isInteger(h) || h < 55 || h > 140) return 0;
-  const low = h <= 114;
-  const n = low ? 0.25 * h - 8.75 : 0.5 * h - 35.5;
-  const adj = build === 'thin' ? (low ? -1 : -4) : build === 'big' ? (low ? 1 : 6) : 0;
-  return Math.round((n + adj) * 100) / 100;
-}
+export { BUILDS, kgByHeight }; // v1.66.0: en drugped.js (sin DOM, con pruebas)
 function setKg(v, src, d) {
   kg = validKg(v) ? v : 0; kgAuto = false; kgSrc = kg ? src : ''; // v1.52.1: la opción sigue elegida (el peso queda bloqueado)
   const inp = $('#drug-calc .dc-weight input'); if (inp) inp.value = kg ? kgFmt(kg) : '';
@@ -2222,7 +2213,7 @@ function renderWeightPick(d, anyKg) {
     return;
   }
   if (mode === 'height') {
-    const cm = el('input', { type: 'text', inputmode: 'numeric', maxlength: 3, placeholder: '—', 'aria-label': 'Talla en cm', autocomplete: 'off' });
+    const cm = el('input', { type: 'text', inputmode: 'decimal', maxlength: 5, placeholder: '—', 'aria-label': 'Talla en cm', autocomplete: 'off' });
     let build = 'normal', v = 0;
     const res = el('span', { class: 'wp-res' });
     const use = el('button', { class: 'btn sm primary', type: 'button', disabled: '' }, 'Usar peso');
@@ -2230,8 +2221,8 @@ function renderWeightPick(d, anyKg) {
       onclick: () => { build = k; for (const c of chips) c.classList.toggle('on', c.dataset.b === k); upd(); } }, t));
     const upd = () => {
       const raw = cm.value.trim(), h = parseNum(raw);
-      v = raw && /^\d+$/.test(raw) ? kgByHeight(h, build) : 0;
-      res.textContent = v ? `≈ ${kgFmt(v)} kg` : raw ? 'De 55 a 140 cm' : 'Escribe la talla'; res.classList.toggle('ph', !v);
+      v = raw && /^\d{2,3}([.,]\d)?$/.test(raw) ? kgByHeight(h, build) : 0;
+      res.textContent = v ? `≈ ${kgFmt(v)} kg` : raw ? 'De 55 a 139,9 cm' : 'Escribe la talla'; res.classList.toggle('ph', !v);
       if (v) use.removeAttribute('disabled'); else use.setAttribute('disabled', '');
     };
     cm.addEventListener('input', upd);

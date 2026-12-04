@@ -725,3 +725,19 @@ export function calcPlainLine(name, r, c = calcOf(r)) {
 }
 /** ¿La pauta tiene un cálculo estructurado (guardado y revisado, no leído del texto)? Entonces se copia con calcPlainLine. */
 export const structuredCalc = (r) => !!r && r.calcAuto !== true && !!normCalc(r.calc);
+
+// ---------- Peso por talla: «Fórmulas Bilbao» (Ballesteros-Peña S et al., Grupo WEST. Enferm Clin. 2021;31:45-50,
+// doi:10.1016/j.enfcli.2019.12.012). Validadas en 780 niños de urgencias (talla 55-139,9 cm): error < 10 % en el 62 %
+// y < 20 % en el 93 %, mejor que APLS, ERC, Argall, BestGuess o Luscombe (por edad).
+//   55-114,9 cm:  (talla − 55) / 4 + CC   · CC delgado 4 · normal 5 · grande 6
+//   115-139,9 cm: (talla − 115) / 2 + CC  · CC delgado 18 · normal 22 · grande 28
+// Resultado redondeado a múltiplos de 0,25 kg (como el estudio). Fuera de 55-139,9 cm → 0 (no validadas).
+export const BUILDS = [['thin', 'Delgado'], ['normal', 'Normal'], ['big', 'Grande']];
+const BILBAO_CC = { thin: [4, 18], normal: [5, 22], big: [6, 28] };
+export function kgByHeight(cm, build = 'normal') {
+  const h = typeof cm === 'number' ? cm : parseNum(cm);
+  if (!Number.isFinite(h) || h < 55 || h >= 140) return 0;
+  const cc = BILBAO_CC[build] || BILBAO_CC.normal;
+  const v = h < 115 ? (h - 55) / 4 + cc[0] : (h - 115) / 2 + cc[1];
+  return Math.round(v * 4) / 4;
+}
