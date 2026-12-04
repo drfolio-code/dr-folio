@@ -9,7 +9,8 @@ service cloud.firestore {
         && uid == "KCrZacB1H1ZdrxeBbiPuzd7Cp0N2";
     }
     // Incluye todas las colecciones del usuario: notes, noteBodies (contenido de las notas, v1.10.0), files, snippets,
-    // drugs, drugBodies y drugFolders (Vademécum, v1.18.0), chat (Chat personal, v1.19.0), kits y kitItems (Maletín, v1.60.0) y settings…
+    // drugs, drugBodies y drugFolders (Vademécum, v1.18.0), chat (Chat personal, v1.19.0), kits y kitItems (Maletín, v1.60.0),
+    // patients y patientEntries (Pacientes, v1.63.0) y settings…
     match /users/{uid}/{document=**} {
       allow read, write: if isOwner(uid);
     }

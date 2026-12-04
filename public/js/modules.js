@@ -8,7 +8,7 @@
 //   desc    una línea de descripción
 //   route   ruta (#/...) que abre el módulo
 //   status  'active' | 'soon' (Próximamente: visible pero desactivado)
-//   count   (opcional) clave para mostrar un recuento: 'notes' | 'snippets' | 'drugs' | 'chat' (mensajes nuevos) | 'scales' | 'kits' (avisos)
+//   count   (opcional) clave para mostrar un recuento: 'notes' | 'snippets' | 'drugs' | 'chat' (mensajes nuevos) | 'scales' | 'kits' (avisos) | 'patients' (hoy + atrasados)
 //   tab     (opcional) true = se puede elegir como «sección fija» de la barra inferior del móvil (v1.19.0).
 //           La barra es siempre: Inicio · [sección fija] · ＋ Crear · Buscar · Más. El resto, en «Más».
 export const MODULES = [
@@ -19,7 +19,9 @@ export const MODULES = [
   // v1.59.0 (nombre provisional): escalas de AP y urgencias con resultado en directo y Copiar (scales.js + scaleui.js)
   { id: 'scales', name: 'Escalas', icon: 'gauge', desc: 'Glasgow, CURB-65, Wells, CHA₂DS₂-VASc… con su interpretación', route: '#/escalas', status: 'active', count: 'scales', tab: true },
   // v1.60.0 (nombre provisional): fármacos y material del maletín o la mochila, caducidades y reposición (kits.js + kitui.js)
-  { id: 'kits', name: 'Maletín', icon: 'briefcase-medical', desc: 'Qué llevas en el maletín o la mochila: caducidades y reposición', route: '#/maletin', status: 'active', count: 'kits', tab: true }
+  { id: 'kits', name: 'Maletín', icon: 'briefcase-medical', desc: 'Qué llevas en el maletín o la mochila: caducidades y reposición', route: '#/maletin', status: 'active', count: 'kits', tab: true },
+  // v1.63.0: recordatorios de pacientes (sin datos identificables) — patients.js + patui.js
+  { id: 'patients', name: 'Pacientes', short: 'Pacientes', icon: 'user-round-search', desc: 'Pacientes a revisar: pendientes, resultados y evolución', route: '#/pacientes', status: 'active', count: 'patients', tab: true }
 ];
 
 // Sección fija de la barra inferior por defecto (se cambia en Más → «Personalizar barra» o en Ajustes; drfolio.tabFixed)

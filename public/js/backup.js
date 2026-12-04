@@ -27,16 +27,17 @@ import { ensureAllDrugBodies, fullDrug, deriveDrugLight, rememberDrugBody, DRUG_
 import { normResources, folderResources, byKind, domainOf } from './drugres.js';
 import { validExp, fmtExp, itemState, sortItems, groupByPlace, EXP_STATES, summarize } from './kits.js';
 import { condList, condOf } from './kittemplates.js';
+import { SCOPES, STATUSES, PEND_KINDS, VITALS, validDay, statusOf, pendKind, vitalText, patientLine } from './patients.js';
 
 export const BACKUP_FORMAT = 'drfolio-backup';
 export const BACKUP_VERSION = 1;
-const COLS = ['folders', 'tags', 'files', 'notes', 'snippetFolders', 'snippets', 'drugFolders', 'drugTags', 'drugs', 'settings', 'chat', 'kits', 'kitItems']; // orden de escritura
-const OPTIONAL = ['settings', 'chat', 'drugTags', 'kits', 'kitItems']; // si la copia no los trae, no se borran al reemplazar
+const COLS = ['folders', 'tags', 'files', 'notes', 'snippetFolders', 'snippets', 'drugFolders', 'drugTags', 'drugs', 'settings', 'chat', 'kits', 'kitItems', 'patients', 'patientEntries']; // orden de escritura
+const OPTIONAL = ['settings', 'chat', 'drugTags', 'kits', 'kitItems', 'patients', 'patientEntries']; // si la copia no los trae, no se borran al reemplazar
 const COL_NAMES = {
   notes: 'Notas', folders: 'Carpetas', tags: 'Etiquetas', snippets: 'Prerredactados',
   snippetFolders: 'Carpetas de prerredactados', drugs: 'Fármacos (Vademécum)', drugFolders: 'Carpetas del Vademécum', drugTags: 'Etiquetas del Vademécum',
   files: 'Archivos (imágenes y PDF)', chat: 'Mensajes del chat', settings: 'Ajustes comunes',
-  kits: 'Maletines', kitItems: 'Elementos del maletín'
+  kits: 'Maletines', kitItems: 'Elementos del maletín', patients: 'Pacientes', patientEntries: 'Entradas de evolución'
 };
 /** Colecciones que se guardan como dos documentos (ligero + contenido) */
 const BODY_COL = { notes: 'noteBodies', drugs: 'drugBodies' };
@@ -203,7 +204,7 @@ async function runExportJson(p, withFiles) {
 function summaryTable(counts, extra = {}) {
   const rows = [
     ['notes', 'notebook-text'], ['folders', 'folder'], ['tags', 'tag'], ['snippets', 'clipboard-list'], ['snippetFolders', 'folder'],
-    ['drugs', 'pill'], ['drugFolders', 'folder'], ['drugTags', 'tag'], ['chat', 'message-circle'], ['kits', 'briefcase-medical'], ['kitItems', 'list'], ['files', 'image']
+    ['drugs', 'pill'], ['drugFolders', 'folder'], ['drugTags', 'tag'], ['chat', 'message-circle'], ['kits', 'briefcase-medical'], ['kitItems', 'list'], ['patients', 'user-round-search'], ['patientEntries', 'activity'], ['files', 'image']
   ];
   return el('table', { class: 'bk-table' }, el('tbody', {},
     rows.map(([c, ico]) => el('tr', {}, el('td', {}, icon(ico), ` ${COL_NAMES[c]}`), el('td', {}, (counts[c] || 0).toLocaleString('es-ES'),
@@ -472,7 +473,10 @@ async function exportZip() {
       root.file(path, kitPageHtml(k, [...store.kitItems.values()].filter((it) => it.kitId === k.id)));
       kitPaths.push([k, path]);
     }
-    root.file('index.html', indexPage(notes, ctx, snipPaths, drugPaths, chatMsgs?.length || 0, kitPaths));
+    // Pacientes (v1.63.0): una sola página con todos (activos y cerrados), sus pendientes y su evolución
+    const pats = [...store.patients.values()];
+    if (pats.length) root.file('Pacientes/Pacientes.html', patientsPageHtml(pats, [...store.patientEntries.values()]));
+    root.file('index.html', indexPage(notes, ctx, snipPaths, drugPaths, chatMsgs?.length || 0, kitPaths, pats.length));
     root.file('LEEME.txt', `Exportación legible de Dr.Folio (${new Date().toLocaleString('es-ES')}).\n\n`
       + 'Abre «index.html» con cualquier navegador. Cada nota es un .html con sus imágenes y PDF en la carpeta «(archivos)» de al lado.\n'
       + 'Los prerredactados están en «Prerredactados»: .html con su formato e imágenes y .txt con el texto tal como se copia.\n'
@@ -544,7 +548,25 @@ function chatPageHtml(msgs, ctx) {
   return page('Chat personal', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">💬 Chat personal</h1><div class="meta">${msgs.length} mensajes</div>${rows.join('')}`);
 }
 
-function indexPage(notes, ctx, snipPaths, drugPaths = [], chatCount = 0, kitPaths = []) {
+/** Página de los pacientes para el .zip (v1.63.0): sin datos identificables (los textos pasaron el filtro al guardarlos) */
+function patientsPageHtml(pats, entries) {
+  const e = escapeHtml;
+  const order = { active: 0, waiting: 1, closed: 2 };
+  const rows = pats.sort((a, b) => (order[a.status] ?? 0) - (order[b.status] ?? 0) || String(a.ref || '').localeCompare(String(b.ref || ''), 'es')).map((p) => {
+    const pend = (p.pend || []).map((x) => `<li>${x.done ? '✓' : '☐'} <b>${e(pendKind(x.kind).name)}</b>${x.text ? ` · ${e(x.text)}` : ''}${x.due ? ` <span class="muted">(${e(x.due)})</span>` : ''}${x.result ? ` → ${e(x.result)}` : ''}</li>`).join('');
+    const ent = entries.filter((x) => x.patientId === p.id).sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => {
+      const vit = VITALS.map((v) => [v, vitalText(x.vitals, v.id)]).filter(([, t]) => t).map(([v, t]) => `${e(v.name)} ${e(t)}${v.unit ? ` ${e(v.unit)}` : ''}`).join(' · ');
+      const drugs = (x.drugs || []).map((id) => store.drugs.get(id)?.name).filter(Boolean);
+      return `<li><b>${e(x.date || '')}</b>${vit ? ` · ${vit}` : ''}${x.text ? `<br>${e(x.text)}` : ''}${x.tx ? `<br><i>Tratamiento:</i> ${e(x.tx)}` : ''}`
+        + `${drugs.length ? `<br><small>Fármacos: ${e(drugs.join(', '))}</small>` : ''}${(x.scales || []).length ? `<br><small>Escalas: ${e(x.scales.map((s) => `${s.id}${s.text ? `: ${s.text}` : ''}`).join(' · '))}</small>` : ''}</li>`;
+    }).join('');
+    return `<h2>${e(p.ref || 'Paciente')}</h2><div class="meta">${e(patientLine(p))} · ${e(statusOf(p.status).name)}${p.reviewAt ? ` · revisar el ${e(p.reviewAt)}` : ''}${(p.tags || []).length ? ` · ${e(p.tags.join(', '))}` : ''}</div>`
+      + (pend ? `<h3>Pendientes</h3><ul>${pend}</ul>` : '') + (ent ? `<h3>Evolución</h3><ul>${ent}</ul>` : '');
+  }).join('');
+  return page('Pacientes', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">Pacientes a revisar</h1><div class="meta">${pats.length} pacientes · sin datos identificables (al paciente se le busca en OMI-AP o en la historia clínica)</div>${rows}`);
+}
+
+function indexPage(notes, ctx, snipPaths, drugPaths = [], chatCount = 0, kitPaths = [], patCount = 0) {
   const link = (path, text) => `<a href="${escapeHtml(rel('', path))}">${escapeHtml(text)}</a>`;
   const live = notes.filter((n) => !n.trashed);
   const tree = (parentId) => {
@@ -561,6 +583,7 @@ function indexPage(notes, ctx, snipPaths, drugPaths = [], chatCount = 0, kitPath
     + `<h2>🗂 Notas</h2><div class="tree">${tree(null) || '<p class="muted">Sin notas</p>'}</div>`
     + (snipPaths.length ? `<h2>📋 Prerredactados</h2><ul>${snipPaths.map(([s, p]) => `<li>${link(p, s.title || 'Sin título')}</li>`).join('')}</ul>` : '')
     + (drugPaths.length ? `<h2>💊 Vademécum</h2><ul>${drugPaths.map(([d, p]) => `<li>${link(p, d.title)}${d.drugPath.includes('›') ? ` <span class="muted">· ${escapeHtml(d.drugPath.replace(/^💊 Vademécum › /, ''))}</span>` : ''}</li>`).join('')}</ul>` : '')
+    + (patCount ? `<h2>Pacientes</h2><ul><li>${link('Pacientes/Pacientes.html', `Pacientes a revisar (${patCount})`)}</li></ul>` : '')
     + (kitPaths.length ? `<h2>🧰 Maletín</h2><ul>${kitPaths.map(([k, p]) => `<li>${link(p, k.name || 'Maletín')}</li>`).join('')}</ul>` : '')
     + (chatCount ? `<h2>💬 Chat personal</h2><ul><li>${link('Chat/Chat personal.html', `Chat personal (${chatCount} mensajes)`)}</li></ul>` : '')
     + (trash.length ? `<h2>🗑 Papelera</h2><ul>${trash.map((n) => `<li>${link(ctx.notePath.get(n.id), n.title || 'Sin título')}</li>`).join('')}</ul>` : ''));
@@ -677,6 +700,32 @@ function fixDoc(c, d) {
     x.qty = Math.max(0, Math.floor(Number(x.qty) || 0)); x.have = Math.max(0, Math.floor(Number(x.have) || 0));
     x.checkedAt = Number(x.checkedAt) || 0;
     if ('cond' in x) x.cond = condList(x.cond); // v1.61.0
+  }
+  if (c === 'patients') { // v1.63.0
+    const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+    x.ref = s(x.ref, 80) || 'Paciente'; x.reason = s(x.reason, 300);
+    x.scope = SCOPES.some((v) => v.id === x.scope) ? x.scope : 'ap';
+    x.status = STATUSES.some((v) => v.id === x.status) ? x.status : 'active';
+    x.sex = x.sex === 'H' || x.sex === 'M' ? x.sex : '';
+    const age = Number(x.age); x.age = x.age === null || x.age === '' || !Number.isFinite(age) || age < 0 || age > 120 ? null : Math.floor(age);
+    x.tags = Array.isArray(x.tags) ? x.tags.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim().slice(0, 30)).slice(0, 12) : [];
+    x.reviewAt = validDay(x.reviewAt) ? x.reviewAt : '';
+    x.closedAt = Number(x.closedAt) || 0;
+    x.pend = Array.isArray(x.pend) ? x.pend.filter(isObj).slice(0, 100).map((v) => ({
+      id: s(v.id, 20) || Math.random().toString(36).slice(2, 10), kind: PEND_KINDS.some((k) => k.id === v.kind) ? v.kind : 'other',
+      text: s(v.text, 150), due: validDay(v.due) ? v.due : '', done: v.done === true, doneAt: Number(v.doneAt) || 0, result: s(v.result, 200), createdAt: Number(v.createdAt) || 0
+    })) : [];
+  }
+  if (c === 'patientEntries') {
+    const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+    x.patientId = typeof x.patientId === 'string' && ID_RE.test(x.patientId) ? x.patientId : '';
+    x.date = validDay(x.date) ? x.date : '';
+    x.text = s(x.text, 2000); x.tx = s(x.tx, 600);
+    const vit = {};
+    if (isObj(x.vitals)) for (const [k, v] of Object.entries(x.vitals)) if (['tas', 'tad', ...VITALS.map((y) => y.id)].includes(k) && Number.isFinite(Number(v))) vit[k] = Number(v);
+    x.vitals = vit;
+    x.drugs = Array.isArray(x.drugs) ? x.drugs.filter((v) => typeof v === 'string' && ID_RE.test(v)) : [];
+    x.scales = Array.isArray(x.scales) ? x.scales.filter((v) => isObj(v) && typeof v.id === 'string').map((v) => ({ id: v.id.slice(0, 40), text: s(v.text, 80) })) : [];
   }
   if (c === 'files') {
     x.size = Number(x.size) || 0;

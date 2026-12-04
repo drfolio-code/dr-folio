@@ -15,6 +15,7 @@
 //   drugTags/{id} { name, color, order, profile, createdAt }  (etiquetas del Vademécum, v1.31.0; fichas: tags[])
 //   settings/{id} ajustes comunes a todos los dispositivos (settings/chat { ttlDays })
 //   kits/{id}, kitItems/{id}  Maletín (v1.60.0): ver kits.js
+//   patients/{id}, patientEntries/{id}  Pacientes (v1.63.0): ver patients.js. No se sincronizan en «Ordenador público»
 //   chat/{id}     Chat personal (v1.19.0): NO se sincroniza entero aquí (solo los últimos 200 y los fijados, ver chat.js)
 import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from '../vendor/libs.js';
 import { db } from './db.js';
@@ -33,23 +34,27 @@ export const store = {
   settings: new Map(),
   kits: new Map(),
   kitItems: new Map(),
+  patients: new Map(),
+  patientEntries: new Map(),
   pending: {},     // escrituras pendientes de subir por colección
   loaded: {},      // primera carga completada por colección
   fromCache: {},
   stats: { reads: {}, bodyReads: 0 } // documentos recibidos del servidor (≈ lecturas facturadas) desde que se abrió la app
 };
 
-const COLS = ['folders', 'tags', 'notes', 'files', 'snippets', 'snippetFolders', 'drugs', 'drugFolders', 'drugTags', 'settings', 'kits', 'kitItems'];
+const ALL_COLS = ['folders', 'tags', 'notes', 'files', 'snippets', 'snippetFolders', 'drugs', 'drugFolders', 'drugTags', 'settings', 'kits', 'kitItems', 'patients', 'patientEntries'];
+let COLS = ALL_COLS;
 let unsubs = [];
 
 export const col = (name) => collection(db, 'users', store.uid, name);
 export const ref = (name, id) => doc(db, 'users', store.uid, name, id);
 export const newId = (name) => doc(col(name)).id;
 
-/** Empieza a escuchar cambios. onChange(colName, changedIds:Set, snap) */
-export function startSync(uid, onChange, onError) {
+/** Empieza a escuchar cambios. onChange(colName, changedIds:Set, snap). skip = colecciones que no se descargan (v1.63.0: Pacientes en «Ordenador público») */
+export function startSync(uid, onChange, onError, { skip = [] } = {}) {
   store.uid = uid;
   stopSync();
+  COLS = ALL_COLS.filter((c) => !skip.includes(c));
   for (const name of COLS) {
     const un = onSnapshot(col(name), { includeMetadataChanges: true }, (snap) => {
       const map = store[name];
@@ -152,6 +157,8 @@ export function usageBytes() {
   for (const d of store.drugs.values()) b += 400 + JSON.stringify(d).length + (d.size || 0);
   for (const k of store.kits.values()) b += 200 + JSON.stringify(k).length;
   for (const it of store.kitItems.values()) b += 200 + JSON.stringify(it).length;
+  for (const p of store.patients.values()) b += 200 + JSON.stringify(p).length;
+  for (const e of store.patientEntries.values()) b += 200 + JSON.stringify(e).length;
   for (const s of store.snippets.values()) b += 300 + (s.body?.length || 0) + (s.html?.length || 0) + (s.title?.length || 0);
   return b;
 }

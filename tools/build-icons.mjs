@@ -31,7 +31,10 @@ const USED = [
   // Maletín (v1.60.0)
   'briefcase-medical', 'clipboard-check', 'share-2',
   'square-dashed', 'calendar', 'layout-template', 'house-plus', 'mountain', 'mountain-snow', 'sun', 'thermometer-snowflake', 'snowflake',
-  'chevron-right', 'chevrons-down-up', 'chevrons-up-down'
+  'chevron-right', 'chevrons-down-up', 'chevrons-up-down',
+  // Pacientes (v1.63.0)
+  'user-round-search', 'test-tube', 'microscope', 'scan-line', 'stethoscope', 'phone', 'activity', 'archive', 'archive-restore',
+  'calendar-check', 'square', 'square-check', 'shield-check', 'heart-pulse'
 ];
 
 const dir = new URL('./node_modules/lucide-static/icons/', import.meta.url);
