@@ -19,7 +19,7 @@ const USED = [
   'clipboard-paste', 'droplet',
   // Acciones y menús
   'pencil', 'check', 'copy', 'copy-plus', 'printer', 'book-open', 'undo-2', 'x', 'file-text', 'file-plus', 'palette',
-  'arrow-up', 'arrow-down', 'arrow-left', 'square-pen', 'layout-grid', 'list', 'ellipsis', 'save',
+  'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right', 'square-pen', 'layout-grid', 'list', 'ellipsis', 'save',
   // Barra de formato
   'highlighter', 'image', 'link', 'list-checks', 'bold', 'italic', 'underline', 'strikethrough', 'baseline', 'list-ordered',
   'indent-increase', 'indent-decrease', 'table', 'minus', 'remove-formatting', 'redo-2', 'align-left', 'align-center', 'align-right',

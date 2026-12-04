@@ -2354,11 +2354,22 @@ function renderBacklinks() {
     const ment = !manual && auto && mentionIds(`s:${sn.id}`, `${sn.updatedAt}`, `${sn.title || ''}\n${sn.body || ''}`).has(id);
     if (manual || ment) snips.push({ n: sn, manual });
   }
-  const by = (a, b) => (b.manual - a.manual) || (b.n.updatedAt || 0) - (a.n.updatedAt || 0);
-  notes.sort(by); snips.sort(by);
-  const docs = [...notes.map((x) => ({ ...x, kind: 'n' })), ...snips.map((x) => ({ ...x, kind: 's' }))];
-  $('#drug-backlinks').classList.toggle('hidden', !docs.length);
-  $('#drug-backlink-list').replaceChildren(...docs.map((x) => backlinkDoc(x, id, auto)));
+  // v1.73.0: primero los documentos que lo nombran menos (más concretos); a igualdad, enlazados y recientes
+  const docs = [...notes.map((x) => ({ ...x, kind: 'n' })), ...snips.map((x) => ({ ...x, kind: 's' }))]
+    .map((x) => ({ ...x, hits: mentionHits(x.kind, x.n, id, auto) }))
+    .sort((a, b) => (Math.max(1, a.hits.length) - Math.max(1, b.hits.length)) || (b.manual - a.manual) || (b.n.updatedAt || 0) - (a.n.updatedAt || 0));
+  const sec = $('#drug-backlinks');
+  sec.classList.toggle('hidden', !docs.length);
+  if (!docs.length) return;
+  const total = docs.reduce((t, x) => t + Math.max(1, x.hits.length), 0);
+  const closed = localStorage.getItem('drfolio.blClosed') === '1';
+  sec.classList.toggle('bl-closed', closed);
+  const head = $('#drug-backlinks-head');
+  head.setAttribute('aria-expanded', String(!closed));
+  head.replaceChildren(icon('chevron-right'), el('span', { class: 'blh-t' }, 'Aparece en'),
+    el('span', { class: 'blh-n' }, `${docs.length} ${docs.length === 1 ? 'documento' : 'documentos'} · ${total} ${total === 1 ? 'vez' : 'veces'}`));
+  head.onclick = () => { localStorage.setItem('drfolio.blClosed', closed ? '0' : '1'); renderBacklinks(); };
+  $('#drug-backlink-list').replaceChildren(...(closed ? [] : docs.map((x) => backlinkDoc(x, id))));
 }
 
 // v1.72.0: dónde aparece el fármaco dentro de cada nota o prerredactado (sección y frase), para ir directo
@@ -2395,22 +2406,47 @@ function mentionHits(kind, doc, drugId, auto) {
   hitCache.set(key, hits);
   return hits;
 }
-const blOpen = new Set();
-function backlinkDoc(x, drugId, auto) {
-  const kind = x.kind;
-  const hits = mentionHits(kind, x.n, drugId, auto);
+const blMore = new Set();
+// Plegado de cada documento, recordado en el dispositivo (por defecto abiertos los que lo nombran ≤ 3 veces)
+function blFold() { try { return JSON.parse(localStorage.getItem('drfolio.blFold') || '{}') || {}; } catch { return {}; } }
+function setBlFold(k, open) {
+  const m = blFold(); m[k] = open ? 1 : 0;
+  const keys = Object.keys(m); if (keys.length > 300) keys.slice(0, keys.length - 300).forEach((x) => delete m[x]);
+  try { localStorage.setItem('drfolio.blFold', JSON.stringify(m)); } catch {}
+}
+function backlinkDoc(x, drugId) {
+  const kind = x.kind, hits = x.hits;
   const go = (n) => { saveSoon.flush(); if (ctx.jumpMention) ctx.jumpMention({ kind, id: x.n.id, drugId, n, name: hits[n]?.name || hits[0]?.name || '' }); else if (kind === 'n') ctx.openNote(x.n.id); else ctx.openSnippet?.(x.n.id); };
   const k = `${kind}:${x.n.id}`;
-  const shown = blOpen.has(k) ? hits : hits.slice(0, 3);
-  const box = el('div', { class: 'bl-doc' });
-  box.append(...[
-    el('button', { class: `bl-head ${x.manual ? '' : 'auto'}`, type: 'button', title: x.manual ? 'Enlazado' : 'Mencionado en el texto', onclick: () => go(0) },
-      icon(kind === 'n' ? 'notebook-text' : 'clipboard-list'), el('span', { class: 'bl-title' }, x.n.title || 'Sin título'),
-      hits.length > 1 ? el('span', { class: 'bl-n' }, `${hits.length} veces`) : null),
-    ...shown.map((h) => el('button', { class: 'bl-hit', type: 'button', title: 'Ir a este punto', onclick: () => go(h.i) },
-      el('span', { class: 'bl-sec' }, h.path.length ? h.path.join(' › ') : 'Al principio'),
-      el('span', { class: 'bl-ctx' }, h.before, el('mark', {}, h.name), h.after))),
-    hits.length > shown.length ? el('button', { class: 'bl-more', type: 'button', onclick: () => { blOpen.add(k); renderBacklinks(); } }, `＋ ${hits.length - shown.length} más`) : null].filter(Boolean));
+  // Menciones de la misma sección juntas: una fila por sección
+  const groups = [];
+  for (const h of hits) {
+    const key = h.path.join(' › ');
+    const g = groups.find((y) => y.key === key);
+    if (g) g.hits.push(h); else groups.push({ key, hits: [h] });
+  }
+  const saved = blFold()[k];
+  const open = saved === undefined ? hits.length <= 3 : !!saved;
+  const n = Math.max(1, hits.length);
+  const box = el('div', { class: `bl-doc ${open ? 'open' : ''}` });
+  const toggle = el('button', { class: `bl-head ${x.manual ? '' : 'auto'}`, type: 'button', 'aria-expanded': String(open), title: open ? 'Plegar' : 'Desplegar',
+    onclick: () => { setBlFold(k, !open); renderBacklinks(); } },
+    icon('chevron-right'), icon(kind === 'n' ? 'notebook-text' : 'clipboard-list'),
+    el('span', { class: 'bl-tt' }, el('span', { class: 'bl-title' }, x.n.title || 'Sin título'),
+      !open && groups.some((g) => g.key) ? el('span', { class: 'bl-peek' }, groups.map((g) => g.hits[0].path.at(-1) || 'Al principio').join(' · ')) : null),
+    el('span', { class: 'bl-n' }, n === 1 ? '1 vez' : `${n} veces`));
+  const goBtn = el('button', { class: 'bl-go', type: 'button', title: 'Abrir aquí', 'aria-label': `Abrir ${x.n.title || 'documento'}`, onclick: () => go(0) }, icon('arrow-right'));
+  box.append(el('div', { class: 'bl-top' }, toggle, goBtn));
+  if (open) {
+    const shown = blMore.has(k) ? groups : groups.slice(0, 6);
+    box.append(...shown.map((g) => {
+      const h = g.hits[0];
+      return el('button', { class: 'bl-hit', type: 'button', title: 'Ir a este punto', onclick: () => go(h.i) },
+        el('span', { class: 'bl-sec' }, g.key || 'Al principio', g.hits.length > 1 ? el('span', { class: 'bl-x' }, ` ×${g.hits.length}`) : null),
+        el('span', { class: 'bl-ctx' }, h.before, el('mark', {}, h.name), h.after));
+    }));
+    if (groups.length > shown.length) box.append(el('button', { class: 'bl-more', type: 'button', onclick: () => { blMore.add(k); renderBacklinks(); } }, `＋ ${groups.length - shown.length} secciones más`));
+  }
   return box;
 }
 export function refreshDrugBacklinks() { if (curId) renderBacklinks(); }
