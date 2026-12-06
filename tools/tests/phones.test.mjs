@@ -1,7 +1,7 @@
 // Pruebas de Teléfonos (v1.78.0): números, llamar, buscar y agrupar por lugar.
 // Ejecutar: node tools/tests/phones.test.mjs
 import assert from 'node:assert/strict';
-import { fmtNum, telHref, splitExt, callable, cleanContact, cleanPlace, contactMatches, groupContacts, contactLine } from '../../public/js/phones.js';
+import { fmtNum, telHref, splitExt, callable, cleanContact, cleanPlace, contactMatches, groupContacts, contactLine , cleanArea, areaParts, areaTree, parsePhoneImport, contactKey } from '../../public/js/phones.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('✓', name); };
@@ -51,10 +51,31 @@ t('agrupa: actual, otros, Generales, archivados', () => {
   const g = groupContacts(contacts, places);
   assert.deepEqual(g.map((x) => x.place.name), ['CS Delicias', 'Generales', 'Hospital A', 'Hospital B', 'Viejo']);
   assert.deepEqual(g[1].items.map((x) => x.name), ['Huérfano', 'Suelto']);
-  assert.deepEqual(g[3].items.map((x) => x.name), ['Z', 'A']); // sin área antes que «Cardio»
+  assert.deepEqual(g[3].items.map((x) => x.name), ['A', 'Z']); // v1.84.0: por orden de alta (igual → por nombre)
   assert.equal(g[4].archived, true);
 });
 t('línea para copiar', () => {
   assert.equal(contactLine({ name: 'UCI', area: 'Busca', phones: [{ num: '976123456', label: 'fijo' }, { num: '4521' }] }, 'HUMS'), 'UCI (Busca · HUMS): 976 123 456 fijo · 4521');
+});
+t('apartados y subapartados', () => {
+  assert.equal(cleanArea('Servicios técnicos > Electromedicina'), 'Servicios técnicos › Electromedicina');
+  assert.deepEqual(areaParts(' Médicos ›  Anestesia '), ['Médicos', 'Anestesia']);
+  const tr = areaTree([
+    { name: 'Centralita', area: '', order: 0 }, { name: 'Jefe guardia', area: 'Médicos', order: 1 },
+    { name: 'Anest 1', area: 'Médicos › Anestesia', order: 2 }, { name: 'Supervisor', area: 'Enfermería', order: 3 },
+    { name: 'Anest 2', area: 'médicos > anestesia', order: 4 }, { name: 'Técnico 1', area: 'Servicios técnicos › Electromedicina', order: 5 }
+  ]);
+  assert.deepEqual(tr.items.map((c) => c.name), ['Centralita']);
+  assert.deepEqual(tr.subs.map((x) => [x.name, x.n]), [['Médicos', 3], ['Enfermería', 1], ['Servicios técnicos', 1]]);
+  assert.deepEqual(tr.subs[0].subs[0].items.map((c) => c.name), ['Anest 1', 'Anest 2']);
+});
+t('importar lista', () => {
+  const r = parsePhoneImport(JSON.stringify({ format: 'drfolio-telefonos', places: [{ name: 'HCU', kind: 'hospital', contacts: [
+    { name: 'Centralita', numbers: ['160009'] }, { name: 'Jefe', area: 'Médicos', phones: [{ num: '710621' }, { num: '200', label: 'nº corto' }] }, { name: 'Sin número' }] }] }));
+  assert.equal(r[0].place.name, 'HCU');
+  assert.deepEqual(r[0].contacts.map((c) => c.name), ['Centralita', 'Jefe']);
+  assert.equal(r[0].contacts[1].phones[1].label, 'nº corto');
+  assert.throws(() => parsePhoneImport('no'));
+  assert.equal(contactKey(r[0].contacts[1], 'p1'), 'p1|jefe|710621,200');
 });
 console.log(`${n} pruebas OK`);

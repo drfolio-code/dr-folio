@@ -6,11 +6,16 @@ import { toast, modal, confirm, menu, undoToast } from './ui.js';
 import { icon } from './icons.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
-  contactMatches, groupContacts, sortPlaces, contactLine
+  contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
 const V = { q: '', open: false, archOpen: false, closeFn: null, body: null };
+// v1.84.0: apartados plegados/desplegados (por lugar y apartado), en este dispositivo
+const OPEN_KEY = 'drfolio.phOpen';
+let openMap = {};
+try { openMap = JSON.parse(localStorage.getItem(OPEN_KEY) || '{}') || {}; } catch { openMap = {}; }
+const saveOpen = debounce(() => { try { localStorage.setItem(OPEN_KEY, JSON.stringify(openMap)); } catch { /* lleno */ } }, 200);
 
 export function initPhones(c) { ctx = { ...ctx, ...c }; }
 const allContacts = () => [...store.contacts.values()];
@@ -51,12 +56,18 @@ function phonesMenu(anchor) {
   menu(anchor, [
     { icon: 'map-pin', label: 'Lugares…', onClick: () => managePlaces() },
     { icon: 'plus', label: 'Nuevo teléfono', onClick: () => editContact(null) },
+    { icon: 'file-up', label: 'Importar lista (archivo)…', onClick: () => importPhones() },
     { icon: 'copy', label: 'Copiar toda la lista', onClick: () => ctx.copy(allText()) }
   ]);
 }
 function allText() {
   return groupContacts(allContacts(), allPlaces()).filter((g) => g.items.length)
-    .map((g) => [`${g.place.name}${g.archived ? ' (archivado)' : ''}`, ...g.items.map((c) => `- ${contactLine(c)}`)].join('\n')).join('\n\n');
+    .map((g) => [`${g.place.name}${g.archived ? ' (archivado)' : ''}`, ...treeText(areaTree(g.items), 0)].join('\n')).join('\n\n');
+}
+function treeText(node, depth) {
+  const pad = '  '.repeat(depth);
+  return [...node.items.map((c) => `${pad}- ${contactLine({ ...c, area: '' })}`),
+    ...node.subs.flatMap((sub) => [`${pad}${sub.name}`, ...treeText(sub, depth + 1)])];
 }
 
 function draw() {
@@ -86,12 +97,12 @@ function draw() {
   const groups = groupContacts(contacts, allPlaces());
   const live = groups.filter((g) => !g.archived && (g.items.length || !g.place.general));
   for (const g of live) out.push(section(icon(g.place.general ? 'phone' : placeKind(g.place.kind).icon), g.place.name,
-    g.items.length ? areaRows(g.items) : [el('div', { class: 'fx-hint' }, 'Sin teléfonos.')], { current: g.place.current, place: g.place }));
+    g.items.length ? areaRows(g.items, g.place) : [el('div', { class: 'fx-hint' }, 'Sin teléfonos.')], { current: g.place.current, place: g.place }));
   const arch = groups.filter((g) => g.archived);
   if (arch.length) {
     const d = el('details', { class: 'ph-arch', open: V.archOpen, ontoggle: (e) => { V.archOpen = e.target.open; } },
       el('summary', {}, icon('archive'), ` Lugares archivados (${arch.length})`),
-      ...arch.map((g) => section(icon(placeKind(g.place.kind).icon), g.place.name, g.items.length ? areaRows(g.items) : [el('div', { class: 'fx-hint' }, 'Sin teléfonos.')], { place: g.place })));
+      ...arch.map((g) => section(icon(placeKind(g.place.kind).icon), g.place.name, g.items.length ? areaRows(g.items, g.place) : [el('div', { class: 'fx-hint' }, 'Sin teléfonos.')], { place: g.place })));
     out.push(d);
   }
   box.replaceChildren(...out);
@@ -102,16 +113,50 @@ function section(ico, title, rows, { current = false, place = null } = {}) {
       place && !place.general ? el('button', { class: 'icon-btn ph-gmenu', type: 'button', 'aria-label': `Opciones de ${place.name}`, onclick: (e) => placeMenu(e.currentTarget, place) }, icon('ellipsis')) : null),
     ...rows);
 }
-/** Filas agrupadas por área («Cardiología», «Urgencias»…) si hay más de una */
-function areaRows(items) {
-  const areas = [...new Set(items.map((c) => c.area || ''))];
-  if (areas.length < 2) return items.map((c) => contactRow(c));
-  const out = [];
-  for (const a of areas) {
-    out.push(el('div', { class: 'ph-area' }, a || 'Sin área'));
-    items.filter((c) => (c.area || '') === a).forEach((c) => out.push(contactRow(c, { hideArea: true })));
+/**
+ * v1.84.0: apartados y subapartados plegables («Médicos › Anestesia»). Los teléfonos sin apartado van arriba.
+ * Por defecto: abiertos si el lugar tiene ≤ 20 teléfonos; en listas grandes, plegados (se recuerda en este dispositivo).
+ */
+function areaRows(items, place) {
+  const tree = areaTree(items);
+  const big = items.length > 20;
+  const out = tree.items.map((c) => contactRow(c, { hideArea: true }));
+  const node = (sub, depth) => {
+    const key = `${place.id || 'gen'}|${sub.path}`;
+    const open = openMap[key] ?? !big;
+    return el('details', { class: `ph-ap lv-${depth}`, open, ontoggle: (e) => { openMap[key] = e.target.open; saveOpen(); } },
+      el('summary', {}, el('span', { class: 'ph-ap-t' }, sub.name), el('span', { class: 'ph-ap-n' }, sub.n),
+        el('button', { class: 'icon-btn ph-ap-menu', type: 'button', 'aria-label': `Opciones de ${sub.name}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); areaMenu(e.currentTarget, place, sub); } }, icon('ellipsis'))),
+      el('div', { class: 'ph-ap-body' }, ...sub.items.map((c) => contactRow(c, { hideArea: true })), ...sub.subs.map((x) => node(x, depth + 1))));
+  };
+  return [...out, ...tree.subs.map((x) => node(x, 1))];
+}
+function areaMenu(anchor, place, sub) {
+  menu(anchor, [
+    { icon: 'plus', label: 'Teléfono en este apartado', onClick: () => editContact(null, { placeId: place.id || '', area: sub.path }) },
+    { icon: 'folder-plus', label: 'Subapartado nuevo…', onClick: () => editContact(null, { placeId: place.id || '', area: `${sub.path} › `, focusArea: true }) },
+    { icon: 'pencil', label: 'Renombrar apartado…', onClick: () => renameArea(place, sub) },
+    { icon: 'copy', label: 'Copiar este apartado', onClick: () => ctx.copy([sub.name, ...treeText(sub, 0)].join('\n')) }
+  ]);
+}
+async function renameArea(place, sub) {
+  const inp = el('input', { type: 'text', value: sub.name, maxlength: 60, 'aria-label': 'Nombre del apartado' });
+  const res = await modal({ title: 'Renombrar apartado', cls: 'dsheet', body: [el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Nombre'), inp), el('p', { class: 'muted small' }, `Cambia en sus ${sub.n} teléfono(s). Usa «›» para moverlo dentro de otro (p. ej. «Médicos › UCI»).`)],
+    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
+  if (res !== 'ok') return;
+  const parent = areaParts(sub.path).slice(0, -1);
+  const to = cleanArea([...parent, inp.value].join(' › '));
+  if (!to || to === sub.path) return;
+  const now = Date.now();
+  const pid = place.id || '';
+  let n = 0;
+  for (const c of allContacts()) {
+    const pl = store.places.has(c.placeId) ? c.placeId : '';
+    if (pl !== pid) continue;
+    const a = cleanArea(c.area);
+    if (a === sub.path || a.startsWith(`${sub.path} › `)) { patch('contacts', c.id, { area: to + a.slice(sub.path.length), updatedAt: now }); n++; }
   }
-  return out;
+  toast(`Apartado renombrado (${n})`, 'ok');
 }
 
 /** Una fila: nombre (y área/lugar) + cada número pulsable (llamar) con su botón Copiar */
@@ -147,10 +192,11 @@ export function phoneCard(c) {
 }
 
 // ---------- Editor de un teléfono ----------
-export async function editContact(id, { placeId = null } = {}) {
+export async function editContact(id, { placeId = null, area: preArea = '', focusArea = false } = {}) {
   const old = id ? store.contacts.get(id) : null;
   const cur = allPlaces().find((p) => p.current && !p.archived);
   const c = cleanContact(old || { placeId: placeId ?? cur?.id ?? '', phones: [{ num: '', label: '' }] });
+  if (!old && preArea) c.area = preArea; // puede acabar en « › » (subapartado nuevo): se limpia al guardar
   if (!c.phones.length) c.phones.push({ num: '', label: '' });
   const name = el('input', { type: 'text', value: c.name, maxlength: 120, placeholder: 'p. ej. Cardiología guardia, Busca de UCI', 'aria-label': 'Nombre' });
   const placeSel = el('select', { 'aria-label': 'Lugar' });
@@ -166,9 +212,11 @@ export async function editContact(id, { placeId = null } = {}) {
     const pid = await editPlace(null);
     fillPlaces(pid || '');
   });
-  const areas = [...new Set(allContacts().map((x) => x.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  // Todos los apartados y subapartados que ya existen (también los niveles intermedios)
+  const areas = [...new Set(allContacts().flatMap((x) => areaParts(x.area).map((_, i, a) => a.slice(0, i + 1).join(' › '))))].sort((a, b) => a.localeCompare(b, 'es'));
   const dl = el('datalist', { id: 'ph-areas' }, ...areas.map((a) => el('option', { value: a })));
-  const area = el('input', { type: 'text', value: c.area, maxlength: 80, list: 'ph-areas', placeholder: 'p. ej. Urgencias, Cardiología (opcional)', 'aria-label': 'Área o servicio' });
+  const area = el('input', { type: 'text', value: c.area, maxlength: 180, list: 'ph-areas', placeholder: 'p. ej. Médicos › Anestesia (opcional)', 'aria-label': 'Apartado' });
+  if (focusArea) setTimeout(() => { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }, 120);
   const note = el('textarea', { rows: 2, maxlength: 500, placeholder: 'p. ej. preguntar por el adjunto de guardia (opcional)', 'aria-label': 'Nota' }, c.note);
   const fav = el('input', { type: 'checkbox', checked: c.fav });
   const phonesBox = el('div', { class: 'ph-ed-nums' });
@@ -184,7 +232,8 @@ export async function editContact(id, { placeId = null } = {}) {
   const row = (label, input) => el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, label), input);
   const res = await modal({
     title: old ? 'Editar teléfono' : 'Nuevo teléfono', cls: 'dsheet ph-edit',
-    body: [row('Nombre', name), row('Lugar', placeSel), row('Área o servicio', area), dl,
+    body: [row('Nombre', name), row('Lugar', placeSel), row('Apartado', area), dl,
+      el('p', { class: 'muted small ph-ed-hint' }, 'Para un subapartado, sepáralo con «›» o «>»: «Servicios técnicos › Electromedicina».'),
       el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Números'), phonesBox),
       row('Nota', note), el('label', { class: 'check' }, fav, el('span', {}, 'Favorito (sale arriba)'))],
     actions: [
@@ -290,6 +339,46 @@ export function managePlaces() {
   };
   drawP();
   return modal({ title: 'Lugares', cls: 'dsheet', body: [el('p', { class: 'muted small' }, 'El lugar «actual» sale primero (solo uno). Los archivados se pliegan al final. El orden vale para los que no son el actual.'), box], actions: [{ label: 'Listo', primary: true }] });
+}
+
+// ---------- Importar una lista (v1.84.0) ----------
+/** Archivo .json (formato en phones.js, parsePhoneImport): crea el lugar si no existe (por nombre) y añade lo que falte */
+export async function importPhones() {
+  const pick = el('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+  document.body.append(pick);
+  const f = await new Promise((res) => { pick.onchange = () => res(pick.files[0] || null); pick.click(); setTimeout(() => { if (!pick.files.length) res(null); }, 120000); });
+  pick.remove();
+  if (!f) return;
+  let lists;
+  try { lists = parsePhoneImport(await f.text()); } catch (e) { toast(e.message || 'No se pudo leer el archivo', 'error', 4000); return; }
+  const have = new Set(allContacts().map((c) => contactKey(c, store.places.has(c.placeId) ? c.placeId : '')));
+  const plan = lists.map((l) => {
+    const pl = allPlaces().find((p) => norm(p.name) === norm(l.place.name)) || null;
+    const fresh = l.contacts.filter((c) => !pl || !have.has(contactKey(c, pl.id)));
+    return { ...l, pl, fresh };
+  });
+  const total = plan.reduce((s, p) => s + p.fresh.length, 0);
+  const res = await modal({
+    title: 'Importar teléfonos', cls: 'dsheet',
+    body: [el('ul', { class: 'ph-imp' }, ...plan.map((p) => el('li', {}, el('b', {}, p.place.name || 'Generales'), ` · ${p.fresh.length} teléfono(s) nuevos`,
+      p.contacts.length > p.fresh.length ? el('span', { class: 'muted' }, ` (${p.contacts.length - p.fresh.length} ya estaban)`) : null,
+      p.pl ? el('span', { class: 'muted' }, ' · lugar que ya tienes') : el('span', { class: 'muted' }, ' · lugar nuevo')))),
+    el('p', { class: 'muted small' }, 'No se borra ni se cambia nada de lo que ya tienes.')],
+    actions: [{ label: 'Cancelar' }, { label: total ? `Importar ${total}` : 'Nada nuevo', primary: true, value: total ? 'ok' : undefined }]
+  });
+  if (res !== 'ok') return;
+  const now = Date.now();
+  for (const p of plan) {
+    if (!p.fresh.length) continue;
+    let pid = p.pl?.id ?? '';
+    if (!p.pl && p.place.name) {
+      pid = newId('places');
+      put('places', pid, { ...cleanPlace({ name: p.place.name, kind: p.place.kind, order: now }), createdAt: now, updatedAt: now });
+    }
+    const base = Math.max(now, ...allContacts().map((c) => c.order || 0)) + 1;
+    p.fresh.forEach((c, i) => put('contacts', newId('contacts'), { ...c, placeId: pid, order: base + i, createdAt: now, updatedAt: now }));
+  }
+  toast(`${total} teléfono(s) importados`, 'ok');
 }
 
 /** ＋ Crear → «Teléfono» */

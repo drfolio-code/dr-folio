@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.83.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.84.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3776,3 +3776,28 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 @media (min-width: 640px) { #app { --rail-w: 80px; } }
 .rail-btn .lbl { overflow: visible; text-overflow: clip; letter-spacing: -.15px; font-size: 10.5px; }
 @media (min-width: 1000px) { .dk-inner > select, .dk-inner select.dk-spec, .dk-filters select { max-width: 340px; } }
+
+/* v1.84.0 · «Más usados»: carpeta de origen */
+.hm-u-where { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; max-width: 170px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; margin-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-u-where .i { font-size: 11px; flex-shrink: 0; }
+.hm-u { max-width: none; }
+.hm-u-t { max-width: 220px; }
+@media (min-width: 1000px) {
+  .hm-u { flex-wrap: nowrap; }
+  .hm-u-t { max-width: none; flex: 0 1 auto; min-width: 0; }
+  .hm-u-where { margin-left: auto; max-width: 45%; }
+}
+/* v1.84.0 · Teléfonos: apartados y subapartados plegables */
+.ph-ap { border: 1px solid var(--border); border-radius: 12px; margin: 6px 0; background: var(--panel); }
+.ph-ap > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 8px 6px 8px 12px; cursor: pointer; font-weight: 650; font-size: 15px; }
+.ph-ap > summary::-webkit-details-marker { display: none; }
+.ph-ap > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; flex-shrink: 0; margin-right: 2px; }
+.ph-ap[open] > summary::before { transform: rotate(45deg); }
+.ph-ap-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ph-ap-n { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--panel-2); border-radius: 999px; padding: 1px 8px; }
+.ph-ap-menu { width: 32px; height: 32px; color: var(--muted); }
+.ph-ap-body { padding: 0 8px 8px; }
+.ph-ap.lv-2 { border-style: dashed; margin: 6px 0; background: transparent; }
+.ph-ap.lv-2 > summary { font-size: 14px; padding: 6px 6px 6px 10px; }
+.ph-ed-hint { margin: -4px 0 6px; }
+.ph-imp { padding-left: 18px; line-height: 1.6; }

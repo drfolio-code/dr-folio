@@ -2,7 +2,7 @@
 // Datos (Firestore, users/{uid}/):
 //   places/{id}   { name, kind: 'hospital'|'centro'|'061'|'otro', current: bool, archived: bool, order, createdAt, updatedAt }
 //                 (los mismos lugares sirven para Protocolos y Consentimientos)
-//   contacts/{id} { name, placeId ('' = «Generales»), area, phones: [{num, label}], note, fav, order, createdAt, updatedAt }
+//   contacts/{id} { name, placeId ('' = «Generales»), area ('Apartado › Subapartado', v1.84.0), phones: [{num, label}], note, fav, order, createdAt, updatedAt }
 // «Generales» no es un documento: siempre existe (placeId vacío o de un lugar borrado).
 import { norm } from './util.js';
 
@@ -45,13 +45,19 @@ export function fmtNum(num = '') {
 /** ¿Se puede llamar? (al menos 3 cifras) */
 export const callable = (num) => splitExt(num).main.replace('+', '').length >= 3;
 
+/** Apartado y subapartado: «Servicios técnicos > Electromedicina» → «Servicios técnicos › Electromedicina» (hasta 3 niveles) */
+export function cleanArea(a = '') {
+  return String(typeof a === 'string' ? a : '').split(/\s*(?:›|>|»)\s*/).map((x) => x.trim().replace(/\s+/g, ' ').slice(0, 60)).filter(Boolean).slice(0, 3).join(' › ');
+}
+export const areaParts = (a) => (cleanArea(a) ? cleanArea(a).split(' › ') : []);
+
 /** Limpia un contacto (al guardar y al restaurar una copia) */
 export function cleanContact(c = {}) {
   const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
   return {
     name: s(c.name, 120),
     placeId: typeof c.placeId === 'string' ? c.placeId.slice(0, 40) : '',
-    area: s(c.area, 80),
+    area: cleanArea(c.area),
     phones: (Array.isArray(c.phones) ? c.phones : []).filter((p) => p && typeof p === 'object' && s(p.num, 60))
       .slice(0, 12).map((p) => ({ num: s(p.num, 60), label: s(p.label, 40) })),
     note: s(c.note, 500),
@@ -81,7 +87,54 @@ export function contactMatches(c, words, placeName = '') {
 }
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' });
 export const sortPlaces = (list) => [...list].sort((a, b) => (!!b.current - !!a.current) || (a.order ?? 0) - (b.order ?? 0) || byName(a, b));
-export const sortContacts = (list) => [...list].sort((a, b) => (a.area || '').localeCompare(b.area || '', 'es', { sensitivity: 'base' }) || (a.order ?? 0) - (b.order ?? 0) || byName(a, b));
+// v1.84.0: por el orden en que se añadieron (así se respeta el orden de una lista importada); los apartados, por su primer teléfono
+export const sortContacts = (list) => [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || byName(a, b));
+
+/**
+ * Árbol de apartados de un lugar: { items (sin apartado), subs: [{ name, path, items, subs, n }] } en el orden del primer teléfono de cada uno.
+ * `n` = nº de teléfonos del apartado con sus subapartados.
+ */
+export function areaTree(items) {
+  const root = { name: '', path: '', items: [], subs: [], n: 0 };
+  for (const c of sortContacts(items)) {
+    let node = root;
+    node.n++;
+    const parts = areaParts(c.area);
+    parts.forEach((name, i) => {
+      const path = parts.slice(0, i + 1).join(' › ');
+      let sub = node.subs.find((x) => norm(x.name) === norm(name));
+      if (!sub) { sub = { name, path, items: [], subs: [], n: 0 }; node.subs.push(sub); }
+      sub.n++;
+      node = sub;
+    });
+    node.items.push(c);
+  }
+  return root;
+}
+
+/**
+ * Importar una lista (archivo .json): { format: 'drfolio-telefonos', version: 1, places: [{ name, kind, contacts: [...] }] }
+ * o un solo lugar { place: {name, kind}, contacts: [...] }. Cada teléfono: { name, area, phones: [{num, label}] | numbers: ['710621'], note, fav }.
+ * Devuelve [{ place: {name, kind}, contacts: [cleanContact…] }] o lanza un error con el motivo.
+ */
+export function parsePhoneImport(text) {
+  let j;
+  try { j = typeof text === 'string' ? JSON.parse(text) : text; } catch { throw new Error('El archivo no es un JSON válido'); }
+  const raw = Array.isArray(j?.places) ? j.places : j?.contacts ? [{ ...(j.place || {}), contacts: j.contacts }] : null;
+  if (!raw) throw new Error('No es una lista de teléfonos de Dr.Folio');
+  const out = raw.slice(0, 50).map((p) => ({
+    place: { name: typeof p.name === 'string' ? p.name.trim().slice(0, 80) : '', kind: PLACE_KINDS.some((k) => k.id === p.kind) ? p.kind : 'hospital' },
+    contacts: (Array.isArray(p.contacts) ? p.contacts : []).slice(0, 2000).map((c, i) => cleanContact({
+      ...c,
+      phones: Array.isArray(c.phones) ? c.phones : (Array.isArray(c.numbers) ? c.numbers : []).map((n) => (typeof n === 'string' ? { num: n, label: '' } : n)),
+      order: i
+    })).filter((c) => c.name && c.phones.length)
+  })).filter((p) => p.contacts.length);
+  if (!out.length) throw new Error('La lista no tiene teléfonos');
+  return out;
+}
+/** Huella para no repetir al importar: lugar + nombre + números */
+export const contactKey = (c, placeId = c.placeId) => `${placeId}|${norm(c.name)}|${(c.phones || []).map((p) => digitsOf(p.num)).join(',')}`;
 
 /**
  * Grupos para la hoja: [{place, items, archived}]. Orden: el lugar «actual», los demás lugares, «Generales» y,
@@ -109,6 +162,6 @@ export function groupContacts(contacts, places) {
 /** Texto para copiar un contacto: «Cardiología (H. Miguel Servet): 976 765 500 ext. 1234» */
 export function contactLine(c, placeName = '', phone = null) {
   const ps = phone ? [phone] : (c.phones || []);
-  const where = [c.area, placeName].filter(Boolean).join(' · ');
+  const where = [areaParts(c.area).slice(-1)[0], placeName].filter(Boolean).join(' · ');
   return `${c.name || 'Teléfono'}${where ? ` (${where})` : ''}: ${ps.map((p) => `${fmtNum(p.num)}${p.label && !phone ? ` ${p.label}` : ''}`).join(' · ')}`;
 }

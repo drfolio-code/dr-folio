@@ -2821,9 +2821,12 @@ function homeToday() {
 
 // ---------- «Más usados» (usage.js, solo en este dispositivo) ----------
 const USED_KINDS = {
-  n: { icon: 'notebook-text', item: (id) => { const n = store.notes.get(id); return n && !n.trashed ? n : null; }, open: (id) => openNote(id, { push: true }) },
-  s: { icon: 'clipboard-list', item: (id) => store.snippets.get(id) || null, open: (id) => openSnippetFromSearch(id) },
-  i: { icon: 'file-heart', item: (id) => store.patientInfo.get(id) || null, open: (id) => openPatInfo(id) } // v1.80.0: hojas de Info paciente
+  n: { icon: 'notebook-text', item: (id) => { const n = store.notes.get(id); return n && !n.trashed ? n : null; }, open: (id) => openNote(id, { push: true }),
+    where: (x) => (x.folderId ? folderPath(x.folderId, store.folders).map((f) => f.name) : []) },
+  s: { icon: 'clipboard-list', item: (id) => store.snippets.get(id) || null, open: (id) => openSnippetFromSearch(id),
+    where: (x) => (x.folderId ? folderPath(x.folderId, store.snippetFolders).map((f) => f.name) : []) },
+  i: { icon: 'file-heart', item: (id) => store.patientInfo.get(id) || null, open: (id) => openPatInfo(id), // v1.80.0: hojas de Info paciente
+    where: (x) => String(x.folder || '').split(' › ').filter(Boolean) }
 };
 /** Lista de los más usados: [{kind, id, title}]. Sin datos aún: los últimos abiertos (prerredactados copiados y apuntes modificados). */
 function usedItems(n = 10) {
@@ -2836,12 +2839,15 @@ function usedItems(n = 10) {
     ].sort((a, b) => b.t - a.t).slice(0, n);
     list = recent;
   }
-  return list.map((x) => ({ ...x, title: USED_KINDS[x.kind].item(x.id).title || 'Sin título' }));
+  return list.map((x) => { const it = USED_KINDS[x.kind].item(x.id); return { ...x, title: it.title || 'Sin título', where: USED_KINDS[x.kind].where(it) }; });
 }
 function usedLink(x, { onRemoved } = {}) {
   const k = USED_KINDS[x.kind];
-  const b = el('button', { class: 'hm-u', type: 'button', title: x.title, onclick: () => { if (!longPressed(b)) k.open(x.id); } },
-    el('span', { class: 'hm-u-ico' }, icon(k.icon)), el('span', { class: 'hm-u-t' }, x.title));
+  // v1.84.0: etiqueta con la carpeta de origen (las dos últimas; la ruta entera al pasar el ratón)
+  const path = x.where || [];
+  const tag = path.length ? el('span', { class: 'hm-u-where', title: path.join(' › ') }, icon('folder'), path.slice(-2).join(' › ')) : null;
+  const b = el('button', { class: 'hm-u', type: 'button', title: path.length ? `${x.title} · ${path.join(' › ')}` : x.title, onclick: () => { if (!longPressed(b)) k.open(x.id); } },
+    el('span', { class: 'hm-u-ico' }, icon(k.icon)), el('span', { class: 'hm-u-t' }, x.title), tag);
   bindContext(b, (a) => menu(a, [{ icon: 'x', label: 'Quitar de más usados', onClick: () => { forget(x.kind, x.id); onRemoved?.(); } }]));
   return b;
 }
