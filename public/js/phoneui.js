@@ -218,8 +218,18 @@ function areaMenu(anchor, place, sub) {
     { icon: 'plus', label: 'Teléfono en este apartado', onClick: () => editContact(null, { placeId: place.id || '', area: sub.path }) },
     { icon: 'folder-plus', label: 'Subapartado nuevo…', onClick: () => editContact(null, { placeId: place.id || '', area: `${sub.path} › `, focusArea: true }) },
     { icon: 'pencil', label: 'Renombrar apartado…', onClick: () => renameArea(place, sub) },
-    { icon: 'copy', label: 'Copiar este apartado', onClick: () => ctx.copy([sub.name, ...treeText(sub, 0)].join('\n')) }
+    { icon: 'copy', label: 'Copiar este apartado', onClick: () => ctx.copy([sub.name, ...treeText(sub, 0)].join('\n')) },
+    { icon: 'trash-2', label: 'Borrar este apartado y sus teléfonos…', danger: true, onClick: () => deleteArea(place, sub) }
   ]);
+}
+/** v1.87.0: borra un apartado con sus subapartados y teléfonos (con «Deshacer») */
+async function deleteArea(place, sub) {
+  const pid = place.id || '';
+  const list = allContacts().filter((c) => inPlace(c, pid) && (cleanArea(c.area) === sub.path || cleanArea(c.area).startsWith(`${sub.path} › `)));
+  if (!await confirm(`Borrar «${sub.name}»`, `Se borrarán sus ${list.length} teléfono(s)${sub.subs.length ? ' y sus subapartados' : ''}. Podrás deshacerlo unos segundos.`, { okLabel: 'Borrar', danger: true })) return;
+  const gone = list.map((c) => { const copy = { ...c }; delete copy.id; return [c.id, copy]; });
+  gone.forEach(([id]) => remove('contacts', id));
+  undoToast(`Apartado «${sub.name}» borrado`, () => gone.forEach(([id, x]) => put('contacts', id, x)), 10000);
 }
 async function renameArea(place, sub) {
   const inp = el('input', { type: 'text', value: sub.name, maxlength: 60, 'aria-label': 'Nombre del apartado' });
@@ -281,24 +291,53 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   if (!old && preArea) c.area = preArea; // puede acabar en « › » (subapartado nuevo): se limpia al guardar
   if (!c.phones.length) c.phones.push({ num: '', label: '' });
   const name = el('input', { type: 'text', value: c.name, maxlength: 120, placeholder: 'p. ej. Cardiología guardia, Busca de UCI', 'aria-label': 'Nombre' });
-  const placeSel = el('select', { 'aria-label': 'Lugar' });
+  // v1.87.0: cada teléfono va siempre en una lista (lugar) y, dentro, en su apartado (o directamente en la lista)
+  const wasGeneral = !!old && !store.places.has(old.placeId);
+  const placeSel = el('select', { 'aria-label': 'Lista' });
   const fillPlaces = (sel) => {
-    placeSel.replaceChildren(el('option', { value: '' }, 'Generales'),
+    placeSel.replaceChildren(el('option', { value: '' }, wasGeneral ? 'Generales (sin lista)' : '— Elige una lista —'),
       ...sortPlaces(allPlaces()).map((p) => el('option', { value: p.id }, `${p.name}${p.archived ? ' (archivado)' : ''}`)),
-      el('option', { value: '__new' }, '＋ Nuevo lugar…'));
+      el('option', { value: '__new' }, '＋ Lista nueva…'));
     placeSel.value = sel;
   };
   fillPlaces(store.places.has(c.placeId) ? c.placeId : '');
+  const areaSel = el('select', { 'aria-label': 'Apartado' });
+  const parentSel = el('select', { 'aria-label': 'Dentro de' });
+  const newName = el('input', { type: 'text', maxlength: 60, placeholder: 'p. ej. Anestesia', 'aria-label': 'Nombre del apartado nuevo' });
+  const newBox = el('div', { class: 'ph-ed-new', hidden: true },
+    el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Dentro de'), parentSel),
+    el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Nombre del apartado'), newName));
+  const pathsOf = (pid) => [...new Set(allContacts().filter((x) => (store.places.has(x.placeId) ? x.placeId : '') === pid)
+    .sort((x, y) => (x.order ?? 0) - (y.order ?? 0))
+    .flatMap((x) => areaParts(x.area).map((_, i, a) => a.slice(0, i + 1).join(' › '))))];
+  const label = (path) => { const parts = areaParts(path); return `${'　'.repeat(parts.length - 1)}${parts.length > 1 ? '› ' : ''}${parts.at(-1)}`; };
+  const fillAreas = (want) => {
+    const paths = pathsOf(placeSel.value === '__new' ? '-' : placeSel.value);
+    const pre = cleanArea(want || '');
+    const isNew = /›\s*$/.test(want || '') || (pre && !paths.includes(pre));
+    areaSel.replaceChildren(el('option', { value: '' }, 'Directamente en la lista (sin apartado)'),
+      ...paths.map((x) => el('option', { value: x }, label(x))), el('option', { value: '__new' }, '＋ Apartado nuevo…'));
+    parentSel.replaceChildren(el('option', { value: '' }, '(apartado principal)'), ...paths.map((x) => el('option', { value: x }, label(x))));
+    if (isNew) {
+      areaSel.value = '__new';
+      const parts = areaParts(pre);
+      const endsOpen = /›\s*$/.test(want || '');
+      const parent = endsOpen ? parts.join(' › ') : parts.slice(0, -1).join(' › ');
+      parentSel.value = paths.includes(parent) ? parent : '';
+      newName.value = endsOpen ? '' : (parts.at(-1) || '');
+    } else areaSel.value = pre;
+    newBox.hidden = areaSel.value !== '__new';
+  };
+  fillAreas(c.area);
+  areaSel.addEventListener('change', () => { newBox.hidden = areaSel.value !== '__new'; if (!newBox.hidden) setTimeout(() => newName.focus(), 50); });
   placeSel.addEventListener('change', async () => {
-    if (placeSel.value !== '__new') return;
-    const pid = await editPlace(null);
-    fillPlaces(pid || '');
+    if (placeSel.value === '__new') {
+      const pid = await editPlace(null);
+      fillPlaces(pid || '');
+    }
+    fillAreas('');
   });
-  // Todos los apartados y subapartados que ya existen (también los niveles intermedios)
-  const areas = [...new Set(allContacts().flatMap((x) => areaParts(x.area).map((_, i, a) => a.slice(0, i + 1).join(' › '))))].sort((a, b) => a.localeCompare(b, 'es'));
-  const dl = el('datalist', { id: 'ph-areas' }, ...areas.map((a) => el('option', { value: a })));
-  const area = el('input', { type: 'text', value: c.area, maxlength: 180, list: 'ph-areas', placeholder: 'p. ej. Médicos › Anestesia (opcional)', 'aria-label': 'Apartado' });
-  if (focusArea) setTimeout(() => { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }, 120);
+  if (focusArea) setTimeout(() => newName.focus(), 120);
   const note = el('textarea', { rows: 2, maxlength: 500, placeholder: 'p. ej. preguntar por el adjunto de guardia (opcional)', 'aria-label': 'Nota' }, c.note);
   const fav = el('input', { type: 'checkbox', checked: c.fav });
   const phonesBox = el('div', { class: 'ph-ed-nums' });
@@ -314,8 +353,7 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   const row = (label, input) => el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, label), input);
   const res = await modal({
     title: old ? 'Editar teléfono' : 'Nuevo teléfono', cls: 'dsheet ph-edit',
-    body: [row('Nombre', name), row('Lugar', placeSel), row('Apartado', area), dl,
-      el('p', { class: 'muted small ph-ed-hint' }, 'Para un subapartado, sepáralo con «›» o «>»: «Servicios técnicos › Electromedicina».'),
+    body: [row('Nombre', name), row('Lista (lugar)', placeSel), row('Apartado', areaSel), newBox,
       el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Números'), phonesBox),
       row('Nota', note), el('label', { class: 'check' }, fav, el('span', {}, 'Favorito (sale arriba)'))],
     actions: [
@@ -324,6 +362,8 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
       { label: 'Guardar', primary: true, value: 'ok', onClick: () => {
         if (!name.value.trim()) { toast('Escribe un nombre', 'error'); name.focus(); return false; }
         if (!rows.some((p) => p.num.trim())) { toast('Escribe al menos un número', 'error'); return false; }
+        if (!placeSel.value && !wasGeneral) { toast('Elige la lista (lugar) donde va', 'error'); placeSel.focus(); return false; }
+        if (areaSel.value === '__new' && !newName.value.trim()) { toast('Escribe el nombre del apartado nuevo', 'error'); newName.focus(); return false; }
         return true;
       } }
     ]
@@ -331,7 +371,8 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   if (res === 'del') { deleteContact(old); return null; }
   if (res !== 'ok') return null;
   const now = Date.now();
-  const data = cleanContact({ ...c, name: name.value, placeId: placeSel.value === '__new' ? '' : placeSel.value, area: area.value, note: note.value, fav: fav.checked, phones: rows.filter((p) => p.num.trim()), order: old?.order ?? now });
+  const data = cleanContact({ ...c, name: name.value, placeId: placeSel.value === '__new' ? '' : placeSel.value,
+    area: areaSel.value === '__new' ? [parentSel.value, newName.value.replace(/[›>»]/g, ' ')].filter(Boolean).join(' › ') : areaSel.value, note: note.value, fav: fav.checked, phones: rows.filter((p) => p.num.trim()), order: old?.order ?? now });
   const nid = old?.id || newId('contacts');
   put('contacts', nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now }) });
   toast(old ? 'Teléfono guardado' : 'Teléfono añadido', 'ok');
@@ -352,7 +393,8 @@ function placeMenu(anchor, p) {
       : { icon: 'map-pin', label: 'Marcar como actual', onClick: () => setCurrent(p.id) },
     { icon: p.archived ? 'archive-restore' : 'archive', label: p.archived ? 'Recuperar del archivo' : 'Archivar (ya no trabajo aquí)', onClick: () => patch('places', p.id, { archived: !p.archived, current: false, updatedAt: Date.now() }) },
     { icon: 'plus', label: 'Teléfono en este lugar', onClick: () => editContact(null, { placeId: p.id }) },
-    { icon: 'trash-2', label: 'Borrar los teléfonos de este lugar…', danger: true, onClick: () => wipeContacts(p.id) }
+    { icon: 'trash-2', label: 'Vaciar (borrar sus teléfonos)…', danger: true, onClick: () => wipeContacts(p.id) },
+    { icon: 'trash-2', label: 'Eliminar la lista entera…', danger: true, onClick: () => deletePlace(p) }
   ]);
 }
 /** Solo un lugar es el «actual» */
@@ -371,7 +413,6 @@ export async function editPlace(id) {
   const kind = el('select', { 'aria-label': 'Tipo' }, ...PLACE_KINDS.map((k) => el('option', { value: k.id, selected: k.id === p.kind }, k.name)));
   const cur = el('input', { type: 'checkbox', checked: p.current });
   const arch = el('input', { type: 'checkbox', checked: p.archived });
-  const n = old ? allContacts().filter((c) => c.placeId === old.id).length : 0;
   const res = await modal({
     title: old ? 'Editar lugar' : 'Nuevo lugar', cls: 'dsheet',
     body: [el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Nombre'), name), el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Tipo'), kind),
@@ -384,19 +425,27 @@ export async function editPlace(id) {
       { label: 'Guardar', primary: true, value: 'ok', onClick: () => { if (!name.value.trim()) { toast('Escribe un nombre', 'error'); return false; } return true; } }
     ]
   });
-  if (res === 'del') {
-    if (!await confirm('Eliminar lugar', n ? `Sus ${n} teléfono(s) pasarán a «Generales». ¿Eliminar «${old.name}»?` : `¿Eliminar «${old.name}»?`, { okLabel: 'Eliminar', danger: true })) return null;
-    allContacts().filter((c) => c.placeId === old.id).forEach((c) => patch('contacts', c.id, { placeId: '', updatedAt: Date.now() }));
-    remove('places', old.id);
-    toast('Lugar eliminado', 'ok');
-    return null;
-  }
+  if (res === 'del') { await deletePlace(old); return null; }
   if (res !== 'ok') return null;
   const now = Date.now();
   const pid = old?.id || newId('places');
   put('places', pid, { ...cleanPlace({ ...p, name: name.value, kind: kind.value, current: cur.checked, archived: old ? arch.checked && !cur.checked : false, order: old?.order ?? now }), updatedAt: now, ...(old ? {} : { createdAt: now }) });
   if (cur.checked) setTimeout(() => setCurrent(pid), 0);
   return pid;
+}
+/** v1.87.0: eliminar una lista (lugar) con todos sus teléfonos. Sus protocolos y consentimientos pasan a «Generales». Con «Deshacer». */
+async function deletePlace(p) {
+  const list = allContacts().filter((c) => c.placeId === p.id);
+  const docs = [...store.protocols.values(), ...store.consents.values()].filter((d) => d.placeId === p.id).length;
+  if (!await confirm(`Eliminar «${p.name}»`, `Se borrarán la lista y sus ${list.length} teléfono(s).${docs ? ` Sus ${docs} protocolo(s)/consentimiento(s) no se borran: pasan a «Generales».` : ''} Podrás deshacerlo unos segundos.`, { okLabel: 'Eliminar', danger: true })) return;
+  const keep = (x) => { const copy = { ...x }; delete copy.id; return [x.id, copy]; };
+  const gone = list.map(keep);
+  const place = keep(p);
+  gone.forEach(([id]) => remove('contacts', id));
+  remove('places', p.id);
+  if (V.place === p.id) V.place = null;
+  draw();
+  undoToast(`Lista «${p.name}» eliminada`, () => { put('places', place[0], place[1]); gone.forEach(([id, x]) => put('contacts', id, x)); }, 10000);
 }
 /** Lista de lugares: tipo, actual, archivar, orden */
 export function managePlaces() {
