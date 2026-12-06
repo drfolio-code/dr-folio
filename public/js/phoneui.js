@@ -10,7 +10,8 @@ import {
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
-const V = { q: '', open: false, archOpen: false, closeFn: null, body: null };
+// v1.85.0: `place` = lugar abierto (null = lista de lugares; '' = Generales). Buscar dentro de un lugar busca solo en él.
+const V = { q: '', open: false, archOpen: false, closeFn: null, body: null, head: null, search: null, place: null };
 // v1.84.0: apartados plegados/desplegados (por lugar y apartado), en este dispositivo
 const OPEN_KEY = 'drfolio.phOpen';
 let openMap = {};
@@ -25,29 +26,31 @@ export const placeName = (id) => store.places.get(id)?.name || GENERAL.name;
 export const phonesLoaded = () => !!(store.loaded.contacts && store.loaded.places);
 
 /** «Volver al inicio»: se olvida la búsqueda */
-export function clearPhones() { V.q = ''; V.archOpen = false; }
+export function clearPhones() { V.q = ''; V.archOpen = false; V.place = null; }
 /** Datos nuevos: se repinta la hoja si está abierta */
 export const phonesChanged = debounce(() => { if (V.open) draw(); }, 60);
 
 // ---------- Hoja ----------
 export function openPhones({ q = '' } = {}) {
-  if (V.open) { V.q = q || V.q; draw(); return; }
+  if (V.open) { V.q = q || V.q; if (V.search) V.search.value = V.q; draw(); return; }
   V.q = q;
-  const search = el('input', {
+  if (q) V.place = null;
+  const search = V.search = el('input', {
     type: 'search', class: 'ph-search', placeholder: 'Buscar teléfono', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Buscar teléfono', value: V.q,
     oninput: debounce((e) => { V.q = e.target.value; draw(); }, 100)
   });
   const tools = el('div', { class: 'ph-tools' },
     search,
-    el('button', { class: 'btn sm primary', type: 'button', onclick: () => editContact(null) }, icon('plus'), ' Teléfono'),
+    el('button', { class: 'btn sm primary', type: 'button', onclick: () => editContact(null, V.place !== null ? { placeId: V.place } : {}) }, icon('plus'), ' Teléfono'),
     el('button', { class: 'icon-btn', type: 'button', title: 'Lugares', 'aria-label': 'Lugares', onclick: (e) => phonesMenu(e.currentTarget) }, icon('ellipsis')));
+  V.head = el('div', { class: 'ph-phead', hidden: true });
   V.body = el('div', { class: 'ph-list' });
   V.open = true;
   modal({
     title: 'Teléfonos', cls: 'dsheet phones-sheet', actions: [], autofocus: false,
-    body: [tools, V.body],
+    body: [V.head, tools, V.body],
     onOpen: (_b, c) => { V.closeFn = c; }
-  }).then(() => { V.open = false; V.closeFn = null; V.body = null; });
+  }).then(() => { V.open = false; V.closeFn = null; V.body = null; V.head = null; V.search = null; });
   draw();
 }
 export function closePhones() { V.closeFn?.(); }
@@ -70,11 +73,66 @@ function treeText(node, depth) {
     ...node.subs.flatMap((sub) => [`${pad}${sub.name}`, ...treeText(sub, depth + 1)])];
 }
 
+/** Entrar en un lugar (o volver a la lista de lugares con null). Se borra la búsqueda. */
+function goPlace(pid) {
+  V.place = pid;
+  V.q = '';
+  if (V.search) V.search.value = '';
+  draw();
+  V.body?.closest('.modal-body')?.scrollTo?.(0, 0);
+}
+const inPlace = (c, pid) => (store.places.has(c.placeId) ? c.placeId : '') === pid;
+function drawHead() {
+  const h = V.head;
+  if (!h) return;
+  const p = V.place === null ? null : V.place === '' ? GENERAL : store.places.get(V.place);
+  if (V.search) V.search.placeholder = p ? 'Buscar en este lugar' : 'Buscar en todos';
+  h.hidden = !p;
+  if (!p) { h.replaceChildren(); return; }
+  const n = allContacts().filter((c) => inPlace(c, V.place)).length;
+  h.replaceChildren(
+    el('button', { class: 'btn sm ph-back', type: 'button', onclick: () => goPlace(null) }, icon('arrow-left'), ' Lugares'),
+    el('div', { class: 'ph-ptitle' }, icon(p.general ? 'phone' : placeKind(p.kind).icon), el('span', {}, p.name),
+      p.current ? el('span', { class: 'ph-cur' }, 'Actual') : null, el('span', { class: 'ph-ap-n' }, n)),
+    !p.general ? el('button', { class: 'icon-btn ph-gmenu', type: 'button', 'aria-label': `Opciones de ${p.name}`, onclick: (e) => placeMenu(e.currentTarget, p) }, icon('ellipsis')) : null);
+}
+/** Botón de un lugar en la lista de lugares */
+function placeBtn(g) {
+  const p = g.place;
+  return el('button', { class: `ph-pbtn ${p.current ? 'cur' : ''}`, type: 'button', onclick: () => goPlace(p.general ? '' : p.id) },
+    el('span', { class: 'ph-pbtn-ico' }, icon(p.general ? 'phone' : placeKind(p.kind).icon)),
+    el('span', { class: 'ph-pbtn-t' }, el('b', {}, p.name),
+      el('small', {}, [`${g.items.length} teléfono${g.items.length === 1 ? '' : 's'}`, areaTree(g.items).subs.length ? `${areaTree(g.items).subs.length} apartados` : ''].filter(Boolean).join(' · '))),
+    p.current ? el('span', { class: 'ph-cur' }, 'Actual') : null,
+    icon('chevron-right', 'ph-pbtn-go'));
+}
+/** Dentro de un lugar: sus apartados (o lo que coincide con la búsqueda, solo de este lugar) */
+function drawPlace(box, words) {
+  const items = allContacts().filter((c) => inPlace(c, V.place));
+  const pname = V.place === '' ? GENERAL.name : store.places.get(V.place)?.name || '';
+  if (words.length) {
+    const hits = items.filter((c) => contactMatches(c, words, pname)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    box.replaceChildren(hits.length
+      ? el('div', { class: 'ph-group' }, el('p', { class: 'muted small ph-scope' }, `${hits.length} en ${pname} · `,
+        el('button', { class: 'linklike', type: 'button', onclick: () => { const q = V.q; goPlace(null); V.q = q; if (V.search) V.search.value = q; draw(); } }, 'buscar en todos')), ...hits.map((c) => contactRow(c)))
+      : el('div', { class: 'list-empty' }, `Nada en ${pname} coincide con «${V.q.trim()}». `,
+        el('button', { class: 'linklike', type: 'button', onclick: () => { const q = V.q; goPlace(null); V.q = q; if (V.search) V.search.value = q; draw(); } }, 'Buscar en todos')));
+    return;
+  }
+  const place = V.place === '' ? GENERAL : store.places.get(V.place);
+  box.replaceChildren(...(items.length ? areaRows(items, place)
+    : [el('div', { class: 'ph-empty' }, el('p', {}, 'Este lugar aún no tiene teléfonos.'),
+      el('button', { class: 'btn primary', type: 'button', onclick: () => editContact(null, { placeId: V.place }) }, icon('plus'), ' Añadir teléfono'))]));
+}
+
 function draw() {
   const box = V.body;
   if (!box) return;
   if (!phonesLoaded()) { box.replaceChildren(el('div', { class: 'list-empty' }, 'Cargando…')); return; }
+  if (V.place && !store.places.has(V.place)) V.place = null;
+  drawHead();
   const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
+  if (V.place !== null) { drawPlace(box, words); return; }
   const contacts = allContacts();
   if (!contacts.length) {
     box.replaceChildren(el('div', { class: 'ph-empty' },
@@ -94,15 +152,15 @@ function draw() {
   const out = [];
   const favs = contacts.filter((c) => c.fav);
   if (favs.length) out.push(section(icon('star'), 'Favoritos', favs.map((c) => contactRow(c, { showPlace: true }))));
+  // v1.85.0: cada lugar es un botón; al tocarlo se entra en su lista (apartados y subapartados)
   const groups = groupContacts(contacts, allPlaces());
   const live = groups.filter((g) => !g.archived && (g.items.length || !g.place.general));
-  for (const g of live) out.push(section(icon(g.place.general ? 'phone' : placeKind(g.place.kind).icon), g.place.name,
-    g.items.length ? areaRows(g.items, g.place) : [el('div', { class: 'fx-hint' }, 'Sin teléfonos.')], { current: g.place.current, place: g.place }));
+  out.push(section(icon('map-pin'), 'Lugares', live.map(placeBtn)));
   const arch = groups.filter((g) => g.archived);
   if (arch.length) {
     const d = el('details', { class: 'ph-arch', open: V.archOpen, ontoggle: (e) => { V.archOpen = e.target.open; } },
       el('summary', {}, icon('archive'), ` Lugares archivados (${arch.length})`),
-      ...arch.map((g) => section(icon(placeKind(g.place.kind).icon), g.place.name, g.items.length ? areaRows(g.items, g.place) : [el('div', { class: 'fx-hint' }, 'Sin teléfonos.')], { place: g.place })));
+      el('div', { class: 'ph-group' }, ...arch.map(placeBtn)));
     out.push(d);
   }
   box.replaceChildren(...out);
@@ -357,28 +415,39 @@ export async function importPhones() {
     const fresh = l.contacts.filter((c) => !pl || !have.has(contactKey(c, pl.id)));
     return { ...l, pl, fresh };
   });
-  const total = plan.reduce((s, p) => s + p.fresh.length, 0);
+  // v1.85.0: si el lugar ya existe se puede «sustituir su lista» por la del archivo (p. ej. una versión corregida)
+  const existing = plan.filter((p) => p.pl);
+  const repl = el('input', { type: 'checkbox' });
+  const total = () => plan.reduce((s, p) => s + (repl.checked && p.pl ? p.contacts.length : p.fresh.length), 0);
   const res = await modal({
     title: 'Importar teléfonos', cls: 'dsheet',
-    body: [el('ul', { class: 'ph-imp' }, ...plan.map((p) => el('li', {}, el('b', {}, p.place.name || 'Generales'), ` · ${p.fresh.length} teléfono(s) nuevos`,
-      p.contacts.length > p.fresh.length ? el('span', { class: 'muted' }, ` (${p.contacts.length - p.fresh.length} ya estaban)`) : null,
-      p.pl ? el('span', { class: 'muted' }, ' · lugar que ya tienes') : el('span', { class: 'muted' }, ' · lugar nuevo')))),
-    el('p', { class: 'muted small' }, 'No se borra ni se cambia nada de lo que ya tienes.')],
-    actions: [{ label: 'Cancelar' }, { label: total ? `Importar ${total}` : 'Nada nuevo', primary: true, value: total ? 'ok' : undefined }]
+    body: [el('ul', { class: 'ph-imp' }, ...plan.map((p) => el('li', {}, el('b', {}, p.place.name || 'Generales'), ` · ${p.contacts.length} teléfono(s) en el archivo`,
+      p.pl ? el('span', { class: 'muted' }, ` · lugar que ya tienes (${allContacts().filter((c) => c.placeId === p.pl.id).length}; ${p.fresh.length} nuevos)`) : el('span', { class: 'muted' }, ' · lugar nuevo')))),
+    existing.length ? el('label', { class: 'check' }, repl, el('span', {}, `Sustituir la lista de ${existing.map((p) => `«${p.pl.name}»`).join(', ')} por la del archivo (se borran sus teléfonos actuales; se puede deshacer)`)) : null,
+    el('p', { class: 'muted small' }, existing.length ? 'Sin marcar, solo se añade lo que falta y no se cambia nada de lo que ya tienes.' : 'No se borra ni se cambia nada de lo que ya tienes.')],
+    actions: [{ label: 'Cancelar' }, { label: 'Importar', primary: true, value: 'ok' }]
   });
   if (res !== 'ok') return;
+  const n = total();
+  if (!n) { toast('Nada nuevo que importar'); return; }
   const now = Date.now();
+  const removed = [];
+  const added = [];
   for (const p of plan) {
-    if (!p.fresh.length) continue;
+    const replace = repl.checked && p.pl;
+    const list = replace ? p.contacts : p.fresh;
+    if (!list.length && !replace) continue;
     let pid = p.pl?.id ?? '';
     if (!p.pl && p.place.name) {
       pid = newId('places');
       put('places', pid, { ...cleanPlace({ name: p.place.name, kind: p.place.kind, order: now }), createdAt: now, updatedAt: now });
     }
+    if (replace) for (const c of allContacts().filter((x) => x.placeId === pid)) { const copy = { ...c }; delete copy.id; removed.push([c.id, copy]); remove('contacts', c.id); }
     const base = Math.max(now, ...allContacts().map((c) => c.order || 0)) + 1;
-    p.fresh.forEach((c, i) => put('contacts', newId('contacts'), { ...c, placeId: pid, order: base + i, createdAt: now, updatedAt: now }));
+    list.forEach((c, i) => { const id = newId('contacts'); added.push(id); put('contacts', id, { ...c, placeId: pid, order: base + i, createdAt: now, updatedAt: now }); });
   }
-  toast(`${total} teléfono(s) importados`, 'ok');
+  if (removed.length) undoToast(`Lista sustituida: ${added.length} teléfono(s)`, () => { added.forEach((id) => remove('contacts', id)); removed.forEach(([id, c]) => put('contacts', id, c)); });
+  else toast(`${n} teléfono(s) importados`, 'ok');
 }
 
 /** ＋ Crear → «Teléfono» */

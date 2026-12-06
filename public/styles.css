@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.84.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.85.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3801,3 +3801,24 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .ph-ap.lv-2 > summary { font-size: 14px; padding: 6px 6px 6px 10px; }
 .ph-ed-hint { margin: -4px 0 6px; }
 .ph-imp { padding-left: 18px; line-height: 1.6; }
+
+/* v1.85.0 · Teléfonos: lugares como botones, cabecera del lugar abierto */
+.ph-pbtn { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1.5px solid var(--border); border-radius: 14px; padding: 12px 12px 12px 14px; background: var(--card, var(--bg)); color: var(--text); font: inherit; cursor: pointer; }
+.ph-pbtn:hover { border-color: var(--accent); }
+.ph-pbtn.cur { border-color: var(--accent); }
+.ph-pbtn-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.ph-pbtn-ico .i { width: 22px; height: 22px; }
+.ph-pbtn-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ph-pbtn-t b { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.ph-pbtn-t small { color: var(--muted); font-size: 12.5px; }
+.ph-pbtn-go { color: var(--muted); width: 18px; height: 18px; flex: none; }
+.ph-phead { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "back . menu" "title title title"; align-items: center; gap: 6px 8px; }
+.ph-phead .ph-back { grid-area: back; }
+.ph-phead .ph-gmenu { grid-area: menu; }
+.ph-phead .ph-ptitle { grid-area: title; }
+.ph-phead[hidden] { display: none; }
+.ph-ptitle { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 700; font-size: 18px; }
+.ph-ptitle > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
+.ph-ptitle .i { color: var(--accent); flex: none; }
+.ph-phead .ph-gmenu { width: 34px; height: 34px; }
+.ph-scope { margin: 0 0 2px; }
