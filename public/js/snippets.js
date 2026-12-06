@@ -3,6 +3,7 @@
 // Campos rellenables dentro del texto:  {edad}   o con opciones   {lado:derecho|izquierdo}
 // Contenido: `html` (formato) + `body` (texto plano para buscar y copiar) + `bh` (ver snipbody.js)
 import { store, put, patch, remove, newId, folderPath, childFolders, descendantIds, flatFolders } from './store.js';
+import { bump } from './usage.js';
 import { el, $, debounce, norm, shortDate, longDate, setEditedMeta } from './util.js';
 import { toast, modal, confirm, menu, picker } from './ui.js';
 import { icon } from './icons.js';
@@ -59,6 +60,7 @@ export function copyText(text) {
 }
 
 function countUse(s) {
+  bump('s', s.id); // v1.77.0: «Más usados» de Inicio (copiar cuenta como uso)
   patch('snippets', s.id, { uses: (s.uses || 0) + 1, lastUsedAt: Date.now() });
 }
 
@@ -500,7 +502,7 @@ export function openSnippet(id, { push = false, focusTitle = false, fromHash = f
     return;
   }
   const same = curId === id;
-  if (!same) saveSoon.flush();
+  if (!same) { saveSoon.flush(); if (!focusTitle) bump('s', id); }
   curId = id;
   dirty = false;
   // Los nuevos (focusTitle) se abren en edición; el resto, según Ajustes (como las notas; por defecto, lectura)

@@ -78,6 +78,8 @@ export function piiOk(fields) {
 
 // ---------- Inicio, tarjeta del módulo y Buscar ----------
 export function patientCounts() { return loaded() ? homeCounts(allPatients(), today()) : { today: 0, late: 0 }; }
+/** v1.77.0: Inicio → «Hoy»: abre la lista con ese filtro ('today' | 'late') */
+export function openPatientList(filter) { V.filter = filter; ctx.open(null); }
 export const patientAlertCount = () => { const c = patientCounts(); return c.today + c.late; };
 /** Aviso de Inicio: «Pacientes · Hoy revisar: 3 · Atrasados: 1» → lista (o null) */
 export function patientHomeAlert() {

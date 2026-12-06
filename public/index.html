@@ -29,7 +29,7 @@
     <form id="login-form" class="login-card" autocomplete="on">
       <img src="icons/icon-192.png?v=6" alt="" class="logo-big">
       <h1>Dr.Folio</h1>
-      <p class="muted">Tus notas clínicas, en cualquier dispositivo</p>
+      <p class="muted">Tus apuntes clínicos, en cualquier dispositivo</p>
       <label>Correo
         <input type="email" id="login-email" autocomplete="username" required>
       </label>
@@ -58,8 +58,8 @@
 
     <!-- Franja de módulos (tablet y ordenador) -->
     <nav id="rail" aria-label="Módulos">
-      <img src="icons/icon-192.png?v=6" alt="Dr.Folio" class="rail-logo">
-      <button class="rail-create" id="rail-create" type="button" title="Crear (nota, prerredactado, fármaco, mensaje al chat o carpeta)" aria-label="Crear"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button type="button" class="rail-logo-btn" data-home title="Inicio" aria-label="Ir a Inicio"><img src="icons/icon-192.png?v=6" alt="Dr.Folio" class="rail-logo"></button>
+      <button class="rail-create" id="rail-create" type="button" title="Crear (apunte, prerredactado, fármaco, mensaje al chat o carpeta)" aria-label="Crear"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
       <div id="rail-items" class="rail-items"></div>
       <span class="spacer"></span>
       <button class="rail-btn" id="rail-side" type="button" title="Mostrar u ocultar el panel" aria-label="Mostrar u ocultar el panel"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-panel-left"/></svg></span><span class="lbl">Panel</span></button>
@@ -71,7 +71,7 @@
     <!-- Barra lateral (cambia según la sección: Notas / Prerredactados / Vademécum) -->
     <aside id="sidebar">
       <div class="side-head">
-        <span class="brand" id="side-title">Notas</span>
+        <span class="brand" id="side-title">Apuntes</span>
         <button class="icon-btn" id="btn-side-close" type="button" title="Plegar el panel" aria-label="Plegar el panel">«</button>
       </div>
       <div id="side-body" class="side-body"></div>
@@ -80,26 +80,21 @@
 
     <!-- Inicio -->
     <section id="home">
-      <div class="home-head">
-        <img src="icons/icon-192.png?v=6" alt="" class="logo-small">
-        <h2>Dr.Folio</h2>
+      <div class="home-head hm-head">
+        <button type="button" class="app-logo hm-logo" data-home aria-label="Inicio"><img src="icons/icon-192.png?v=6" alt=""></button>
+        <div class="hm-hello"><b id="home-hi">Hola, Adrián</b><span id="home-hello"></span></div>
         <span class="sync sync-ind home-sync"></span>
         <span class="spacer"></span>
-        <button class="icon-btn" id="btn-settings-home" title="Ajustes" aria-label="Ajustes"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button>
-        <button class="icon-btn only-phone" id="btn-logout-home" title="Cerrar sesión" aria-label="Cerrar sesión"><svg class="i" aria-hidden="true"><use href="#i-log-out"/></svg></button>
+        <button class="icon-btn hm-hbtn" id="btn-phones-home" type="button" title="Teléfonos" aria-label="Teléfonos"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg></button>
+        <button class="icon-btn hm-hbtn" id="btn-chat-home" type="button" title="Chat personal" aria-label="Chat personal"><svg class="i" aria-hidden="true"><use href="#i-message-circle"/></svg></button>
+        <button class="icon-btn hm-hbtn" id="btn-settings-home" type="button" title="Ajustes" aria-label="Ajustes"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button>
       </div>
       <div class="home-scroll">
-        <div class="home-inner">
-          <p class="home-hello" id="home-hello"></p>
+        <div class="home-inner hm-inner">
+          <button type="button" id="home-search" class="hm-search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Busca en toda la app…</span></button>
+          <div id="home-today"></div>
           <div id="home-backup"></div>
-          <div id="home-kits"></div>
-          <div id="home-patients"></div>
-          <div id="home-modules" class="home-modules"></div>
-          <div class="home-search">
-            <button type="button" id="home-search" class="home-search-btn"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg> Buscar en notas, fármacos, escalas…</button>
-          </div>
-          <h3 class="home-title" id="home-list-title">Últimas notas</h3>
-          <div id="home-notes" class="home-notes"></div>
+          <div class="hm-blocks" id="home-blocks"></div>
         </div>
       </div>
     </section>
@@ -110,7 +105,7 @@
         <h2><svg class="i" aria-hidden="true"><use href="#i-search"/></svg> Buscar</h2>
       </div>
       <div class="find-bar">
-        <input type="search" id="find-input" placeholder="¿Qué buscas? Notas, fármacos, prerredactados…" autocomplete="off" enterkeyhint="search" aria-label="Buscar">
+        <input type="search" id="find-input" placeholder="¿Qué buscas? Apuntes, fármacos, prerredactados…" autocomplete="off" enterkeyhint="search" aria-label="Buscar">
         <div id="find-filters" class="find-filters" role="tablist" aria-label="Filtrar resultados"></div>
       </div>
       <div class="home-scroll" id="find-scroll">
@@ -156,10 +151,10 @@
     <!-- Lista de notas -->
     <section id="list">
       <div class="list-head">
-        <h2 id="list-title">Todas las notas</h2>
+        <h2 id="list-title">Todos los apuntes</h2>
         <button class="icon-btn" id="btn-layout" title="Ver como cuadrícula" aria-label="Cambiar vista lista / cuadrícula"><svg class="i" aria-hidden="true"><use href="#i-layout-grid"/></svg></button>
         <button class="icon-btn hidden" id="btn-list-more" title="Opciones de la carpeta" aria-label="Opciones de la carpeta"><svg class="i" aria-hidden="true"><use href="#i-ellipsis"/></svg></button>
-        <button class="icon-btn" id="btn-new-note" title="Nueva nota" aria-label="Nueva nota"><svg class="i" aria-hidden="true"><use href="#i-square-pen"/></svg></button>
+        <button class="icon-btn" id="btn-new-note" title="Nuevo apunte" aria-label="Nuevo apunte"><svg class="i" aria-hidden="true"><use href="#i-square-pen"/></svg></button>
       </div>
       <nav id="crumbs" class="crumbs hidden" aria-label="Ruta de carpetas"></nav>
       <div class="list-tools">
@@ -171,7 +166,7 @@
         </select>
       </div>
       <div id="list-trash-bar" class="trash-bar hidden">
-        <span>Las notas de la papelera no aparecen en búsquedas.</span>
+        <span>Los apuntes de la papelera no aparecen en búsquedas.</span>
         <button class="btn sm danger" id="btn-empty-trash">Vaciar papelera</button>
       </div>
       <div id="note-list" class="note-list"></div>
@@ -181,8 +176,8 @@
     <main id="editor">
       <div id="editor-empty" class="center muted">
         <div>
-          <p id="editor-empty-msg">Selecciona una nota o crea una nueva.</p>
-          <button class="btn primary" id="btn-new-note-empty">＋ Nueva nota</button>
+          <p id="editor-empty-msg">Selecciona un apunte o crea uno nuevo.</p>
+          <button class="btn primary" id="btn-new-note-empty">＋ Nuevo apunte</button>
         </div>
       </div>
 
@@ -366,13 +361,13 @@
             <button class="icon-btn" id="btn-font-down" title="Letra más pequeña" aria-label="Letra más pequeña">A−</button>
             <button class="icon-btn" id="btn-font-up" title="Letra más grande" aria-label="Letra más grande">A+</button>
           </span>
-          <button class="btn sm edit-btn" id="btn-edit" type="button" title="Editar la nota" aria-label="Editar la nota"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></span><span class="lbl">Editar</span></button>
+          <button class="btn sm edit-btn" id="btn-edit" type="button" title="Editar el apunte" aria-label="Editar el apunte"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></span><span class="lbl">Editar</span></button>
           <button class="icon-btn" id="btn-pin" title="Fijar" aria-label="Fijar"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg></button>
           <button class="icon-btn" id="btn-note-menu" title="Más opciones" aria-label="Más opciones"><svg class="i" aria-hidden="true"><use href="#i-ellipsis"/></svg></button>
         </div>
 
         <div id="trash-banner" class="trash-banner hidden">
-          <span>Esta nota está en la papelera.</span>
+          <span>Este apunte está en la papelera.</span>
           <button class="btn sm" id="btn-restore">Restaurar</button>
           <button class="btn sm danger" id="btn-delete-forever">Eliminar definitivamente</button>
         </div>

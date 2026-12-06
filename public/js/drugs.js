@@ -863,7 +863,7 @@ function fillForm(d) {
 }
 function showBody(b) {
   const c = $('#drug-content');
-  c.dataset.placeholder = b ? 'Tus notas: ajustes renal/hepático, interacciones, trucos… (mismo editor que las notas)' : 'Cargando tus notas…';
+  c.dataset.placeholder = b ? 'Tus notas: ajustes renal/hepático, interacciones, trucos… (mismo editor que los apuntes)' : 'Cargando tus notas…';
   editor.setContent(b ? b.html : '');
   loadedHtml = b ? b.html : '';
 }
@@ -2481,7 +2481,7 @@ function saveNow() {
   let body = null;
   if (dirtyBody && bodyReady) {
     const html = editor.getContent();
-    if (html.length > 800000) { toast('«Mis notas» es demasiado larga (máx. ~800 KB). Divídela en una nota aparte.', 'error', 6000); return; }
+    if (html.length > 800000) { toast('«Mis notas» es demasiado larga (máx. ~800 KB). Pásala a un apunte aparte.', 'error', 6000); return; }
     body = { html, text: editor.getText() };
     loadedHtml = html;
   }

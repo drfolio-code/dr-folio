@@ -36,7 +36,10 @@ const USED = [
   'chevron-right', 'chevrons-down-up', 'chevrons-up-down',
   // Pacientes (v1.63.0)
   'user-round-search', 'test-tube', 'microscope', 'scan-line', 'stethoscope', 'phone', 'activity', 'archive', 'archive-restore',
-  'calendar-check', 'square', 'square-check', 'shield-check', 'heart-pulse'
+  'calendar-check', 'square', 'square-check', 'shield-check', 'heart-pulse',
+  // Inicio nuevo y módulos nuevos (v1.77.0+)
+  'file-heart', 'library-big', 'bell', 'history', 'hospital', 'building-2', 'map-pin', 'globe', 'signature', 'hard-drive', 'hard-drive-download',
+  'maximize-2', 'book-open-text', 'graduation-cap', 'newspaper', 'phone-call', 'star-off', 'circle-alert', 'file-check'
 ];
 
 const dir = new URL('./node_modules/lucide-static/icons/', import.meta.url);

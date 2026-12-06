@@ -165,7 +165,7 @@ const staleNotes = () => [...store.notes.values()].filter((n) => !isLegacy(n) &&
 export async function ensureAllBodies() {
   await syncBodies();
   const missing = [...store.notes.values()].filter((n) => !bodyOf(n.id));
-  if (missing.length) throw new Error(`No se pudo descargar el contenido de ${missing.length} nota(s). Comprueba la conexión y vuelve a intentarlo.`);
+  if (missing.length) throw new Error(`No se pudo descargar el contenido de ${missing.length} apunte(s). Comprueba la conexión y vuelve a intentarlo.`);
 }
 
 /** Nota completa (como en ≤ v1.9.0): datos ligeros + html/text/refs, sin los campos calculados. Para copias y restaurar. */

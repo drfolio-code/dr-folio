@@ -16,7 +16,7 @@ import {
   onSnippetEditorChange, onSnippetSectionCopy, snippetImageOwner, isSnippetReading
 } from './snippets.js';
 import { snippetFileIds } from './snipbody.js';
-import { MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesInOrder, hiddenModules, setModuleOrder, setModuleHidden, resetModules } from './modules.js';
+import { GROUPS, MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesInOrder, hiddenModules, setModuleOrder, setModuleHidden, resetModules } from './modules.js';
 import { initViewport, initTitles, fitTitle, screenInfo, zoomable } from './viewport.js';
 import { initUpdates, checkForUpdate } from './update.js';
 import { openPdfViewer } from './pdfviewer.js';
@@ -27,9 +27,10 @@ import {
 } from './bodies.js';
 import { legacyNotes, migrateNotes, snippetsToMigrate, migrateSnippets } from './migrate.js';
 import { icon, iconOr } from './icons.js';
+import { bump, forget, topUsed } from './usage.js';
 import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
-import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds, checkUnlockRequests } from './patui.js';
-import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
+import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientCounts, openPatientList, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds, checkUnlockRequests } from './patui.js';
+import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitAlerts, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
@@ -77,8 +78,8 @@ const TREES = {
   notes: {
     id: 'notes', col: 'folders', itemCol: 'notes', map: () => store.folders,
     root: 'notes', folder: 'folder', views: ['all', 'pinned', 'recent', 'tag', 'trash'],
-    rootHash: '#/notas', rootName: 'Notas', rootIcon: 'notebook-text',
-    one: 'nota', many: 'notas',
+    rootHash: '#/notas', rootName: 'Apuntes', rootIcon: 'notebook-text',
+    one: 'apunte', many: 'apuntes',
     items: () => liveNotes(),
     newItem: () => newNote(),
     matches: (n, words) => words.every((w) => searchable(n).includes(w)),
@@ -92,16 +93,16 @@ const TREES = {
     folderSelect: true,
     shortcuts: () => {
       const live = liveNotes();
-      return [['notebook-text', 'Todas las notas', live.length, 'all'], ['pin', 'Fijadas', live.filter((n) => n.pinned).length, 'pinned'], ['clock', 'Recientes', null, 'recent']];
+      return [['notebook-text', 'Todos los apuntes', live.length, 'all'], ['pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'], ['clock', 'Recientes', null, 'recent']];
     },
     txt: {
-      Many: 'Notas', newBtn: '＋ Nota', newOne: 'Nueva nota', newHere: 'Nueva nota aquí', folderHint: 'Nombre (p. ej. Urgencias)',
-      loose: 'Notas sin carpeta', itemsHere: 'Notas', rootDest: 'sin carpeta',
+      Many: 'Apuntes', newBtn: '＋ Apunte', newOne: 'Nuevo apunte', newHere: 'Nuevo apunte aquí', folderHint: 'Nombre (p. ej. Urgencias)',
+      loose: 'Apuntes sin carpeta', itemsHere: 'Apuntes', rootDest: 'sin carpeta',
       noFolders: 'Aún no tienes carpetas. Crea la primera con «＋ Carpeta» (p. ej. Urgencias).',
-      onlySubs: 'No hay notas sueltas en esta carpeta (mira en sus subcarpetas).',
-      emptyFolder: 'Carpeta vacía. Crea una nota o una subcarpeta.',
-      searchAll: 'Busca en tus notas', searchingAll: 'Buscando en todas las notas', searchAllBtn: 'Buscar en todas',
-      noMatch: 'No hay notas que coincidan.'
+      onlySubs: 'No hay apuntes sueltos en esta carpeta (mira en sus subcarpetas).',
+      emptyFolder: 'Carpeta vacía. Crea un apunte o una subcarpeta.',
+      searchAll: 'Busca en tus apuntes', searchingAll: 'Buscando en todos los apuntes', searchAllBtn: 'Buscar en todos',
+      noMatch: 'No hay apuntes que coincidan.'
     }
   },
   snippets: {
@@ -309,7 +310,7 @@ function startApp(user) {
   editor = createEditor({
     onChange: onEditorChange,
     onNoteLink: (id) => {
-      if (!store.notes.has(id)) { toast('Esa nota ya no existe', 'error'); return; }
+      if (!store.notes.has(id)) { toast('Ese apunte ya no existe', 'error'); return; }
       openNote(id, { push: true });
     },
     onImage: (fileId, src) => openViewer({ fileId, src, name: 'Imagen', kind: 'image' }),
@@ -340,7 +341,7 @@ function startApp(user) {
     tabs: true,
     onChange: onSnippetEditorChange,
     onNoteLink: (id) => {
-      if (!store.notes.has(id)) { toast('Esa nota ya no existe', 'error'); return; }
+      if (!store.notes.has(id)) { toast('Ese apunte ya no existe', 'error'); return; }
       flushSnippet();
       openNote(id, { push: true });
     },
@@ -366,7 +367,7 @@ function startApp(user) {
     tabs: true,
     onChange: onDrugEditorChange,
     onNoteLink: (id) => {
-      if (!store.notes.has(id)) { toast('Esa nota ya no existe', 'error'); return; }
+      if (!store.notes.has(id)) { toast('Ese apunte ya no existe', 'error'); return; }
       flushDrug();
       openNote(id, { push: true });
     },
@@ -602,9 +603,9 @@ async function askMigration() {
   if (!n || migrating) return;
   const recent = lastBackupAt() && Date.now() - lastBackupAt() < 3 * 86400000;
   const go = await modal({
-    title: 'Actualización: notas más rápidas',
+    title: 'Actualización: apuntes más rápidos',
     body: [
-      el('p', {}, `Dr.Folio va a reorganizar tus ${n.toLocaleString('es-ES')} notas para que la app abra más rápido y gaste menos del plan gratuito: el contenido de cada nota se guarda aparte y se descarga al abrirla.`),
+      el('p', {}, `Dr.Folio va a reorganizar tus ${n.toLocaleString('es-ES')} apuntes para que la app abra más rápido y gaste menos del plan gratuito: el contenido de cada apunte se guarda aparte y se descarga al abrirla.`),
       el('p', {}, 'No se borra nada y puedes seguir usando la app mientras tanto. Si se corta, continúa sola la próxima vez. Puedes hacerlo en varios dispositivos a la vez.'),
       el('p', { class: recent ? 'muted small' : 'bk-warn' }, recent
         ? `Tu última copia de seguridad es del ${longDate(lastBackupAt())}.`
@@ -618,14 +619,14 @@ async function askMigration() {
 async function runMigration(visible) {
   if (migrating) return;
   migrating = true;
-  const p = visible ? progress('Actualizando las notas') : null;
+  const p = visible ? progress('Actualizando los apuntes') : null;
   try {
-    const res = await migrateNotes({ onProgress: (d, t) => p?.set(t ? d / t : 1, `Notas: ${d.toLocaleString('es-ES')} de ${t.toLocaleString('es-ES')}`, 'Puedes seguir usando la app') });
+    const res = await migrateNotes({ onProgress: (d, t) => p?.set(t ? d / t : 1, `Apuntes: ${d.toLocaleString('es-ES')} de ${t.toLocaleString('es-ES')}`, 'Puedes seguir usando la app') });
     if (!res.stopped) localStorage.setItem('drfolio.migrated', '1');
     p?.finish(res.stopped === 'quota'
       ? `⏸ Pausado por el límite gratuito de hoy (${res.done.toLocaleString('es-ES')} de ${res.total.toLocaleString('es-ES')}). Mañana continuará solo.`
-      : `✓ Notas actualizadas (${res.total.toLocaleString('es-ES')})`,
-    res.versions ? [el('p', { class: 'bk-warn' }, `${res.versions} nota(s) tenían dos versiones distintas: la más reciente se queda y la otra está como «… (otra versión)».`)] : []);
+      : `✓ Apuntes actualizados (${res.total.toLocaleString('es-ES')})`,
+    res.versions ? [el('p', { class: 'bk-warn' }, `${res.versions} apunte(s) tenían dos versiones distintas: la más reciente se queda y la otra está como «… (otra versión)».`)] : []);
   } catch (e) {
     console.error(e);
     migrateFailAt = Date.now();
@@ -651,7 +652,12 @@ function bindUi() {
   buildNav();
   $('#rail-create').addEventListener('click', (e) => createMenu(e.currentTarget));
   $('#rail-settings').addEventListener('click', openSettings);
-  ['#rail-logout', '#btn-logout-home'].forEach((s) => $(s).addEventListener('click', askLogout));
+  $('#rail-logout').addEventListener('click', askLogout);
+  // v1.77.0: cabecera de Inicio (Teléfonos · Chat · Ajustes) y logo = ir a Inicio (en todas las pantallas)
+  $('#btn-phones-home').addEventListener('click', () => openPhones());
+  $('#btn-chat-home').addEventListener('click', () => openChat());
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-home]')) { e.preventDefault(); if (S.view.type !== 'home' || S.noteId || currentSnippet() || currentDrug()) goHome(); else $('#home .home-scroll').scrollTo({ top: 0, behavior: 'smooth' }); } });
+  initLogos();
   $('#btn-logout-pub').addEventListener('click', () => doLogout());
   $('#rail-side').addEventListener('click', toggleSide);
   $('#btn-side-close').addEventListener('click', toggleSide);
@@ -960,6 +966,40 @@ function renderSection() {
   updateWakeLock();
 }
 
+// ---------- Logo = ir a Inicio (v1.77.0) ----------
+// En el móvil (sin franja lateral) cada cabecera lleva el logo a la izquierda, junto a la flecha de atrás si la hay.
+// Las cabeceras de Escalas, Maletín y Pacientes se pintan después: un observador les pone el logo al aparecer.
+const HEAD_SEL = '.home-head, .list-head, .ed-head';
+function addLogo(head) {
+  if (head.querySelector(':scope > .app-logo') || head.closest('.modal')) return;
+  const b = el('button', { type: 'button', class: 'app-logo', 'data-home': '', 'aria-label': 'Ir a Inicio', title: 'Inicio' },
+    el('img', { src: 'icons/icon-192.png?v=6', alt: '' }));
+  const first = head.firstElementChild;
+  const isBack = first && first.tagName === 'BUTTON' && (/^(Volver|Atrás)/i.test(first.getAttribute('aria-label') || '') || /-back$/.test(first.id || ''));
+  if (isBack) first.after(b); else head.prepend(b);
+}
+function initLogos() {
+  $$(HEAD_SEL).forEach(addLogo);
+  new MutationObserver((muts) => {
+    for (const m of muts) for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.matches(HEAD_SEL)) addLogo(n);
+      n.querySelectorAll?.(HEAD_SEL).forEach(addLogo);
+    }
+  }).observe($('#app'), { childList: true, subtree: true });
+}
+
+/** Teléfonos (cabecera de Inicio): llega en la fase 2 */
+function openPhones() { toast('Teléfonos: próximamente'); }
+
+/** v1.77.0: una vez por dispositivo, al estrenar el Inicio nuevo: barra inferior con el Vademécum y orden por defecto de los bloques */
+(function homeV2() {
+  if (localStorage.getItem('drfolio.homeV2')) return;
+  localStorage.setItem('drfolio.homeV2', '1');
+  localStorage.setItem('drfolio.tabFixed', 'drugs');
+  localStorage.removeItem('drfolio.modOrder');
+})();
+
 // ====================== Navegación (franja de módulos y barra inferior) ======================
 const navBtn = (cls, item, soon) => el('button', {
   class: `${cls} ${soon ? 'soon' : ''}`, type: 'button', dataset: { nav: item.id },
@@ -1021,39 +1061,50 @@ function openMoreSheet() {
   });
 }
 
-/** v1.64.0: ordenar y ocultar módulos (Inicio, franja y «Más»). Por dispositivo. */
+/** v1.64.0: ordenar y ocultar módulos (Inicio, franja y «Más»). Por dispositivo. v1.77.0: se ordena dentro de cada bloque de Inicio. */
 function openModuleOrder() {
-  let close = () => {};
   const box = el('div', { class: 'mod-order' });
   const apply = () => { buildNav(); renderNav(); if (sectionOf() === 'home') renderHome(); draw(); };
   function draw() {
-    const list = modulesInOrder({ all: true });
+    const all = modulesInOrder({ all: true });
     const hidden = new Set(hiddenModules());
-    box.replaceChildren(...list.map((m, i) => {
-      const vis = !hidden.has(m.id);
-      const move = (d) => { const ids = list.map((x) => x.id); const j = i + d; [ids[i], ids[j]] = [ids[j], ids[i]]; setModuleOrder(ids); apply(); };
-      return el('div', { class: `mod-row ${vis ? '' : 'off'}` },
-        el('span', { class: 'mod-row-ico' }, iconOr(m.icon)),
-        el('span', { class: 'mod-row-name' }, m.name),
-        el('label', { class: 'mod-row-vis', title: vis ? 'Ocultar' : 'Mostrar' },
-          el('input', { type: 'checkbox', checked: vis, onchange: (e) => {
-            const h = new Set(hiddenModules());
-            if (e.target.checked) h.delete(m.id); else {
-              if (list.length - h.size <= 1) { e.target.checked = true; toast('Deja al menos un módulo visible', 'error'); return; }
-              h.add(m.id);
-            }
-            setModuleHidden([...h]); apply();
-          } }), el('span', {}, 'Visible')),
-        el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Subir ${m.name}`, disabled: i === 0, onclick: () => move(-1) }, icon('chevron-up')),
-        el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Bajar ${m.name}`, disabled: i === list.length - 1, onclick: () => move(1) }, icon('chevron-down')));
-    }));
+    const rows = [];
+    for (const g of GROUPS) {
+      const list = all.filter((m) => m.group === g.id);
+      if (!list.length) continue;
+      rows.push(el('div', { class: 'mod-group' }, g.id === 'other' ? 'Fuera de Inicio (franja y «Más»)' : g.name));
+      list.forEach((m, i) => {
+        const vis = !hidden.has(m.id);
+        // Subir/bajar dentro del bloque: se intercambia con el vecino del mismo bloque en el orden global
+        const move = (d) => {
+          const ids = all.map((x) => x.id);
+          const a = ids.indexOf(m.id), b = ids.indexOf(list[i + d].id);
+          [ids[a], ids[b]] = [ids[b], ids[a]];
+          setModuleOrder(ids); apply();
+        };
+        rows.push(el('div', { class: `mod-row ${vis ? '' : 'off'}` },
+          el('span', { class: 'mod-row-ico' }, iconOr(m.icon)),
+          el('span', { class: 'mod-row-name' }, m.name, m.status !== 'active' ? el('small', { class: 'muted' }, ' · próximamente') : null),
+          el('label', { class: 'mod-row-vis', title: vis ? 'Ocultar' : 'Mostrar' },
+            el('input', { type: 'checkbox', checked: vis, onchange: (e) => {
+              const h = new Set(hiddenModules());
+              if (e.target.checked) h.delete(m.id); else {
+                if (all.length - h.size <= 1) { e.target.checked = true; toast('Deja al menos un módulo visible', 'error'); return; }
+                h.add(m.id);
+              }
+              setModuleHidden([...h]); apply();
+            } }), el('span', {}, 'Visible')),
+          el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Subir ${m.name}`, disabled: i === 0, onclick: () => move(-1) }, icon('chevron-up')),
+          el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Bajar ${m.name}`, disabled: i === list.length - 1, onclick: () => move(1) }, icon('chevron-down'))));
+      });
+    }
+    box.replaceChildren(...rows);
   }
   draw();
   modal({
     title: 'Ordenar módulos',
-    body: [el('p', { class: 'muted small' }, 'Orden de Inicio, de la franja lateral y de «Más». Los ocultos no salen en ningún sitio (sus datos se conservan). Se recuerda en este dispositivo.'), box],
-    actions: [{ label: 'Orden por defecto', onClick: () => { resetModules(); apply(); return false; } }, { label: 'Listo', primary: true }],
-    onOpen: (_b, c) => { close = c; }
+    body: [el('p', { class: 'muted small' }, 'Orden dentro de cada bloque de Inicio (también en la franja lateral y en «Más»). Los ocultos no salen en ningún sitio (sus datos se conservan). Se recuerda en este dispositivo.'), box],
+    actions: [{ label: 'Orden por defecto', onClick: () => { resetModules(); apply(); return false; } }, { label: 'Listo', primary: true }]
   });
 }
 
@@ -1091,6 +1142,14 @@ function renderNav() {
     if (!badge) { badge = el('span', { class: 'nav-badge' }); b.querySelector('.ico').append(badge); }
     badge.textContent = n > 99 ? '99+' : String(n);
   });
+  // Cabecera de Inicio: Chat con el nº de mensajes nuevos
+  const hc = $('#btn-chat-home');
+  if (hc) {
+    let bd = hc.querySelector('.nav-badge');
+    if (!n && bd) bd.replaceWith();
+    else if (n) { if (!bd) { bd = el('span', { class: 'nav-badge' }); hc.append(bd); } bd.textContent = n > 99 ? '99+' : String(n); }
+    hc.setAttribute('aria-label', n ? `Chat personal · ${n} nuevo${n > 1 ? 's' : ''}` : 'Chat personal');
+  }
 }
 const renderNavSoon = debounce(() => renderNav(), 80);
 
@@ -1248,7 +1307,7 @@ function createMenu(anchor) {
     }
   });
   menu(anchor, [
-    { icon: 'notebook-text', label: `Nota${inF(nf)}`, onClick: () => newNote() },
+    { icon: 'notebook-text', label: `Apunte${inF(nf)}`, onClick: () => newNote() },
     { icon: 'clipboard-list', label: `Prerredactado${inF(sf)}`, onClick: () => (sec === 'snippets' ? newSnippetHere() : setView({ type: 'snippets', id: null }).then(() => newSnippet())) },
     { icon: 'pill', label: `Fármaco${inF(df)}`, onClick: () => (sec === 'drugs' ? newDrugHere() : setView({ type: 'drugs', id: null }).then(() => newDrug())) },
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
@@ -1265,7 +1324,7 @@ function createMenu(anchor) {
 const byUpdated = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 const SEARCH_SOURCES = [
   {
-    id: 'notes', name: 'Notas', icon: 'notebook-text', all: 'Ver todas las notas',
+    id: 'notes', name: 'Apuntes', icon: 'notebook-text', all: 'Ver todos los apuntes',
     loaded: () => store.loaded.notes,
     run: (words) => liveNotes().filter((n) => words.every((w) => searchable(n).includes(w))).sort(byUpdated),
     card: (n, q) => noteCard(n, { search: q, sort: 'updated' })
@@ -1421,8 +1480,12 @@ function renderFind() {
 
   const box = $('#find-results');
   if (!words.length) {
-    box.replaceChildren(el('div', { class: 'find-hint' }, el('p', { class: 'big' }, icon('search')),
-      el('p', {}, 'Busca a la vez en tus notas, prerredactados, fármacos (también por nombre comercial), escalas y el chat.'),
+    // v1.77.0: antes de escribir, los 6 más usados arriba
+    const used = usedItems(6);
+    box.replaceChildren(used.length ? el('div', { class: 'find-used' }, el('div', { class: 'find-sec' }, el('span', {}, icon('history'), ' Más usados')),
+      el('div', { class: 'find-used-list' }, ...used.map((x) => usedLink(x, { onRemoved: () => renderFind() })))) : '',
+    el('div', { class: 'find-hint' }, el('p', { class: 'big' }, icon('search')),
+      el('p', {}, 'Busca a la vez en tus apuntes, prerredactados, fármacos (también por nombre comercial), escalas, el maletín, los pacientes y el chat.'),
       el('p', { class: 'small' }, 'Sin tildes ni mayúsculas: «tension» encuentra «Tensión». Varias palabras = deben aparecer todas.')));
     return;
   }
@@ -1464,11 +1527,11 @@ function contentSearchBar() {
   if (bodyState.persist || S.contentSearch) {
     if (!bodyState.syncing && !bodyState.error) return null;
     return el('div', { class: 'cs-bar muted small' }, bodyState.error && !bodyState.syncing
-      ? `Sin conexión: se busca en el contenido de ${have.toLocaleString('es-ES')} de ${total.toLocaleString('es-ES')} notas (y en todos los títulos y etiquetas).`
-      : `Preparando la búsqueda en el contenido… ${have.toLocaleString('es-ES')} de ${total.toLocaleString('es-ES')} notas`);
+      ? `Sin conexión: se busca en el contenido de ${have.toLocaleString('es-ES')} de ${total.toLocaleString('es-ES')} apuntes (y en todos los títulos y etiquetas).`
+      : `Preparando la búsqueda en el contenido… ${have.toLocaleString('es-ES')} de ${total.toLocaleString('es-ES')} apuntes`);
   }
   return el('div', { class: 'cs-bar' },
-    el('span', { class: 'muted small' }, 'Se busca en títulos, etiquetas y el principio de cada nota.'),
+    el('span', { class: 'muted small' }, 'Se busca en títulos, etiquetas y el principio de cada apunte.'),
     el('button', { class: 'btn sm', type: 'button', onclick: () => { S.contentSearch = true; syncBodies(); renderFind(); renderList(); } },
       icon('search'), ' Buscar también en el contenido'));
 }
@@ -1493,8 +1556,8 @@ function renderSidebar() {
 
   if (sec === 'notes') {
     body.push(el('nav', { class: 'side-nav' },
-      navItem('notebook-text', 'Todas las notas', live.length, 'all'),
-      navItem('pin', 'Fijadas', live.filter((n) => n.pinned).length, 'pinned'),
+      navItem('notebook-text', 'Todos los apuntes', live.length, 'all'),
+      navItem('pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'),
       navItem('clock', 'Recientes', null, 'recent'),
       navItem('trash-2', 'Papelera', [...store.notes.values()].filter((n) => n.trashed).length, 'trash')));
   } else if (sec === 'drugs') {
@@ -1559,7 +1622,7 @@ function renderSidebar() {
         el('span', { class: 'lbl' }, t.name),
         el('span', { class: 'count' }, tagCount.get(t.id) || ''),
         el('button', { class: 'more', 'aria-label': 'Opciones de etiqueta', onclick: (e) => { e.stopPropagation(); tagMenu(e.currentTarget, t); } }, icon('ellipsis'))
-      )) : el('div', { class: 'side-empty' }, 'Añade etiquetas desde una nota'))));
+      )) : el('div', { class: 'side-empty' }, 'Añade etiquetas desde un apunte'))));
   }
   if (sec === 'snippets') { // v1.58.0: las mismas etiquetas que las notas
     const cnt = new Map();
@@ -1778,7 +1841,7 @@ function moveNoteTo(id, folderId) {
   if (!n || n.trashed || (n.folderId || null) === (folderId || null)) return;
   n.folderId = folderId || null; // reflejo inmediato
   patch('notes', id, { folderId: folderId || null, updatedAt: Date.now() });
-  toast(`Nota movida a ${folderId ? `«${store.folders.get(folderId)?.name || 'carpeta'}»` : '«Notas» (sin carpeta)'}`, 'ok');
+  toast(`Apunte movido a ${folderId ? `«${store.folders.get(folderId)?.name || 'carpeta'}»` : '«Apuntes» (sin carpeta)'}`, 'ok');
   renderList(); renderSidebar();
   if (S.noteId === id) renderNoteChrome();
 }
@@ -1848,7 +1911,7 @@ function tagMenu(anchor, t) {
     } },
     '-',
     { icon: 'trash-2', label: 'Eliminar etiqueta', danger: true, onClick: async () => {
-      if (!await confirm('Eliminar etiqueta', `Se quitará «${t.name}» de todas las notas y prerredactados. No se borra nada más.`, { okLabel: 'Eliminar', danger: true })) return;
+      if (!await confirm('Eliminar etiqueta', `Se quitará «${t.name}» de todos los apuntes y prerredactados. No se borra nada más.`, { okLabel: 'Eliminar', danger: true })) return;
       for (const n of store.notes.values()) {
         if ((n.tags || []).includes(t.id)) patch('notes', n.id, { tags: n.tags.filter((x) => x !== t.id) });
       }
@@ -2002,9 +2065,9 @@ function notesForView() {
 
 function viewTitle() {
   const v = S.view;
-  if (v.type === 'notes') return 'Notas';
+  if (v.type === 'notes') return 'Apuntes';
   if (v.type === 'recent') return 'Recientes';
-  if (v.type === 'pinned') return 'Fijadas';
+  if (v.type === 'pinned') return 'Fijados';
   if (v.type === 'trash') return 'Papelera';
   if (v.type === 'snippets') return 'Prerredactados';
   if (v.type === 'sall') return 'Todos los prerredactados';
@@ -2021,7 +2084,7 @@ function viewTitle() {
   if (v.type === 'folder') return store.folders.get(v.id)?.name || 'Carpeta';
   if (v.type === 'sfolder') return store.snippetFolders.get(v.id)?.name || 'Carpeta';
   if (v.type === 'tag' || v.type === 'stag') return `#${store.tags.get(v.id)?.name || 'etiqueta'}`;
-  return 'Todas las notas';
+  return 'Todos los apuntes';
 }
 
 function snippetNode(n, search = S.search) {
@@ -2057,7 +2120,7 @@ function renderList() {
   const snip = T?.id === 'snippets';
   $('#list-title').textContent = viewTitle();
   const box = $('#note-list');
-  $('#btn-new-note').title = T?.id === 'drugs' ? 'Nuevo fármaco' : snip ? 'Nuevo prerredactado' : 'Nueva nota';
+  $('#btn-new-note').title = T?.id === 'drugs' ? 'Nuevo fármaco' : snip ? 'Nuevo prerredactado' : 'Nuevo apunte';
   $('#btn-layout').classList.toggle('hidden', !T || v.type === 'trash' || v.type === 'dtrash');
   $('#btn-layout').replaceChildren(icon(S.layout === 'grid' ? 'list' : 'layout-grid'));
   $('#btn-layout').title = S.layout === 'grid' ? 'Ver como lista' : 'Ver como cuadrícula';
@@ -2074,7 +2137,7 @@ function renderList() {
   if (T?.id === 'drugs') { $('#list-trash-bar').classList.add('hidden'); renderDrugView(box, T); return; }
   if (snip) { $('#list-trash-bar').classList.add('hidden'); renderSnippetView(box, T); return; }
   $('#list-trash-bar').classList.toggle('hidden', v.type !== 'trash' || !notesForView().length);
-  if (!store.loaded.notes) { box.replaceChildren(el('div', { class: 'list-empty' }, 'Cargando notas…')); return; }
+  if (!store.loaded.notes) { box.replaceChildren(el('div', { class: 'list-empty' }, 'Cargando apuntes…')); return; }
   if (v.type === 'folder' && !store.folders.has(v.id)) {
     box.replaceChildren(el('div', { class: 'list-empty' }, store.loaded.folders ? 'Esta carpeta ya no existe.' : 'Cargando carpetas…'));
     return;
@@ -2083,7 +2146,7 @@ function renderList() {
   const notes = notesForView();
   if (!notes.length) {
     box.replaceChildren(el('div', { class: 'list-empty' },
-      S.search ? 'No hay notas que coincidan.' : v.type === 'trash' ? 'La papelera está vacía.' : 'Aún no hay notas aquí.'));
+      S.search ? 'No hay apuntes que coincidan.' : v.type === 'trash' ? 'La papelera está vacía.' : 'Aún no hay apuntes aquí.'));
     return;
   }
   if (v.type === 'trash') { box.replaceChildren(lazyBlock('trash-list', notes, (n) => noteCard(n))); return; }
@@ -2398,10 +2461,10 @@ function renderExplorer(box, T) {
 /** Elegir una etiqueta para ver sus notas (móvil) */
 async function pickTag() {
   const tags = [...store.tags.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  if (!tags.length) { toast('Aún no hay etiquetas. Añádelas desde una nota.'); return; }
+  if (!tags.length) { toast('Aún no hay etiquetas. Añádelas desde un apunte.'); return; }
   const count = new Map();
   for (const n of liveNotes()) for (const t of n.tags || []) count.set(t, (count.get(t) || 0) + 1);
-  const id = await picker('Etiquetas', tags.map((t) => ({ id: t.id, label: `# ${t.name}`, sub: `${count.get(t.id) || 0} notas` })), { placeholder: 'Buscar etiqueta…' });
+  const id = await picker('Etiquetas', tags.map((t) => ({ id: t.id, label: `# ${t.name}`, sub: `${count.get(t.id) || 0} apuntes` })), { placeholder: 'Buscar etiqueta…' });
   if (id) setView({ type: 'tag', id });
 }
 
@@ -2493,7 +2556,7 @@ function noteListMenu(anchor, n) {
   menu(anchor, [
     { icon: 'file-text', label: 'Abrir', onClick: () => openNote(n.id, { push: true }) },
     { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveNote(n.id) },
-    { icon: 'pin', label: n.pinned ? 'Quitar de fijadas' : 'Fijar', onClick: () => patch('notes', n.id, { pinned: !n.pinned }) },
+    { icon: 'pin', label: n.pinned ? 'Quitar de fijados' : 'Fijar', onClick: () => patch('notes', n.id, { pinned: !n.pinned }) },
     { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicateNote(n.id) },
     '-',
     { icon: 'trash-2', label: 'Mover a la papelera', danger: true, onClick: () => trashNote(n.id) }
@@ -2523,43 +2586,84 @@ function noteCard(n, { search = S.search, sort = S.sort } = {}) {
 const renderHomeSoon = debounce(() => { if (S.view.type === 'home') renderHome(); }, 80);
 
 function renderHome() {
-  const h = new Date().getHours();
-  const saludo = h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
   const fecha = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
-  $('#home-hello').textContent = `${saludo} · ${fecha}`;
-  const counts = { notes: liveNotes().length, snippets: store.snippets.size, drugs: liveDrugs().length, chat: unreadCount(), scales: scalesCount(), kits: kitAlertCount(), patients: patientAlertCount() };
-  $('#home-modules').replaceChildren(...modulesInOrder().map((m) => {
-    const soon = m.status !== 'active';
-    const n = m.count ? counts[m.count] : null;
-    return el('button', {
-      class: `mod-card ${soon ? 'soon' : ''}`, type: 'button', disabled: soon,
-      'aria-label': soon ? `${m.name} (próximamente)` : m.name,
-      dataset: { module: m.id },
-      onclick: soon ? null : () => setView(parseHash(m.route).view)
-    },
-      el('span', { class: 'mod-ico' }, iconOr(m.icon)),
-      el('span', { class: 'mod-txt' },
-        el('span', { class: 'mod-name' }, m.name),
-        el('span', { class: 'mod-desc' }, m.desc)),
-      soon ? el('span', { class: 'mod-badge' }, 'Próximamente')
-        : n ? el('span', { class: `mod-count ${m.count === 'chat' ? 'new' : m.count === 'kits' || m.count === 'patients' ? 'warn' : ''}`, title: m.count === 'chat' ? 'Mensajes nuevos' : m.count === 'kits' ? 'Caducan pronto o faltan' : m.count === 'patients' ? 'Hoy y atrasados' : null },
-          m.count === 'chat' ? `${n} nuevo${n > 1 ? 's' : ''}` : m.count === 'kits' ? `${n} aviso${n > 1 ? 's' : ''}` : m.count === 'patients' ? `${n} por revisar` : n) : null);
-  }));
-  $('#home-backup').replaceChildren(backupReminder() || '');
-  $('#home-kits').replaceChildren(kitHomeAlert() || ''); // v1.60.0: «3 elementos caducan pronto»
-  $('#home-patients').replaceChildren(patientHomeAlert() || ''); // v1.63.0: «Pacientes · Hoy revisar: 3 · Atrasados: 1»
-  renderHomeNotes();
+  $('#home-hello').textContent = fecha;
+  $('#home-today').replaceChildren(homeToday() || '');
+  $('#home-backup').replaceChildren(backupReminder() || ''); // línea pequeña, solo si toca
+  const counts = { notes: liveNotes().length, snippets: store.snippets.size, drugs: liveDrugs().length, scales: scalesCount(), kits: kitAlertCount(), patients: patientAlertCount() };
+  const blocks = GROUPS.filter((g) => g.id !== 'other').map((g) => {
+    const mods = modulesInOrder({ group: g.id });
+    const used = g.id === 'texts' ? usedRow() : null;
+    if (!mods.length && !used) return null;
+    const card = (m) => {
+      const soon = m.status !== 'active';
+      const n = m.count ? counts[m.count] : 0;
+      const warn = m.count === 'kits' || m.count === 'patients';
+      return el('button', {
+        class: `hm-card ${soon ? 'soon' : ''}`, type: 'button', dataset: { module: m.id },
+        'aria-label': soon ? `${m.name} (próximamente)` : m.name, onclick: () => navTo(m)
+      },
+      el('span', { class: 'hm-ico' }, iconOr(m.icon)),
+      el('span', { class: 'hm-txt' }, el('span', { class: 'hm-name' }, m.name),
+        g.id !== 'texts' ? el('span', { class: 'hm-sub' }, soon ? 'Próximamente' : m.sub || '') : soon ? el('span', { class: 'hm-sub' }, 'Próximamente') : null),
+      !soon && n && warn ? el('span', { class: 'hm-badge warn', title: m.count === 'kits' ? 'Caducan pronto o faltan' : 'Hoy y atrasados' }, n) : null);
+    };
+    return el('section', { class: `hm-block hm-${g.id}` },
+      el('h3', { class: 'hm-title' }, g.name),
+      mods.length ? el('div', { class: `hm-grid g-${g.id} n-${mods.length}` }, ...mods.map(card)) : null,
+      used);
+  }).filter(Boolean);
+  $('#home-blocks').replaceChildren(...blocks);
 }
 
-function renderHomeNotes() {
-  const box = $('#home-notes');
-  if (!store.loaded.notes) { box.replaceChildren(el('div', { class: 'list-empty' }, 'Cargando notas…')); return; }
-  const list = liveNotes().sort(byUpdated).slice(0, 5);
+// ---------- Inicio: aviso «Hoy» (pacientes y caducidades del maletín) ----------
+function homeToday() {
+  const pc = patientCounts();
+  const ks = kitAlerts() || {};
+  const parts = [];
+  if (pc.late) parts.push(`${pc.late} paciente${pc.late > 1 ? 's' : ''} atrasado${pc.late > 1 ? 's' : ''}`);
+  if (pc.today) parts.push(`${pc.today} paciente${pc.today > 1 ? 's' : ''} hoy`);
+  if (ks.expired) parts.push(`${ks.expired} caducado${ks.expired > 1 ? 's' : ''}`);
+  if (ks.d30) parts.push(`${ks.d30} caduca${ks.d30 > 1 ? 'n' : ''} en < 30 días`);
+  if (!parts.length) return null;
+  const bad = pc.late || ks.expired;
+  // Al tocar: lo más urgente (pacientes atrasados › caducados › pacientes de hoy › caducan pronto)
+  const go = () => (pc.late ? openPatientList('late') : ks.expired ? openKits('avisos') : pc.today ? openPatientList('today') : openKits('avisos'));
+  return el('button', { class: `hm-today ${bad ? 'bad' : 'warn'}`, type: 'button', onclick: go },
+    icon('bell'), el('b', {}, 'Hoy'), el('span', { class: 'hm-today-t' }, parts.join(' · ')), icon('chevron-right', 'hm-go'));
+}
+
+// ---------- «Más usados» (usage.js, solo en este dispositivo) ----------
+const USED_KINDS = {
+  n: { icon: 'notebook-text', item: (id) => { const n = store.notes.get(id); return n && !n.trashed ? n : null; }, open: (id) => openNote(id, { push: true }) },
+  s: { icon: 'clipboard-list', item: (id) => store.snippets.get(id) || null, open: (id) => openSnippetFromSearch(id) }
+};
+/** Lista de los más usados: [{kind, id, title}]. Sin datos aún: los últimos abiertos (prerredactados copiados y apuntes modificados). */
+function usedItems(n = 10) {
+  const ok = (k, id) => !!USED_KINDS[k]?.item(id);
+  let list = topUsed(n, ok);
   if (!list.length) {
-    box.replaceChildren(el('div', { class: 'list-empty' }, 'Aún no hay notas. Toca ＋ y crea la primera.'));
-    return;
+    const recent = [
+      ...[...store.snippets.values()].filter((x) => x.lastUsedAt).map((x) => ({ kind: 's', id: x.id, t: x.lastUsedAt })),
+      ...liveNotes().map((x) => ({ kind: 'n', id: x.id, t: x.updatedAt || 0 }))
+    ].sort((a, b) => b.t - a.t).slice(0, n);
+    list = recent;
   }
-  box.replaceChildren(...list.map((n) => noteCard(n, { search: '', sort: 'updated' })));
+  return list.map((x) => ({ ...x, title: USED_KINDS[x.kind].item(x.id).title || 'Sin título' }));
+}
+function usedLink(x, { onRemoved } = {}) {
+  const k = USED_KINDS[x.kind];
+  const b = el('button', { class: 'hm-u', type: 'button', title: x.title, onclick: () => { if (!longPressed(b)) k.open(x.id); } },
+    el('span', { class: 'hm-u-ico' }, icon(k.icon)), el('span', { class: 'hm-u-t' }, x.title));
+  bindContext(b, (a) => menu(a, [{ icon: 'x', label: 'Quitar de más usados', onClick: () => { forget(x.kind, x.id); onRemoved?.(); } }]));
+  return b;
+}
+function usedRow() {
+  const list = usedItems(10);
+  if (!list.length) return null;
+  return el('div', { class: 'hm-used' },
+    el('span', { class: 'hm-used-lbl' }, icon('history'), ' Más usados'),
+    el('div', { class: 'hm-used-row' }, ...list.map((x) => usedLink(x, { onRemoved: () => renderHome() }))));
 }
 
 // ====================== Notas ======================
@@ -2595,11 +2699,11 @@ function openNote(id, { push = false, focusTitle = false, fromHash = false, read
   if (!n) {
     // Puede que aún no hayan llegado los datos: lo intentamos al cargar
     if (!store.loaded.notes) { setTimeout(() => openNote(id, { push, focusTitle, fromHash }), 300); return; }
-    toast('La nota no existe', 'error');
+    toast('El apunte no existe', 'error');
     closeEditor();
     return;
   }
-  if (S.noteId !== id) saveSoon.flush();
+  if (S.noteId !== id) { saveSoon.flush(); if (!focusTitle) bump('n', id); } // v1.77.0: «Más usados»
   if (isSnipView()) { closeSnippet({ fromHash: true }); S.view = { type: 'all', id: null }; renderSidebar(); }
   if (isDrugView()) { closeDrug({ fromHash: true }); S.view = { type: 'all', id: null }; renderSection(); renderSidebar(); } // desde una ficha del Vademécum
   if (!treeOf(S.view.type)) { S.view = { type: 'all', id: null }; renderSection(); renderSidebar(); } // desde Inicio o Buscar
@@ -2638,7 +2742,7 @@ function openNote(id, { push = false, focusTitle = false, fromHash = false, read
         renderNoteChrome();
       } else {
         setSaveStatus('');
-        $('#content').dataset.placeholder = 'No se pudo cargar el contenido: sin conexión. Vuelve a abrir la nota cuando tengas internet.';
+        $('#content').dataset.placeholder = 'No se pudo cargar el contenido: sin conexión. Vuelve a abrir el apunte cuando tengas internet.';
       }
     });
   }
@@ -2647,7 +2751,7 @@ function openNote(id, { push = false, focusTitle = false, fromHash = false, read
 /** Pinta el contenido de la nota abierta (o el aviso de carga si aún no está) */
 function showBody(b, status) {
   const c = $('#content');
-  c.dataset.placeholder = b ? 'Empieza a escribir…  Puedes pegar texto e imágenes.' : 'Cargando la nota…';
+  c.dataset.placeholder = b ? 'Empieza a escribir…  Puedes pegar texto e imágenes.' : 'Cargando el apunte…';
   editor.setContent(b ? b.html : '');
   S.loadedHtml = b ? b.html : '';
   renderToc();
@@ -2680,8 +2784,8 @@ function showPane(which) {
   if (which !== 'empty') $('#app').dataset.view = 'editor';
   const snip = isSnipView();
   const drug = isDrugView();
-  $('#btn-new-note-empty').textContent = drug ? '＋ Nuevo fármaco' : snip ? '＋ Nuevo prerredactado' : '＋ Nueva nota';
-  $('#editor-empty-msg').textContent = drug ? 'Selecciona un fármaco o crea uno nuevo.' : snip ? 'Selecciona un prerredactado o crea uno nuevo.' : 'Selecciona una nota o crea una nueva.';
+  $('#btn-new-note-empty').textContent = drug ? '＋ Nuevo fármaco' : snip ? '＋ Nuevo prerredactado' : '＋ Nuevo apunte';
+  $('#editor-empty-msg').textContent = drug ? 'Selecciona un fármaco o crea uno nuevo.' : snip ? 'Selecciona un prerredactado o crea uno nuevo.' : 'Selecciona un apunte o crea uno nuevo.';
 }
 
 function renderNoteChrome() {
@@ -2700,13 +2804,13 @@ function renderNoteChrome() {
   eb.classList.toggle('hidden', trashed);
   eb.classList.toggle('primary', !reading);
   eb.disabled = !S.bodyReady;
-  eb.title = reading ? 'Editar la nota' : 'Terminar de editar (modo lectura)';
+  eb.title = reading ? 'Editar el apunte' : 'Terminar de editar (modo lectura)';
   eb.setAttribute('aria-label', eb.title);
   eb.querySelector('.ico').replaceChildren(icon(reading ? 'pencil' : 'check'));
   eb.querySelector('.lbl').textContent = reading ? 'Editar' : 'Listo';
   $('#trash-banner').classList.toggle('hidden', !trashed);
   $('#btn-pin').classList.toggle('on', !!n.pinned);
-  $('#btn-pin').title = n.pinned ? 'Quitar de fijadas' : 'Fijar';
+  $('#btn-pin').title = n.pinned ? 'Quitar de fijados' : 'Fijar';
   const path = n.folderId ? folderPath(n.folderId) : [];
   $('#ed-folder').replaceChildren(icon('folder'), ` ${path.length ? path.map((f) => f.name).join(' › ') : 'Sin carpeta'}`);
 
@@ -2803,7 +2907,7 @@ function saveNow() {
   const html = editor.getContent();
   const title = $('#ed-title').value.trim();
   if (html.length > 900000) {
-    toast('La nota es demasiado grande para guardarse (máx. ~900 KB de texto). Divídela en varias.', 'error', 7000);
+    toast('El apunte es demasiado grande para guardarse (máx. ~900 KB de texto). Divídelo en varios.', 'error', 7000);
     return;
   }
   S.dirty = false;
@@ -2858,7 +2962,7 @@ function renderBacklinks() {
   }, `↩ ${n.title || 'Sin título'}`)));
 }
 
-function pickNoteForLink(title = 'Enlazar una nota') {
+function pickNoteForLink(title = 'Enlazar un apunte') {
   const items = liveNotes()
     .filter((n) => n.id !== S.noteId)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
@@ -2866,7 +2970,7 @@ function pickNoteForLink(title = 'Enlazar una nota') {
       id: n.id, label: n.title || 'Sin título',
       sub: n.folderId ? folderPath(n.folderId).map((f) => f.name).join(' › ') : ''
     }));
-  return picker(typeof title === 'string' ? title : 'Enlazar una nota', items, { placeholder: 'Buscar nota…', emptyText: 'No hay otras notas' })
+  return picker(typeof title === 'string' ? title : 'Enlazar un apunte', items, { placeholder: 'Buscar apunte…', emptyText: 'No hay otros apuntes' })
     .then((id) => (id ? { id, title: store.notes.get(id)?.title } : null));
 }
 
@@ -2882,7 +2986,7 @@ function noteMenu(anchor) {
     return;
   }
   menu(anchor, [
-    { icon: 'copy', label: 'Copiar nota entera', onClick: () => copyOut(editor.allText()) },
+    { icon: 'copy', label: 'Copiar apunte entero', onClick: () => copyOut(editor.allText()) },
     S.bodyReady ? { icon: 'list', label: editor.hasTocBlock() ? 'Quitar índice' : 'Añadir índice', onClick: toggleNoteToc } : null,
     S.reading ? { icon: 'pencil', label: 'Editar', onClick: () => setReading(false) } : { icon: 'book-open', label: 'Modo lectura', onClick: () => setReading(true) },
     '-',
@@ -2897,7 +3001,7 @@ function noteMenu(anchor) {
 /** Añade contenido al final de una nota (desde el chat): {html, text, refs}. El contenido actual se descarga si hace falta. */
 async function appendToNote(id, add) {
   const n = store.notes.get(id);
-  if (!n || n.trashed) throw new Error('La nota no existe');
+  if (!n || n.trashed) throw new Error('El apunte no existe');
   if (S.noteId === id) saveSoon.flush();
   const b = await loadBody(id);
   const html = `${b.html || ''}${add.html || ''}`;
@@ -2910,11 +3014,11 @@ async function moveNote(id) {
   if (!n || n.trashed) return;
   const items = [{ id: '__root', label: '— Sin carpeta —' }, { id: '__new', label: '＋ Nueva carpeta…' },
     ...flatFolders().map((f) => ({ id: f.id, label: f.name, depth: f.depth }))];
-  let target = await picker('Mover nota a…', items, { placeholder: 'Buscar carpeta…' });
+  let target = await picker('Mover apunte a…', items, { placeholder: 'Buscar carpeta…' });
   if (!target) return;
   if (target === '__new') { target = await newFolder(null); if (!target) return; }
   patch('notes', id, { folderId: target === '__root' ? null : target, updatedAt: Date.now() });
-  toast('Nota movida', 'ok');
+  toast('Apunte movido', 'ok');
 }
 
 async function duplicateNote(id) {
@@ -2922,7 +3026,7 @@ async function duplicateNote(id) {
   const n = store.notes.get(id);
   if (!n) return;
   let b;
-  try { b = await loadBody(id); } catch { toast('Sin conexión: no se puede duplicar esta nota ahora', 'error'); return; }
+  try { b = await loadBody(id); } catch { toast('Sin conexión: no se puede duplicar este apunte ahora', 'error'); return; }
   const nid = newId('notes');
   const now = Date.now();
   const data = { title: `${n.title || 'Sin título'} (copia)`, folderId: n.folderId || null, tags: [...(n.tags || [])], pinned: false,
@@ -2934,7 +3038,7 @@ async function duplicateNote(id) {
 function trashNote(id) {
   saveSoon.flush();
   patch('notes', id, { trashed: true, trashedAt: Date.now() });
-  toast('Nota movida a la papelera', 'ok');
+  toast('Apunte movido a la papelera', 'ok');
   if (S.noteId === id) closeEditor();
 }
 
@@ -2942,7 +3046,7 @@ function restoreNote(id) {
   const n = store.notes.get(id);
   const folderOk = !n.folderId || store.folders.has(n.folderId);
   patch('notes', id, { trashed: false, trashedAt: null, folderId: folderOk ? n.folderId : null });
-  toast('Nota restaurada', 'ok');
+  toast('Apunte restaurado', 'ok');
 }
 
 /** Archivos usados por una nota (imágenes del texto + adjuntos de la bibliografía) */
@@ -3003,7 +3107,7 @@ function purgeNote(id) {
 }
 
 async function deleteForever(id) {
-  if (!await confirm('Eliminar definitivamente', 'La nota y sus imágenes y PDFs se borrarán para siempre. No se puede deshacer.', { okLabel: 'Eliminar', danger: true })) return;
+  if (!await confirm('Eliminar definitivamente', 'El apunte y sus imágenes y PDFs se borrarán para siempre. No se puede deshacer.', { okLabel: 'Eliminar', danger: true })) return;
   purgeNote(id);
   if (S.noteId === id) closeEditor();
 }
@@ -3011,7 +3115,7 @@ async function deleteForever(id) {
 async function emptyTrash() {
   const trashed = [...store.notes.values()].filter((n) => n.trashed);
   if (!trashed.length) return;
-  if (!await confirm('Vaciar papelera', `Se borrarán para siempre ${trashed.length} nota(s) con sus archivos. No se puede deshacer.`, { okLabel: 'Vaciar', danger: true })) return;
+  if (!await confirm('Vaciar papelera', `Se borrarán para siempre ${trashed.length} apunte(s) con sus archivos. No se puede deshacer.`, { okLabel: 'Vaciar', danger: true })) return;
   trashed.forEach((n) => purgeNote(n.id));
   if (S.noteId && trashed.some((n) => n.id === S.noteId)) closeEditor();
   toast('Papelera vacía', 'ok');
@@ -3271,7 +3375,7 @@ function openSettings() {
       el('div', { class: 'settings-row' }, el('span', {}, 'Este dispositivo'),
         el('span', {}, publicMode ? '🟠 Ordenador público (sin copia offline)' : '🟢 De confianza (funciona sin conexión)')),
       publicMode ? el('div', { class: 'settings-row' }, el('span', {}, 'Cerrar sesión por inactividad'), idleSel) : null,
-      el('div', { class: 'settings-row' }, el('span', {}, 'Abrir notas en', el('br'), el('span', { class: 'muted small' }, 'Solo en este dispositivo')),
+      el('div', { class: 'settings-row' }, el('span', {}, 'Abrir apuntes en', el('br'), el('span', { class: 'muted small' }, 'Solo en este dispositivo')),
         el('select', { onchange: (e) => { localStorage.setItem('drfolio.noteMode', e.target.value); toast('Guardado', 'ok'); } },
           el('option', { value: 'read', selected: openMode() === 'read' }, '📖 Lectura'),
           el('option', { value: 'edit', selected: openMode() === 'edit' }, '✏️ Edición'))),
@@ -3287,24 +3391,24 @@ function openSettings() {
         el('select', { onchange: (e) => { setTtl(Number(e.target.value)); localStorage.removeItem('drfolio.chatClean'); toast('Guardado', 'ok'); } },
           TTL_OPTIONS.map(([d, l]) => el('option', { value: d, selected: d === ttlDays() }, l)))),
       el('div', { class: 'settings-row' }, el('span', {}, 'Pantalla', el('br'), el('span', { class: 'muted small screen-info' }, screenInfo()))),
-      el('div', { class: 'settings-row' }, el('span', {}, 'Índice automático en notas con títulos',
+      el('div', { class: 'settings-row' }, el('span', {}, 'Índice automático en apuntes con títulos',
         el('br'), el('span', { class: 'muted small' }, 'Si no, añádelo cuando quieras: ⋯ → «Añadir índice»')),
         el('select', { onchange: (e) => { localStorage.setItem('drfolio.autoToc', e.target.value); if (S.noteId) renderToc(); toast('Guardado', 'ok'); } },
           el('option', { value: 'off', selected: !autoToc() }, 'No'),
           el('option', { value: 'on', selected: autoToc() }, 'Sí'))),
-      el('div', { class: 'settings-row' }, el('span', {}, 'Detectar fármacos en notas',
+      el('div', { class: 'settings-row' }, el('span', {}, 'Detectar fármacos en apuntes',
         el('br'), el('span', { class: 'muted small' }, 'En lectura, los fármacos del Vademécum se marcan y se pueden tocar · también en prerredactados')),
-        el('select', { 'aria-label': 'Detectar fármacos en notas', onchange: (e) => { setDrugDetect(e.target.value === 'on'); editor.remarkDrugs(); snipEditor.remarkDrugs(); refreshDrugBacklinks(); toast('Guardado', 'ok'); } },
+        el('select', { 'aria-label': 'Detectar fármacos en apuntes', onchange: (e) => { setDrugDetect(e.target.value === 'on'); editor.remarkDrugs(); snipEditor.remarkDrugs(); refreshDrugBacklinks(); toast('Guardado', 'ok'); } },
           el('option', { value: 'on', selected: drugDetectOn() }, 'Sí'),
           el('option', { value: 'off', selected: !drugDetectOn() }, 'No'))),
-      el('div', { class: 'settings-row' }, el('span', {}, 'Pantalla encendida al leer una nota',
+      el('div', { class: 'settings-row' }, el('span', {}, 'Pantalla encendida al leer un apunte',
         el('br'), el('span', { class: 'muted small' }, 'wakeLock' in navigator ? 'Solo en este dispositivo' : 'Este navegador no lo permite')),
         el('select', { disabled: !('wakeLock' in navigator), onchange: (e) => { localStorage.setItem('drfolio.wakeLock', e.target.value); updateWakeLock(); toast('Guardado', 'ok'); } },
           el('option', { value: 'on', selected: wakeLockWanted() }, 'Sí'),
           el('option', { value: 'off', selected: !wakeLockWanted() }, 'No'))),
       el('div', {},
         el('div', { class: 'settings-row', style: { borderBottom: 0 } }, el('span', {}, 'Espacio usado'),
-          el('span', {}, `${formatBytes(used)} de 1 GB · ${live} notas · ${store.snippets.size} prerredactados · ${liveDrugs().length} fármacos · ${store.files.size} archivos${[...store.files.values()].some((f) => f.chatId) ? ` (${[...store.files.values()].filter((f) => f.chatId).length} del chat)` : ''}`)),
+          el('span', {}, `${formatBytes(used)} de 1 GB · ${live} apuntes · ${store.snippets.size} prerredactados · ${liveDrugs().length} fármacos · ${store.files.size} archivos${[...store.files.values()].some((f) => f.chatId) ? ` (${[...store.files.values()].filter((f) => f.chatId).length} del chat)` : ''}`)),
         el('div', { class: 'meter' }, el('div', { style: { width: `${pct.toFixed(1)}%` } }))),
       el('div', { class: 'settings-row' }, el('span', {}, 'Copia de seguridad',
         publicMode ? [el('br'), el('span', { class: 'muted small' }, backupPublicReason)] : null),
@@ -3330,7 +3434,7 @@ function openSettings() {
 }
 
 async function cleanOrphans() {
-  if (!filesKnown()) { toast('Espera a que termine la actualización de las notas y vuelve a intentarlo', 'error', 4500); return; }
+  if (!filesKnown()) { toast('Espera a que termine la actualización de los apuntes y vuelve a intentarlo', 'error', 4500); return; }
   const used = allReferencedFiles(null);
   // Archivos del chat: se comprueba en el servidor que su mensaje sigue existiendo (también los no cargados)
   try { (await chatFilesInUse()).forEach((f) => used.add(f)); } catch {
@@ -3340,7 +3444,7 @@ async function cleanOrphans() {
   const orphans = [...store.files.values()].filter((f) => !used.has(f.id) && (f.createdAt || 0) < old);
   if (!orphans.length) { toast('No hay archivos sin usar', 'ok'); return; }
   const size = orphans.reduce((s, f) => s + (f.size || 0), 0);
-  if (!await confirm('Limpiar archivos', `Hay ${orphans.length} archivo(s) que ya no usa ninguna nota, prerredactado, fármaco ni mensaje del chat (${formatBytes(size)}). ¿Borrarlos?`, { okLabel: 'Borrar', danger: true })) return;
+  if (!await confirm('Limpiar archivos', `Hay ${orphans.length} archivo(s) que ya no usa ningún apunte, prerredactado, fármaco ni mensaje del chat (${formatBytes(size)}). ¿Borrarlos?`, { okLabel: 'Borrar', danger: true })) return;
   orphans.forEach((f) => deleteFile(f.id));
   toast('Archivos borrados', 'ok');
 }

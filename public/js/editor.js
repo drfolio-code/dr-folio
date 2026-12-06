@@ -321,7 +321,7 @@ export function createEditor(opts) {
         { icon: 'image', label: 'Imagen', run: () => runAct('image', b) },
         { icon: 'table', label: 'Tabla', run: () => runAct('table', b) },
         { icon: 'link', label: 'Enlace web', run: () => runAct('link', b) },
-        { icon: 'notebook-text', label: 'Enlace a una nota', run: () => runAct('notelink', b) },
+        { icon: 'notebook-text', label: 'Enlace a un apunte', run: () => runAct('notelink', b) },
         opts.pickDrug ? { icon: 'pill', label: 'Fármaco', run: () => runAct('druglink', b) } : null,
         { icon: 'table-of-contents', label: 'Índice', run: () => runAct('tocblock', b) },
         { icon: 'clipboard-list', label: 'Prerredactado', run: () => runAct('snippet', b) },
@@ -798,7 +798,7 @@ export function createEditor(opts) {
       } else if (noteId) {
         if (readOnly || e.metaKey || e.ctrlKey) { opts.onNoteLink(noteId); return; }
         showBubble(a, [
-          { label: '↪ Abrir nota', onClick: () => opts.onNoteLink(noteId) },
+          { label: '↪ Abrir apunte', onClick: () => opts.onNoteLink(noteId) },
           ...(readOnly ? [] : [{ label: 'Quitar enlace', onClick: () => { unwrap(a); changed(); } }])
         ]);
       } else {
@@ -988,7 +988,7 @@ export function createEditor(opts) {
     if (!toc.nextElementSibling) toc.after(el('p', {}, el('br')));
     refreshTocBlocks();
     changed();
-    if (!headings().length) toast('Usa «Título 1/2/3» en la nota y el índice se rellenará solo');
+    if (!headings().length) toast('Usa «Título 1/2/3» en el apunte y el índice se rellenará solo');
   }
 
   function refreshTocBlocks() {

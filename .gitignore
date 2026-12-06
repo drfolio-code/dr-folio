@@ -14,3 +14,4 @@ tools/guia_aragon/*.json
 tools/cima/cache/
 tools/cima/*.json
 __pycache__/
+tools/package-lock.json

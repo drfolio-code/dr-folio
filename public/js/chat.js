@@ -259,7 +259,7 @@ async function deleteMessages(list, { wait = true } = {}) {
 }
 
 async function removeMessage(m) {
-  if (!await confirm('Eliminar mensaje', (m.files || []).length ? 'Se borrarán el mensaje y sus archivos (los que hayas pasado a una nota o prerredactado se quedan).' : '¿Eliminar este mensaje?', { okLabel: 'Eliminar', danger: true })) return;
+  if (!await confirm('Eliminar mensaje', (m.files || []).length ? 'Se borrarán el mensaje y sus archivos (los que hayas pasado a un apunte o prerredactado se quedan).' : '¿Eliminar este mensaje?', { okLabel: 'Eliminar', danger: true })) return;
   try {
     const r = await deleteMessages([m], { wait: false });
     if (r.stopped) toast('Límite diario de borrados alcanzado: inténtalo mañana', 'error', 5000);
@@ -334,12 +334,12 @@ function toNewNote(m) {
   writeNote(id, { title: titleOf(m), folderId: null, tags: [], pinned: false, trashed: false, trashedAt: null, createdAt: now, updatedAt: now },
     { html: c.html, text: c.text, refs: c.refs });
   adopt([...c.imgs, ...c.others], { noteId: id });
-  toast('Nota creada en «Notas» ✓', 'ok');
+  toast('Apunte creado en «Apuntes» ✓', 'ok');
   ctx.openNote(id);
 }
 
 async function toExistingNote(m) {
-  const id = await ctx.pickNote('Añadir al final de la nota…');
+  const id = await ctx.pickNote('Añadir al final del apunte…');
   if (!id) return;
   const c = contentOf(m);
   try {
@@ -347,7 +347,7 @@ async function toExistingNote(m) {
     adopt([...c.imgs, ...c.others], { noteId: id });
     const t = store.notes.get(id)?.title || 'Sin título';
     toast(`Añadido al final de «${t}» ✓`, 'ok', 3500);
-  } catch (e) { toast(e.message === 'offline' ? 'Sin conexión: no se pudo abrir esa nota' : `No se pudo añadir: ${e.message}`, 'error'); }
+  } catch (e) { toast(e.message === 'offline' ? 'Sin conexión: no se pudo abrir ese apunte' : `No se pudo añadir: ${e.message}`, 'error'); }
 }
 
 function toSnippet(m) {
@@ -648,8 +648,8 @@ function msgMenu(anchor, m0) {
     } })),
     { icon: m.pinned ? 'pin-off' : 'pin', label: m.pinned ? 'Quitar de fijados' : 'Fijar (no caduca)', onClick: () => { patchMsg(m.id, { pinned: !m.pinned }); toast(m.pinned ? 'Quitado de fijados' : 'Fijado: no caducará', 'ok'); } },
     '-',
-    { icon: 'notebook-text', label: 'Convertir en nota nueva', onClick: () => toNewNote(m) },
-    { icon: 'file-plus', label: 'Añadir al final de una nota…', onClick: () => toExistingNote(m) },
+    { icon: 'notebook-text', label: 'Convertir en apunte nuevo', onClick: () => toNewNote(m) },
+    { icon: 'file-plus', label: 'Añadir al final de un apunte…', onClick: () => toExistingNote(m) },
     { icon: 'clipboard-list', label: 'Convertir en prerredactado', onClick: () => toSnippet(m) },
     '-',
     { icon: 'pencil', label: m.text ? 'Editar el texto' : 'Añadir texto', onClick: () => editMessage(m) },
