@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.81.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.82.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -545,6 +545,10 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 - **Ordenar módulos** (`openModuleOrder`): por bloques (títulos `.mod-group`), ↑/↓ dentro del bloque (intercambia con el vecino del mismo bloque en `drfolio.modOrder`), cualquiera se puede ocultar. `modulesInOrder({group})` ordena por bloque y, dentro, por el orden guardado.
 - Iconos nuevos en `USED` (build-icons.mjs): file-heart, library-big, bell, history, hospital, building-2, map-pin, globe, signature, hard-drive, hard-drive-download, maximize-2, book-open-text, graduation-cap, newspaper, phone-call, star-off, circle-alert, file-check.
 - Probado con Firebase simulado (Firestore en memoria + DOMPurify real) + Playwright en 390×844, 320×640 (oscuro), 820×1100, 844×390, 1366×860 y letra al 130 %: Más usados (abrir, atrás, quitar), Buscar con más usados, «Hoy» → pacientes atrasados, logo en Apuntes, Prerredactados, Vademécum, Escalas, Maletín, Pacientes, Chat y Buscar, Chat desde la cabecera, ＋ Crear → «Apunte», barra inferior, Ordenar módulos; sin errores.
+
+## Rediseño (v1.82.0, bloque «v1.82.0 · Rediseño» al final de styles.css)
+- **Inicio con el estilo del boceto de Adrián**: tarjetas con borde fino (1,5 px), sin sombra ni fondo; iconos sin cuadro y de color por bloque (`--g-texts` verde · `--g-consult` azul · `--g-follow` morado, en `.hm-texts/.hm-consult/.hm-follow` → `--gc`); títulos de bloque en minúscula; botones de la cabecera redondos con borde (Teléfonos en azul); buscador en píldora; aviso «Hoy» sin la palabra «Hoy», icono `circle-alert`, en ámbar (`--amber`; rojo si hay atrasados/caducados). Mis textos usa el nombre corto (`m.short`, salvo Info paciente). Los avisos de Pacientes y Maletín van en el subtítulo («1 por revisar», «2 avisos», `.hm-sub.warn`), sin `.hm-badge`. «Más usados»: solo el icono del reloj. Ordenador (≥ 1000 px): cabecera y contenido centrados (máx. 1040 px), Mis textos + «Más usados» (en recuadro) a la izquierda, Consulta y Seguimiento a la derecha. Tablet: máx. 760 px, Consulta en 2 columnas.
+- **Franja y barra lateral claras** (antes azul marino): `--side` = `--bg` (oscuro `#12191e`), activo en píldora `--accent-soft` con `--side-on`. Lista: accesos en una fila de píldoras (`.fx-short`, «Todos» en vez de «Todos los apuntes»; ocultos con la barra lateral abierta ≥ 1100 px, que ya los tiene), buscador a todo el ancho y el orden debajo, discreto (≥ 640 px); `--list-w` 350 px ≥ 1280 px.
 
 ## Teléfonos (v1.78.0, fase 2, `phones.js` + `phoneui.js`)
 - Icono de teléfono en la cabecera de Inicio (`#btn-phones-home`) → `openPhones()`: modal `dsheet phones-sheet` (hoja desde abajo en el móvil; ≥ 900 px panel a la derecha a toda altura). No es una sección ni tiene ruta.

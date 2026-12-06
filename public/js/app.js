@@ -97,7 +97,7 @@ const TREES = {
     folderSelect: true,
     shortcuts: () => {
       const live = liveNotes();
-      return [['notebook-text', 'Todos los apuntes', live.length, 'all'], ['pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'], ['clock', 'Recientes', null, 'recent']];
+      return [['notebook-text', 'Todos', live.length, 'all'], ['pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'], ['clock', 'Recientes', null, 'recent']];
     },
     txt: {
       Many: 'Apuntes', newBtn: '＋ Apunte', newOne: 'Nuevo apunte', newHere: 'Nuevo apunte aquí', folderHint: 'Nombre (p. ej. Urgencias)',
@@ -2727,9 +2727,10 @@ function renderHome() {
         'aria-label': soon ? `${m.name} (próximamente)` : m.name, onclick: () => navTo(m)
       },
       el('span', { class: 'hm-ico' }, iconOr(m.icon)),
-      el('span', { class: 'hm-txt' }, el('span', { class: 'hm-name' }, m.name),
-        g.id !== 'texts' ? el('span', { class: 'hm-sub' }, soon ? 'Próximamente' : m.sub || '') : soon ? el('span', { class: 'hm-sub' }, 'Próximamente') : null),
-      !soon && n && warn ? el('span', { class: 'hm-badge warn', title: m.count === 'kits' ? 'Caducan pronto o faltan' : 'Hoy y atrasados' }, n) : null);
+      el('span', { class: 'hm-txt' }, el('span', { class: 'hm-name', title: m.name }, g.id === 'texts' && m.short && m.id !== 'patinfo' ? m.short : m.name),
+        // v1.82.0: los avisos van en el subtítulo («3 hoy», «2 avisos»), como en el boceto
+        g.id !== 'texts' ? el('span', { class: `hm-sub${!soon && n && warn ? ' warn' : ''}` }, soon ? 'Próximamente'
+          : n && warn ? (m.count === 'kits' ? `${n} aviso${n > 1 ? 's' : ''}` : `${n} por revisar`) : m.sub || '') : soon ? el('span', { class: 'hm-sub' }, 'Próximamente') : null));
     };
     return el('section', { class: `hm-block hm-${g.id}` },
       el('h3', { class: 'hm-title' }, g.name),
@@ -2753,7 +2754,7 @@ function homeToday() {
   // Al tocar: lo más urgente (pacientes atrasados › caducados › pacientes de hoy › caducan pronto)
   const go = () => (pc.late ? openPatientList('late') : ks.expired ? openKits('avisos') : pc.today ? openPatientList('today') : openKits('avisos'));
   return el('button', { class: `hm-today ${bad ? 'bad' : 'warn'}`, type: 'button', onclick: go },
-    icon('bell'), el('b', {}, 'Hoy'), el('span', { class: 'hm-today-t' }, parts.join(' · ')), icon('chevron-right', 'hm-go'));
+    icon('circle-alert'), el('span', { class: 'hm-today-t' }, parts.join(' · ')), icon('chevron-right', 'hm-go'));
 }
 
 // ---------- «Más usados» (usage.js, solo en este dispositivo) ----------

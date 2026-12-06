@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.81.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.82.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3554,3 +3554,156 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .dk-offlist { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .dk-offlist .mod-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--border); }
 .dk-offlist .mod-row-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* ===================== v1.82.0 · Rediseño =====================
+   1) Inicio con el estilo del boceto: tarjetas con borde fino y sin sombra, iconos de color por bloque
+      (verde Mis textos · azul Consulta clínica · morado Seguimiento) sin cuadro de fondo, títulos en minúscula,
+      botones redondos de la cabecera, buscador en píldora y aviso en ámbar.
+   2) Tablet y ordenador: franja y barra lateral claras (antes azul marino), elemento activo en píldora de color,
+      accesos de la lista en una fila compacta (sin «Todos los…» cortado), Inicio centrado en dos columnas. */
+:root { --g-texts: #16a34a; --g-consult: #2563eb; --g-follow: #7c3aed; --amber: #b45309; }
+@media (prefers-color-scheme: dark) { :root { --g-texts: #4ade80; --g-consult: #60a5fa; --g-follow: #a78bfa; --amber: #fbbf24; } }
+
+/* ---- Inicio ---- */
+#home { background: var(--bg); }
+#home .home-head { background: var(--bg); border-bottom: 0; padding-top: calc(14px + var(--safe-top)); }
+.hm-head { gap: 10px; }
+.hm-head .app-logo img, .hm-head .hm-logo img { width: 44px; height: 44px; border-radius: 12px; }
+.hm-hello b { font-size: 21px; font-weight: 650; }
+.hm-hello span { font-size: 14px; }
+.hm-hbtn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: transparent; font-size: 20px; flex-shrink: 0; }
+.hm-hbtn:hover { border-color: var(--accent); background: var(--panel); }
+#btn-phones-home { color: var(--g-consult); border-color: color-mix(in srgb, var(--g-consult) 40%, var(--border)); }
+.hm-hbtn .nav-badge { top: -3px; right: -3px; }
+.hm-search { border-radius: 999px; box-shadow: none; border-width: 1.5px; background: transparent; padding: 12px 20px; font-size: 17px; }
+.hm-search .i { color: var(--muted); }
+.hm-today, .hm-today.bad { border: 0; border-radius: 12px; padding: 12px 14px; }
+.hm-today { --ks: var(--amber); background: color-mix(in srgb, var(--ks) 12%, transparent); color: var(--ks); }
+.hm-today.bad { --ks: #dc2626; }
+@media (prefers-color-scheme: dark) { .hm-today.bad { --ks: #f87171; } }
+.hm-today-t { font-size: 15px; font-weight: 500; }
+.hm-today .hm-go { color: var(--ks); }
+.hm-title { text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 600; margin: 20px 2px 10px; }
+.hm-grid { gap: 12px; }
+.hm-grid.g-texts { gap: 12px; }
+.hm-card { border: 1.5px solid var(--border); border-radius: 16px; box-shadow: none; background: transparent; padding: 14px 16px; gap: 14px; }
+.hm-card:hover { border-color: color-mix(in srgb, var(--gc, var(--accent)) 55%, var(--border)); background: var(--panel); }
+.hm-ico, .g-texts .hm-ico { width: auto; height: auto; background: none; border-radius: 0; font-size: 26px; color: var(--gc, var(--accent)); }
+@media (prefers-color-scheme: dark) { .hm-ico { color: var(--gc, #7dd3e6); } }
+.hm-texts { --gc: var(--g-texts); } .hm-consult { --gc: var(--g-consult); } .hm-follow { --gc: var(--g-follow); }
+.hm-name { font-weight: 550; font-size: 17px; }
+.hm-sub { font-size: 14px; margin-top: 3px; }
+.hm-sub.warn { color: var(--amber); font-weight: 600; }
+.g-texts .hm-card { gap: 12px; padding: 14px 16px; }
+.g-texts .hm-name { font-size: 16.5px; }
+.g-follow .hm-card { padding-right: 16px; }
+.hm-card.soon { opacity: .5; }
+.hm-card.soon .hm-ico { background: none; }
+.hm-used { margin-top: 12px; }
+.hm-used-lbl { font-size: 0; gap: 0; color: var(--muted); }
+.hm-used-lbl .i { font-size: 17px; }
+.hm-used-row { gap: 18px; }
+.hm-u-t { font-size: 16px; font-weight: 500; color: var(--g-consult); }
+.hm-u-ico { font-size: 16px; }
+#home-backup .backup-remind { color: var(--muted); }
+@media (max-width: 360px) {
+  .g-texts .hm-card { padding: 10px; }
+  .g-texts .hm-name { font-size: 14px; }
+  .hm-hbtn { width: 38px; height: 38px; }
+  .hm-hello b { font-size: 18px; }
+}
+/* Tablet (640–999): Consulta en 2 columnas como en el móvil */
+@media (min-width: 640px) and (max-width: 999px) {
+  .hm-grid.g-consult { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g-consult .hm-card { flex-direction: row; align-items: center; }
+  .hm-inner, #home .home-head { max-width: 760px; margin-left: auto; margin-right: auto; width: 100%; }
+}
+/* Ordenador: cabecera y contenido centrados; Mis textos a la izquierda, Consulta y Seguimiento a la derecha */
+@media (min-width: 1000px) {
+  #home .home-head, .hm-inner { max-width: 1040px; margin-left: auto; margin-right: auto; width: 100%; box-sizing: border-box; }
+  #home .home-head { padding-left: 24px; padding-right: 24px; padding-top: 28px; }
+  .hm-inner { padding-left: 24px; padding-right: 24px; }
+  .hm-hello b { font-size: 26px; }
+  .hm-blocks { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "texts consult" "texts follow"; gap: 0 28px; }
+  .hm-block.hm-texts { grid-area: texts; } .hm-block.hm-consult { grid-area: consult; } .hm-block.hm-follow { grid-area: follow; }
+  .hm-grid.g-follow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hm-used { border: 1.5px solid var(--border); border-radius: 16px; padding: 12px 16px; margin-top: 12px; }
+  .hm-used-lbl { font-size: 13px; gap: 6px; font-weight: 600; }
+  .hm-used-row { gap: 0; }
+  .hm-u { padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .hm-u:last-child { border-bottom: 0; }
+}
+
+/* ---- Franja y barra lateral claras (tablet y ordenador) ---- */
+:root { --side: var(--bg); --side-text: var(--text); --side-muted: var(--muted); --side-hover: color-mix(in srgb, var(--text) 7%, transparent); --side-active: var(--accent-soft); --side-on: var(--accent); }
+@media (prefers-color-scheme: dark) { :root { --side: #12191e; --side-on: #7dd3e6; } }
+#rail { border-right: 1px solid var(--border); }
+#sidebar { border-right: 1px solid var(--border); }
+.rail-btn { color: var(--muted); }
+.rail-btn:hover { color: var(--text); }
+.rail-btn.active { color: var(--side-on); }
+.rail-btn.active .ico { background: var(--side-active); }
+.rail-btn.drop-over .ico { outline-color: var(--accent); }
+.rail-logo-btn:hover .rail-logo { box-shadow: 0 0 0 2px var(--accent-soft); }
+.rail-create { box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
+.side-head .brand { color: var(--text); }
+.nav-item.active, .tree-row.active, .tag-item.active { background: var(--side-active); color: var(--side-on); font-weight: 600; }
+.active .count { color: var(--side-on); }
+.tree-row .caret:hover, .tree-row .more:hover, .tag-item .more:hover { background: var(--side-hover); }
+.side-foot { border-top-color: var(--border); }
+.badge { background: var(--panel-2); }
+.side-link.drop-over, .tree-row.drop-over { color: var(--side-on); outline-color: var(--accent); }
+.side-title { letter-spacing: .4px; }
+
+/* ---- Lista: accesos en una fila compacta, buscador más ancho ---- */
+.fx-short { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-short .fx-tile, .fx-extra .fx-tile { flex-direction: row; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; background: transparent; flex: 0 1 auto; }
+.fx-short .fx-tile-ico, .fx-extra .fx-tile-ico { font-size: 16px; color: var(--accent); display: inline-flex; }
+@media (prefers-color-scheme: dark) { .fx-short .fx-tile-ico, .fx-extra .fx-tile-ico { color: #7dd3e6; } }
+.fx-short .fx-tile-lbl, .fx-extra .fx-tile-lbl { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.fx-short .fx-tile-n, .fx-extra .fx-tile-n { position: static; font-size: 12px; }
+.fx-short .fx-tile-n:empty { display: none; }
+.list-tools input[type=search] { flex: 1 1 auto; min-width: 0; }
+.list-tools select { max-width: 132px; font-size: 13.5px; }
+@media (min-width: 640px) {
+  #list { background: var(--panel); }
+  .list-head h2 { font-size: 19px; }
+  .fx-actions .btn { padding: 8px; }
+}
+/* v1.82.0 · ajustes */
+.hm-name { hyphens: manual; overflow-wrap: normal; word-break: normal; }
+.hm-hello b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 639px) {
+  .hm-head { gap: 8px; }
+  .hm-head .app-logo img, .hm-head .hm-logo img { width: 40px; height: 40px; }
+  .hm-hbtn { width: 40px; height: 40px; font-size: 19px; }
+  .hm-hello b { font-size: 19px; }
+  #home .home-sync { display: none; }
+  .hm-card { padding: 13px 14px; gap: 12px; }
+  .hm-name { font-size: 16px; }
+  .hm-sub { font-size: 13.5px; }
+}
+.fx-short .fx-tile { flex: 1 1 auto; justify-content: center; }
+.rail-btn .lbl { font-size: 10px; letter-spacing: -.1px; }
+/* Tablet y ordenador: buscador de la lista a todo el ancho y el orden debajo, discreto */
+@media (min-width: 640px) {
+  .list-tools { flex-wrap: wrap; row-gap: 4px; }
+  .list-tools input[type=search] { flex: 1 1 100%; }
+  .list-tools select { margin-left: auto; border: 0; background-color: transparent; padding: 2px 22px 2px 6px; height: auto; font-size: 12.5px; color: var(--muted); max-width: none; box-shadow: none; }
+  .list-tools select:hover { color: var(--text); }
+}
+/* Con la barra lateral abierta (≥ 1100 px), los accesos de la lista sobran: ya están en la barra */
+@media (min-width: 1100px) {
+  #app[data-side="1"]:not(.side-closed) .fx-short { display: none; }
+}
+@media (min-width: 1280px) { #app { --list-w: 350px; } }
+.fx-short { gap: 5px; }
+.fx-short .fx-tile { padding: 6px 9px; gap: 5px; }
+.fx-short .fx-tile-lbl { font-size: 13px; }
+@media (max-width: 360px) {
+  .hm-head { gap: 6px; }
+  .hm-head .app-logo img, .hm-head .hm-logo img { width: 34px; height: 34px; border-radius: 10px; }
+  .hm-hbtn { width: 36px; height: 36px; font-size: 17px; }
+  .hm-hello b { font-size: 17px; }
+  .hm-hello span { font-size: 12.5px; }
+}
