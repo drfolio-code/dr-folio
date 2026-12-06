@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.80.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.81.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -134,10 +134,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 #sidebar { grid-column: 2; grid-row: 2; }
 #list { grid-column: 3; grid-row: 2; }
 #editor { grid-column: 4; grid-row: 2; }
-#home, #find, #chat, #scales, #kits, #patients, #protocols, #patinfo { grid-column: 2 / -1; grid-row: 2; display: none; }
+#home, #find, #chat, #scales, #kits, #patients, #protocols, #library, #patinfo { grid-column: 2 / -1; grid-row: 2; display: none; }
 #tabbar { grid-column: 1 / -1; grid-row: 3; display: none; }
-#app[data-section="home"] #home, #app[data-section="search"] #find, #app[data-section="chat"] #chat, #app[data-section="scales"] #scales, #app[data-section="kits"] #kits, #app[data-section="patients"] #patients, #app[data-section="protocols"] #protocols, #app[data-section="patinfo"] #patinfo { display: flex; }
-#app:is([data-section="home"], [data-section="search"], [data-section="chat"], [data-section="scales"], [data-section="kits"], [data-section="patients"], [data-section="protocols"], [data-section="patinfo"]) :is(#list, #editor) { display: none; }
+#app[data-section="home"] #home, #app[data-section="search"] #find, #app[data-section="chat"] #chat, #app[data-section="scales"] #scales, #app[data-section="kits"] #kits, #app[data-section="patients"] #patients, #app[data-section="protocols"] #protocols, #app[data-section="library"] #library, #app[data-section="patinfo"] #patinfo { display: flex; }
+#app:is([data-section="home"], [data-section="search"], [data-section="chat"], [data-section="scales"], [data-section="kits"], [data-section="patients"], [data-section="protocols"], [data-section="library"], [data-section="patinfo"]) :is(#list, #editor) { display: none; }
 #app[data-side="0"], #app.side-closed { --side-w: 0px; }
 #app[data-side="0"] #sidebar, #app.side-closed #sidebar { display: none; }
 #app[data-side="0"] #rail-side { visibility: hidden; }
@@ -690,9 +690,9 @@ body.dragging .fx-folder, body.dragging .crumbs button, body.dragging .tree-row 
   #tabbar { display: flex; }
   #list { grid-column: 1; }
   #editor { grid-column: 2; }
-  #home, #find, #chat, #scales, #kits, #patients, #protocols, #patinfo { grid-column: 1 / -1; }
+  #home, #find, #chat, #scales, #kits, #patients, #protocols, #library, #patinfo { grid-column: 1 / -1; }
   /* La barra inferior ya respeta la zona segura de abajo */
-  #app > :is(#home, #find, #chat, #scales, #kits, #patients, #protocols, #patinfo, #list, #editor) { --safe-bottom: 0px; }
+  #app > :is(#home, #find, #chat, #scales, #kits, #patients, #protocols, #library, #patinfo, #list, #editor) { --safe-bottom: 0px; }
   body.kb-open #tabbar, #app.editing #tabbar { display: none; }
   body:not(.kb-open) #app.editing :is(#editor-wrap, #snip-wrap, #drug-wrap, #pi-wrap) > .toolbar { margin-bottom: calc(6px + max(0px, env(safe-area-inset-bottom, 0px) - var(--h-gap, 0px))); }
   .only-phone { display: inline-flex; }
@@ -703,7 +703,7 @@ body.dragging .fx-folder, body.dragging .crumbs button, body.dragging .tree-row 
 @media (max-width: 639px) {
   #app { grid-template-columns: minmax(0, 1fr); }
   .only-single { display: inline-flex; }
-  #list, #editor, #home, #find, #chat, #scales, #kits, #patients, #protocols, #patinfo { grid-column: 1; }
+  #list, #editor, #home, #find, #chat, #scales, #kits, #patients, #protocols, #library, #patinfo { grid-column: 1; }
   #app[data-view="list"] #editor { display: none; }
   #app[data-view="editor"] #list { display: none; }
   #list { border-right: 0; }
@@ -754,7 +754,7 @@ body.kb-open { --safe-bottom: 0px; }
 body.kb-open .ed-head { padding-top: calc(2px + var(--safe-top)); padding-bottom: 2px; }
 body.kb-open .ed-inner { padding-bottom: 24px; }
 @media print {
-  #sidebar, #rail, #tabbar, #pubbar, #find, #chat, #scales, #kits, #patients, #protocols, #patinfo, #list, #home, .ed-head, .toolbar, .biblio-head button, .ref-row .more, .chip.tag-add { display: none !important; }
+  #sidebar, #rail, #tabbar, #pubbar, #find, #chat, #scales, #kits, #patients, #protocols, #library, #patinfo, #list, #home, .ed-head, .toolbar, .biblio-head button, .ref-row .more, .chip.tag-add { display: none !important; }
   #app { display: block !important; position: static; height: auto; }
   body, html { overflow: visible; height: auto; }
   .ed-scroll { overflow: visible; }
@@ -3459,7 +3459,7 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 @media (max-width: 380px) { .ph-row { padding-left: 10px; } .ph-call { padding: 6px 10px; font-size: 14px; } }
 
 /* ===== v1.79.0 · Documentos con PDF o enlace (docui.js): Protocolos, Consentimientos, Biblioteca ===== */
-#protocols { flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+#protocols, #library { flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
 .dk-head h2 { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .dk-head h2 .i { color: var(--accent); flex: none; }
 .dk-inner { display: flex; flex-direction: column; gap: 10px; }
@@ -3548,3 +3548,9 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 #pi-wrap .crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
 @media (max-width: 420px) { #pi-copy .lbl { display: none; } #pi-wrap .crumb { max-width: 28%; } }
 @media (max-width: 350px) { #pi-wrap.reading .read-size { display: none; } }
+
+/* v1.81.0 · Biblioteca: «Guardar en este móvil» */
+.dk-steps { margin: 6px 0 10px; padding-left: 22px; line-height: 1.5; }
+.dk-offlist { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.dk-offlist .mod-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--border); }
+.dk-offlist .mod-row-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }

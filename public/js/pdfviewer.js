@@ -86,7 +86,7 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
   });
 
   // ---------- Estado ----------
-  let doc = null, lib = null;
+  let doc = null, lib = null, ro = null;
   let sizes = [];               // tamaño de cada página a escala 1 {w, h}
   let pages = [];               // {div, canvas, text, scale, task, busy}
   let zoom = 1, avail = 300;     // avail: ancho útil de la pantalla
@@ -275,7 +275,7 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
   scroller.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); }); }, { passive: true });
 
   // Girar el móvil / cambiar el tamaño de la ventana: volver a ajustar
-  const ro = new ResizeObserver(() => {
+  ro = new ResizeObserver(() => {
     const w = scroller.clientWidth;
     if (!w || Math.abs(w - lastWidth) < 2) return;
     const a = lastWidth ? anchorAt(0, 0) : null;

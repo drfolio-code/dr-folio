@@ -47,7 +47,8 @@ t('buscar, ordenar y agrupar', () => {
   assert.deepEqual(distinct(docs, 'folder'), ['Pediatría', 'Urgencias › Infecciosas']);
   assert.equal(docLine({ title: 'Guía', year: 2024, url: 'https://a.es' }), 'Guía (2024) — https://a.es');
   assert.equal(canKeepOffline(docs[2]), true);
-  assert.equal(canKeepOffline({ url: 'https://drive.google.com/file/d/1/view' }), false);
+  assert.equal(canKeepOffline({ url: 'https://drive.google.com/file/d/1/view' }), true);
+  assert.equal(canKeepOffline({}), false);
   assert.equal(canKeepOffline({ fileId: 'f1' }), true);
 });
 console.log(`${n} pruebas OK`);

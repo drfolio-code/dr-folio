@@ -30,7 +30,7 @@ export const MODULES = [
   // Fase 3: protocolos de tu hospital o centro (PDF o enlace)
   { id: 'protocols', group: 'consult', name: 'Protocolos', icon: 'file-text', sub: 'De tu centro', desc: 'Protocolos por lugar y carpeta: PDF o enlace', route: '#/protocolos', status: 'active', tab: true },
   // Fase 5: guías, libros y artículos (enlaces a Drive o PDF en el móvil)
-  { id: 'library', group: 'consult', name: 'Biblioteca', icon: 'library-big', sub: 'Guías y artículos', desc: 'Guías, libros y artículos: Drive o PDF sin conexión', route: '#/biblioteca', status: 'soon', tab: true },
+  { id: 'library', group: 'consult', name: 'Biblioteca', icon: 'library-big', sub: 'Guías y artículos', desc: 'Guías, libros y artículos: Drive o PDF sin conexión', route: '#/biblioteca', status: 'active', tab: true },
   // v1.63.0: recordatorios de pacientes (sin datos identificables) — patients.js + patui.js
   { id: 'patients', group: 'follow', name: 'Pacientes', short: 'Pacientes', icon: 'user-round-search', sub: 'A revisar', desc: 'Pacientes a revisar: pendientes, resultados y evolución', route: '#/pacientes', status: 'active', count: 'patients', tab: true },
   // v1.60.0: fármacos y material del maletín o la mochila, caducidades y reposición (kits.js + kitui.js)

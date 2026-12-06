@@ -106,9 +106,9 @@ export function distinct(docs, field) {
 export function docLine(d) {
   return `${d.title || 'Sin título'}${d.year ? ` (${d.year})` : ''}${d.url ? ` — ${d.url}` : ''}`;
 }
-/** ¿Se puede guardar en el móvil? (PDF subido o enlace que parece de descarga directa) */
+/** ¿Se puede guardar en el móvil? (PDF subido, o enlace: la persona elige el PDF descargado) */
 export const directPdf = (url) => /\.pdf($|[?#])/i.test(url || '');
-export const canKeepOffline = (d) => !!(d.fileId || directPdf(d.url));
+export const canKeepOffline = (d) => !!(d.fileId || d.url);
 
 // ---------- Hojas para el paciente (Info paciente, v1.80.0) ----------
 //   patientInfo/{id} { title, html (formato, se sanea al guardar y al restaurar), body (texto plano: buscar, copiar, campos),

@@ -31,6 +31,7 @@ import { bump, forget, topUsed } from './usage.js';
 import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
 import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientCounts, openPatientList, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds, checkUnlockRequests } from './patui.js';
 import { initPhones, openPhones, phonesChanged, clearPhones, phoneSearch, phoneCard, createContact, phonesLoaded } from './phoneui.js';
+import * as offline from './offline.js';
 import { initDocs, mountDocs, docsChanged, clearDocs, docSearch, docCard, editDoc, docsLoaded, docFileIds } from './docui.js';
 import { initPatInfo, patInfoShown, patInfoHidden, clearPatInfo, patInfoChanged, setPatInfoTab, flushPatInfo, piEditing, piReading, piFileIds, patInfoSearch, patInfoCard, createSheet, createConsent, patInfoLoaded, currentSheet } from './patinfoui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitAlerts, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
@@ -205,7 +206,7 @@ function newDrugHere() {
 }
 /** Sección de una vista: 'home' | 'search' | id del árbol ('notes' | 'snippets' | 'drugs') — coincide con el id del módulo */
 /** v1.79.0: secciones de documentos (lista con PDF o enlace): tipo de vista = id del módulo → ruta */
-const DOC_SEC = { protocols: '#/protocolos' };
+const DOC_SEC = { protocols: '#/protocolos', library: '#/biblioteca' };
 /** v1.80.0: Info paciente (#/info, #/info/ID: hoja abierta encima) */
 const PI_HASH = '#/info';
 const sectionOf = (type = S.view.type) => (DOC_SEC[type] || type === 'patinfo' ? type : type === 'search' ? 'search' : type === 'chat' ? 'chat' : type === 'scales' ? 'scales' : type === 'kits' ? 'kits' : type === 'patients' ? 'patients' : treeOf(type)?.id || 'home');
@@ -242,8 +243,12 @@ initPhones({ copy: (text, btn) => copyOut(text, btn) });
 // v1.79.0: Protocolos (y, más adelante, Consentimientos y Biblioteca)
 initDocs({
   openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }), copy: (text, btn) => copyOut(text, btn),
-  dropFiles: (ids) => dropUnusedFiles(ids)
+  dropFiles: (ids) => dropUnusedFiles(ids),
+  // v1.81.0: Biblioteca → «Guardar en este móvil» (PDF solo en el dispositivo, IndexedDB)
+  offline: { has: offline.has, can: offline.can, keep: offline.keep, drop: offline.drop, open: offline.open,
+    manage: () => offline.manage((m) => store.library.get(m.id)?.title || m.title) }
 });
+offline.initOffline({ changed: () => docsChanged('library'), publicMode: () => getMode() === 'public' });
 // v1.80.0: Info paciente (hojas con el mismo editor que los prerredactados, y consentimientos)
 initPatInfo({
   open: (id) => openPatInfo(id), close: () => closePatInfo(), copy: (text, btn) => copyOut(text, btn),
@@ -511,6 +516,7 @@ function onData(name, changed) {
   if (name === 'kits' || name === 'kitItems') { kitsChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'patientInfo') { patInfoChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'consents' || name === 'places') { docsChanged('consents'); if (S.view.type === 'search') renderFindSoon(); }
+  if (name === 'library') { docsChanged('library'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'protocols' || name === 'places') { docsChanged('protocols'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'contacts' || name === 'places') { phonesChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'settings') checkUnlockRequests(); // v1.68.0: «Aprobar desde el móvil»
@@ -864,6 +870,7 @@ function parseHash(hash) {
   else if (parts[0] === 'escalas') view = { type: 'scales', id: parts[1] || null };
   else if (parts[0] === 'info') view = { type: 'patinfo', id: parts[1] || null };
   else if (parts[0] === 'protocolos') view = { type: 'protocols', id: null };
+  else if (parts[0] === 'biblioteca') view = { type: 'library', id: null };
   else if (parts[0] === 'maletin') view = { type: 'kits', id: parts[1] || null };
   else if (parts[0] === 'pacientes') view = { type: 'patients', id: parts[1] || null };
   else if (['snippets', 'sall', 'sfav', 'sused', 'srecent'].includes(parts[0])) {
@@ -1000,6 +1007,7 @@ function renderSection() {
   if (sec === 'kits') kitsShown(S.view.id); else clearKits();
   if (sec === 'patients') patientsShown(S.view.id); else clearPatients();
   if (sec === 'protocols') mountDocs($('#protocols'), 'protocols');
+  if (sec === 'library') mountDocs($('#library'), 'library');
   if (sec === 'patinfo') patInfoShown(S.view.id); else patInfoHidden();
   renderNav();
   updateWakeLock();
@@ -1392,6 +1400,7 @@ function createMenu(anchor) {
     { icon: 'file-heart', label: 'Hoja para el paciente', onClick: () => createSheet() },
     { icon: 'signature', label: 'Consentimiento', onClick: () => openPatInfo(null, { tab: 'consents' }).then(() => createConsent()) },
     { icon: 'file-text', label: 'Protocolo', onClick: () => editDoc('protocols', null) },
+    { icon: 'library-big', label: 'Documento de la Biblioteca', onClick: () => editDoc('library', null) },
     { icon: 'phone', label: 'Teléfono', onClick: () => createContact() },
     '-',
     ...(sec === 'notes' ? [folderItem(TREES.notes, nf)] : sec === 'snippets' ? [folderItem(TREES.snippets, sf)] : sec === 'drugs' ? [folderItem(TREES.drugs, df)]
@@ -1465,6 +1474,13 @@ const SEARCH_SOURCES = [
     loaded: () => docsLoaded('protocols'),
     run: (words) => docSearch('protocols', words),
     card: (d) => docCard('protocols', d)
+  },
+  {
+    // Biblioteca (v1.81.0): título, tipo, sociedad, especialidad, etiquetas, año, nota y dominio
+    id: 'library', name: 'Biblioteca', icon: 'library-big', all: 'Ver todos', none: 'Ningún documento coincide.',
+    loaded: () => docsLoaded('library'),
+    run: (words) => docSearch('library', words),
+    card: (d) => docCard('library', d)
   },
   {
     // Info paciente (v1.80.0): hojas (título, carpeta, etiquetas y texto) y consentimientos
@@ -3439,6 +3455,7 @@ function clearTransient() {
   clearPatients();
   clearPhones();
   clearDocs('protocols');
+  clearDocs('library');
   clearPatInfo();
   lockPatientIds(); // identificación de pacientes (solo en el dispositivo): se vuelve a pedir el PIN
 }
@@ -3574,6 +3591,7 @@ async function doLogout(reason) {
   revokeAll();
   clearDrugBodies();
   await clearBodies(); // copia local del contenido de las notas
+  await offline.clearOffline(); // PDF de la Biblioteca guardados en el dispositivo
   lockPatientIds(); // la identificación de pacientes (cifrada) se queda en el dispositivo, bloqueada
   await logout();
   if (reason) sessionStorage.setItem('drfolio.logoutReason', reason);
