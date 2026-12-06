@@ -28,7 +28,7 @@ export const MODULES = [
   // v1.59.0: escalas de AP y urgencias con resultado en directo y Copiar (scales.js + scaleui.js)
   { id: 'scales', group: 'consult', name: 'Escalas', icon: 'gauge', sub: 'Y calculadoras', desc: 'Glasgow, CURB-65, Wells, CHA₂DS₂-VA… con su interpretación', route: '#/escalas', status: 'active', count: 'scales', tab: true },
   // Fase 3: protocolos de tu hospital o centro (PDF o enlace)
-  { id: 'protocols', group: 'consult', name: 'Protocolos', icon: 'file-text', sub: 'De tu centro', desc: 'Protocolos por lugar y carpeta: PDF o enlace', route: '#/protocolos', status: 'soon', tab: true },
+  { id: 'protocols', group: 'consult', name: 'Protocolos', icon: 'file-text', sub: 'De tu centro', desc: 'Protocolos por lugar y carpeta: PDF o enlace', route: '#/protocolos', status: 'active', tab: true },
   // Fase 5: guías, libros y artículos (enlaces a Drive o PDF en el móvil)
   { id: 'library', group: 'consult', name: 'Biblioteca', icon: 'library-big', sub: 'Guías y artículos', desc: 'Guías, libros y artículos: Drive o PDF sin conexión', route: '#/biblioteca', status: 'soon', tab: true },
   // v1.63.0: recordatorios de pacientes (sin datos identificables) — patients.js + patui.js

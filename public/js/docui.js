@@ -1,0 +1,325 @@
+// Interfaz común de documentos con PDF o enlace (v1.79.0): Protocolos (sección propia), Consentimientos (pestaña de
+// Info paciente) y Biblioteca. Lógica en docs.js; lugares en phones.js / phoneui.js (los mismos que Teléfonos).
+import { store, put, remove, newId } from './store.js';
+import { el, debounce, norm, formatBytes } from './util.js';
+import { toast, modal, confirm, menu, undoToast } from './ui.js';
+import { icon } from './icons.js';
+import { saveFile } from './files.js';
+import { GENERAL, sortPlaces, placeKind } from './phones.js';
+import { editPlace, managePlaces } from './phoneui.js';
+import {
+  DOC_TYPES, LIB_KINDS, libKind, cleanDoc, isOld, yearsOld, isStarred, docMatches, sortDocs, subGroups,
+  tagCounts, hasTag, distinct, docLine, cleanFolder
+} from './docs.js';
+import { domainOf } from './drugres.js';
+
+const MAX_PDF = 10 * 1024 * 1024;
+let ctx = { openFile: () => {}, copy: async () => {}, offline: null };
+export function initDocs(c) { ctx = { ...ctx, ...c }; }
+
+const all = (type) => [...store[DOC_TYPES[type].col].values()];
+export const docsLoaded = (type) => !!store.loaded[DOC_TYPES[type].col] && (!DOC_TYPES[type].byPlace || !!store.loaded.places);
+const placeName = (id) => store.places.get(id)?.name || GENERAL.name;
+/** Ids de los PDF que usan estos documentos (para «Limpiar archivos») */
+export const docFileIds = () => Object.values(DOC_TYPES).flatMap((T) => [...store[T.col].values()].map((d) => d.fileId).filter(Boolean));
+
+// Estado por tipo (solo en memoria; «Volver al inicio» lo borra)
+const V = {};
+const st = (type) => (V[type] ||= { q: '', place: 'all', kind: 'all', spec: '', tags: [], box: null, opts: {} });
+export function clearDocs(type) {
+  const x = st(type); x.q = ''; x.place = 'all'; x.kind = 'all'; x.spec = ''; x.tags = [];
+  const i = x.box?.querySelector('.dk-search'); if (i) i.value = '';
+}
+export function docsChanged(type) { const x = st(type); if (x.box?.isConnected) draw(type); }
+
+/**
+ * Pinta la lista dentro de `box` (una vez; después basta con docsChanged).
+ * opts: { head: true (cabecera con título y botones) | false, title }
+ */
+export function mountDocs(box, type, opts = {}) {
+  const T = DOC_TYPES[type];
+  const x = st(type);
+  x.opts = opts;
+  if (x.box !== box || !box.querySelector('.dk-list')) {
+    x.box = box;
+    const search = el('input', { type: 'search', class: 'dk-search', placeholder: `Buscar ${T.name.toLowerCase()}`, 'aria-label': `Buscar en ${T.name}`, autocomplete: 'off', enterkeyhint: 'search', value: x.q,
+      oninput: debounce((e) => { x.q = e.target.value; draw(type); }, 120) });
+    const actions = el('div', { class: 'kt-actions' },
+      el('button', { class: 'btn sm primary', type: 'button', 'aria-label': `Nuevo ${T.one}`, title: `Nuevo ${T.one}`, onclick: () => editDoc(type, null) }, icon('plus'), el('span', { class: 'dk-btn-t' }, ` ${T.One}`)),
+      el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Más opciones de ${T.name}`, onclick: (e) => sectionMenu(type, e.currentTarget) }, icon('ellipsis')));
+    box.replaceChildren(
+      opts.head === false ? el('div', { class: 'dk-toolbar' }, search, actions)
+        : el('div', { class: 'home-head kt-head dk-head' }, el('h2', {}, icon(T.icon), el('span', {}, opts.title || T.name)), el('span', { class: 'spacer' }), actions),
+      el('div', { class: 'kt-scroll dk-scroll' }, el('div', { class: 'kt-inner dk-inner' },
+        opts.head === false ? null : search,
+        el('div', { class: 'dk-filters' }),
+        el('div', { class: 'dk-list' }))));
+  }
+  draw(type);
+}
+
+function sectionMenu(type, anchor) {
+  const T = DOC_TYPES[type];
+  menu(anchor, [
+    { icon: 'plus', label: `Nuevo ${T.one}`, onClick: () => editDoc(type, null) },
+    T.byPlace ? { icon: 'map-pin', label: 'Lugares…', onClick: () => managePlaces() } : null,
+    T.offline && ctx.offline ? { icon: 'hard-drive', label: 'Guardados en este móvil…', onClick: () => ctx.offline.manage() } : null,
+    { icon: 'copy', label: 'Copiar la lista (títulos y enlaces)', onClick: () => ctx.copy(sortDocs(all(type), type).map(docLine).join('\n')) }
+  ]);
+}
+
+// ---------- Filtros ----------
+function chip(label, on, onClick, extra = {}) {
+  return el('button', { type: 'button', class: `chip dk-chip ${on ? 'on' : ''}`, 'aria-pressed': String(!!on), onclick: onClick, ...extra }, label);
+}
+function drawFilters(type, docs) {
+  const T = DOC_TYPES[type];
+  const x = st(type);
+  const box = x.box.querySelector('.dk-filters');
+  const rows = [];
+  if (T.byPlace) {
+    const used = new Set(docs.map((d) => (store.places.has(d.placeId) ? d.placeId : '')));
+    const places = sortPlaces([...store.places.values()].filter((p) => !p.archived || used.has(p.id))).filter((p) => used.has(p.id) || p.current);
+    if (places.length || used.has('')) {
+      const opts = [{ id: 'all', name: 'Todos' }, ...places.map((p) => ({ id: p.id, name: p.name, cur: p.current })), ...(used.has('') && places.length ? [{ id: '', name: GENERAL.name }] : [])];
+      if (opts.length > 2) rows.push(el('div', { class: 'dk-chips', role: 'group', 'aria-label': 'Lugar' }, ...opts.map((o) => chip(o.cur ? [icon('map-pin'), ` ${o.name}`] : o.name, x.place === o.id, () => { x.place = o.id; draw(type); }))));
+    }
+  } else {
+    const n = (k) => docs.filter((d) => d.kind === k).length;
+    rows.push(el('div', { class: 'dk-chips', role: 'group', 'aria-label': 'Tipo' }, chip('Todos', x.kind === 'all', () => { x.kind = 'all'; draw(type); }),
+      ...LIB_KINDS.filter((k) => n(k.id)).map((k) => chip([icon(k.icon), ` ${k.many} `, el('small', {}, String(n(k.id)))], x.kind === k.id, () => { x.kind = x.kind === k.id ? 'all' : k.id; draw(type); }))));
+  }
+  if (T.sub === 'specialty') {
+    const specs = distinct(docs, 'specialty');
+    if (specs.length > 1) {
+      const sel = el('select', { class: 'dk-spec', 'aria-label': 'Especialidad', onchange: (e) => { x.spec = e.target.value; draw(type); } },
+        el('option', { value: '' }, 'Todas las especialidades'), ...specs.map((v) => el('option', { value: v, selected: norm(v) === norm(x.spec) }, v)));
+      rows.push(el('div', { class: 'dk-chips' }, sel));
+    }
+  }
+  const tags = tagCounts(docs);
+  if (tags.length) rows.push(el('div', { class: 'dk-chips dk-tags', role: 'group', 'aria-label': 'Etiquetas' }, icon('tag'),
+    ...tags.map((t) => chip([t.name, ' ', el('small', {}, String(t.n))], x.tags.some((y) => norm(y) === norm(t.name)), () => {
+      x.tags = x.tags.some((y) => norm(y) === norm(t.name)) ? x.tags.filter((y) => norm(y) !== norm(t.name)) : [...x.tags, t.name]; draw(type);
+    }))));
+  box.replaceChildren(...rows);
+}
+
+// ---------- Lista ----------
+function draw(type) {
+  const T = DOC_TYPES[type];
+  const x = st(type);
+  if (!x.box) return;
+  const list = x.box.querySelector('.dk-list');
+  if (!docsLoaded(type)) { list.replaceChildren(el('div', { class: 'list-empty' }, 'Cargando…')); return; }
+  const docs = all(type);
+  drawFilters(type, docs);
+  if (!docs.length) { list.replaceChildren(emptyState(type)); return; }
+  const words = norm(x.q.trim()).split(/\s+/).filter(Boolean);
+  let shown = docs.filter((d) => (!words.length || docMatches(d, words, T.byPlace ? placeName(d.placeId) : ''))
+    && (!T.byPlace || x.place === 'all' || (store.places.has(d.placeId) ? d.placeId : '') === x.place)
+    && (T.byPlace || x.kind === 'all' || d.kind === x.kind)
+    && (!x.spec || norm(d.specialty || '') === norm(x.spec))
+    && x.tags.every((t) => hasTag(d, t)));
+  if (!shown.length) { list.replaceChildren(el('div', { class: 'list-empty' }, `Ningún ${T.one} coincide.`)); return; }
+  const out = [];
+  const starred = shown.filter((d) => isStarred(d, type));
+  if (starred.length && !words.length) out.push(group(type, icon(T.star === 'favorite' ? 'star' : 'pin'), T.star === 'favorite' ? 'Favoritos' : 'Fijados', [{ key: '', items: sortDocs(starred, type) }], { flat: true }));
+  if (T.byPlace) {
+    const bucket = new Map();
+    for (const d of shown) { const k = store.places.has(d.placeId) ? d.placeId : ''; if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(d); }
+    const places = sortPlaces([...store.places.values()]);
+    const order = [...places.filter((p) => p.current && !p.archived), GENERAL, ...places.filter((p) => !p.current && !p.archived), ...places.filter((p) => p.archived)];
+    for (const p of order) {
+      const items = bucket.get(p.id);
+      if (!items?.length) continue;
+      out.push(group(type, icon(p.general ? 'folder' : placeKind(p.kind).icon), p.name, subGroups(items, type), { current: p.current, archived: p.archived }));
+    }
+  } else {
+    for (const k of LIB_KINDS) {
+      const items = shown.filter((d) => d.kind === k.id);
+      if (items.length) out.push(group(type, icon(k.icon), k.many, subGroups(items, type)));
+    }
+  }
+  list.replaceChildren(...out);
+}
+function group(type, ico, title, subs, { current = false, archived = false, flat = false } = {}) {
+  const multi = !flat && (subs.length > 1 || (subs[0] && subs[0].key));
+  return el('section', { class: `dk-group ${archived ? 'arch' : ''}` },
+    el('h3', { class: 'dk-gh' }, ico, el('span', {}, title), current ? el('span', { class: 'ph-cur' }, 'Actual') : null, archived ? el('span', { class: 'muted small' }, '· archivado') : null),
+    ...subs.flatMap((sg) => [multi ? el('div', { class: 'dk-sub' }, icon(DOC_TYPES[type].sub === 'folder' ? 'folder' : 'tag'), ` ${sg.label || 'Sin clasificar'}`) : null, ...sg.items.map((d) => docRow(type, d))]));
+}
+function emptyState(type) {
+  const T = DOC_TYPES[type];
+  const txt = {
+    protocols: ['Guarda los protocolos de cada sitio: un PDF pequeño (hasta 10 MB) o el enlace (Drive, intranet…).', 'Agrúpalos por lugar (los mismos que en Teléfonos) y por carpeta, como «Urgencias › Cardio».'],
+    consents: ['Guarda los consentimientos informados: PDF o enlace, por lugar y especialidad.', 'Sin datos de pacientes: solo el documento en blanco.'],
+    library: ['Guías, libros, artículos y webs: pega el enlace (Drive incluido) o sube un PDF.', 'Los PDF se pueden guardar en este móvil para leerlos sin conexión.']
+  }[type];
+  return el('div', { class: 'kt-empty' }, el('p', { class: 'big' }, icon(T.icon)), ...txt.map((t, i) => el('p', { class: i ? 'muted small' : '' }, t)),
+    el('button', { class: 'btn primary', type: 'button', onclick: () => editDoc(type, null) }, icon('plus'), ` Añadir ${T.one}`));
+}
+
+/** Fila de un documento (también la usa Buscar) */
+export function docRow(type, d, { showWhere = false } = {}) {
+  const T = DOC_TYPES[type];
+  const old = isOld(d);
+  const off = T.offline && ctx.offline?.has(d.id);
+  const where = showWhere ? (T.byPlace ? placeName(d.placeId) : libKind(d.kind).name) : '';
+  const meta = [where, showWhere ? (d.folder || d.specialty) : '', type === 'library' ? d.society : '', d.year || '', d.fileId ? `PDF${d.fileSize ? ` · ${formatBytes(d.fileSize)}` : ''}` : '', d.url ? domainOf(d.url) : ''].filter(Boolean).join(' · ');
+  return el('div', { class: `dk-row ${old ? 'old' : ''}`, 'data-id': d.id },
+    el('button', { class: 'dk-open', type: 'button', onclick: () => openDoc(type, d), title: d.fileId || off ? 'Abrir PDF' : d.url ? 'Abrir enlace' : 'Ver' },
+      el('span', { class: `dk-ico ${d.fileId ? 'pdf' : 'lnk'}` }, icon(d.fileId ? 'file-text' : d.url ? 'link' : 'file')),
+      el('span', { class: 'dk-main' },
+        el('span', { class: 'dk-title' }, isStarred(d, type) ? icon(T.star === 'favorite' ? 'star' : 'pin', 'dk-star') : null, el('span', {}, d.title || 'Sin título')),
+        meta ? el('span', { class: 'dk-meta' }, meta, off ? el('span', { class: 'dk-off' }, ' · ', icon('hard-drive'), ' en este móvil') : null) : null,
+        old ? el('span', { class: 'dk-old' }, icon('triangle-alert'), ` Revisa si hay versión nueva (${yearsOld(d)} años)`) : null,
+        (d.tags || []).length ? el('span', { class: 'dk-tagline' }, ...d.tags.map((t) => el('span', { class: 'dk-tag' }, t))) : null)),
+    el('button', { class: 'icon-btn dk-more', type: 'button', 'aria-label': `Opciones de ${d.title}`, onclick: (e) => docMenu(type, d, e.currentTarget) }, icon('ellipsis')));
+}
+
+export async function openDoc(type, d) {
+  if (DOC_TYPES[type].offline && ctx.offline?.has(d.id)) { ctx.offline.open(d); return; }
+  if (d.fileId) { ctx.openFile(d.fileId, d.fileName || d.title); return; }
+  if (d.url) { window.open(d.url, '_blank', 'noopener'); return; }
+  editDoc(type, d.id);
+}
+function docMenu(type, d, anchor) {
+  const T = DOC_TYPES[type];
+  const star = isStarred(d, type);
+  const off = T.offline && ctx.offline;
+  menu(anchor, [
+    d.fileId ? { icon: 'file-text', label: 'Abrir PDF', onClick: () => ctx.openFile(d.fileId, d.fileName || d.title) } : null,
+    d.url ? { icon: 'external-link', label: 'Abrir enlace', onClick: () => window.open(d.url, '_blank', 'noopener') } : null,
+    d.url ? { icon: 'copy', label: 'Copiar enlace', onClick: () => ctx.copy(d.url) } : null,
+    ctx.share && (d.fileId || d.url) ? { icon: 'share-2', label: 'Compartir…', onClick: () => ctx.share(d) } : null,
+    ctx.print && d.fileId ? { icon: 'printer', label: 'Imprimir', onClick: () => ctx.print(d) } : null,
+    off && off.has(d.id) ? { icon: 'trash-2', label: 'Quitar de este móvil', onClick: () => off.drop(d.id) } : null,
+    off && !off.has(d.id) && off.can(d) ? { icon: 'hard-drive-download', label: 'Guardar en este móvil', onClick: () => off.keep(d) } : null,
+    { icon: T.star === 'favorite' ? (star ? 'star-off' : 'star') : (star ? 'pin-off' : 'pin'), label: T.star === 'favorite' ? (star ? 'Quitar de favoritos' : 'Favorito') : (star ? 'Desfijar' : 'Fijar arriba'),
+      onClick: () => put(T.col, d.id, { [T.star]: !star, updatedAt: Date.now() }) },
+    '-',
+    { icon: 'pencil', label: 'Editar…', onClick: () => editDoc(type, d.id) },
+    { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteDoc(type, d) }
+  ]);
+}
+async function deleteDoc(type, d) {
+  const T = DOC_TYPES[type];
+  if (!await confirm(`Eliminar ${T.one}`, `¿Eliminar «${d.title}»?${d.fileId ? ' Su PDF se borrará si nada más lo usa.' : ''}`, { okLabel: 'Eliminar', danger: true })) return;
+  const copy = { ...d }; delete copy.id;
+  remove(T.col, d.id);
+  ctx.offline?.drop?.(d.id, { quiet: true });
+  let undone = false;
+  undoToast(`«${d.title}» eliminado`, () => { undone = true; put(T.col, d.id, copy); }, 8000);
+  if (d.fileId) setTimeout(() => { if (!undone) ctx.dropFiles?.([d.fileId]); }, 9000);
+}
+
+// ---------- Editor ----------
+export async function editDoc(type, id, preset = {}) {
+  const T = DOC_TYPES[type];
+  const old = id ? store[T.col].get(id) : null;
+  const cur = [...store.places.values()].find((p) => p.current && !p.archived);
+  const d = cleanDoc(old || { placeId: cur?.id || '', kind: 'guia', ...preset }, type);
+  const docs = all(type);
+  const row = (label, input, hint) => el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, label), input, hint ? el('small', { class: 'muted' }, hint) : null);
+  const dl = (idn, vals) => el('datalist', { id: idn }, ...vals.map((v) => el('option', { value: v })));
+  const title = el('input', { type: 'text', value: d.title, maxlength: 200, placeholder: type === 'library' ? 'p. ej. Guía ESC de fibrilación auricular' : type === 'consents' ? 'p. ej. Sedación para procedimientos' : 'p. ej. Dolor torácico en urgencias', 'aria-label': 'Título' });
+  const fields = [row('Título', title)];
+  let placeSel = null, folder = null, spec = null, kind = null, society = null;
+  if (T.byPlace) {
+    placeSel = el('select', { 'aria-label': 'Lugar' });
+    const fill = (sel) => {
+      placeSel.replaceChildren(el('option', { value: '' }, GENERAL.name),
+        ...sortPlaces([...store.places.values()]).map((p) => el('option', { value: p.id }, `${p.name}${p.archived ? ' (archivado)' : ''}`)),
+        el('option', { value: '__new' }, '＋ Nuevo lugar…'));
+      placeSel.value = sel;
+    };
+    fill(store.places.has(d.placeId) ? d.placeId : '');
+    placeSel.addEventListener('change', async () => { if (placeSel.value === '__new') fill(await editPlace(null) || ''); });
+    fields.push(row('Lugar', placeSel));
+  }
+  if (type === 'library') {
+    kind = el('select', { 'aria-label': 'Tipo' }, ...LIB_KINDS.map((k) => el('option', { value: k.id, selected: k.id === d.kind }, k.name)));
+    society = el('input', { type: 'text', value: d.society, maxlength: 100, list: 'dk-soc', placeholder: 'p. ej. ESC, semFYC, NICE (opcional)', 'aria-label': 'Sociedad o autor' });
+    fields.push(row('Tipo', kind), row('Sociedad o autor', society), dl('dk-soc', distinct(docs, 'society')));
+  }
+  if (T.sub === 'folder') {
+    folder = el('input', { type: 'text', value: d.folder, maxlength: 300, list: 'dk-fold', placeholder: 'p. ej. Urgencias › Cardio (opcional)', 'aria-label': 'Carpeta' });
+    fields.push(row('Carpeta', folder, 'Subcarpetas con «›» o «>».'), dl('dk-fold', distinct(docs, 'folder')));
+  } else {
+    spec = el('input', { type: 'text', value: d.specialty, maxlength: 60, list: 'dk-spec', placeholder: 'p. ej. Cardiología (opcional)', 'aria-label': 'Especialidad' });
+    fields.push(row('Especialidad', spec), dl('dk-spec', distinct(docs, 'specialty')));
+  }
+  const year = el('input', { type: 'text', inputmode: 'numeric', value: d.year || '', maxlength: 4, placeholder: `p. ej. ${new Date().getFullYear()}`, 'aria-label': 'Año' });
+  const yearHint = el('small', { class: 'dk-old-hint' });
+  const checkYear = () => { const y = Number(year.value); const n = y > 1949 ? new Date().getFullYear() - y : 0; yearHint.textContent = n > 4 ? `Tiene ${n} años: saldrá el aviso «Revisa si hay versión nueva».` : ''; };
+  year.addEventListener('input', checkYear); checkYear();
+  fields.push(el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Año (o versión)'), year, yearHint));
+  const tags = el('input', { type: 'text', value: d.tags.join(', '), maxlength: 400, placeholder: 'p. ej. pediatría, sepsis (separadas por comas)', 'aria-label': 'Etiquetas' });
+  const used = tagCounts(docs).map((t) => t.name);
+  const tagChips = used.length ? el('div', { class: 'dk-chips' }, ...used.slice(0, 30).map((t) => el('button', { type: 'button', class: 'chip dk-chip', onclick: () => {
+    const cur2 = tags.value.split(',').map((v) => v.trim()).filter(Boolean);
+    if (!cur2.some((v) => norm(v) === norm(t))) tags.value = [...cur2, t].join(', ');
+  } }, `＋ ${t}`))) : null;
+  fields.push(el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Etiquetas'), tags, tagChips));
+  // Enlace y PDF
+  const url = el('input', { type: 'url', inputmode: 'url', value: d.url, maxlength: 1000, placeholder: 'https://… (Drive, intranet, web)', 'aria-label': 'Enlace' });
+  let file = d.fileId ? { id: d.fileId, name: d.fileName, size: d.fileSize } : null;
+  let blob = null;
+  const fileBox = el('div', { class: 'dk-file' });
+  const picker = el('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true, onchange: (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    if (f.type && f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { toast('Solo PDF', 'error'); return; }
+    if (f.size > MAX_PDF) { toast(`El PDF ocupa ${formatBytes(f.size)}: el máximo es 10 MB. Mejor pon el enlace.`, 'error', 5000); return; }
+    blob = f; file = { id: '', name: f.name, size: f.size }; drawFile();
+    if (!title.value.trim()) title.value = f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+  } });
+  const drawFile = () => fileBox.replaceChildren(file
+    ? el('div', { class: 'dk-file-on' }, icon('file-text'), el('span', {}, `${file.name || 'PDF'}${file.size ? ` · ${formatBytes(file.size)}` : ''}`),
+      el('button', { class: 'btn sm', type: 'button', onclick: () => { file = null; blob = null; drawFile(); } }, icon('x'), ' Quitar'))
+    : el('button', { class: 'btn sm', type: 'button', onclick: () => picker.click() }, icon('paperclip'), ' Adjuntar PDF (máx. 10 MB)'), picker);
+  drawFile();
+  fields.push(row('Enlace', url, 'Para Drive: «Compartir» → «Copiar enlace» y pégalo aquí.'), el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'PDF en la app'), fileBox));
+  const note = el('textarea', { rows: 2, maxlength: 1000, placeholder: 'p. ej. versión del servicio, quién lo actualiza (opcional)', 'aria-label': 'Nota' }, d.note);
+  const star = el('input', { type: 'checkbox', checked: isStarred(d, type) });
+  fields.push(row('Nota', note), el('label', { class: 'check' }, star, el('span', {}, T.star === 'favorite' ? 'Favorito (sale arriba)' : 'Fijado (sale arriba)')));
+  const res = await modal({
+    title: old ? `Editar ${T.one}` : `Nuevo ${T.one}`, cls: 'dsheet dk-edit', body: fields,
+    actions: [
+      ...(old ? [{ label: 'Eliminar', danger: true, value: 'del' }] : []),
+      { label: 'Cancelar' },
+      { label: 'Guardar', primary: true, value: 'ok', onClick: () => {
+        if (!title.value.trim()) { toast('Escribe un título', 'error'); title.focus(); return false; }
+        if (url.value.trim() && !cleanDoc({ url: url.value }, type).url) { toast('El enlace debe empezar por https:// o http://', 'error'); url.focus(); return false; }
+        return true;
+      } }
+    ]
+  });
+  if (res === 'del') { deleteDoc(type, old); return null; }
+  if (res !== 'ok') return null;
+  const nid = old?.id || newId(T.col);
+  let fileId = file?.id || '';
+  if (blob) {
+    try { fileId = await saveFile(blob, { docId: nid, name: file.name, kind: 'file' }); } catch (e) { toast(e.message || String(e), 'error'); return null; }
+  }
+  const now = Date.now();
+  const data = cleanDoc({
+    title: title.value, placeId: placeSel ? (placeSel.value === '__new' ? '' : placeSel.value) : undefined, folder: folder ? cleanFolder(folder.value) : undefined,
+    specialty: spec?.value, kind: kind?.value, society: society?.value, year: year.value, tags: tags.value, url: url.value,
+    fileId, fileName: file?.name || '', fileSize: file?.size || 0, note: note.value, [T.star]: star.checked
+  }, type);
+  put(T.col, nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now }) });
+  if (old?.fileId && old.fileId !== fileId) setTimeout(() => ctx.dropFiles?.([old.fileId]), 1500);
+  if (old && T.offline && ctx.offline?.has(nid) && old.fileId !== fileId) ctx.offline.drop(nid, { quiet: true });
+  toast(old ? 'Guardado' : `${T.One} añadido`, 'ok');
+  return nid;
+}
+
+// ---------- Buscar ----------
+export function docSearch(type, words) {
+  if (!docsLoaded(type)) return [];
+  const T = DOC_TYPES[type];
+  return sortDocs(all(type).filter((d) => docMatches(d, words, T.byPlace ? placeName(d.placeId) : '')), type);
+}
+export const docCard = (type, d) => el('div', { class: 'note-card dk-card' }, docRow(type, d, { showWhere: true }));
