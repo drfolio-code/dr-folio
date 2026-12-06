@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.89.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.90.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3911,3 +3911,14 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .ph-pwrap { display: flex; align-items: center; gap: 4px; }
 .ph-pwrap .ph-pbtn { flex: 1; min-width: 0; }
 .ph-pmenu { flex: none; width: 40px; height: 40px; color: var(--muted); }
+/* v1.90.0 · Teléfonos: estrella de favorito en cada fila y en el editor */
+.ph-row { position: relative; padding-right: 46px; }
+.ph-star { position: absolute; top: 4px; right: 4px; width: 38px; height: 38px; color: var(--muted); }
+.ph-star .i { font-size: 21px; }
+.ph-star.on, .ph-star.on:hover { color: #eab308; }
+.ph-star.on .i { fill: currentColor; }
+.ph-star:hover { color: #eab308; background: color-mix(in srgb, #eab308 12%, transparent); }
+.ph-fav-tg { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; border: 1.5px solid var(--border); border-radius: 999px; padding: 8px 16px 8px 12px; background: transparent; color: var(--text); font-weight: 600; }
+.ph-fav-tg .i { font-size: 22px; color: var(--muted); }
+.ph-fav-tg.on { border-color: #eab308; background: color-mix(in srgb, #eab308 12%, transparent); }
+.ph-fav-tg.on .i { color: #eab308; fill: currentColor; }

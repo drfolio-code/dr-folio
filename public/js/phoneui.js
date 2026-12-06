@@ -66,7 +66,7 @@ function phonesMenu(anchor) {
  * v1.86.0: borrar todos los teléfonos (pid = null) o los de un lugar. Con «Deshacer».
  * Al borrarlos todos se quitan también los lugares que no usan Protocolos ni Consentimientos.
  */
-async function wipeContacts(pid) {
+async function wipeContacts(pid, { ask = true } = {}) {
   const list = allContacts().filter((c) => pid === null || inPlace(c, pid));
   const pname = pid === null ? '' : pid === '' ? GENERAL.name : store.places.get(pid)?.name || '';
   if (!list.length) { toast('No hay teléfonos que borrar'); return; }
@@ -75,7 +75,7 @@ async function wipeContacts(pid) {
   const msg = pid === null
     ? `Se borrarán los ${list.length} teléfonos${places.length ? ` y ${places.length} lugar(es) que no usan Protocolos ni Consentimientos` : ''}. Podrás deshacerlo unos segundos.`
     : `Se borrarán los ${list.length} teléfonos de «${pname}» (el lugar se queda, vacío). Podrás deshacerlo unos segundos.`;
-  if (!await confirm(pid === null ? 'Borrar todos los teléfonos' : `Vaciar «${pname}»`, msg, { okLabel: 'Borrar', danger: true })) return;
+  if (ask && !await confirm(pid === null ? 'Borrar todos los teléfonos' : `Vaciar «${pname}»`, msg, { okLabel: 'Borrar', danger: true })) return;
   const keep = (x) => { const copy = { ...x }; delete copy.id; return [x.id, copy]; };
   const gone = list.map(keep);
   const goneP = places.map(keep);
@@ -273,10 +273,18 @@ export function contactRow(c, { showPlace = false, hideArea = false } = {}) {
   return el('div', { class: 'ph-row' },
     el('div', { class: 'ph-who' },
       el('button', { class: 'ph-name', type: 'button', title: 'Editar', onclick: () => editContact(c.id) },
-        c.fav ? icon('star', 'ph-fav') : null, el('span', {}, c.name || 'Sin nombre')),
+        el('span', {}, c.name || 'Sin nombre')),
       sub ? el('span', { class: 'ph-sub' }, sub) : null,
       c.note ? el('span', { class: 'ph-note' }, c.note) : null),
-    el('div', { class: 'ph-nums' }, ...(c.phones || []).map((p) => numRow(c, p, pn))));
+    el('div', { class: 'ph-nums' }, ...(c.phones || []).map((p) => numRow(c, p, pn))),
+    starBtn(c));
+}
+/** v1.90.0: estrella para marcar/quitar de favoritos con un toque (rellena = favorito) */
+function starBtn(c) {
+  const on = !!c.fav;
+  return el('button', { class: `icon-btn ph-star ${on ? 'on' : ''}`, type: 'button', 'aria-pressed': String(on),
+    title: on ? 'Quitar de favoritos' : 'Añadir a favoritos', 'aria-label': `${on ? 'Quitar de' : 'Añadir a'} favoritos: ${c.name}`,
+    onclick: (e) => { e.stopPropagation(); patch('contacts', c.id, { fav: !on, updatedAt: Date.now() }); toast(on ? 'Quitado de favoritos' : 'Añadido a favoritos ★'); } }, icon('star'));
 }
 function numRow(c, p, pn) {
   const href = telHref(p.num);
@@ -354,7 +362,11 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   });
   if (focusArea) setTimeout(() => newName.focus(), 120);
   const note = el('textarea', { rows: 2, maxlength: 500, placeholder: 'p. ej. preguntar por el adjunto de guardia (opcional)', 'aria-label': 'Nota' }, c.note);
-  const fav = el('input', { type: 'checkbox', checked: c.fav });
+  let favOn = !!c.fav;
+  const favLbl = el('span', {});
+  const fav = el('button', { type: 'button', class: 'ph-fav-tg', onclick: () => { favOn = !favOn; paintFav(); } }, icon('star'), favLbl);
+  const paintFav = () => { fav.classList.toggle('on', favOn); fav.setAttribute('aria-pressed', String(favOn)); favLbl.textContent = favOn ? 'Favorito · sale arriba' : 'Marcar como favorito'; };
+  paintFav();
   const phonesBox = el('div', { class: 'ph-ed-nums' });
   const rows = c.phones.map((p) => ({ ...p }));
   const drawNums = () => {
@@ -370,7 +382,7 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
     title: old ? 'Editar teléfono' : 'Nuevo teléfono', cls: 'dsheet ph-edit',
     body: [row('Nombre', name), row('Lista (lugar)', placeSel), row('Apartado', areaSel), newBox,
       el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Números'), phonesBox),
-      row('Nota', note), el('label', { class: 'check' }, fav, el('span', {}, 'Favorito (sale arriba)'))],
+      fav, row('Nota', note)],
     actions: [
       ...(old ? [{ label: 'Eliminar', danger: true, value: 'del' }] : []),
       { label: 'Cancelar' },
@@ -387,7 +399,7 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   if (res !== 'ok') return null;
   const now = Date.now();
   const data = cleanContact({ ...c, name: name.value, placeId: placeSel.value === '__new' ? '' : placeSel.value,
-    area: areaSel.value === '__new' ? [parentSel.value, newName.value.replace(/[›>»]/g, ' ')].filter(Boolean).join(' › ') : areaSel.value, note: note.value, fav: fav.checked, phones: rows.filter((p) => p.num.trim()), order: old?.order ?? now });
+    area: areaSel.value === '__new' ? [parentSel.value, newName.value.replace(/[›>»]/g, ' ')].filter(Boolean).join(' › ') : areaSel.value, note: note.value, fav: favOn, phones: rows.filter((p) => p.num.trim()), order: old?.order ?? now });
   const nid = old?.id || newId('contacts');
   put('contacts', nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now }) });
   toast(old ? 'Teléfono guardado' : 'Teléfono añadido', 'ok');
@@ -414,8 +426,7 @@ function placeMenu(anchor, p) {
       : { icon: 'map-pin', label: 'Marcar como actual', onClick: () => setCurrent(p.id) },
     { icon: p.archived ? 'archive-restore' : 'archive', label: p.archived ? 'Recuperar del archivo' : 'Archivar (ya no trabajo aquí)', onClick: () => patch('places', p.id, { archived: !p.archived, current: false, updatedAt: Date.now() }) },
     { icon: 'plus', label: 'Teléfono en este lugar', onClick: () => editContact(null, { placeId: p.id }) },
-    { icon: 'trash-2', label: 'Vaciar (borrar sus teléfonos)…', danger: true, onClick: () => wipeContacts(p.id) },
-    { icon: 'trash-2', label: 'Eliminar la lista entera…', danger: true, onClick: () => deletePlace(p) }
+    { icon: 'trash-2', label: 'Borrar lista…', danger: true, onClick: () => deleteList(p) }
   ]);
 }
 /** Solo un lugar es el «actual» */
@@ -455,10 +466,21 @@ export async function editPlace(id) {
   return pid;
 }
 /** v1.87.0: eliminar una lista (lugar) con todos sus teléfonos. Sus protocolos y consentimientos pasan a «Generales». Con «Deshacer». */
-async function deletePlace(p) {
+/** v1.90.0: un solo «Borrar lista…»: borra sus teléfonos y pregunta si se conserva la lista vacía */
+async function deleteList(p) {
+  const n = allContacts().filter((c) => c.placeId === p.id).length;
+  const docs = [...store.protocols.values(), ...store.consents.values()].filter((d) => d.placeId === p.id).length;
+  const res = await modal({ title: `Borrar «${p.name}»`, cls: 'dsheet',
+    body: [el('p', {}, `Se borrarán sus ${n} teléfono${n === 1 ? '' : 's'}. Podrás deshacerlo unos segundos.`),
+      el('p', { class: 'muted small' }, `«Dejar la lista vacía» la conserva para volver a importar o añadir teléfonos.${docs ? ` Sus ${docs} protocolo(s)/consentimiento(s) no se borran nunca (si borras la lista, pasan a «Generales»).` : ''}`)],
+    actions: [{ label: 'Cancelar' }, { label: 'Dejar la lista vacía', danger: true, value: 'empty' }, { label: 'Borrar también la lista', primary: true, danger: true, value: 'all' }] });
+  if (res === 'empty') wipeContacts(p.id, { ask: false });
+  else if (res === 'all') deletePlace(p, { ask: false });
+}
+async function deletePlace(p, { ask = true } = {}) {
   const list = allContacts().filter((c) => c.placeId === p.id);
   const docs = [...store.protocols.values(), ...store.consents.values()].filter((d) => d.placeId === p.id).length;
-  if (!await confirm(`Eliminar «${p.name}»`, `Se borrarán la lista y sus ${list.length} teléfono(s).${docs ? ` Sus ${docs} protocolo(s)/consentimiento(s) no se borran: pasan a «Generales».` : ''} Podrás deshacerlo unos segundos.`, { okLabel: 'Eliminar', danger: true })) return;
+  if (ask && !await confirm(`Eliminar «${p.name}»`, `Se borrarán la lista y sus ${list.length} teléfono(s).${docs ? ` Sus ${docs} protocolo(s)/consentimiento(s) no se borran: pasan a «Generales».` : ''} Podrás deshacerlo unos segundos.`, { okLabel: 'Eliminar', danger: true })) return;
   const keep = (x) => { const copy = { ...x }; delete copy.id; return [x.id, copy]; };
   const gone = list.map(keep);
   const place = keep(p);
