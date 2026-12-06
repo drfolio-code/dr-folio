@@ -5,7 +5,8 @@
 // - "Página X de Y", ir a una página y buscar texto
 // PDF.js se carga solo la primera vez que se abre un PDF.
 import { el } from './util.js';
-import { modal } from './ui.js';
+import { modal, menu, toast } from './ui.js';
+import { icon } from './icons.js';
 
 const BASE = new URL('../vendor/pdfjs/', import.meta.url).href;
 const GAP = 10;                 // separación entre páginas (px)
@@ -43,44 +44,82 @@ function findAll(str, q) {
 }
 
 /**
- * Abre el visor. url: blob: del PDF. onOpenTab / onDownload: acciones de la cabecera.
+ * Abre el visor (v1.93.0: cabecera sencilla con un solo botón «Compartir» —o «Descargar» si el dispositivo no comparte
+ * archivos— y lo demás en ⋯; controles de zoom, página y búsqueda en una píldora flotante abajo).
+ * url: blob: del PDF. name: nombre que se ve y con el que se comparte o descarga.
+ * onOpenTab / onDownload (opcionales): si no se pasan, se abre o se descarga el propio PDF.
  */
 export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
+  const title = name || 'PDF';
+  const fileName = /\.pdf$/i.test(title) ? title : `${title}.pdf`;
+  let blob = null;              // el PDF (para compartir/descargar con su nombre)
+  const getBlob = async () => blob || (blob = await (await fetch(url)).blob());
+  const fileOf = async () => new File([await getBlob()], fileName.replace(/[\\/:*?"<>|]/g, ' '), { type: 'application/pdf' });
+  const canShareFiles = (() => {
+    try { return !!navigator.canShare && navigator.canShare({ files: [new File([''], 'a.pdf', { type: 'application/pdf' })] }); } catch { return false; }
+  })();
+  const doDownload = async () => {
+    if (onDownload) { await onDownload(); return; }
+    const f = await fileOf(); const u = URL.createObjectURL(f);
+    const a = el('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 30000);
+  };
+  const doShare = async () => {
+    try { await navigator.share({ files: [await fileOf()], title }); }
+    catch (e) { if (e?.name !== 'AbortError') { toast('No se ha podido compartir: se descarga', 'error'); doDownload(); } }
+  };
+  const doOpenTab = () => { if (onOpenTab) onOpenTab(); else window.open(url, '_blank'); };
+  const doPrint = () => {
+    const fr = el('iframe', { class: 'pdfv-print', src: url, title: 'Imprimir' });
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { doOpenTab(); } setTimeout(() => fr.remove(), 60000); };
+    document.body.append(fr);
+  };
+
   // ---------- Interfaz ----------
-  const zoomLabel = el('span', { class: 'pdfv-zoom' }, '100%');
-  const pageInput = el('input', { class: 'pdfv-page-in', type: 'text', inputmode: 'numeric', value: '1', 'aria-label': 'Ir a la página' });
-  const pageTotal = el('span', { class: 'pdfv-total' }, 'de …');
-  const btn = (label, title, onclick, cls = '') => el('button', { class: `icon-btn ${cls}`, type: 'button', title, 'aria-label': title, onclick }, label);
+  const zoomLabel = el('button', { class: 'pdfv-zoom', type: 'button', title: 'Ajustar al ancho', 'aria-label': 'Ajustar al ancho', onclick: () => setZoom(1) }, '100%');
+  const pageInput = el('input', { class: 'pdfv-page-in', type: 'text', inputmode: 'numeric', enterkeyhint: 'go', value: '1', 'aria-label': 'Ir a la página' });
+  const pageTotal = el('span', { class: 'pdfv-total' }, '/ …');
+  const btn = (ic, title, onclick, cls = '') => el('button', { class: `icon-btn ${cls}`, type: 'button', title, 'aria-label': title, onclick }, icon(ic));
   const findInput = el('input', { type: 'search', placeholder: 'Buscar en el PDF', enterkeyhint: 'search', 'aria-label': 'Buscar en el PDF' });
   const findCount = el('span', { class: 'pdfv-count' });
   const findBar = el('div', { class: 'pdfv-find', hidden: true },
     findInput, findCount,
-    btn('▲', 'Anterior', () => step(-1)), btn('▼', 'Siguiente', () => step(1)),
-    btn('✕', 'Cerrar búsqueda', () => toggleFind(false)));
+    btn('chevron-up', 'Anterior', () => step(-1)), btn('chevron-down', 'Siguiente', () => step(1)),
+    btn('x', 'Cerrar búsqueda', () => toggleFind(false)));
   const bar = el('div', { class: 'pdfv-bar' },
-    btn('−', 'Alejar', () => setZoom(zoom / STEP)),
+    btn('minus', 'Alejar', () => setZoom(zoom / STEP)),
     zoomLabel,
-    btn('+', 'Acercar', () => setZoom(zoom * STEP)),
-    btn('↔', 'Ajustar al ancho', () => setZoom(1), 'pdfv-fit'),
+    btn('plus', 'Acercar', () => setZoom(zoom * STEP)),
     el('span', { class: 'pdfv-sep' }),
-    el('span', { class: 'pdfv-pages-ctl' }, 'Pág.', pageInput, pageTotal),
+    el('label', { class: 'pdfv-pages-ctl', title: 'Ir a la página' }, pageInput, pageTotal),
     el('span', { class: 'pdfv-sep' }),
-    btn('🔍', 'Buscar texto', () => toggleFind()));
+    btn('search', 'Buscar texto', () => toggleFind(), 'pdfv-findbtn'));
   const pagesEl = el('div', { class: 'pdfv-pages' });
   const msg = el('div', { class: 'pdfv-msg' }, 'Cargando PDF…');
   const scroller = el('div', { class: 'pdfv-scroll', tabindex: '0' }, pagesEl, msg);
-  const body = el('div', { class: 'pdfv' }, bar, findBar, scroller);
+  const body = el('div', { class: 'pdfv' }, findBar, scroller, bar);
+
+  const moreMenu = (e) => menu(e.currentTarget, [
+    canShareFiles ? { icon: 'download', label: 'Descargar', onClick: doDownload } : null,
+    { icon: 'external-link', label: 'Abrir en otra pestaña', onClick: doOpenTab },
+    matchMedia('(pointer: fine)').matches ? { icon: 'printer', label: 'Imprimir', onClick: doPrint } : null,
+    '-',
+    { icon: 'search', label: 'Buscar en el PDF', onClick: () => toggleFind(true) }
+  ]);
 
   let closed = false;
   const done = modal({
-    title: name || 'PDF', wide: true, cls: 'pdf', body, actions: [],
+    title, wide: true, cls: 'pdf', body, actions: [], autofocus: false,
     onOpen: (box) => {
       const head = box.querySelector('.modal-head');
       const x = head.lastElementChild;
-      head.insertBefore(el('button', { class: 'btn sm pdfv-act', type: 'button', title: 'Abrir en pestaña', onclick: onOpenTab },
-        '↗', el('span', {}, ' Abrir en pestaña')), x);
-      head.insertBefore(el('button', { class: 'btn sm pdfv-act', type: 'button', title: 'Descargar', onclick: onDownload },
-        '⬇', el('span', {}, ' Descargar')), x);
+      x.classList.add('pdfv-close');
+      head.prepend(x);  // ✕ a la izquierda, como «atrás»
+      head.append(
+        canShareFiles
+          ? el('button', { class: 'btn sm primary pdfv-act', type: 'button', title: 'Compartir: enviar, guardar en Archivos, imprimir…', onclick: doShare }, icon('share-2'), el('span', {}, 'Compartir'))
+          : el('button', { class: 'btn sm primary pdfv-act', type: 'button', title: 'Descargar', onclick: doDownload }, icon('download'), el('span', {}, 'Descargar')),
+        el('button', { class: 'icon-btn pdfv-more', type: 'button', title: 'Más opciones', 'aria-label': 'Más opciones', onclick: moreMenu }, icon('ellipsis')));
       setTimeout(() => scroller.focus({ preventScroll: true }), 50);
     }
   });
@@ -108,6 +147,7 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
   try {
     lib = await loadLib();
     const data = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    blob = new Blob([data], { type: 'application/pdf' }); // copia antes de pasarlo a PDF.js (lo transfiere al worker)
     if (closed) return;
     doc = await lib.getDocument({
       data,
@@ -122,15 +162,15 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
     console.error(e);
     if (closed) return;
     msg.textContent = e?.name === 'PasswordException'
-      ? 'Este PDF tiene contraseña. Ábrelo en pestaña o descárgalo.'
-      : 'No se ha podido mostrar el PDF. Prueba «Abrir en pestaña» o «Descargar».';
+      ? 'Este PDF tiene contraseña. Ábrelo en otra pestaña (⋯) o descárgalo.'
+      : 'No se ha podido mostrar el PDF. Prueba ⋯ → «Abrir en otra pestaña» o descárgalo.';
     return;
   }
   if (closed) { destroyDoc(); return; }
   msg.remove();
 
   const n = doc.numPages;
-  pageTotal.textContent = `de ${n}`;
+  pageTotal.textContent = `/ ${n}`;
   const p1 = await doc.getPage(1);
   const v1 = p1.getViewport({ scale: 1 });
   sizes = Array.from({ length: n }, () => ({ w: v1.width, h: v1.height }));

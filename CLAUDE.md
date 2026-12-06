@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.92.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.93.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -66,7 +66,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
 | `public/js/backup.js` | Copia de seguridad: JSON versionado (con/sin archivos), .zip legible, restaurar (Fusionar / Reemplazar), límite diario, recordatorio en Inicio |
 | `public/js/db.js` | Inicialización Firebase, login, modo dispositivo, logout |
 | `public/js/ui.js` | Modales, menús, selectores, toasts propios (no usar alert/prompt: fallan en PWA iOS). `modal({cls})` añade clase al modal y `has-CLS` al fondo |
-| `public/js/pdfviewer.js` | Visor de PDF propio (PDF.js): pantalla completa en móvil, modal grande en tablet/PC, cada página ajustada al ancho, dibujo solo de las páginas visibles (libera las lejanas), zoom (botones, pellizco, Ctrl+rueda), «Pág. X de Y», ir a página, buscar texto (sin tildes/mayúsculas) con resaltado, reajuste al girar |
+| `public/js/pdfviewer.js` | Visor de PDF propio (PDF.js; v1.93.0: arriba ✕ · nombre · «Compartir» —hoja de compartir con el archivo y su nombre; «Descargar» si el dispositivo no comparte archivos— · ⋯ con Descargar, Abrir en otra pestaña, Imprimir (solo ratón) y Buscar; abajo píldora flotante − % + · página / total · buscar; tocar el % = ajustar al ancho): pantalla completa en móvil, modal grande en tablet/PC, cada página ajustada al ancho, dibujo solo de las páginas visibles (libera las lejanas), zoom (botones, pellizco, Ctrl+rueda), «Pág. X de Y», ir a página, buscar texto (sin tildes/mayúsculas) con resaltado, reajuste al girar |
 | `public/vendor/libs.js` | Firebase + DOMPurify empaquetados. Regenerar: `cd tools && npm install && npm run vendor` (regenera libs.js, jszip.js, pdfjs/ e icons.js). Exporta también `connect*Emulator` (solo para pruebas locales) |
 | `public/vendor/jszip.js` | JSZip (ESM) para el .zip legible. Se carga con `import()` solo al exportar (no va en libs.js). Sale de `tools/jszip-entry.js` (`npm run vendor:jszip`, incluido en `npm run vendor`) |
 | `public/vendor/pdfjs/` | PDF.js (pdfjs-dist, build **legacy** para Safari iOS) + worker, fuentes, wasm, cmaps. Lo copia `tools/copy-pdfjs.mjs` (incluido en `npm run vendor`) y genera `files.json` |
@@ -576,6 +576,8 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 - **v1.91.0, PDF en una lista**: ⋯ de la lista → «Añadir PDF (p. ej. el documento original)…» (`addPlaceFile`, `saveFile({placeId})`) → campo `places.files [{id, name, size}]` (saneado en `cleanPlace`). Dentro de la lista, arriba, una fila por PDF (`docsRow`, `.ph-doc`: tocar = visor propio `ctx.openFile`; ⋯ → Quitar con «Deshacer», el archivo se borra a los 9,5 s con `ctx.dropFiles`). El botón de la lista dice «· 1 PDF». `allReferencedFiles` cuenta `placeFileIds` (phones.js) y `filesKnown` exige `places` cargado. Borrar la lista entera borra sus PDF pasado el «Deshacer». Copia: JSON con `files` y .zip `Teléfonos/PDF/<lista> - <nombre>.pdf` enlazado en `Teléfonos.html`.
 
 - **v1.92.0**: ⋯ del PDF → «Renombrar…» (`renamePlaceFile`, cambia solo `files[].name`). **Contactos en lista compacta**: las filas seguidas van juntas en una tarjeta (`.ph-rows`, separadas por una línea; `seqRows` las agrupa; también Favoritos y resultados de búsqueda). Cada fila: inicial en un círculo de color (`.ph-av`, tono `--h` según la primera palabra del nombre: «Anestesia…» comparten color; tocar = editar), nombre y debajo el número en píldora (llamar) + copiar, estrella a la derecha. ≥ 900 px, el número va en la misma línea.
+
+- **v1.93.0**: «Renombrar» el PDF de una lista cambia también el nombre del archivo (`files/{id}.name`) y se aplica en memoria al momento (antes podía no verse el cambio). El visor, compartir y descargar usan ese nombre. Visor de PDF simplificado (ver `pdfviewer.js` en la tabla); `openPdfViewer({url, name})` ya no necesita `onOpenTab`/`onDownload` (opcionales).
 
 ## Teléfonos (v1.78.0, fase 2, `phones.js` + `phoneui.js`)
 - Icono de teléfono en la cabecera de Inicio (`#btn-phones-home`) → `openPhones()`: modal `dsheet phones-sheet` (hoja desde abajo en el móvil; ≥ 900 px panel a la derecha a toda altura). No es una sección ni tiene ruta.

@@ -191,8 +191,14 @@ async function renamePlaceFile(p, f) {
   if (res !== 'ok') return;
   const name = `${inp.value.trim().replace(/[\\/:*?"<>|]/g, ' ').slice(0, 110)}.pdf`;
   const cur = store.places.get(p.id) || p;
-  patch('places', p.id, { files: placeFiles(cur).map((x) => (x.id === f.id ? { ...x, name } : x)), updatedAt: Date.now() });
-  toast('PDF renombrado', 'ok');
+  if (!placeFiles(cur).some((x) => x.id === f.id)) { toast('Ese PDF ya no está en la lista', 'error'); return; }
+  const files = placeFiles(cur).map((x) => (x.id === f.id ? { id: x.id, name, size: Number(x.size) || 0 } : x));
+  // v1.93.0: también en memoria al momento (se ve aunque el aviso de Firestore tarde) y en los datos del archivo
+  store.places.set(p.id, { ...cur, files, updatedAt: Date.now() });
+  patch('places', p.id, { files, updatedAt: Date.now() });
+  if (store.files.has(f.id)) { store.files.set(f.id, { ...store.files.get(f.id), name }); patch('files', f.id, { name }); }
+  phonesChanged();
+  toast(`Renombrado: «${name.replace(/\.pdf$/i, '')}»`, 'ok');
 }
 function removePlaceFile(p, f) {
   const cur = store.places.get(p.id) || p;

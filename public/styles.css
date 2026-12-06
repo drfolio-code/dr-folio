@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.92.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.93.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3963,3 +3963,40 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
   .ph-rows .ph-nums { justify-content: flex-end; }
 }
 .phones-sheet .ph-group > .ph-rows { margin-top: 0; }
+
+/* ===== v1.93.0 · Visor de PDF sencillo: ✕ · título · Compartir · ⋯ arriba; zoom, página y buscar en una píldora abajo ===== */
+.modal.pdf .modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.modal.pdf .modal-head h3 { flex: 1; font-size: 15px; font-weight: 600; margin: 0; }
+.modal.pdf .modal-body { padding: 0; position: relative; }
+.pdfv { position: relative; }
+.pdfv-close { order: 0; }
+.pdfv-act { flex: none; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px !important; padding: 7px 14px; }
+.pdfv-act .i { width: 18px; height: 18px; }
+.pdfv-more { flex: none; }
+.pdfv-bar {
+  position: absolute; left: 50%; bottom: calc(14px + var(--safe-bottom, 0px)); transform: translateX(-50%); z-index: 3;
+  display: flex; align-items: center; gap: 2px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, .28);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); overflow: visible; max-width: calc(100% - 20px);
+}
+.pdfv-bar .icon-btn { min-width: 38px; width: 38px; height: 38px; border-radius: 50%; font-size: 0; }
+.pdfv-bar .icon-btn .i { width: 20px; height: 20px; }
+.pdfv-zoom { min-width: 50px; height: 34px; border: 0; background: none; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; font-variant-numeric: tabular-nums; }
+.pdfv-zoom:hover { background: var(--accent-soft); color: var(--text); }
+.pdfv-sep { margin: 0 4px; }
+.pdfv .pdfv-pages-ctl { display: flex; flex-direction: row; align-items: center; gap: 4px; font-size: 14px; padding: 0 2px; margin: 0; cursor: text; white-space: nowrap; }
+.pdfv input.pdfv-page-in { width: 42px; height: 32px; padding: 2px; border-radius: 999px; border: 1px solid var(--border); font-weight: 600; }
+.pdfv-total { font-variant-numeric: tabular-nums; }
+.pdfv-find { border-top: 0; border-bottom: 1px solid var(--border); padding: 6px 10px; gap: 4px; background: var(--panel); }
+.pdfv-find .icon-btn .i { width: 18px; height: 18px; }
+.pdfv .pdfv-find input { border-radius: 999px; padding: 7px 14px; }
+.pdfv-scroll { padding-bottom: calc(72px + var(--safe-bottom, 0px)) !important; }
+.pdfv-print { position: fixed; width: 1px; height: 1px; opacity: 0; border: 0; left: -10px; top: -10px; }
+@media (max-width: 640px) {
+  .pdfv-act span { display: none; }
+  .pdfv-act { padding: 0; width: 40px; height: 40px; justify-content: center; }
+  .modal.pdf .modal-head { padding: 6px 8px; }
+}
+@media (min-width: 641px) { .pdfv-act span { display: inline; } }
+@media (max-height: 520px) and (orientation: landscape) { .pdfv-bar { padding: 2px 6px; bottom: 8px; } .pdfv-bar .icon-btn { height: 34px; } }
+@media (max-width: 380px) { .pdfv-sep { display: none; } .pdfv-bar .icon-btn { min-width: 34px; width: 34px; } }

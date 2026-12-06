@@ -112,11 +112,7 @@ export async function open(d) {
   try { rec = await tx('readonly', (s) => s.get(d.id)); } catch { rec = null; }
   if (!rec?.blob) { meta.delete(d.id); onChange(); toast('La copia del dispositivo ya no está', 'error'); return; }
   const url = URL.createObjectURL(rec.blob);
-  openPdfViewer({
-    url, name: d.title || rec.name,
-    onOpenTab: () => { window.open(url, '_blank'); return false; },
-    onDownload: () => { const a = el('a', { href: url, download: rec.name || 'documento.pdf' }); document.body.append(a); a.click(); a.remove(); return false; }
-  });
+  openPdfViewer({ url, name: d.title || rec.name });
 }
 /** Lista de lo guardado: tamaño, espacio y borrar */
 export async function manage(titleOf = (m) => m.title) {

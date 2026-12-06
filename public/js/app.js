@@ -3478,7 +3478,7 @@ async function openViewer({ fileId, src, name, kind, mime, full = false }) {
     download(fileName, blob);
     return false;
   };
-  if (isPdf) { openPdfViewer({ url, name: name || meta?.name || 'PDF', onOpenTab: openTab, onDownload: save }); return; }
+  if (isPdf) { openPdfViewer({ url, name: name || meta?.name || 'PDF' }); return; }
   const body = isImg
     ? el('div', { class: 'viewer-img' }, el('img', { src: url, alt: name || '' }))
     : el('p', {}, 'Este tipo de archivo no se puede previsualizar. Descárgalo para abrirlo.');
