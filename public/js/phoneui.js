@@ -49,7 +49,8 @@ export function openPhones({ q = '' } = {}) {
     title: 'Teléfonos', cls: 'dsheet phones-sheet', actions: [], autofocus: false,
     body: [V.head, tools, V.body],
     onOpen: (_b, c) => { V.closeFn = c; }
-  }).then(() => { openAp.clear(); V.open = false; V.closeFn = null; V.body = null; V.head = null; V.search = null; });
+  }).then(() => { clearPhones(); V.open = false; // v1.94.0: al cerrar, se vuelve al punto inicial (lista de lugares, sin búsqueda ni apartados abiertos)
+    V.closeFn = null; V.body = null; V.head = null; V.search = null; });
   draw();
 }
 export function closePhones() { V.closeFn?.(); }
