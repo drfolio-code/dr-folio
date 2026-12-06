@@ -4,6 +4,7 @@ import { store, put, patch, remove, newId } from './store.js';
 import { el, $, debounce, norm } from './util.js';
 import { toast, modal, confirm, menu, undoToast } from './ui.js';
 import { icon } from './icons.js';
+import { saveFile } from './files.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
   contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey
@@ -129,7 +130,7 @@ function placeMain(g) {
   return el('button', { class: `ph-pbtn ${p.current ? 'cur' : ''}`, type: 'button', onclick: () => goPlace(p.general ? '' : p.id) },
     el('span', { class: 'ph-pbtn-ico' }, icon(p.general ? 'phone' : placeKind(p.kind).icon)),
     el('span', { class: 'ph-pbtn-t' }, el('b', {}, p.name),
-      el('small', {}, [`${g.items.length} teléfono${g.items.length === 1 ? '' : 's'}`, areaTree(g.items).subs.length ? `${areaTree(g.items).subs.length} apartados` : ''].filter(Boolean).join(' · '))),
+      el('small', {}, [`${g.items.length} teléfono${g.items.length === 1 ? '' : 's'}`, areaTree(g.items).subs.length ? `${areaTree(g.items).subs.length} apartados` : '', placeFiles(p).length ? `${placeFiles(p).length} PDF` : ''].filter(Boolean).join(' · '))),
     p.current ? el('span', { class: 'ph-cur' }, 'Actual') : null,
     icon('chevron-right', 'ph-pbtn-go'));
 }
@@ -147,9 +148,48 @@ function drawPlace(box, words) {
     return;
   }
   const place = V.place === '' ? GENERAL : store.places.get(V.place);
-  box.replaceChildren(...(items.length ? areaRows(items, place)
+  box.replaceChildren(place.general ? '' : docsRow(place), ...(items.length ? areaRows(items, place)
     : [el('div', { class: 'ph-empty' }, el('p', {}, 'Este lugar aún no tiene teléfonos.'),
       el('button', { class: 'btn primary', type: 'button', onclick: () => editContact(null, { placeId: V.place }) }, icon('plus'), ' Añadir teléfono'))]));
+}
+
+// ---------- v1.91.0: PDF de una lista (p. ej. el documento original) ----------
+const placeFiles = (p) => (Array.isArray(p?.files) ? p.files : []);
+function docsRow(p) {
+  const files = placeFiles(p);
+  if (!files.length) return '';
+  return el('div', { class: 'ph-docs' }, ...files.map((f) => el('div', { class: 'ph-doc' },
+    el('button', { class: 'ph-doc-open', type: 'button', title: `Abrir ${f.name}`, onclick: () => ctx.openFile(f.id, f.name) },
+      icon('file-text'), el('span', {}, f.name.replace(/\.pdf$/i, ''))),
+    el('button', { class: 'icon-btn ph-doc-more', type: 'button', 'aria-label': `Opciones de ${f.name}`, onclick: (e) => menu(e.currentTarget, [
+      { icon: 'file-text', label: 'Abrir PDF', onClick: () => ctx.openFile(f.id, f.name) },
+      { icon: 'trash-2', label: 'Quitar este PDF de la lista', danger: true, onClick: () => removePlaceFile(p, f) }
+    ]) }, icon('ellipsis')))));
+}
+function addPlaceFile(p) {
+  const inp = el('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
+  inp.addEventListener('change', async () => {
+    const file = inp.files?.[0];
+    inp.remove();
+    if (!file) return;
+    if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) { toast('Elige un archivo PDF', 'error'); return; }
+    toast('Subiendo PDF…');
+    let id;
+    try { id = await saveFile(file, { placeId: p.id, name: file.name, kind: 'file' }); } catch (e) { toast(e.message || String(e), 'error'); return; }
+    const cur = store.places.get(p.id) || p;
+    patch('places', p.id, { files: [...placeFiles(cur), { id, name: file.name.slice(0, 120), size: file.size }], updatedAt: Date.now() });
+    toast(`PDF añadido a «${p.name}»`, 'ok');
+  });
+  document.body.append(inp);
+  inp.click();
+}
+function removePlaceFile(p, f) {
+  const cur = store.places.get(p.id) || p;
+  const before = placeFiles(cur);
+  patch('places', p.id, { files: before.filter((x) => x.id !== f.id), updatedAt: Date.now() });
+  let undone = false;
+  undoToast(`PDF quitado de «${p.name}»`, () => { undone = true; patch('places', p.id, { files: before, updatedAt: Date.now() }); }, 9000);
+  setTimeout(() => { if (!undone) ctx.dropFiles?.([f.id]); }, 9500);
 }
 
 function draw() {
@@ -426,6 +466,7 @@ function placeMenu(anchor, p) {
       : { icon: 'map-pin', label: 'Marcar como actual', onClick: () => setCurrent(p.id) },
     { icon: p.archived ? 'archive-restore' : 'archive', label: p.archived ? 'Recuperar del archivo' : 'Archivar (ya no trabajo aquí)', onClick: () => patch('places', p.id, { archived: !p.archived, current: false, updatedAt: Date.now() }) },
     { icon: 'plus', label: 'Teléfono en este lugar', onClick: () => editContact(null, { placeId: p.id }) },
+    { icon: 'file-plus', label: 'Añadir PDF (p. ej. el documento original)…', onClick: () => addPlaceFile(p) },
     { icon: 'trash-2', label: 'Borrar lista…', danger: true, onClick: () => deleteList(p) }
   ]);
 }
@@ -472,7 +513,7 @@ async function deleteList(p) {
   const docs = [...store.protocols.values(), ...store.consents.values()].filter((d) => d.placeId === p.id).length;
   const res = await modal({ title: `Borrar «${p.name}»`, cls: 'dsheet',
     body: [el('p', {}, `Se borrarán sus ${n} teléfono${n === 1 ? '' : 's'}. Podrás deshacerlo unos segundos.`),
-      el('p', { class: 'muted small' }, `«Dejar la lista vacía» la conserva para volver a importar o añadir teléfonos.${docs ? ` Sus ${docs} protocolo(s)/consentimiento(s) no se borran nunca (si borras la lista, pasan a «Generales»).` : ''}`)],
+      el('p', { class: 'muted small' }, `«Dejar la lista vacía» la conserva (con sus PDF) para volver a importar o añadir teléfonos.${docs ? ` Sus ${docs} protocolo(s)/consentimiento(s) no se borran nunca (si borras la lista, pasan a «Generales»).` : ''}`)],
     actions: [{ label: 'Cancelar' }, { label: 'Dejar la lista vacía', danger: true, value: 'empty' }, { label: 'Borrar también la lista', primary: true, danger: true, value: 'all' }] });
   if (res === 'empty') wipeContacts(p.id, { ask: false });
   else if (res === 'all') deletePlace(p, { ask: false });
@@ -488,7 +529,10 @@ async function deletePlace(p, { ask = true } = {}) {
   remove('places', p.id);
   if (V.place === p.id) V.place = null;
   draw();
-  undoToast(`Lista «${p.name}» eliminada`, () => { put('places', place[0], place[1]); gone.forEach(([id, x]) => put('contacts', id, x)); }, 10000);
+  let undone = false;
+  undoToast(`Lista «${p.name}» eliminada`, () => { undone = true; put('places', place[0], place[1]); gone.forEach(([id, x]) => put('contacts', id, x)); }, 10000);
+  const pdfs = placeFiles(p).map((f) => f.id);
+  if (pdfs.length) setTimeout(() => { if (!undone) ctx.dropFiles?.(pdfs); }, 10500);
 }
 /** Lista de lugares: tipo, actual, archivar, orden */
 export function managePlaces() {

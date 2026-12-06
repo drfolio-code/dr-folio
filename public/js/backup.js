@@ -481,7 +481,17 @@ async function exportZip() {
     if (pats.length) root.file('Pacientes/Pacientes.html', patientsPageHtml(pats, [...store.patientEntries.values()]));
     // Teléfonos (v1.78.0): una página por lugares
     const contacts = [...store.contacts.values()];
-    if (contacts.length) root.file('Teléfonos/Teléfonos.html', phonesPageHtml(contacts, [...store.places.values()]));
+    const phPdfs = new Map(); // v1.91.0: PDF de cada lista → Teléfonos/PDF/
+    for (const pl of store.places.values()) for (const f of (Array.isArray(pl.files) ? pl.files : [])) {
+      if (!f?.id || !store.files.has(f.id)) continue;
+      try {
+        const name = uniqueIn(used, 'Teléfonos/PDF', `${safeName(`${pl.name} - ${String(f.name || '').replace(/\.pdf$/i, '')}`, 'Documento')}.pdf`);
+        root.file(`Teléfonos/PDF/${name}`, await fileBlob(f.id), { binary: true, compression: 'STORE' });
+        if (!phPdfs.has(pl.id)) phPdfs.set(pl.id, []);
+        phPdfs.get(pl.id).push([`PDF/${name}`, f.name]);
+      } catch { /* sin conexión */ }
+    }
+    if (contacts.length || phPdfs.size) root.file('Teléfonos/Teléfonos.html', phonesPageHtml(contacts, [...store.places.values()], phPdfs));
     // Protocolos, Consentimientos y Biblioteca (v1.79.0): una página por tipo con los enlaces y los PDF
     const docPaths = [];
     for (const [type, T] of Object.entries(DOC_TYPES)) {
@@ -596,9 +606,10 @@ function patientsPageHtml(pats, entries) {
   return page('Pacientes', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">Pacientes a revisar</h1><div class="meta">${pats.length} pacientes · sin datos identificables (al paciente se le busca en OMI-AP o en la historia clínica)</div>${rows}`);
 }
 
-function phonesPageHtml(contacts, places) {
+function phonesPageHtml(contacts, places, pdfs = new Map()) {
   const e = escapeHtml;
-  const groups = groupContacts(contacts, places).filter((g) => g.items.length).map((g) => `<h2>${e(g.place.name)}${g.place.general ? '' : ` <span class="muted">· ${e(placeKind(g.place.kind).name)}${g.place.current ? ' · actual' : ''}${g.archived ? ' · archivado' : ''}</span>`}</h2><ul>`
+  const groups = groupContacts(contacts, places).filter((g) => g.items.length || pdfs.has(g.place.id)).map((g) => `<h2>${e(g.place.name)}${g.place.general ? '' : ` <span class="muted">· ${e(placeKind(g.place.kind).name)}${g.place.current ? ' · actual' : ''}${g.archived ? ' · archivado' : ''}</span>`}</h2>`
+    + (pdfs.get(g.place.id) || []).map(([href, n]) => `<p>📄 <a href="${e(encodeURI(href))}">${e(n)}</a></p>`).join('') + '<ul>'
     + g.items.map((c) => `<li><b>${e(c.name || '')}</b>${c.area ? ` <span class="muted">· ${e(c.area)}</span>` : ''}: `
       + (c.phones || []).map((p) => { const h = telHref(p.num); return `${h ? `<a href="${e(h)}">${e(fmtNum(p.num))}</a>` : e(p.num)}${p.label ? ` <span class="muted">(${e(p.label)})</span>` : ''}`; }).join(' · ')
       + `${c.note ? `<br><small>${e(c.note)}</small>` : ''}</li>`).join('') + '</ul>').join('');

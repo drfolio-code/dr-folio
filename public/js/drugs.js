@@ -825,6 +825,7 @@ export function openDrug(id, { push = false, focusTitle = false, fromHash = fals
 export function closeDrug({ fromHash = false } = {}) {
   saveSoon.flush();
   curId = null;
+  secMem = { id: null, st: {} };
   reading = false;
   notesEdit = false;
   bodyReady = false;
@@ -1080,8 +1081,11 @@ function renderSource() {
 }
 
 // ---------- Secciones plegables (se recuerda en este dispositivo si están abiertas) ----------
-const SEC_KEY = 'drfolio.drugSecs';
-const secState = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY)) || {}; } catch { return {}; } };
+// v1.91.0: ya no se recuerda en el dispositivo: cada vez que abres una ficha empieza solo con «Indicaciones y dosis»
+// abierta, y las secciones se abren de una en una (abrir una cierra las demás).
+let secMem = { id: null, st: {} };
+const secState = () => { if (secMem.id !== curId) secMem = { id: curId, st: {} }; return secMem.st; };
+try { localStorage.removeItem('drfolio.drugSecs'); } catch { /* nada */ }
 function applySections() {
   const st = secState();
   const d = store.drugs.get(curId);
@@ -1097,8 +1101,8 @@ function applySections() {
   }
   renderCounts(d);
 }
-// v1.36.0: Presentaciones, Tablas e Indicaciones empiezan abiertas; el resto, plegado (se recuerda en drfolio.drugSecs)
-const SEC_OPEN = { pres: true, tables: true, regs: true };
+// v1.91.0: al abrir una ficha solo «Indicaciones y dosis» abierta; el resto, plegado (de una en una)
+const SEC_OPEN = { regs: true };
 /** Secciones sin nada (en lectura salen como una fila fina con «＋», en su sitio) */
 function secEmpty(d) {
   const notesTxt = drugBodyOf(d.id)?.text?.trim();
@@ -2602,7 +2606,13 @@ export function initDrugs(appCtx) {
       if (!curId || !isRd() || det.classList.contains('empty') || (det.dataset.set === '1') === det.open) return;
       det.dataset.set = det.open ? '1' : '0';
       const st = secState(); st[det.dataset.sec] = det.open;
-      try { localStorage.setItem(SEC_KEY, JSON.stringify(st)); } catch { /* nada */ }
+      if (det.open) {
+        for (const o of document.querySelectorAll('#drug-wrap details.dsec[open]')) {
+          if (o === det || o.classList.contains('empty')) continue;
+          o.dataset.set = '0'; st[o.dataset.sec] = false; o.open = false;
+        }
+        requestAnimationFrame(() => { const sc = $('#drug-scroll'); const top = det.getBoundingClientRect().top - (sc?.getBoundingClientRect().top || 0); if (sc && top < 0) sc.scrollTop += top - 8; });
+      }
     });
   }
   $('#drug-route-dl').replaceChildren(...ROUTES.map((v) => el('option', { value: v })));

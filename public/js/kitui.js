@@ -25,15 +25,11 @@ const FILTERS = [
 ];
 const SORTS = [['place', 'Apartados'], ['exp', 'Caducidad (calendario)'], ['name', 'A-Z']];
 const LS_SORT = 'drfolio.kitSort';
-const LS_OPEN = 'drfolio.kitOpen'; // { kitId: [apartados desplegados] } (v1.62.0)
-const readOpen = () => { try { return JSON.parse(localStorage.getItem(LS_OPEN) || '{}') || {}; } catch { return {}; } };
-/** Apartados desplegados de un maletín. Por defecto: todos si es pequeño (≤ 30), ninguno si es grande (se ve el índice entero) */
-function openSet(k, total) {
-  const m = readOpen();
-  if (Array.isArray(m[k.id])) return new Set(m[k.id]);
-  return total <= 30 ? new Set(itemsOf(k.id).map((it) => String(it.place || '').trim())) : new Set();
-}
-function saveOpen(kitId, set) { const m = readOpen(); m[kitId] = [...set]; localStorage.setItem(LS_OPEN, JSON.stringify(m)); }
+// v1.91.0: apartados abiertos solo mientras estás en el maletín (al salir y volver, cerrados) y de uno en uno
+const openMem = new Map(); // kitId → Set de apartados abiertos
+try { localStorage.removeItem('drfolio.kitOpen'); } catch { /* nada */ }
+function openSet(k) { if (!openMem.has(k.id)) openMem.set(k.id, new Set()); return openMem.get(k.id); }
+function saveOpen(kitId, set) { openMem.set(kitId, new Set(set)); }
 
 const V = { kitId: null, q: '', filter: 'all', aFilter: 'all', flash: null, built: false };
 let ctx = { open: () => {}, close: () => {}, copy: async () => {}, openDrug: () => {} };
@@ -90,13 +86,14 @@ export function kitItemCard(it, { onOpen }) {
 /** Olvida la búsqueda y los filtros (al salir o al volver a Inicio) */
 export function clearKits() {
   V.q = ''; V.filter = 'all'; V.aFilter = 'all'; V.flash = null;
+  openMem.clear();
   const i = document.getElementById('kt-search');
   if (i) i.value = '';
 }
 /** Se muestra la sección. id = maletín, 'avisos' o null (lista de maletines). flash = elemento a resaltar */
 export function kitsShown(id, { flash = null } = {}) {
   build();
-  if ((id || null) !== V.kitId) { V.q = ''; V.filter = 'all'; $('#kt-scroll').scrollTop = 0; const i = $('#kt-search'); if (i) i.value = ''; }
+  if ((id || null) !== V.kitId) { openMem.clear(); V.q = ''; V.filter = 'all'; $('#kt-scroll').scrollTop = 0; const i = $('#kt-search'); if (i) i.value = ''; }
   V.kitId = id || null;
   if (flash) V.flash = flash;
   renderKits();
@@ -391,15 +388,15 @@ function renderListOnly(k = store.kits.get(V.kitId), list = null, sort = localSt
     }
     // Varios apartados: índice fijo arriba (saltar a uno) y apartados plegables (v1.62.0)
     const narrowed = V.filter !== 'all' || !!V.q.trim(); // buscando o filtrando: todo abierto
-    const open = openSet(k, total);
+    const open = openSet(k);
     const flashGroup = V.flash ? groups.find((g) => g.items.some((it) => it.id === V.flash))?.place : null;
-    if (flashGroup != null && !open.has(flashGroup)) { open.add(flashGroup); saveOpen(k.id, open); }
+    if (flashGroup != null && !open.has(flashGroup)) { open.clear(); open.add(flashGroup); }
     const isOpen = (g) => narrowed || open.has(g.place);
     const keyOf = (g) => `kt-sec-${groups.indexOf(g)}`;
     const alertsOf = (g) => summarize(g.items);
     const badge = (s) => (s.expired || s.d30 || s.missing ? el('span', { class: `kt-sec-alert ${s.expired ? 'st-expired' : 'st-d30'}`, title: [s.expired && `${s.expired} caducado${s.expired === 1 ? '' : 's'}`, s.d30 && `${s.d30} en < 30 días`, s.missing && `${s.missing} con faltas`].filter(Boolean).join(' · ') }, String(s.alerts)) : null);
     const jump = (g) => {
-      if (!isOpen(g)) { open.add(g.place); saveOpen(k.id, open); renderListOnly(); }
+      if (!isOpen(g)) { open.clear(); open.add(g.place); renderListOnly(); }
       requestAnimationFrame(() => {
         const sec = document.getElementById(keyOf(g));
         const idx = document.querySelector('#kt-list .kt-index');
@@ -438,7 +435,7 @@ function renderListOnly(k = store.kits.get(V.kitId), list = null, sort = localSt
       return el('section', { class: `kt-group kt-sec-g ${on ? 'open' : 'closed'}`, id: keyOf(g) },
         el('button', {
           class: 'kt-gh kt-sgh', type: 'button', 'aria-expanded': String(on), disabled: narrowed,
-          onclick: () => { if (open.has(g.place)) open.delete(g.place); else open.add(g.place); saveOpen(k.id, open); renderListOnly(); }
+          onclick: () => { const was = open.has(g.place); open.clear(); if (!was) open.add(g.place); renderListOnly(); if (!was) requestAnimationFrame(() => { const sec = document.getElementById(keyOf(g)); const sc = $('#kt-scroll'); const idx = document.querySelector('#kt-list .kt-index'); if (sec && sc) { const top = sec.getBoundingClientRect().top - sc.getBoundingClientRect().top - (idx?.offsetHeight || 0) - 6; if (top < 0) sc.scrollTop += top; } }); }
         }, narrowed ? null : icon('chevron-right'),
         el('span', { class: 'kt-sgh-t' }, g.place || 'Sin apartado'),
         el('span', { class: 'n' }, g.items.length),

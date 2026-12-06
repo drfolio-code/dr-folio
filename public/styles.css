@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.90.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.91.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3922,3 +3922,11 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 .ph-fav-tg .i { font-size: 22px; color: var(--muted); }
 .ph-fav-tg.on { border-color: #eab308; background: color-mix(in srgb, #eab308 12%, transparent); }
 .ph-fav-tg.on .i { color: #eab308; fill: currentColor; }
+/* v1.91.0 · Teléfonos: PDF de la lista */
+.ph-docs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.ph-doc { display: flex; align-items: center; gap: 4px; border: 1.5px solid var(--border); border-radius: 14px; padding: 4px 4px 4px 6px; background: var(--card, var(--bg)); }
+.ph-doc-open { all: unset; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 6px; cursor: pointer; font-weight: 600; }
+.ph-doc-open .i { color: #dc2626; font-size: 22px; flex: none; }
+.ph-doc-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-doc:hover { border-color: var(--accent); }
+.ph-doc-more { flex: none; color: var(--muted); }

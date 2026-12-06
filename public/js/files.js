@@ -69,7 +69,7 @@ export async function compressImage(file) {
  * Guarda un archivo y devuelve su id. Las escrituras quedan en cola si no hay conexión.
  * meta: { noteId, snippetId (imágenes de un prerredactado), drugId, drugFolderId (PDF de una carpeta del Vademécum, v1.27.0), chatId (Chat personal), name, kind: 'image'|'file' }
  */
-export async function saveFile(blob, { noteId, snippetId, drugId, drugFolderId, chatId, docId, name, kind }) {
+export async function saveFile(blob, { noteId, snippetId, drugId, drugFolderId, chatId, docId, placeId, name, kind }) {
   if (blob.size > LIMITS.maxFileBytes) {
     throw new Error(`El archivo supera ${Math.round(LIMITS.maxFileBytes / 1024 / 1024)} MB`);
   }
@@ -96,6 +96,7 @@ export async function saveFile(blob, { noteId, snippetId, drugId, drugFolderId, 
     ...(drugId ? { drugId } : {}),
     ...(drugFolderId ? { drugFolderId } : {}),
     ...(chatId ? { chatId } : {}),
+    ...(placeId ? { placeId } : {}), // v1.91.0: PDF de una lista de Teléfonos
     ...(docId ? { docId } : {}), // v1.79.0: PDF de un protocolo, consentimiento o documento de la Biblioteca
     name: name || (kind === 'image' ? 'imagen' : 'archivo'),
     mime: blob.type || 'application/octet-stream',

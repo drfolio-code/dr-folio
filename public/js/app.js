@@ -31,6 +31,7 @@ import { bump, forget, topUsed } from './usage.js';
 import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
 import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientCounts, openPatientList, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds, checkUnlockRequests } from './patui.js';
 import { initPhones, openPhones, phonesChanged, clearPhones, phoneSearch, phoneCard, createContact, phonesLoaded } from './phoneui.js';
+import { placeFileIds } from './phones.js';
 import * as offline from './offline.js';
 import { initDocs, mountDocs, docsChanged, clearDocs, docSearch, docCard, editDoc, docsLoaded, docFileIds } from './docui.js';
 import { initPatInfo, patInfoShown, patInfoHidden, clearPatInfo, patInfoChanged, setPatInfoTab, flushPatInfo, piEditing, piReading, piFileIds, patInfoSearch, patInfoCard, createSheet, createConsent, patInfoLoaded, currentSheet } from './patinfoui.js';
@@ -239,7 +240,7 @@ initScales({
   useWeight: (v, src) => { if (setDrugKg(v, src)) useWeightInVademecum(v); }
 });
 // v1.78.0: Teléfonos (hoja desde la cabecera de Inicio)
-initPhones({ copy: (text, btn) => copyOut(text, btn) });
+initPhones({ copy: (text, btn) => copyOut(text, btn), openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }), dropFiles: (ids) => dropUnusedFiles(ids) });
 // v1.79.0: Protocolos (y, más adelante, Consentimientos y Biblioteca)
 initDocs({
   openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }), copy: (text, btn) => copyOut(text, btn),
@@ -3253,7 +3254,7 @@ function noteFileIds(n) {
 }
 const refsCountOf = (n) => n.refsCount ?? (n.refs || []).length;
 /** Para borrar archivos hay que saber con seguridad qué usa cada nota, cada prerredactado y cada fármaco */
-const filesKnown = () => !!store.loaded.snippets && !!store.loaded.drugs && ['protocols', 'consents', 'library', 'patientInfo'].every((c) => !!store.loaded[c]) && [...store.notes.values()].every((n) => isLegacy(n) || Array.isArray(n.files));
+const filesKnown = () => !!store.loaded.snippets && !!store.loaded.drugs && ['protocols', 'consents', 'library', 'patientInfo', 'places'].every((c) => !!store.loaded[c]) && [...store.notes.values()].every((n) => isLegacy(n) || Array.isArray(n.files));
 /** Archivos en uso por notas (papelera incluida), prerredactados, fármacos (papelera incluida) y mensajes del chat cargados, salvo el indicado */
 function allReferencedFiles(exceptNoteId, exceptSnippetId = null, exceptDrugId = null, { chat = true } = {}) {
   const ids = chat ? chatFileIds() : new Set();
@@ -3263,6 +3264,7 @@ function allReferencedFiles(exceptNoteId, exceptSnippetId = null, exceptDrugId =
   for (const f of store.drugFolders.values()) resFileIds(f.resources).forEach((x) => ids.add(x)); // PDF de «Enlaces y bibliografía» de las carpetas
   piFileIds().forEach((x) => ids.add(x)); // v1.80.0: imágenes de las hojas de Info paciente
   docFileIds().forEach((x) => ids.add(x)); // v1.79.0: PDF de protocolos, consentimientos y Biblioteca
+  placeFileIds([...store.places.values()]).forEach((x) => ids.add(x)); // v1.91.0: PDF de las listas de Teléfonos
   return ids;
 }
 /** Borra los archivos indicados si ya no los usa nada (p. ej. PDF quitados de «Enlaces y bibliografía») */

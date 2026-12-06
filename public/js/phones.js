@@ -71,9 +71,14 @@ export function cleanPlace(p = {}) {
     kind: PLACE_KINDS.some((k) => k.id === p.kind) ? p.kind : 'otro',
     current: p.current === true,
     archived: p.archived === true,
-    order: Number.isFinite(Number(p.order)) ? Number(p.order) : 0
+    order: Number.isFinite(Number(p.order)) ? Number(p.order) : 0,
+    // v1.91.0: documentos PDF de la lista (p. ej. el PDF original de los teléfonos), en files/ con placeId
+    files: (Array.isArray(p.files) ? p.files : []).filter((f) => f && typeof f.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(f.id))
+      .slice(0, 20).map((f) => ({ id: f.id, name: String(f.name || 'Documento.pdf').slice(0, 120), size: Number(f.size) || 0 }))
   };
 }
+/** Archivos que usan los lugares (para no borrarlos al limpiar) */
+export const placeFileIds = (places) => places.flatMap((p) => (Array.isArray(p.files) ? p.files : []).map((f) => f?.id).filter(Boolean));
 
 /** Texto en el que se busca (sin tildes ni mayúsculas) */
 export function contactText(c, placeName = '') {
