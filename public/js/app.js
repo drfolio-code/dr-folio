@@ -1054,12 +1054,70 @@ const navBtn = (cls, item, soon) => el('button', {
 
 /** Construye la franja (tablet/PC) y la barra inferior (móvil) a partir de MODULES */
 function buildNav() {
-  // Franja: Inicio, Buscar y todos los módulos (los «Próximamente» en gris)
-  const rail = [NAV_HOME, NAV_SEARCH, ...modulesInOrder()].map((m) => navBtn('rail-btn', m, m.status && m.status !== 'active'));
-  $('#rail-items').replaceChildren(...rail);
+  // v1.83.0: franja simplificada: Inicio, Buscar, los módulos fijados (por defecto 4) y «Más» (todos, agrupados)
+  const rail = [NAV_HOME, NAV_SEARCH, ...railMods(), NAV_RAILMORE].map((m) => navBtn('rail-btn', m, m.status && m.status !== 'active'));
+  $('#rail-items').replaceChildren(...rail.slice(0, 2), el('span', { class: 'rail-sep', 'aria-hidden': 'true' }), ...rail.slice(2));
   // Arrastrar una nota o carpeta encima de «Notas»/«Prerredactados» la saca a la raíz
   rail.forEach((b) => { const T = TREES[b.dataset.nav]; if (T) dropTarget(b, null, T); });
   buildTabbar();
+}
+
+// ---------- Franja (tablet/PC, v1.83.0): módulos fijados + «Más» ----------
+const RAIL_KEY = 'drfolio.railMods';
+const RAIL_DEFAULT = ['drugs', 'snippets', 'notes', 'scales'];
+const RAIL_MAX = 6;
+const NAV_RAILMORE = { id: 'railmore', name: 'Más', short: 'Más', icon: 'circle-ellipsis' };
+function railIds() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(RAIL_KEY)); } catch { v = null; }
+  return Array.isArray(v) ? v : RAIL_DEFAULT;
+}
+function railMods() {
+  const ok = modulesInOrder().filter((m) => m.status === 'active');
+  return railIds().map((id) => ok.find((m) => m.id === id)).filter(Boolean).slice(0, RAIL_MAX);
+}
+function toggleRailMod(id) {
+  const ids = railMods().map((m) => m.id);
+  const i = ids.indexOf(id);
+  if (i >= 0) ids.splice(i, 1);
+  else if (ids.length >= RAIL_MAX) { toast(`Como mucho ${RAIL_MAX} en la franja: quita uno antes`, 'error'); return false; }
+  else ids.push(id);
+  localStorage.setItem(RAIL_KEY, JSON.stringify(ids));
+  buildNav(); renderNav();
+  return true;
+}
+/** «Más» de la franja: todas las secciones por bloques (como Inicio), con chincheta para fijarlas en la franja */
+function openRailMore() {
+  const sec = sectionOf();
+  const unread = unreadCount();
+  let close = () => {};
+  const box = el('div', { class: 'rm-body' });
+  const draw = () => {
+    const pinned = new Set(railMods().map((m) => m.id));
+    const all = modulesInOrder().filter((m) => m.status === 'active');
+    const out = [];
+    for (const g of GROUPS) {
+      const list = all.filter((m) => m.group === g.id);
+      if (!list.length) continue;
+      out.push(el('div', { class: `rm-group rm-${g.id}` }, el('div', { class: 'rm-title' }, g.id === 'other' ? 'Otros' : g.name),
+        ...list.map((m) => el('div', { class: `rm-row ${sec === m.id ? 'active' : ''}` },
+          el('button', { class: 'rm-open', type: 'button', onclick: () => { close(); navTo(m); } },
+            el('span', { class: 'rm-ico' }, iconOr(m.icon), m.count === 'chat' && unread ? el('span', { class: 'nav-badge' }, unread > 99 ? '99+' : unread) : null),
+            el('span', { class: 'rm-txt' }, el('b', {}, m.name), el('small', {}, m.sub || m.desc || ''))),
+          el('button', {
+            class: `rm-pin ${pinned.has(m.id) ? 'on' : ''}`, type: 'button',
+            title: pinned.has(m.id) ? 'Quitar de la franja' : 'Fijar en la franja', 'aria-pressed': String(pinned.has(m.id)),
+            onclick: () => { if (toggleRailMod(m.id)) draw(); }
+          }, icon(pinned.has(m.id) ? 'pin' : 'pin-off'))))));
+    }
+    out.push(el('div', { class: 'rm-foot' },
+      el('button', { class: 'btn', type: 'button', onclick: () => { close(); openSettings(); } }, icon('settings'), ' Ajustes'),
+      el('button', { class: 'btn', type: 'button', onclick: () => { close(); openModuleOrder(); } }, icon('layout-grid'), ' Ordenar'),
+      el('button', { class: 'btn', type: 'button', onclick: () => { close(); askLogout(); } }, icon('log-out'), ' Salir')));
+    box.replaceChildren(...out);
+  };
+  draw();
+  modal({ title: 'Todas las secciones', cls: 'rail-more', body: [el('p', { class: 'muted small rm-hint' }, 'La chincheta fija la sección en la franja de la izquierda (hasta 6).'), box], actions: [], onOpen: (_b, c) => { close = c; } });
 }
 
 // ---------- Barra inferior (móvil, v1.19.0): Inicio · [sección fija] · ＋ Crear · Buscar · Más ----------
@@ -1175,13 +1233,15 @@ function renderNav() {
   const sec = sectionOf();
   const fixed = tabFixed();
   $$('[data-nav]').forEach((b) => {
-    const on = b.dataset.nav === sec || (b.dataset.nav === NAV_MORE.id && MODULES.some((m) => m.id === sec) && sec !== fixed);
+    const rIds = railMods().map((m) => m.id);
+    const on = b.dataset.nav === sec || (b.dataset.nav === NAV_MORE.id && MODULES.some((m) => m.id === sec) && sec !== fixed)
+      || (b.dataset.nav === NAV_RAILMORE.id && MODULES.some((m) => m.id === sec) && !rIds.includes(sec));
     b.classList.toggle('active', on);
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   const n = unreadCount();
   $$('[data-nav]').forEach((b) => {
-    const show = n > 0 && (b.dataset.nav === 'chat' || (b.dataset.nav === NAV_MORE.id && fixed !== 'chat'));
+    const show = n > 0 && (b.dataset.nav === 'chat' || (b.dataset.nav === NAV_MORE.id && fixed !== 'chat') || (b.dataset.nav === NAV_RAILMORE.id && !railMods().some((m) => m.id === 'chat')));
     let badge = b.querySelector('.nav-badge');
     if (!show) { if (badge) badge.replaceWith(); return; }
     if (!badge) { badge = el('span', { class: 'nav-badge' }); b.querySelector('.ico').append(badge); }
@@ -1202,6 +1262,7 @@ const renderNavSoon = debounce(() => renderNav(), 80);
 function navTo(item) {
   if (item.status && item.status !== 'active') { toast(`${item.name}: próximamente`); return; }
   if (item.id === 'home') { goHome(); return; }
+  if (item.id === 'railmore') { openRailMore(); return; }
   if (item.id === 'search') { openFind(); return; }
   if (item.id === 'chat') { openChat(); return; }
   if (item.id === 'scales') { openScales(); return; }
@@ -2727,10 +2788,11 @@ function renderHome() {
         'aria-label': soon ? `${m.name} (próximamente)` : m.name, onclick: () => navTo(m)
       },
       el('span', { class: 'hm-ico' }, iconOr(m.icon)),
-      el('span', { class: 'hm-txt' }, el('span', { class: 'hm-name', title: m.name }, g.id === 'texts' && m.short && m.id !== 'patinfo' ? m.short : m.name),
+      el('span', { class: 'hm-txt' }, el('span', { class: 'hm-name', title: m.name }, g.id === 'texts' && m.short && m.id !== 'patinfo' ? [el('span', { class: 'nm-short' }, m.short), el('span', { class: 'nm-full' }, m.name)] : m.name),
         // v1.82.0: los avisos van en el subtítulo («3 hoy», «2 avisos»), como en el boceto
         g.id !== 'texts' ? el('span', { class: `hm-sub${!soon && n && warn ? ' warn' : ''}` }, soon ? 'Próximamente'
-          : n && warn ? (m.count === 'kits' ? `${n} aviso${n > 1 ? 's' : ''}` : `${n} por revisar`) : m.sub || '') : soon ? el('span', { class: 'hm-sub' }, 'Próximamente') : null));
+          : n && warn ? (m.count === 'kits' ? `${n} aviso${n > 1 ? 's' : ''}` : `${n} por revisar`) : m.sub || '') : soon ? el('span', { class: 'hm-sub' }, 'Próximamente') : null,
+        !soon && m.desc ? el('span', { class: 'hm-desc' }, m.desc) : null)); // v1.83.0: solo en el ordenador
     };
     return el('section', { class: `hm-block hm-${g.id}` },
       el('h3', { class: 'hm-title' }, g.name),

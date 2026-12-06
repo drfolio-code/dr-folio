@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.82.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.83.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3707,3 +3707,72 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
   .hm-hello b { font-size: 17px; }
   .hm-hello span { font-size: 12.5px; }
 }
+
+/* ===================== v1.83.0 · Ordenador: franja sencilla y pantalla completa ===================== */
+/* Franja: Inicio · Buscar | módulos fijados (4 por defecto) | Más. Abajo: Panel (solo si la sección tiene) y Ajustes */
+.rail-sep { display: block; width: 32px; height: 1px; background: var(--border); margin: 6px auto; flex-shrink: 0; }
+#rail-logout { display: none; }
+#app:not([data-side="1"]) #rail-side { display: none; }
+#rail { gap: 6px; }
+.rail-items { gap: 4px; }
+.rail-btn { padding: 7px 2px; }
+.rail-btn .ico { width: 44px; height: 32px; border-radius: 10px; }
+.rail-btn .lbl { font-size: 10.5px; }
+/* «Más» de la franja: panel junto a la franja, a toda altura */
+.modal-back.has-rail-more { background: rgba(0, 0, 0, .18); align-items: stretch; justify-content: flex-start; padding: 0 0 0 calc(var(--safe-left) + var(--rail-w, 72px)); }
+.modal.rail-more { width: 360px; max-width: calc(100vw - 80px); height: 100%; max-height: none; border-radius: 0 18px 18px 0; margin: 0; animation: side-in .16s ease; }
+.rail-more .modal-body { padding-top: 4px; }
+.rm-hint { margin: 0 0 6px; }
+.rm-body { display: flex; flex-direction: column; gap: 14px; }
+.rm-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 4px 4px; }
+.rm-texts { --gc: var(--g-texts); } .rm-consult { --gc: var(--g-consult); } .rm-follow { --gc: var(--g-follow); } .rm-other { --gc: var(--accent); }
+.rm-row { display: flex; align-items: center; gap: 4px; border-radius: 12px; }
+.rm-row:hover, .rm-row.active { background: var(--side-hover); }
+.rm-row.active .rm-txt b { color: var(--side-on); }
+.rm-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 8px 8px; text-align: left; color: var(--text); }
+.rm-ico { position: relative; font-size: 22px; color: var(--gc); display: inline-flex; flex-shrink: 0; }
+.rm-ico .nav-badge { top: -6px; right: -10px; }
+.rm-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.rm-txt b { font-weight: 600; font-size: 15px; }
+.rm-txt small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-pin { border: 0; background: transparent; width: 36px; height: 36px; border-radius: 9px; color: var(--muted); opacity: .45; flex-shrink: 0; font-size: 17px; }
+.rm-row:hover .rm-pin { opacity: 1; }
+.rm-pin.on { color: var(--side-on); opacity: 1; }
+.rm-pin:hover { background: var(--panel-2); }
+.rm-foot { display: flex; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 12px; }
+.rm-foot .btn { display: inline-flex; align-items: center; gap: 6px; flex: 1; justify-content: center; }
+
+/* Inicio en el ordenador: todo el ancho, tres columnas con tarjetas en fila y su descripción */
+.hm-desc { display: none; }
+@media (min-width: 1000px) {
+  #home .home-head, .hm-inner { max-width: 1680px; }
+  #home .home-head { padding: 28px 40px 0; }
+  .hm-inner { padding-left: 40px; padding-right: 40px; }
+  .hm-blocks { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "texts consult follow"; gap: 0 28px; }
+  .hm-grid.g-texts, .hm-grid.g-consult, .hm-grid.g-follow { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .g-texts .hm-card { flex-direction: row; align-items: center; }
+  .hm-card { padding: 16px 18px; gap: 16px; min-height: 84px; }
+  .hm-ico, .g-texts .hm-ico { font-size: 28px; }
+  .hm-name, .g-texts .hm-name { font-size: 17px; }
+  .hm-desc { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hm-sub.warn + .hm-desc { display: none; }
+  .hm-sub:not(.warn) { display: none; } /* la descripción ya lo dice, más completo */
+  .hm-search { font-size: 18px; padding: 14px 22px; }
+}
+/* Pantallas anchas: las listas en varias columnas */
+@media (min-width: 1000px) {
+  .kt-inner, .dk-toolbar, .pi-tabs, .find-bar > *, .home-inner { max-width: 1680px; }
+  .kt-inner { padding-left: 28px; padding-right: 28px; }
+  .dk-toolbar, .pi-tabs { padding-left: 28px; padding-right: 28px; }
+  .dk-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 8px 12px; align-items: start; }
+  .dk-group > .dk-gh, .dk-group > .dk-sub { grid-column: 1 / -1; }
+  #pt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 10px 12px; align-items: start; }
+  #pt-list > :not(.note-card):not([class*="pt-row"]):not([class*="pt-card"]) { grid-column: 1 / -1; }
+  .kt-kits { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+}
+.nm-full { display: none; }
+@media (min-width: 1000px) { .nm-full { display: inline; } .nm-short { display: none; } }
+/* Franja algo más ancha: los nombres caben enteros */
+@media (min-width: 640px) { #app { --rail-w: 80px; } }
+.rail-btn .lbl { overflow: visible; text-overflow: clip; letter-spacing: -.15px; font-size: 10.5px; }
+@media (min-width: 1000px) { .dk-inner > select, .dk-inner select.dk-spec, .dk-filters select { max-width: 340px; } }

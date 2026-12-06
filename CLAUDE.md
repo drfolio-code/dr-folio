@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.82.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.83.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -549,6 +549,12 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 ## Rediseño (v1.82.0, bloque «v1.82.0 · Rediseño» al final de styles.css)
 - **Inicio con el estilo del boceto de Adrián**: tarjetas con borde fino (1,5 px), sin sombra ni fondo; iconos sin cuadro y de color por bloque (`--g-texts` verde · `--g-consult` azul · `--g-follow` morado, en `.hm-texts/.hm-consult/.hm-follow` → `--gc`); títulos de bloque en minúscula; botones de la cabecera redondos con borde (Teléfonos en azul); buscador en píldora; aviso «Hoy» sin la palabra «Hoy», icono `circle-alert`, en ámbar (`--amber`; rojo si hay atrasados/caducados). Mis textos usa el nombre corto (`m.short`, salvo Info paciente). Los avisos de Pacientes y Maletín van en el subtítulo («1 por revisar», «2 avisos», `.hm-sub.warn`), sin `.hm-badge`. «Más usados»: solo el icono del reloj. Ordenador (≥ 1000 px): cabecera y contenido centrados (máx. 1040 px), Mis textos + «Más usados» (en recuadro) a la izquierda, Consulta y Seguimiento a la derecha. Tablet: máx. 760 px, Consulta en 2 columnas.
 - **Franja y barra lateral claras** (antes azul marino): `--side` = `--bg` (oscuro `#12191e`), activo en píldora `--accent-soft` con `--side-on`. Lista: accesos en una fila de píldoras (`.fx-short`, «Todos» en vez de «Todos los apuntes»; ocultos con la barra lateral abierta ≥ 1100 px, que ya los tiene), buscador a todo el ancho y el orden debajo, discreto (≥ 640 px); `--list-w` 350 px ≥ 1280 px.
+
+## Franja sencilla y ordenador a pantalla completa (v1.83.0)
+- **Franja** (`buildNav`): Inicio · Buscar | módulos fijados (`railMods()`, `drfolio.railMods`, por defecto Vademécum, Prerredactados, Apuntes, Escalas; máx. 6) | **Más** (`NAV_RAILMORE`, `data-nav="railmore"`). Abajo: «Panel» (solo si la sección tiene barra lateral) y Ajustes; «Salir» pasa a «Más» y Ajustes. `--rail-w` 80 px (nombres enteros). «Más» marcado si la sección abierta no está fijada; lleva el aviso del chat si el chat no está fijado.
+- **«Más» de la franja** (`openRailMore`, modal `rail-more`: panel a toda altura junto a la franja): todas las secciones por bloques de Inicio (icono del color del bloque, nombre y subtítulo), chincheta para fijar/quitar de la franja (`toggleRailMod`), y Ajustes · Ordenar · Salir.
+- **Inicio ≥ 1000 px**: todo el ancho (máx. 1680 px, márgenes 40 px), tres columnas Mis textos · Consulta clínica · Seguimiento, tarjetas en fila con la descripción del módulo (`.hm-desc` = `m.desc`; el subtítulo se oculta salvo los avisos). Mis textos con el nombre completo (`.nm-full`) y corto en móvil/tablet (`.nm-short`).
+- **Listas anchas** (≥ 1000 px): Protocolos, Consentimientos, Biblioteca (`.dk-group`) y Pacientes (`#pt-list`) en rejilla de varias columnas (mín. 380 px); Maletín, documentos y Buscar hasta 1680 px.
 
 ## Teléfonos (v1.78.0, fase 2, `phones.js` + `phoneui.js`)
 - Icono de teléfono en la cabecera de Inicio (`#btn-phones-home`) → `openPhones()`: modal `dsheet phones-sheet` (hoja desde abajo en el móvil; ≥ 900 px panel a la derecha a toda altura). No es una sección ni tiene ruta.
