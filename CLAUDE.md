@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.91.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.92.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -574,6 +574,8 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 - **v1.90.0, más sencillo**: ⋯ de una lista = un solo «Borrar lista…» (`deleteList`): borra sus teléfonos y pregunta «Dejar la lista vacía» (`wipeContacts(id, {ask: false})`) o «Borrar también la lista» (`deletePlace(p, {ask: false})`); con «Deshacer». **Favoritos con estrella**: cada fila lleva una estrella a la derecha (`starBtn`, `.ph-star`; rellena amarilla = favorito, un toque lo cambia) y en el editor un botón estrella (`.ph-fav-tg`) en lugar de la casilla.
 
 - **v1.91.0, PDF en una lista**: ⋯ de la lista → «Añadir PDF (p. ej. el documento original)…» (`addPlaceFile`, `saveFile({placeId})`) → campo `places.files [{id, name, size}]` (saneado en `cleanPlace`). Dentro de la lista, arriba, una fila por PDF (`docsRow`, `.ph-doc`: tocar = visor propio `ctx.openFile`; ⋯ → Quitar con «Deshacer», el archivo se borra a los 9,5 s con `ctx.dropFiles`). El botón de la lista dice «· 1 PDF». `allReferencedFiles` cuenta `placeFileIds` (phones.js) y `filesKnown` exige `places` cargado. Borrar la lista entera borra sus PDF pasado el «Deshacer». Copia: JSON con `files` y .zip `Teléfonos/PDF/<lista> - <nombre>.pdf` enlazado en `Teléfonos.html`.
+
+- **v1.92.0**: ⋯ del PDF → «Renombrar…» (`renamePlaceFile`, cambia solo `files[].name`). **Contactos en lista compacta**: las filas seguidas van juntas en una tarjeta (`.ph-rows`, separadas por una línea; `seqRows` las agrupa; también Favoritos y resultados de búsqueda). Cada fila: inicial en un círculo de color (`.ph-av`, tono `--h` según la primera palabra del nombre: «Anestesia…» comparten color; tocar = editar), nombre y debajo el número en píldora (llamar) + copiar, estrella a la derecha. ≥ 900 px, el número va en la misma línea.
 
 ## Teléfonos (v1.78.0, fase 2, `phones.js` + `phoneui.js`)
 - Icono de teléfono en la cabecera de Inicio (`#btn-phones-home`) → `openPhones()`: modal `dsheet phones-sheet` (hoja desde abajo en el móvil; ≥ 900 px panel a la derecha a toda altura). No es una sección ni tiene ruta.

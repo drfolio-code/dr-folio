@@ -142,7 +142,7 @@ function drawPlace(box, words) {
     const hits = items.filter((c) => contactMatches(c, words, pname)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     box.replaceChildren(hits.length
       ? el('div', { class: 'ph-group' }, el('p', { class: 'muted small ph-scope' }, `${hits.length} en ${pname} · `,
-        el('button', { class: 'linklike', type: 'button', onclick: () => { const q = V.q; goPlace(null); V.q = q; if (V.search) V.search.value = q; draw(); } }, 'buscar en todos')), ...hits.map((c) => contactRow(c)))
+        el('button', { class: 'linklike', type: 'button', onclick: () => { const q = V.q; goPlace(null); V.q = q; if (V.search) V.search.value = q; draw(); } }, 'buscar en todos')), el('div', { class: 'ph-rows' }, ...hits.map((c) => contactRow(c))))
       : el('div', { class: 'list-empty' }, `Nada en ${pname} coincide con «${V.q.trim()}». `,
         el('button', { class: 'linklike', type: 'button', onclick: () => { const q = V.q; goPlace(null); V.q = q; if (V.search) V.search.value = q; draw(); } }, 'Buscar en todos')));
     return;
@@ -163,6 +163,7 @@ function docsRow(p) {
       icon('file-text'), el('span', {}, f.name.replace(/\.pdf$/i, ''))),
     el('button', { class: 'icon-btn ph-doc-more', type: 'button', 'aria-label': `Opciones de ${f.name}`, onclick: (e) => menu(e.currentTarget, [
       { icon: 'file-text', label: 'Abrir PDF', onClick: () => ctx.openFile(f.id, f.name) },
+      { icon: 'pencil', label: 'Renombrar…', onClick: () => renamePlaceFile(p, f) },
       { icon: 'trash-2', label: 'Quitar este PDF de la lista', danger: true, onClick: () => removePlaceFile(p, f) }
     ]) }, icon('ellipsis')))));
 }
@@ -182,6 +183,16 @@ function addPlaceFile(p) {
   });
   document.body.append(inp);
   inp.click();
+}
+async function renamePlaceFile(p, f) {
+  const inp = el('input', { type: 'text', value: f.name.replace(/\.pdf$/i, ''), maxlength: 110, 'aria-label': 'Nombre del PDF' });
+  const res = await modal({ title: 'Renombrar PDF', cls: 'dsheet', body: [el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Nombre'), inp)],
+    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok', onClick: () => { if (!inp.value.trim()) { toast('Escribe un nombre', 'error'); inp.focus(); return false; } return true; } }] });
+  if (res !== 'ok') return;
+  const name = `${inp.value.trim().replace(/[\\/:*?"<>|]/g, ' ').slice(0, 110)}.pdf`;
+  const cur = store.places.get(p.id) || p;
+  patch('places', p.id, { files: placeFiles(cur).map((x) => (x.id === f.id ? { ...x, name } : x)), updatedAt: Date.now() });
+  toast('PDF renombrado', 'ok');
 }
 function removePlaceFile(p, f) {
   const cur = store.places.get(p.id) || p;
@@ -212,13 +223,13 @@ function draw() {
   if (words.length) {
     const hits = contacts.filter((c) => contactMatches(c, words, placeOf(c).name));
     box.replaceChildren(hits.length
-      ? el('div', { class: 'ph-group' }, ...hits.map((c) => contactRow(c, { showPlace: true })))
+      ? el('div', { class: 'ph-group' }, el('div', { class: 'ph-rows' }, ...hits.map((c) => contactRow(c, { showPlace: true }))))
       : el('div', { class: 'list-empty' }, `Ningún teléfono coincide con «${V.q.trim()}».`));
     return;
   }
   const out = [];
   const favs = contacts.filter((c) => c.fav);
-  if (favs.length) out.push(section(icon('star'), 'Favoritos', favs.map((c) => contactRow(c, { showPlace: true }))));
+  if (favs.length) out.push(section(icon('star'), 'Favoritos', [el('div', { class: 'ph-rows' }, ...favs.map((c) => contactRow(c, { showPlace: true })))]));
   // v1.85.0: cada lugar es un botón; al tocarlo se entra en su lista (apartados y subapartados)
   const groups = groupContacts(contacts, allPlaces());
   const live = groups.filter((g) => !g.archived && (g.items.length || !g.place.general));
@@ -253,7 +264,15 @@ function areaRows(items, place) {
       el('div', { class: 'ph-ap-body' }, ...seqRows(sub, depth + 1)));
   };
   // Teléfonos y subapartados en el orden de la lista (v1.86.0)
-  const seqRows = (n, depth) => n.seq.map((x) => (x.c ? contactRow(x.c, { hideArea: true }) : node(x.sub, depth)));
+  const seqRows = (n, depth) => {
+    const out = [];
+    let run = null;
+    for (const x of n.seq) {
+      if (x.c) { if (!run) { run = el('div', { class: 'ph-rows' }); out.push(run); } run.append(contactRow(x.c, { hideArea: true })); }
+      else { run = null; out.push(node(x.sub, depth)); }
+    }
+    return out;
+  };
   return seqRows(tree, 1);
 }
 /** Abrir un apartado cierra los demás del mismo nivel; cerrar uno cierra también lo de dentro */
@@ -310,7 +329,11 @@ async function renameArea(place, sub) {
 export function contactRow(c, { showPlace = false, hideArea = false } = {}) {
   const pn = placeOf(c).name;
   const sub = [hideArea ? '' : c.area, showPlace ? pn : ''].filter(Boolean).join(' · ');
+  const nm = String(c.name || '').trim();
+  const ini = (nm.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]/)?.[0] || '·').toUpperCase();
+  let hsh = 0; for (const ch of norm(nm.split(/[\s-]/)[0] || nm)) hsh = (hsh * 31 + ch.charCodeAt(0)) % 360;
   return el('div', { class: 'ph-row' },
+    el('button', { class: 'ph-av', type: 'button', style: `--h:${hsh}`, 'aria-hidden': 'true', tabindex: '-1', onclick: () => editContact(c.id) }, ini),
     el('div', { class: 'ph-who' },
       el('button', { class: 'ph-name', type: 'button', title: 'Editar', onclick: () => editContact(c.id) },
         el('span', {}, c.name || 'Sin nombre')),
