@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.94.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.95.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -580,6 +580,8 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 - **v1.93.0**: «Renombrar» el PDF de una lista cambia también el nombre del archivo (`files/{id}.name`) y se aplica en memoria al momento (antes podía no verse el cambio). El visor, compartir y descargar usan ese nombre. Visor de PDF simplificado (ver `pdfviewer.js` en la tabla); `openPdfViewer({url, name})` ya no necesita `onOpenTab`/`onDownload` (opcionales).
 
 - **v1.94.0**: cerrar la hoja de Teléfonos la deja en el punto inicial (`clearPhones` al cerrar): al volver a abrirla sale la lista de lugares, sin búsqueda, sin lugar elegido y con todos los apartados cerrados.
+
+- **v1.95.0**: **búsqueda dentro del apartado abierto**: en un lugar, si hay un apartado (o subapartado) abierto, el buscador busca solo en él (`scopePath` = el abierto más interior de `openAp`; `inArea`); el placeholder lo dice («Buscar en Anestesia» / «Buscar en HCU» / «Buscar en todos los lugares», `setPlaceholder`) y encima de los resultados «N en Médicos › Anestesia · buscar en todo HCU» (`V.wide`; se quita al borrar la búsqueda, abrir otro apartado o cambiar de lugar). **Tocar un contacto ya no edita**: abre su ficha (`showContact`, hoja `ph-detail`: inicial, «Lugar › Apartado», nota, cada número grande para llamar + Copiar, «Favorito» y «Editar»). Llamar, copiar y la estrella de la fila siguen igual. En el móvil «＋ Teléfono» queda solo con el icono.
 
 ## Teléfonos (v1.78.0, fase 2, `phones.js` + `phoneui.js`)
 - Icono de teléfono en la cabecera de Inicio (`#btn-phones-home`) → `openPhones()`: modal `dsheet phones-sheet` (hoja desde abajo en el móvil; ≥ 900 px panel a la derecha a toda altura). No es una sección ni tiene ruta.

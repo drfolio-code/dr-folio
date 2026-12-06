@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.94.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.95.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4000,3 +4000,36 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 @media (min-width: 641px) { .pdfv-act span { display: inline; } }
 @media (max-height: 520px) and (orientation: landscape) { .pdfv-bar { padding: 2px 6px; bottom: 8px; } .pdfv-bar .icon-btn { height: 34px; } }
 @media (max-width: 380px) { .pdfv-sep { display: none; } .pdfv-bar .icon-btn { min-width: 34px; width: 34px; } }
+
+/* ===== v1.95.0 · Teléfonos: tocar un contacto abre su ficha · búsqueda dentro del apartado abierto ===== */
+.ph-row { cursor: pointer; }
+.ph-row:active { background: var(--accent-soft); }
+.ph-av { cursor: inherit; }
+.ph-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 2px 8px; font-size: 13.5px; color: var(--muted); }
+.ph-scope .i { width: 16px; height: 16px; color: var(--gc, var(--accent)); }
+.ph-scope b { color: var(--text); }
+.ph-scope-alt { white-space: nowrap; }
+.ph-detail .modal-body { display: flex; flex-direction: column; gap: 14px; }
+.phd-head { display: flex; align-items: center; gap: 12px; }
+.ph-av.big { width: 52px; height: 52px; font-size: 22px; flex: none; }
+.phd-where { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; min-width: 0; }
+.phd-where .i { width: 16px; height: 16px; flex: none; }
+.phd-where span { overflow-wrap: anywhere; }
+.phd-note { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); font-size: 14px; }
+.phd-nums { display: flex; flex-direction: column; gap: 8px; }
+.phd-num { display: flex; align-items: center; gap: 8px; }
+.phd-call { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; border: 1.5px solid var(--border);
+  background: var(--panel); color: var(--text); text-decoration: none; min-height: 56px; box-sizing: border-box; }
+a.phd-call { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--accent); border-radius: 50%; padding: 8px; box-sizing: content-box; flex: none; }
+.phd-n { display: flex; flex-direction: column; line-height: 1.25; }
+.phd-n b { font-size: 19px; font-variant-numeric: tabular-nums; letter-spacing: .3px; }
+.phd-n small { color: var(--muted); font-size: 12.5px; }
+.phd-copy { width: 48px; height: 48px; flex: none; border: 1.5px solid var(--border); }
+.phd-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.phd-acts .btn { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.ph-dfav .i { width: 18px; height: 18px; }
+.ph-dfav.on { border-color: #eab308; color: #a16207; background: #fef9c3; }
+.ph-dfav.on .i { fill: #eab308; stroke: #eab308; }
+@media (prefers-color-scheme: dark) { .ph-dfav.on { background: #3a2f05; color: #fde68a; } }
+@media (max-width: 639px) { .ph-add span { display: none; } .ph-add { min-width: 40px; justify-content: center; } }
