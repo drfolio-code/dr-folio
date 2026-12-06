@@ -27,20 +27,20 @@ import { ensureAllDrugBodies, fullDrug, deriveDrugLight, rememberDrugBody, DRUG_
 import { normResources, folderResources, byKind, domainOf } from './drugres.js';
 import { validExp, fmtExp, itemState, sortItems, groupByPlace, EXP_STATES, summarize } from './kits.js';
 import { condList, condOf } from './kittemplates.js';
-import { cleanDoc, DOC_TYPES, docLine, isOld, libKind } from './docs.js';
+import { cleanDoc, DOC_TYPES, docLine, isOld, libKind, cleanSheet } from './docs.js';
 import { cleanContact, cleanPlace, groupContacts, placeKind, fmtNum, telHref } from './phones.js';
 import { SCOPES, STATUSES, PEND_KINDS, VITALS, validDay, statusOf, pendKind, vitalText, patientLine } from './patients.js';
 
 export const BACKUP_FORMAT = 'drfolio-backup';
 export const BACKUP_VERSION = 1;
-const COLS = ['folders', 'tags', 'files', 'notes', 'snippetFolders', 'snippets', 'drugFolders', 'drugTags', 'drugs', 'settings', 'chat', 'kits', 'kitItems', 'patients', 'patientEntries', 'places', 'contacts', 'protocols', 'consents', 'library']; // orden de escritura
-const OPTIONAL = ['settings', 'chat', 'drugTags', 'kits', 'kitItems', 'patients', 'patientEntries', 'places', 'contacts', 'protocols', 'consents', 'library']; // si la copia no los trae, no se borran al reemplazar
+const COLS = ['folders', 'tags', 'files', 'notes', 'snippetFolders', 'snippets', 'drugFolders', 'drugTags', 'drugs', 'settings', 'chat', 'kits', 'kitItems', 'patients', 'patientEntries', 'places', 'contacts', 'protocols', 'consents', 'library', 'patientInfo']; // orden de escritura
+const OPTIONAL = ['settings', 'chat', 'drugTags', 'kits', 'kitItems', 'patients', 'patientEntries', 'places', 'contacts', 'protocols', 'consents', 'library', 'patientInfo']; // si la copia no los trae, no se borran al reemplazar
 const COL_NAMES = {
   notes: 'Notas', folders: 'Carpetas', tags: 'Etiquetas', snippets: 'Prerredactados',
   snippetFolders: 'Carpetas de prerredactados', drugs: 'Fármacos (Vademécum)', drugFolders: 'Carpetas del Vademécum', drugTags: 'Etiquetas del Vademécum',
   files: 'Archivos (imágenes y PDF)', chat: 'Mensajes del chat', settings: 'Ajustes comunes',
   kits: 'Maletines', kitItems: 'Elementos del maletín', patients: 'Pacientes', patientEntries: 'Entradas de evolución',
-  places: 'Lugares', contacts: 'Teléfonos', protocols: 'Protocolos', consents: 'Consentimientos', library: 'Biblioteca'
+  places: 'Lugares', contacts: 'Teléfonos', protocols: 'Protocolos', consents: 'Consentimientos', library: 'Biblioteca', patientInfo: 'Hojas para el paciente'
 };
 /** Colecciones que se guardan como dos documentos (ligero + contenido) */
 const BODY_COL = { notes: 'noteBodies', drugs: 'drugBodies' };
@@ -207,7 +207,7 @@ async function runExportJson(p, withFiles) {
 function summaryTable(counts, extra = {}) {
   const rows = [
     ['notes', 'notebook-text'], ['folders', 'folder'], ['tags', 'tag'], ['snippets', 'clipboard-list'], ['snippetFolders', 'folder'],
-    ['drugs', 'pill'], ['drugFolders', 'folder'], ['drugTags', 'tag'], ['chat', 'message-circle'], ['kits', 'briefcase-medical'], ['kitItems', 'list'], ['patients', 'user-round-search'], ['patientEntries', 'activity'], ['contacts', 'phone'], ['places', 'map-pin'], ['protocols', 'file-text'], ['consents', 'signature'], ['library', 'library-big'], ['files', 'image']
+    ['drugs', 'pill'], ['drugFolders', 'folder'], ['drugTags', 'tag'], ['chat', 'message-circle'], ['kits', 'briefcase-medical'], ['kitItems', 'list'], ['patients', 'user-round-search'], ['patientEntries', 'activity'], ['contacts', 'phone'], ['places', 'map-pin'], ['protocols', 'file-text'], ['consents', 'signature'], ['library', 'library-big'], ['patientInfo', 'file-heart'], ['files', 'image']
   ];
   return el('table', { class: 'bk-table' }, el('tbody', {},
     rows.map(([c, ico]) => el('tr', {}, el('td', {}, icon(ico), ` ${COL_NAMES[c]}`), el('td', {}, (counts[c] || 0).toLocaleString('es-ES'),
@@ -500,6 +500,12 @@ async function exportZip() {
       root.file(`${dir}/${T.name}.html`, docsPageHtml(type, list, pdfs));
       docPaths.push([T.name, `${dir}/${T.name}.html`, list.length]);
     }
+    // Hojas para el paciente (v1.80.0): una página con todas, por carpeta (las imágenes no se incluyen)
+    const sheets = [...store.patientInfo.values()];
+    if (sheets.length) {
+      root.file('Info paciente/Hojas para el paciente.html', sheetsPageHtml(sheets));
+      docPaths.unshift(['Hojas para el paciente', 'Info paciente/Hojas para el paciente.html', sheets.length]);
+    }
     root.file('index.html', indexPage(notes, ctx, snipPaths, drugPaths, chatMsgs?.length || 0, kitPaths, pats.length, contacts.length, docPaths));
     root.file('LEEME.txt', `Exportación legible de Dr.Folio (${new Date().toLocaleString('es-ES')}).\n\n`
       + 'Abre «index.html» con cualquier navegador. Cada nota es un .html con sus imágenes y PDF en la carpeta «(archivos)» de al lado.\n'
@@ -597,6 +603,17 @@ function phonesPageHtml(contacts, places) {
       + (c.phones || []).map((p) => { const h = telHref(p.num); return `${h ? `<a href="${e(h)}">${e(fmtNum(p.num))}</a>` : e(p.num)}${p.label ? ` <span class="muted">(${e(p.label)})</span>` : ''}`; }).join(' · ')
       + `${c.note ? `<br><small>${e(c.note)}</small>` : ''}</li>`).join('') + '</ul>').join('');
   return page('Teléfonos', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">Teléfonos</h1><div class="meta">${contacts.length} teléfonos</div>${groups}`);
+}
+
+function sheetsPageHtml(sheets) {
+  const e = escapeHtml;
+  const list = sheets.sort((a, b) => `${a.folder || ''} ${a.title || ''}`.localeCompare(`${b.folder || ''} ${b.title || ''}`, 'es'));
+  const toc = `<ul>${list.map((d, i) => `<li><a href="#h${i}">${e(d.title || 'Sin título')}</a>${d.folder ? ` <span class="muted">· ${e(d.folder)}</span>` : ''}</li>`).join('')}</ul>`;
+  const body = list.map((d, i) => {
+    const html = sanitize(d.html || '').replace(/<img[^>]*>/g, '<p class="muted">[imagen]</p>');
+    return `<h2 id="h${i}">${e(d.title || 'Sin título')}</h2><div class="meta">${e([d.folder, (d.tags || []).join(', ')].filter(Boolean).join(' · '))}</div>${html || `<p>${e(d.body || '')}</p>`}`;
+  }).join('<hr>');
+  return page('Hojas para el paciente', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">Hojas para el paciente</h1><div class="meta">${list.length} hojas</div>${toc}${body}`);
 }
 
 function docsPageHtml(type, list, pdfs) {
@@ -782,6 +799,9 @@ function fixDoc(c, d) {
     x.vitals = vit;
     x.drugs = Array.isArray(x.drugs) ? x.drugs.filter((v) => typeof v === 'string' && ID_RE.test(v)) : [];
     x.scales = Array.isArray(x.scales) ? x.scales.filter((v) => isObj(v) && typeof v.id === 'string').map((v) => ({ id: v.id.slice(0, 40), text: s(v.text, 80) })) : [];
+  }
+  if (c === 'patientInfo') { // v1.80.0
+    return { ...cleanSheet(x), html: sanitize(typeof x.html === 'string' ? x.html : ''), id: x.id, createdAt: Number(x.createdAt) || 0, updatedAt: Number(x.updatedAt) || 0 };
   }
   if (c === 'protocols' || c === 'consents' || c === 'library') { // v1.79.0
     return { ...cleanDoc(x, c), id: x.id, createdAt: Number(x.createdAt) || 0, updatedAt: Number(x.updatedAt) || 0 };

@@ -120,6 +120,46 @@
     <section id="kits" aria-label="Maletín"></section>
     <!-- Pacientes (v1.63.0): la estructura la pinta patui.js -->
     <section id="patients" aria-label="Pacientes"></section>
+    <!-- Info paciente (v1.80.0): hojas (mismo editor que los prerredactados) y consentimientos; lo pinta patinfoui.js -->
+    <section id="patinfo" aria-label="Info paciente">
+      <div id="pi-list-view" class="pi-view"></div>
+      <div id="pi-wrap" class="hidden">
+        <div class="ed-head">
+          <button class="icon-btn" id="pi-back" type="button" aria-label="Volver" title="Volver"><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+          <button class="crumb" id="pi-folder" type="button" title="Carpeta"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg> Sin carpeta</button>
+          <span class="spacer"></span>
+          <span id="pi-status" class="save-status"></span>
+          <span class="undo-redo only-editing">
+            <button class="icon-btn" id="pi-undo" type="button" title="Deshacer (Ctrl+Z)" aria-label="Deshacer"><svg class="i" aria-hidden="true"><use href="#i-undo-2"/></svg></button>
+            <button class="icon-btn" id="pi-redo" type="button" title="Rehacer (Ctrl+Y)" aria-label="Rehacer"><svg class="i" aria-hidden="true"><use href="#i-redo-2"/></svg></button>
+          </span>
+          <span class="read-size only-reading">
+            <button class="icon-btn" id="pi-font-down" type="button" title="Letra más pequeña" aria-label="Letra más pequeña">A−</button>
+            <button class="icon-btn" id="pi-font-up" type="button" title="Letra más grande" aria-label="Letra más grande">A+</button>
+          </span>
+          <button class="btn sm edit-btn" id="pi-edit" type="button" title="Editar la hoja" aria-label="Editar la hoja"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></span><span class="lbl">Editar</span></button>
+          <button class="btn sm primary" id="pi-copy" type="button" title="Copiar sin formato"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span class="lbl"> Copiar</span></button>
+          <button class="icon-btn" id="pi-menu" type="button" title="Compartir, imprimir, mostrar…" aria-label="Más opciones"><svg class="i" aria-hidden="true"><use href="#i-ellipsis"/></svg></button>
+        </div>
+        <div class="ed-scroll" id="pi-scroll">
+          <div class="ed-inner">
+            <textarea rows="1" enterkeyhint="next" spellcheck="true" id="pi-title" class="ed-title" placeholder="Título (p. ej. Recomendaciones tras un esguince)" autocomplete="off" maxlength="200"></textarea>
+            <div class="ed-tags chips" id="pi-tags"></div>
+            <div id="pi-content" class="content snip-content" contenteditable="true" spellcheck="true" data-placeholder="Escribe aquí la información para el paciente. Campos a rellenar: {fármaco}, {días:3|5|7}"></div>
+            <p class="ed-meta muted small" id="pi-info"></p>
+          </div>
+        </div>
+        <div id="pi-table-tools" class="float-tools hidden">
+          <button data-t="row-add">＋ Fila</button>
+          <button data-t="col-add">＋ Columna</button>
+          <button data-t="row-del">− Fila</button>
+          <button data-t="col-del">− Columna</button>
+          <button data-t="table-del" class="danger">Borrar tabla</button>
+        </div>
+        <div id="pi-bubble" class="float-tools hidden"></div>
+        <input type="file" id="pi-file-image" accept="image/*" multiple hidden>
+      </div>
+    </section>
     <!-- Protocolos (v1.79.0): la pinta docui.js -->
     <section id="protocols" aria-label="Protocolos"></section>
 

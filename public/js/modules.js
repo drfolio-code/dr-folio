@@ -23,7 +23,7 @@ export const MODULES = [
   { id: 'snippets', group: 'texts', name: 'Prerredactados', short: 'Prerredact.', icon: 'clipboard-list', sub: 'Para copiar', desc: 'Textos para copiar con campos a rellenar', route: '#/snippets', status: 'active', count: 'snippets', tab: true },
   { id: 'notes', group: 'texts', name: 'Apuntes', icon: 'notebook-text', sub: 'Tus notas', desc: 'Carpetas, etiquetas, bibliografía y PDFs', route: '#/notas', status: 'active', count: 'notes', tab: true },
   // Fase 4: hojas y consejos para el paciente + consentimientos
-  { id: 'patinfo', group: 'texts', name: 'Info paciente', short: 'Info pac.', icon: 'file-heart', sub: 'Hojas y consentimientos', desc: 'Hojas, consejos y consentimientos para el paciente', route: '#/info', status: 'soon', tab: true },
+  { id: 'patinfo', group: 'texts', name: 'Info paciente', short: 'Info pac.', icon: 'file-heart', sub: 'Hojas y consentimientos', desc: 'Hojas, consejos y consentimientos para el paciente', route: '#/info', status: 'active', tab: true },
   { id: 'drugs', group: 'consult', name: 'Vademécum', icon: 'pill', sub: 'Dosis y pautas', desc: 'Tus fármacos: pautas para copiar al informe', route: '#/vademecum', status: 'active', count: 'drugs', tab: true },
   // v1.59.0: escalas de AP y urgencias con resultado en directo y Copiar (scales.js + scaleui.js)
   { id: 'scales', group: 'consult', name: 'Escalas', icon: 'gauge', sub: 'Y calculadoras', desc: 'Glasgow, CURB-65, Wells, CHA₂DS₂-VA… con su interpretación', route: '#/escalas', status: 'active', count: 'scales', tab: true },

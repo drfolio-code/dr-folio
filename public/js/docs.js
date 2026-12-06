@@ -109,3 +109,21 @@ export function docLine(d) {
 /** ¿Se puede guardar en el móvil? (PDF subido o enlace que parece de descarga directa) */
 export const directPdf = (url) => /\.pdf($|[?#])/i.test(url || '');
 export const canKeepOffline = (d) => !!(d.fileId || directPdf(d.url));
+
+// ---------- Hojas para el paciente (Info paciente, v1.80.0) ----------
+//   patientInfo/{id} { title, html (formato, se sanea al guardar y al restaurar), body (texto plano: buscar, copiar, campos),
+//                      folder ('Respiratorio › Asma'), tags[], uses, lastUsedAt, createdAt, updatedAt }
+/** Limpia una hoja (sin el HTML: lo sanea quien llama con sanitize() de editor.js) */
+export function cleanSheet(d = {}) {
+  return {
+    title: s(d.title, 200),
+    body: typeof d.body === 'string' ? d.body.slice(0, 400000) : '',
+    folder: cleanFolder(d.folder),
+    tags: cleanTags(d.tags),
+    uses: Number(d.uses) > 0 ? Math.round(Number(d.uses)) : 0,
+    lastUsedAt: Number(d.lastUsedAt) > 0 ? Number(d.lastUsedAt) : 0
+  };
+}
+export const sheetMatches = (d, words) => { const t = norm([d.title, d.folder, d.body, ...(d.tags || [])].join(' ')); return words.every((w) => t.includes(w)); };
+/** Ids de las imágenes de una hoja (data-file en el HTML) */
+export const sheetFileIds = (d) => [...String(d.html || '').matchAll(/data-file="([A-Za-z0-9_-]{1,128})"/g)].map((m) => m[1]);

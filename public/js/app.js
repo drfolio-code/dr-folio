@@ -32,6 +32,7 @@ import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSet
 import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientCounts, openPatientList, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds, checkUnlockRequests } from './patui.js';
 import { initPhones, openPhones, phonesChanged, clearPhones, phoneSearch, phoneCard, createContact, phonesLoaded } from './phoneui.js';
 import { initDocs, mountDocs, docsChanged, clearDocs, docSearch, docCard, editDoc, docsLoaded, docFileIds } from './docui.js';
+import { initPatInfo, patInfoShown, patInfoHidden, clearPatInfo, patInfoChanged, setPatInfoTab, flushPatInfo, piEditing, piReading, piFileIds, patInfoSearch, patInfoCard, createSheet, createConsent, patInfoLoaded, currentSheet } from './patinfoui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitAlerts, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
@@ -205,9 +206,11 @@ function newDrugHere() {
 /** Sección de una vista: 'home' | 'search' | id del árbol ('notes' | 'snippets' | 'drugs') — coincide con el id del módulo */
 /** v1.79.0: secciones de documentos (lista con PDF o enlace): tipo de vista = id del módulo → ruta */
 const DOC_SEC = { protocols: '#/protocolos' };
-const sectionOf = (type = S.view.type) => (DOC_SEC[type] ? type : type === 'search' ? 'search' : type === 'chat' ? 'chat' : type === 'scales' ? 'scales' : type === 'kits' ? 'kits' : type === 'patients' ? 'patients' : treeOf(type)?.id || 'home');
+/** v1.80.0: Info paciente (#/info, #/info/ID: hoja abierta encima) */
+const PI_HASH = '#/info';
+const sectionOf = (type = S.view.type) => (DOC_SEC[type] || type === 'patinfo' ? type : type === 'search' ? 'search' : type === 'chat' ? 'chat' : type === 'scales' ? 'scales' : type === 'kits' ? 'kits' : type === 'patients' ? 'patients' : treeOf(type)?.id || 'home');
 /** Secciones que ocupan la zona de lista + nota (sin barra lateral ni editor) */
-const FULL_SECTIONS = ['home', 'search', 'chat', 'scales', 'kits', 'patients', ...Object.keys(DOC_SEC)];
+const FULL_SECTIONS = ['home', 'search', 'chat', 'scales', 'kits', 'patients', 'patinfo', ...Object.keys(DOC_SEC)];
 /** Nuevo prerredactado en la carpeta abierta (o en Favoritos si estás ahí) */
 function newSnippetHere() {
   const v = S.view;
@@ -227,7 +230,7 @@ if ('serviceWorker' in navigator) {
   const l = document.querySelector('link[rel="stylesheet"][href^="styles.css"]');
   if (l) l.href = `styles.css?v=${encodeURIComponent(APP_VERSION)}`;
 })();
-initUpdates({ onBeforeReload: () => { saveSoon.flush(); flushSnippet(); flushDrug(); } });
+initUpdates({ onBeforeReload: () => { saveSoon.flush(); flushSnippet(); flushDrug(); flushPatInfo(); } });
 // v1.59.0: Escalas clínicas (las respuestas solo viven en memoria)
 initScales({
   open: (id) => openScales(id), close: () => closeScale(), copy: (text, btn) => copyOut(text, btn),
@@ -240,6 +243,19 @@ initPhones({ copy: (text, btn) => copyOut(text, btn) });
 initDocs({
   openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }), copy: (text, btn) => copyOut(text, btn),
   dropFiles: (ids) => dropUnusedFiles(ids)
+});
+// v1.80.0: Info paciente (hojas con el mismo editor que los prerredactados, y consentimientos)
+initPatInfo({
+  open: (id) => openPatInfo(id), close: () => closePatInfo(), copy: (text, btn) => copyOut(text, btn),
+  openMode: () => openMode(), fontStep: (d) => setReadSize(readSize() + d), updateWakeLock: () => updateWakeLock(),
+  openNote: (id) => openNote(id, { push: true }), openImage: (fileId, src) => openViewer({ fileId, src, name: 'Imagen', kind: 'image' }),
+  pickNote: () => pickNoteForLink(), uploadImages: (files, owner) => uploadImages(files, owner), resolveImage: fileUrl,
+  noteExists: (id) => store.notes.has(id) && !store.notes.get(id).trashed, pickSnippet: pickSnippetText,
+  dropFiles: (ids) => dropUnusedFiles(ids),
+  drugLinkOpts: {
+    pickDrug, onDrugLink: (id, anchor) => drugPopover(id, anchor, { onOpen: (did) => openDrugInVademecum(did) }),
+    drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed, drugIndex: () => detectIndex()
+  }
 });
 // v1.60.0: Maletín (fármacos y material, caducidades y reposición)
 initKits({ open: (id, o) => openKits(id, o), close: () => closeKit(), copy: (text, btn) => copyOut(text, btn), openDrug: (id) => openDrugInVademecum(id) });
@@ -493,6 +509,8 @@ function onData(name, changed) {
   updateSync();
   if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders', 'kits', 'kitItems', 'patients', 'patientEntries'].includes(name)) renderHomeSoon();
   if (name === 'kits' || name === 'kitItems') { kitsChanged(); if (S.view.type === 'search') renderFindSoon(); }
+  if (name === 'patientInfo') { patInfoChanged(); if (S.view.type === 'search') renderFindSoon(); }
+  if (name === 'consents' || name === 'places') { docsChanged('consents'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'protocols' || name === 'places') { docsChanged('protocols'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'contacts' || name === 'places') { phonesChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'settings') checkUnlockRequests(); // v1.68.0: «Aprobar desde el móvil»
@@ -780,6 +798,7 @@ function hashFor(view, noteId) {
   if (view.type === 'chat') return view.id === 'pins' ? '#/chat/fijados' : '#/chat';
   if (view.type === 'scales') return view.id ? `#/escalas/${view.id}` : '#/escalas';
   if (DOC_SEC[view.type]) return DOC_SEC[view.type];
+  if (view.type === 'patinfo') return view.id ? `${PI_HASH}/${view.id}` : PI_HASH;
   if (view.type === 'kits') return view.id ? `#/maletin/${view.id}` : '#/maletin';
   if (view.type === 'patients') return view.id ? `#/pacientes/${view.id}` : '#/pacientes';
   const T = treeOf(view.type);
@@ -843,6 +862,7 @@ function parseHash(hash) {
   else if (parts[0] === 'buscar') view = { type: 'search', id: null };
   else if (parts[0] === 'chat') view = { type: 'chat', id: parts[1] === 'fijados' ? 'pins' : null };
   else if (parts[0] === 'escalas') view = { type: 'scales', id: parts[1] || null };
+  else if (parts[0] === 'info') view = { type: 'patinfo', id: parts[1] || null };
   else if (parts[0] === 'protocolos') view = { type: 'protocols', id: null };
   else if (parts[0] === 'maletin') view = { type: 'kits', id: parts[1] || null };
   else if (parts[0] === 'pacientes') view = { type: 'patients', id: parts[1] || null };
@@ -947,6 +967,7 @@ function setView(view) {
   if (view.type === 'scales') return openScales(view.id);
   if (view.type === 'kits') return openKits(view.id);
   if (DOC_SEC[view.type]) return openDocSection(view.type);
+  if (view.type === 'patinfo') return openPatInfo(view.id);
   if (view.type === 'patients') return openPatients(view.id);
   saveSoon.flush();
   closeDrawer();
@@ -979,6 +1000,7 @@ function renderSection() {
   if (sec === 'kits') kitsShown(S.view.id); else clearKits();
   if (sec === 'patients') patientsShown(S.view.id); else clearPatients();
   if (sec === 'protocols') mountDocs($('#protocols'), 'protocols');
+  if (sec === 'patinfo') patInfoShown(S.view.id); else patInfoHidden();
   renderNav();
   updateWakeLock();
 }
@@ -1177,6 +1199,7 @@ function navTo(item) {
   if (item.id === 'scales') { openScales(); return; }
   if (item.id === 'kits') { openKits(); return; }
   if (DOC_SEC[item.id]) { openDocSection(item.id); return; }
+  if (item.id === 'patinfo') { openPatInfo(); return; }
   if (item.id === 'patients') { openPatients(); return; }
   setView(parseHash(item.route).view);
 }
@@ -1228,6 +1251,32 @@ async function openDocSection(type) {
   if (S.view.type === type && !S.noteId && !currentSnippet() && !currentDrug()) { renderSection(); return; }
   await backTo(-1);
   history.pushState({ d: (history.state?.d || 0) + 1, lv: 0, nt: 0 }, '', DOC_SEC[type]);
+  applyHash();
+}
+
+// ---------- Info paciente (#/info, #/info/ID; v1.80.0, patinfoui.js) ----------
+/** Como el Maletín: con id, la hoja se abre encima de la lista y «atrás» vuelve a ella; desde Buscar o Inicio, directamente */
+async function openPatInfo(id = null, { tab = null } = {}) {
+  saveSoon.flush(); flushSnippet(); flushDrug(); flushPatInfo();
+  closeDrawer();
+  if (tab) setPatInfoTab(tab);
+  if (S.view.type !== 'patinfo' || S.noteId || currentSnippet() || currentDrug()) {
+    const fromSearch = (S.view.type === 'search' || S.view.type === 'home') && !S.noteId && !currentSnippet() && !currentDrug();
+    if (!fromSearch) await backTo(-1);
+    if (!fromSearch || !id) history.pushState({ d: (history.state?.d || 0) + 1, lv: 0, nt: 0 }, '', PI_HASH);
+    if (id) history.pushState({ d: (history.state?.d || 0) + 1, lv: 1, nt: 1 }, '', `${PI_HASH}/${id}`);
+    applyHash();
+    return;
+  }
+  if (!id) { if (S.view.id) closePatInfo(); else renderSection(); return; }
+  if (S.view.id === id) return;
+  if (S.view.id) history.replaceState({ ...(history.state || {}) }, '', `${PI_HASH}/${id}`);
+  else history.pushState({ d: (history.state?.d || 0) + 1, lv: 1, nt: 1 }, '', `${PI_HASH}/${id}`);
+  applyHash();
+}
+function closePatInfo() {
+  if (history.state?.nt && (history.state?.d || 0) > 0) { history.back(); return; }
+  history.replaceState({ ...(history.state || {}), nt: 0, lv: 0 }, '', PI_HASH);
   applyHash();
 }
 
@@ -1340,6 +1389,8 @@ function createMenu(anchor) {
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
     { icon: 'briefcase-medical', label: 'Elemento del maletín', onClick: () => createKitItem() },
     { icon: 'user-round-search', label: 'Paciente', onClick: () => createPatient() },
+    { icon: 'file-heart', label: 'Hoja para el paciente', onClick: () => createSheet() },
+    { icon: 'signature', label: 'Consentimiento', onClick: () => openPatInfo(null, { tab: 'consents' }).then(() => createConsent()) },
     { icon: 'file-text', label: 'Protocolo', onClick: () => editDoc('protocols', null) },
     { icon: 'phone', label: 'Teléfono', onClick: () => createContact() },
     '-',
@@ -1414,6 +1465,19 @@ const SEARCH_SOURCES = [
     loaded: () => docsLoaded('protocols'),
     run: (words) => docSearch('protocols', words),
     card: (d) => docCard('protocols', d)
+  },
+  {
+    // Info paciente (v1.80.0): hojas (título, carpeta, etiquetas y texto) y consentimientos
+    id: 'patinfo', name: 'Hojas para el paciente', icon: 'file-heart', all: 'Ver todas', none: 'Ninguna hoja coincide.',
+    loaded: () => patInfoLoaded(),
+    run: (words) => patInfoSearch(words),
+    card: (d) => patInfoCard(d, { onOpen: (id) => openPatInfo(id) })
+  },
+  {
+    id: 'consents', name: 'Consentimientos', icon: 'signature', all: 'Ver todos', none: 'Ningún consentimiento coincide.',
+    loaded: () => docsLoaded('consents'),
+    run: (words) => docSearch('consents', words),
+    card: (d) => docCard('consents', d)
   }
 ];
 
@@ -2679,7 +2743,8 @@ function homeToday() {
 // ---------- «Más usados» (usage.js, solo en este dispositivo) ----------
 const USED_KINDS = {
   n: { icon: 'notebook-text', item: (id) => { const n = store.notes.get(id); return n && !n.trashed ? n : null; }, open: (id) => openNote(id, { push: true }) },
-  s: { icon: 'clipboard-list', item: (id) => store.snippets.get(id) || null, open: (id) => openSnippetFromSearch(id) }
+  s: { icon: 'clipboard-list', item: (id) => store.snippets.get(id) || null, open: (id) => openSnippetFromSearch(id) },
+  i: { icon: 'file-heart', item: (id) => store.patientInfo.get(id) || null, open: (id) => openPatInfo(id) } // v1.80.0: hojas de Info paciente
 };
 /** Lista de los más usados: [{kind, id, title}]. Sin datos aún: los últimos abiertos (prerredactados copiados y apuntes modificados). */
 function usedItems(n = 10) {
@@ -2881,6 +2946,7 @@ function setReadSize(i) {
 function applyReadSize() {
   const i = readSize();
   $('#editor').style.setProperty('--read-size', `${READ_SIZES[i]}px`); // notas y prerredactados
+  $('#patinfo').style.setProperty('--read-size', `${READ_SIZES[i]}px`); // v1.80.0: hojas de Info paciente
   ['#btn-font-down', '#snip-font-down', '#drug-font-down'].forEach((b) => { $(b).disabled = i === 0; });
   ['#btn-font-up', '#snip-font-up', '#drug-font-up'].forEach((b) => { $(b).disabled = i === READ_SIZES.length - 1; });
 }
@@ -2918,10 +2984,10 @@ async function updateWakeLock() {
   const nOpen = !!S.noteId && !$('#editor-wrap').classList.contains('hidden') && !$('#editor-wrap').classList.contains('readonly');
   const sOpen = !!currentSnippet() && !isSnippetReading() && !$('#snip-wrap').classList.contains('hidden');
   const dOpen = !!currentDrug() && !isDrugReading() && !$('#drug-wrap').classList.contains('hidden');
-  app.classList.toggle('editing', visible && (nOpen || sOpen || dOpen));
+  app.classList.toggle('editing', (visible && (nOpen || sOpen || dOpen)) || piEditing());
   const reading = (S.reading && !!S.noteId && !$('#editor-wrap').classList.contains('hidden')) ||
     (isSnippetReading() && !$('#snip-wrap').classList.contains('hidden')) ||
-    (isDrugReading() && !$('#drug-wrap').classList.contains('hidden'));
+    (isDrugReading() && !$('#drug-wrap').classList.contains('hidden')) || piReading();
   const want = 'wakeLock' in navigator && wakeLockWanted() && reading && document.visibilityState === 'visible' &&
     !FULL_SECTIONS.includes($('#app').dataset.section);
   if (want && !wakeLock && !wakeBusy) {
@@ -3102,7 +3168,7 @@ function noteFileIds(n) {
 }
 const refsCountOf = (n) => n.refsCount ?? (n.refs || []).length;
 /** Para borrar archivos hay que saber con seguridad qué usa cada nota, cada prerredactado y cada fármaco */
-const filesKnown = () => !!store.loaded.snippets && !!store.loaded.drugs && ['protocols', 'consents', 'library'].every((c) => !!store.loaded[c]) && [...store.notes.values()].every((n) => isLegacy(n) || Array.isArray(n.files));
+const filesKnown = () => !!store.loaded.snippets && !!store.loaded.drugs && ['protocols', 'consents', 'library', 'patientInfo'].every((c) => !!store.loaded[c]) && [...store.notes.values()].every((n) => isLegacy(n) || Array.isArray(n.files));
 /** Archivos en uso por notas (papelera incluida), prerredactados, fármacos (papelera incluida) y mensajes del chat cargados, salvo el indicado */
 function allReferencedFiles(exceptNoteId, exceptSnippetId = null, exceptDrugId = null, { chat = true } = {}) {
   const ids = chat ? chatFileIds() : new Set();
@@ -3110,6 +3176,7 @@ function allReferencedFiles(exceptNoteId, exceptSnippetId = null, exceptDrugId =
   for (const s of store.snippets.values()) if (s.id !== exceptSnippetId) snippetFileIds(s).forEach((f) => ids.add(f));
   for (const d of store.drugs.values()) if (d.id !== exceptDrugId) [...(d.files || []), ...resFileIds(d.resources), ...(d.tables || []).map((t) => t?.fileId)].filter(Boolean).forEach((f) => ids.add(f)); // + tablas por peso (v1.33.0)
   for (const f of store.drugFolders.values()) resFileIds(f.resources).forEach((x) => ids.add(x)); // PDF de «Enlaces y bibliografía» de las carpetas
+  piFileIds().forEach((x) => ids.add(x)); // v1.80.0: imágenes de las hojas de Info paciente
   docFileIds().forEach((x) => ids.add(x)); // v1.79.0: PDF de protocolos, consentimientos y Biblioteca
   return ids;
 }
@@ -3356,7 +3423,7 @@ function busyEditing() {
   const nEdit = !!S.noteId && !$('#editor-wrap').classList.contains('hidden') && !$('#editor-wrap').classList.contains('readonly');
   const sEdit = !!currentSnippet() && !isSnippetReading();
   const dEdit = !!currentDrug() && !isDrugReading();
-  return nEdit || sEdit || dEdit || modalOpen() || chatDraft() || !!document.querySelector('.menu, .ctx-menu');
+  return nEdit || sEdit || dEdit || piEditing() || modalOpen() || chatDraft() || !!document.querySelector('.menu, .ctx-menu');
 }
 /** Lo que se olvida (memoria y localStorage de navegación). No toca la ruta. */
 function clearTransient() {
@@ -3372,6 +3439,7 @@ function clearTransient() {
   clearPatients();
   clearPhones();
   clearDocs('protocols');
+  clearPatInfo();
   lockPatientIds(); // identificación de pacientes (solo en el dispositivo): se vuelve a pedir el PIN
 }
 /** Arranque: la ruta guardada en la dirección se cambia por Inicio */

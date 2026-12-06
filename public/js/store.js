@@ -41,13 +41,14 @@ export const store = {
   protocols: new Map(),
   consents: new Map(),
   library: new Map(),
+  patientInfo: new Map(),
   pending: {},     // escrituras pendientes de subir por colección
   loaded: {},      // primera carga completada por colección
   fromCache: {},
   stats: { reads: {}, bodyReads: 0 } // documentos recibidos del servidor (≈ lecturas facturadas) desde que se abrió la app
 };
 
-const ALL_COLS = ['folders', 'tags', 'notes', 'files', 'snippets', 'snippetFolders', 'drugs', 'drugFolders', 'drugTags', 'settings', 'kits', 'kitItems', 'patients', 'patientEntries', 'places', 'contacts', 'protocols', 'consents', 'library'];
+const ALL_COLS = ['folders', 'tags', 'notes', 'files', 'snippets', 'snippetFolders', 'drugs', 'drugFolders', 'drugTags', 'settings', 'kits', 'kitItems', 'patients', 'patientEntries', 'places', 'contacts', 'protocols', 'consents', 'library', 'patientInfo'];
 let COLS = ALL_COLS;
 let unsubs = [];
 

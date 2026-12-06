@@ -133,17 +133,21 @@ function sourceOf(s) { return { text: s.body || '', html: htmlOf(s) }; }
  * text/html: lo que se rellena (por defecto, el prerredactado entero; en «Copiar sección», solo esa parte).
  * Copia dentro del clic del botón (lo exige iOS). Resuelve con {text, html} o null si se cancela.
  */
-async function fillText(s, { mode = 'copy', text = s.body || '', html = null, btn = null } = {}) {
+function fillText(s, { mode = 'copy', text = s.body || '', html = null, btn = null } = {}) {
+  return fillTemplate({ title: s.title, mode, text, html, btn, onUsed: () => countUse(s) });
+}
+/** v1.80.0: lo mismo para cualquier texto con campos (hojas de Info paciente). mode 'insert' = solo rellenar, sin copiar */
+export async function fillTemplate({ title = '', mode = 'copy', text = '', html = null, btn = null, onUsed = null } = {}) {
   const fields = parseFields(text);
   const done = async (values) => {
     const out = { text: applyFields(text, values), html: html ? applyFieldsHtml(html, values) : null };
-    if (mode !== 'insert') {
+    if (mode !== 'insert' && mode !== 'fill') {
       const ok = await (mode === 'rich' && out.html ? copyRich(out.html, out.text) : copyText(out.text));
       toast(ok ? (mode === 'rich' ? 'Copiado con formato ✓' : 'Copiado ✓') : 'No se pudo copiar', ok ? 'ok' : 'error', 1800);
       if (!ok) return null;
       if (btn) { btn.classList.add('done'); setTimeout(() => btn.classList.remove('done'), 1400); }
     }
-    countUse(s);
+    onUsed?.();
     return out;
   };
   if (!fields.size) return done(new Map());
@@ -166,9 +170,9 @@ async function fillText(s, { mode = 'copy', text = s.body || '', html = null, bt
   inputs.forEach((i) => i.addEventListener('input', refresh));
   refresh();
   let result = null;
-  const label = mode === 'insert' ? 'Insertar' : mode === 'rich' ? '⧉ Copiar con formato' : '⧉ Copiar';
+  const label = mode === 'insert' ? 'Insertar' : mode === 'fill' ? 'Continuar' : mode === 'rich' ? '⧉ Copiar con formato' : '⧉ Copiar';
   await modal({
-    title: s.title || 'Rellenar campos',
+    title: title || 'Rellenar campos',
     wide: true,
     body: [...rows, el('div', { class: 'muted small' }, mode === 'copy' ? 'Vista previa (así se pegará)' : 'Vista previa del texto'), preview],
     actions: [
