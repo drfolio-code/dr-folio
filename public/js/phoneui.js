@@ -60,8 +60,32 @@ function phonesMenu(anchor) {
     { icon: 'map-pin', label: 'Lugares…', onClick: () => managePlaces() },
     { icon: 'plus', label: 'Nuevo teléfono', onClick: () => editContact(null) },
     { icon: 'file-up', label: 'Importar lista (archivo)…', onClick: () => importPhones() },
-    { icon: 'copy', label: 'Copiar toda la lista', onClick: () => ctx.copy(allText()) }
+    { icon: 'copy', label: 'Copiar toda la lista', onClick: () => ctx.copy(allText()) },
+    { icon: 'trash-2', label: 'Borrar todos los teléfonos…', danger: true, onClick: () => wipeContacts(null) }
   ]);
+}
+/**
+ * v1.86.0: borrar todos los teléfonos (pid = null) o los de un lugar. Con «Deshacer».
+ * Al borrarlos todos se quitan también los lugares que no usan Protocolos ni Consentimientos.
+ */
+async function wipeContacts(pid) {
+  const list = allContacts().filter((c) => pid === null || inPlace(c, pid));
+  const pname = pid === null ? '' : pid === '' ? GENERAL.name : store.places.get(pid)?.name || '';
+  if (!list.length) { toast('No hay teléfonos que borrar'); return; }
+  const usedPlaces = new Set([...store.protocols.values(), ...store.consents.values()].map((d) => d.placeId).filter(Boolean));
+  const places = pid === null ? allPlaces().filter((p) => !usedPlaces.has(p.id)) : [];
+  const msg = pid === null
+    ? `Se borrarán los ${list.length} teléfonos${places.length ? ` y ${places.length} lugar(es) que no usan Protocolos ni Consentimientos` : ''}. Podrás deshacerlo unos segundos.`
+    : `Se borrarán los ${list.length} teléfonos de «${pname}» (el lugar se queda, vacío). Podrás deshacerlo unos segundos.`;
+  if (!await confirm(pid === null ? 'Borrar todos los teléfonos' : `Vaciar «${pname}»`, msg, { okLabel: 'Borrar', danger: true })) return;
+  const keep = (x) => { const copy = { ...x }; delete copy.id; return [x.id, copy]; };
+  const gone = list.map(keep);
+  const goneP = places.map(keep);
+  gone.forEach(([id]) => remove('contacts', id));
+  goneP.forEach(([id]) => remove('places', id));
+  if (pid !== null || goneP.length) V.place = null;
+  draw();
+  undoToast(`${gone.length} teléfono(s) borrados`, () => { goneP.forEach(([id, x]) => put('places', id, x)); gone.forEach(([id, x]) => put('contacts', id, x)); }, 10000);
 }
 function allText() {
   return groupContacts(allContacts(), allPlaces()).filter((g) => g.items.length)
@@ -69,8 +93,7 @@ function allText() {
 }
 function treeText(node, depth) {
   const pad = '  '.repeat(depth);
-  return [...node.items.map((c) => `${pad}- ${contactLine({ ...c, area: '' })}`),
-    ...node.subs.flatMap((sub) => [`${pad}${sub.name}`, ...treeText(sub, depth + 1)])];
+  return node.seq.flatMap((x) => (x.c ? [`${pad}- ${contactLine({ ...x.c, area: '' })}`] : [`${pad}${x.sub.name}`, ...treeText(x.sub, depth + 1)]));
 }
 
 /** Entrar en un lugar (o volver a la lista de lugares con null). Se borra la búsqueda. */
@@ -178,16 +201,17 @@ function section(ico, title, rows, { current = false, place = null } = {}) {
 function areaRows(items, place) {
   const tree = areaTree(items);
   const big = items.length > 20;
-  const out = tree.items.map((c) => contactRow(c, { hideArea: true }));
   const node = (sub, depth) => {
     const key = `${place.id || 'gen'}|${sub.path}`;
     const open = openMap[key] ?? !big;
     return el('details', { class: `ph-ap lv-${depth}`, open, ontoggle: (e) => { openMap[key] = e.target.open; saveOpen(); } },
       el('summary', {}, el('span', { class: 'ph-ap-t' }, sub.name), el('span', { class: 'ph-ap-n' }, sub.n),
         el('button', { class: 'icon-btn ph-ap-menu', type: 'button', 'aria-label': `Opciones de ${sub.name}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); areaMenu(e.currentTarget, place, sub); } }, icon('ellipsis'))),
-      el('div', { class: 'ph-ap-body' }, ...sub.items.map((c) => contactRow(c, { hideArea: true })), ...sub.subs.map((x) => node(x, depth + 1))));
+      el('div', { class: 'ph-ap-body' }, ...seqRows(sub, depth + 1)));
   };
-  return [...out, ...tree.subs.map((x) => node(x, 1))];
+  // Teléfonos y subapartados en el orden de la lista (v1.86.0)
+  const seqRows = (n, depth) => n.seq.map((x) => (x.c ? contactRow(x.c, { hideArea: true }) : node(x.sub, depth)));
+  return seqRows(tree, 1);
 }
 function areaMenu(anchor, place, sub) {
   menu(anchor, [
@@ -327,7 +351,8 @@ function placeMenu(anchor, p) {
     p.current ? { icon: 'x', label: 'Dejar de ser el actual', onClick: () => patch('places', p.id, { current: false, updatedAt: Date.now() }) }
       : { icon: 'map-pin', label: 'Marcar como actual', onClick: () => setCurrent(p.id) },
     { icon: p.archived ? 'archive-restore' : 'archive', label: p.archived ? 'Recuperar del archivo' : 'Archivar (ya no trabajo aquí)', onClick: () => patch('places', p.id, { archived: !p.archived, current: false, updatedAt: Date.now() }) },
-    { icon: 'plus', label: 'Teléfono en este lugar', onClick: () => editContact(null, { placeId: p.id }) }
+    { icon: 'plus', label: 'Teléfono en este lugar', onClick: () => editContact(null, { placeId: p.id }) },
+    { icon: 'trash-2', label: 'Borrar los teléfonos de este lugar…', danger: true, onClick: () => wipeContacts(p.id) }
   ]);
 }
 /** Solo un lugar es el «actual» */

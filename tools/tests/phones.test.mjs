@@ -68,6 +68,11 @@ t('apartados y subapartados', () => {
   assert.deepEqual(tr.items.map((c) => c.name), ['Centralita']);
   assert.deepEqual(tr.subs.map((x) => [x.name, x.n]), [['Médicos', 3], ['Enfermería', 1], ['Servicios técnicos', 1]]);
   assert.deepEqual(tr.subs[0].subs[0].items.map((c) => c.name), ['Anest 1', 'Anest 2']);
+  // v1.86.0: teléfonos y subapartados mezclados en el orden de la lista
+  const st = areaTree([
+    { name: 'Ing 1', area: 'ST › Ingeniería', order: 1 }, { name: 'Informática', area: 'ST', order: 2 }, { name: 'Elec 1', area: 'ST › Electro', order: 3 }, { name: 'Limpieza', area: 'ST', order: 4 }
+  ]).subs[0];
+  assert.deepEqual(st.seq.map((x) => (x.c ? x.c.name : `[${x.sub.name}]`)), ['[Ingeniería]', 'Informática', '[Electro]', 'Limpieza']);
 });
 t('importar lista', () => {
   const r = parsePhoneImport(JSON.stringify({ format: 'drfolio-telefonos', places: [{ name: 'HCU', kind: 'hospital', contacts: [

@@ -95,7 +95,8 @@ export const sortContacts = (list) => [...list].sort((a, b) => (a.order ?? 0) - 
  * `n` = nº de teléfonos del apartado con sus subapartados.
  */
 export function areaTree(items) {
-  const root = { name: '', path: '', items: [], subs: [], n: 0 };
+  // v1.86.0: `seq` = teléfonos y subapartados mezclados en el orden de la lista (como en el papel)
+  const root = { name: '', path: '', items: [], subs: [], seq: [], n: 0 };
   for (const c of sortContacts(items)) {
     let node = root;
     node.n++;
@@ -103,11 +104,12 @@ export function areaTree(items) {
     parts.forEach((name, i) => {
       const path = parts.slice(0, i + 1).join(' › ');
       let sub = node.subs.find((x) => norm(x.name) === norm(name));
-      if (!sub) { sub = { name, path, items: [], subs: [], n: 0 }; node.subs.push(sub); }
+      if (!sub) { sub = { name, path, items: [], subs: [], seq: [], n: 0 }; node.subs.push(sub); node.seq.push({ sub }); }
       sub.n++;
       node = sub;
     });
     node.items.push(c);
+    node.seq.push({ c });
   }
   return root;
 }
