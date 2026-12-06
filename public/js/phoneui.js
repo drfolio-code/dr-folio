@@ -12,11 +12,9 @@ import {
 let ctx = { copy: async () => {} };
 // v1.85.0: `place` = lugar abierto (null = lista de lugares; '' = Generales). Buscar dentro de un lugar busca solo en él.
 const V = { q: '', open: false, archOpen: false, closeFn: null, body: null, head: null, search: null, place: null };
-// v1.84.0: apartados plegados/desplegados (por lugar y apartado), en este dispositivo
-const OPEN_KEY = 'drfolio.phOpen';
-let openMap = {};
-try { openMap = JSON.parse(localStorage.getItem(OPEN_KEY) || '{}') || {}; } catch { openMap = {}; }
-const saveOpen = debounce(() => { try { localStorage.setItem(OPEN_KEY, JSON.stringify(openMap)); } catch { /* lleno */ } }, 200);
+// v1.89.0: apartados abiertos solo mientras estás en el lugar (al salir y volver, todos cerrados) y de uno en uno
+const openAp = new Set();
+try { localStorage.removeItem('drfolio.phOpen'); } catch { /* nada */ }
 
 export function initPhones(c) { ctx = { ...ctx, ...c }; }
 const allContacts = () => [...store.contacts.values()];
@@ -26,7 +24,7 @@ export const placeName = (id) => store.places.get(id)?.name || GENERAL.name;
 export const phonesLoaded = () => !!(store.loaded.contacts && store.loaded.places);
 
 /** «Volver al inicio»: se olvida la búsqueda */
-export function clearPhones() { V.q = ''; V.archOpen = false; V.place = null; }
+export function clearPhones() { V.q = ''; V.archOpen = false; V.place = null; openAp.clear(); }
 /** Datos nuevos: se repinta la hoja si está abierta */
 export const phonesChanged = debounce(() => { if (V.open) draw(); }, 60);
 
@@ -50,7 +48,7 @@ export function openPhones({ q = '' } = {}) {
     title: 'Teléfonos', cls: 'dsheet phones-sheet', actions: [], autofocus: false,
     body: [V.head, tools, V.body],
     onOpen: (_b, c) => { V.closeFn = c; }
-  }).then(() => { V.open = false; V.closeFn = null; V.body = null; V.head = null; V.search = null; });
+  }).then(() => { openAp.clear(); V.open = false; V.closeFn = null; V.body = null; V.head = null; V.search = null; });
   draw();
 }
 export function closePhones() { V.closeFn?.(); }
@@ -99,6 +97,7 @@ function treeText(node, depth) {
 /** Entrar en un lugar (o volver a la lista de lugares con null). Se borra la búsqueda. */
 function goPlace(pid) {
   V.place = pid;
+  openAp.clear();
   V.q = '';
   if (V.search) V.search.value = '';
   draw();
@@ -117,10 +116,15 @@ function drawHead() {
     el('button', { class: 'btn sm ph-back', type: 'button', onclick: () => goPlace(null) }, icon('arrow-left'), ' Lugares'),
     el('div', { class: 'ph-ptitle' }, icon(p.general ? 'phone' : placeKind(p.kind).icon), el('span', {}, p.name),
       p.current ? el('span', { class: 'ph-cur' }, 'Actual') : null, el('span', { class: 'ph-ap-n' }, n)),
-    !p.general ? el('button', { class: 'icon-btn ph-gmenu', type: 'button', 'aria-label': `Opciones de ${p.name}`, onclick: (e) => placeMenu(e.currentTarget, p) }, icon('ellipsis')) : null);
+    el('button', { class: 'icon-btn ph-gmenu', type: 'button', 'aria-label': `Opciones de ${p.name}`, onclick: (e) => (p.general ? generalMenu(e.currentTarget) : placeMenu(e.currentTarget, p)) }, icon('ellipsis')));
 }
 /** Botón de un lugar en la lista de lugares */
 function placeBtn(g) {
+  const p = g.place;
+  return el('div', { class: 'ph-pwrap' }, placeMain(g),
+    el('button', { class: 'icon-btn ph-pmenu', type: 'button', 'aria-label': `Opciones de ${p.name}`, onclick: (e) => (p.general ? generalMenu(e.currentTarget) : placeMenu(e.currentTarget, p)) }, icon('ellipsis')));
+}
+function placeMain(g) {
   const p = g.place;
   return el('button', { class: `ph-pbtn ${p.current ? 'cur' : ''}`, type: 'button', onclick: () => goPlace(p.general ? '' : p.id) },
     el('span', { class: 'ph-pbtn-ico' }, icon(p.general ? 'phone' : placeKind(p.kind).icon)),
@@ -200,11 +204,10 @@ function section(ico, title, rows, { current = false, place = null } = {}) {
  */
 function areaRows(items, place) {
   const tree = areaTree(items);
-  const big = items.length > 20;
+  const keyOf = (path) => `${place.id || 'gen'}|${path}`;
   const node = (sub, depth) => {
-    const key = `${place.id || 'gen'}|${sub.path}`;
-    const open = openMap[key] ?? !big;
-    return el('details', { class: `ph-ap lv-${depth}`, open, ontoggle: (e) => { openMap[key] = e.target.open; saveOpen(); } },
+    const key = keyOf(sub.path);
+    return el('details', { class: `ph-ap lv-${depth}`, open: openAp.has(key), 'data-key': key, ontoggle: (e) => apToggle(e.currentTarget) },
       el('summary', {}, el('span', { class: 'ph-ap-t' }, sub.name), el('span', { class: 'ph-ap-n' }, sub.n),
         el('button', { class: 'icon-btn ph-ap-menu', type: 'button', 'aria-label': `Opciones de ${sub.name}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); areaMenu(e.currentTarget, place, sub); } }, icon('ellipsis'))),
       el('div', { class: 'ph-ap-body' }, ...seqRows(sub, depth + 1)));
@@ -212,6 +215,18 @@ function areaRows(items, place) {
   // Teléfonos y subapartados en el orden de la lista (v1.86.0)
   const seqRows = (n, depth) => n.seq.map((x) => (x.c ? contactRow(x.c, { hideArea: true }) : node(x.sub, depth)));
   return seqRows(tree, 1);
+}
+/** Abrir un apartado cierra los demás del mismo nivel; cerrar uno cierra también lo de dentro */
+function apToggle(d) {
+  const key = d.dataset.key;
+  if (d.open) {
+    openAp.add(key);
+    for (const o of d.parentElement.querySelectorAll(':scope > details.ph-ap[open]')) if (o !== d) o.open = false;
+    d.scrollIntoView?.({ block: 'nearest' });
+  } else {
+    openAp.delete(key);
+    for (const o of d.querySelectorAll('details.ph-ap[open]')) o.open = false;
+  }
 }
 function areaMenu(anchor, place, sub) {
   menu(anchor, [
@@ -386,6 +401,12 @@ function deleteContact(c) {
 }
 
 // ---------- Lugares ----------
+function generalMenu(anchor) {
+  menu(anchor, [
+    { icon: 'plus', label: 'Teléfono en Generales', onClick: () => editContact(null, { placeId: '' }) },
+    { icon: 'trash-2', label: 'Borrar todos los de Generales…', danger: true, onClick: () => wipeContacts('') }
+  ]);
+}
 function placeMenu(anchor, p) {
   menu(anchor, [
     { icon: 'pencil', label: 'Editar lugar…', onClick: () => editPlace(p.id) },

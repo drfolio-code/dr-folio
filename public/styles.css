@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.88.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.89.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3907,3 +3907,7 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
   .btn.primary:not(.danger):hover { background: color-mix(in srgb, var(--gc) 85%, #fff); }
   .modal .btn.primary:not(.danger) { color: #fff; }
 }
+/* v1.89.0 · Teléfonos: ⋯ en cada lista */
+.ph-pwrap { display: flex; align-items: center; gap: 4px; }
+.ph-pwrap .ph-pbtn { flex: 1; min-width: 0; }
+.ph-pmenu { flex: none; width: 40px; height: 40px; color: var(--muted); }

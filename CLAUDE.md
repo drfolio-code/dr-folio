@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.88.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.89.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -568,6 +568,8 @@ Reglas (ver también v1.24.0: une por principio activo y opción Reemplazar): fi
 ## Estilo general como la portada (v1.88.0, bloque «v1.88.0 · Estilo general» al final de styles.css)
 - Color de bloque por sección en `#app[data-section]` → `--gc` (Apuntes, Prerredactados, Info paciente verde · Vademécum, Escalas, Protocolos, Biblioteca azul · Maletín, Pacientes morado · resto `--accent`), con `--gc-soft` y `--gc-line`: icono de la cabecera, botón principal (`.btn.primary`; en modales sigue `--accent`; en oscuro texto oscuro), iconos de accesos, chips, `.find-chip.on`, borde al pasar y tarjeta activa.
 - Lista y secciones sobre `--bg`; carpetas, apuntes, filas de Escalas, Maletín y Pacientes como tarjetas blancas separadas con borde de 1,5 px y radio 14–16 px. Botones radio 12 px y borde 1,5 px; `.icon-btn` redondos; `.fx-sec` sin mayúsculas; modales radio 20 px.
+
+- **v1.89.0, apartados de uno en uno**: en un lugar, todos los apartados empiezan cerrados (ya no se recuerda en `drfolio.phOpen`, que se borra); lo abierto vive en memoria (`openAp`) y se olvida al salir del lugar, cerrar la hoja o volver a Inicio. Abrir un apartado cierra los demás del mismo nivel y cerrarlo cierra lo de dentro (`apToggle`). En la lista de lugares, cada botón lleva ⋯ (`.ph-pwrap`/`.ph-pmenu`: `placeMenu` con «Eliminar la lista entera…»; en Generales `generalMenu` = añadir / «Borrar todos los de Generales…»), también en la cabecera de Generales.
 
 ## Teléfonos (v1.78.0, fase 2, `phones.js` + `phoneui.js`)
 - Icono de teléfono en la cabecera de Inicio (`#btn-phones-home`) → `openPhones()`: modal `dsheet phones-sheet` (hoja desde abajo en el móvil; ≥ 900 px panel a la derecha a toda altura). No es una sección ni tiene ruta.
