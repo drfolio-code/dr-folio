@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.87.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.88.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3825,3 +3825,85 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
 /* v1.87.0 · editor de teléfono: apartado nuevo */
 .ph-ed-new { border-left: 3px solid var(--accent-soft); padding-left: 10px; margin: -2px 0 4px; display: flex; flex-direction: column; gap: 6px; }
 .ph-ed-new[hidden] { display: none; }
+
+/* ===================== v1.88.0 · Estilo general como la portada =====================
+   Mismo lenguaje que Inicio en toda la app: fondo gris claro, tarjetas con borde de 1,5 px y esquinas
+   redondeadas (sin sombras), color de cada bloque (verde Mis textos · azul Consulta · morado Seguimiento)
+   en el icono de la cabecera, el botón principal, los filtros activos y el borde al pasar. */
+#app { --gc: var(--accent); }
+#app[data-section="notes"], #app[data-section="snippets"], #app[data-section="patinfo"] { --gc: var(--g-texts); }
+#app[data-section="drugs"], #app[data-section="scales"], #app[data-section="protocols"], #app[data-section="library"] { --gc: var(--g-consult); }
+#app[data-section="kits"], #app[data-section="patients"] { --gc: var(--g-follow); }
+#app { --gc-soft: color-mix(in srgb, var(--gc) 12%, transparent); --gc-line: color-mix(in srgb, var(--gc) 45%, var(--border)); }
+
+/* Fondos: la lista y las secciones sobre el gris de Inicio; las tarjetas en blanco */
+#list, #scales, #kits, #patients, #protocols, #library, #patinfo, #find, #chat { background: var(--bg); }
+.list-head, .ed-head { border-bottom-color: transparent; }
+.list-tools { border-bottom: 0; }
+.list-head h2, #find h2, #chat h2 { font-weight: 650; letter-spacing: -.2px; }
+.list-head h2 .i, .ed-head h2 .i, [id$="-title"] > .i { color: var(--gc); }
+
+/* Botones: esquinas más redondas y borde de 1,5 px; el principal con el color de la sección */
+.btn { border-radius: 12px; border-width: 1.5px; font-weight: 600; }
+.btn.primary { background: var(--gc); border-color: var(--gc); }
+.btn.primary:hover { background: color-mix(in srgb, var(--gc) 85%, #000); }
+.btn.primary.danger { background: var(--danger); border-color: var(--danger); }
+.btn:not(.primary):hover { border-color: var(--gc-line); background: var(--panel); }
+.modal .btn.primary { background: var(--accent); border-color: var(--accent); }
+.modal .btn.primary.danger { background: var(--danger); border-color: var(--danger); }
+.icon-btn { border-radius: 50%; }
+.icon-btn:hover { background: var(--gc-soft); color: var(--gc); }
+
+/* Accesos (Todos, Fijados…) en píldoras con borde, icono de color */
+.fx-tile { border: 1.5px solid var(--border); background: var(--panel); }
+.fx-tile:hover { border-color: var(--gc-line); }
+.fx-short .fx-tile-ico, .fx-extra .fx-tile-ico { color: var(--gc); }
+.fx-sec { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 650; color: var(--text); margin-top: 18px; }
+.fx-sec select { color: var(--muted); }
+
+/* Carpetas y elementos sueltos como tarjetas separadas */
+.fx-folders { gap: 8px; }
+.fx-folder { border-width: 1.5px; border-radius: 16px; }
+.fx-folder:hover { border-color: var(--gc-line); }
+.fx-notes { border: 0; background: transparent; overflow: visible; display: flex; flex-direction: column; gap: 8px; }
+.fx-notes .note-card, .fx-notes .note-card:last-child { border: 1.5px solid var(--border); border-radius: 16px; background: var(--panel); padding: 12px 14px; }
+.fx-notes .note-card:hover { border-color: var(--gc-line); }
+.fx-notes .note-card.active { border-color: var(--gc); box-shadow: none; background: var(--gc-soft); }
+.fx.grid .fx-notes { display: grid; gap: 8px; }
+.fx.grid .note-card, .fx.grid .note-card:last-child { border-width: 1.5px; border-radius: 16px; }
+.note-list .note-card { background: var(--panel); border: 1.5px solid var(--border); border-radius: 16px; margin: 0 12px 8px; width: calc(100% - 24px); }
+.note-list .note-card:first-child { margin-top: 8px; }
+.note-list .note-card.active { border-color: var(--gc); box-shadow: none; background: var(--gc-soft); }
+
+
+/* Filtros y chips activos con el color de la sección */
+.chip { background: var(--gc-soft); color: color-mix(in srgb, var(--gc) 85%, var(--text)); }
+.chip.tag-chip { color: color-mix(in srgb, var(--tc) 80%, var(--text)); }
+.find-chip.on { background: var(--gc); border-color: var(--gc); }
+
+/* Escalas: filas como tarjetas */
+#scales .sc-row { background: var(--panel); border: 1.5px solid var(--border); border-radius: 14px; margin: 0 12px 8px; }
+#scales .sc-row:hover { border-color: var(--gc-line); background: var(--panel); }
+#scales .sc-row.active { border-color: var(--gc); background: var(--gc-soft); box-shadow: none; }
+#scales .sc-item { border-width: 1.5px; border-radius: 16px; }
+
+/* Maletín, Pacientes y documentos: el mismo borde y esquinas */
+.kt-kit { border-width: 1.5px; border-left-width: 5px; border-radius: 16px; }
+.pt-row { border-width: 1.5px; border-left-width: 5px; border-radius: 16px; }
+.pt-card { border-width: 1.5px; border-radius: 16px; }
+.pt-card-h > .i { color: var(--gc); }
+
+/* Ventanas y menús */
+.modal { border-radius: 20px; border: 1.5px solid var(--border); }
+.modal-foot { border-top-color: transparent; }
+.menu { border-radius: 14px; border-width: 1.5px; }
+.toast { border-radius: 14px; }
+
+/* Vacíos: icono grande del color de la sección */
+.list-empty .i, .fx-hint .i, .empty-ico { color: var(--gc); }
+.fx-notes .note-card, .fx-notes .note-card:first-child { margin: 0; width: 100%; }
+@media (prefers-color-scheme: dark) {
+  .btn.primary:not(.danger) { color: #0b1216; }
+  .btn.primary:not(.danger):hover { background: color-mix(in srgb, var(--gc) 85%, #fff); }
+  .modal .btn.primary:not(.danger) { color: #fff; }
+}
