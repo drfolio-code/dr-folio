@@ -1,0 +1,114 @@
+// Teléfonos (v1.78.0): lógica sin DOM ni Firebase (pruebas en tools/tests/phones.test.mjs).
+// Datos (Firestore, users/{uid}/):
+//   places/{id}   { name, kind: 'hospital'|'centro'|'061'|'otro', current: bool, archived: bool, order, createdAt, updatedAt }
+//                 (los mismos lugares sirven para Protocolos y Consentimientos)
+//   contacts/{id} { name, placeId ('' = «Generales»), area, phones: [{num, label}], note, fav, order, createdAt, updatedAt }
+// «Generales» no es un documento: siempre existe (placeId vacío o de un lugar borrado).
+import { norm } from './util.js';
+
+export const PLACE_KINDS = [
+  { id: 'hospital', name: 'Hospital', icon: 'hospital' },
+  { id: 'centro', name: 'Centro de salud', icon: 'building-2' },
+  { id: '061', name: '061 / Emergencias', icon: 'phone-call' },
+  { id: 'otro', name: 'Otro', icon: 'map-pin' }
+];
+export const GENERAL = { id: '', name: 'Generales', kind: 'otro', general: true };
+export const placeKind = (k) => PLACE_KINDS.find((x) => x.id === k) || PLACE_KINDS[3];
+
+/** Solo cifras (y + al principio) */
+export function digitsOf(num = '') {
+  const s = String(num).trim();
+  return (s.startsWith('+') ? '+' : '') + s.replace(/\D/g, '');
+}
+/** Parte principal y extensión: «976 123 456 ext. 4521» → { main: '976123456', ext: '4521' } */
+export function splitExt(num = '') {
+  const m = String(num).split(/\s*(?:ext\.?|extensi[oó]n|ext|x\b|,|;)\s*/i);
+  const main = digitsOf(m[0] || '');
+  const ext = m.length > 1 ? String(m.slice(1).join('')).replace(/\D/g, '') : '';
+  return { main, ext };
+}
+/** Enlace para llamar: tel:+34976123456 (con extensión: pausa «,» y la extensión) */
+export function telHref(num = '') {
+  const { main, ext } = splitExt(num);
+  if (!main.replace('+', '')) return '';
+  return `tel:${main}${ext ? `,${ext}` : ''}`;
+}
+/** Para mostrar: 9 cifras españolas → «976 123 456»; +34 delante → «+34 976 123 456»; el resto, como se escribió */
+export function fmtNum(num = '') {
+  const raw = String(num).trim();
+  const { main, ext } = splitExt(raw);
+  const d = main.replace(/^\+34/, '').replace(/^0034/, '');
+  const pre = /^(\+34|0034)/.test(main) ? '+34 ' : '';
+  if (/^\d{9}$/.test(d)) return `${pre}${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}${ext ? ` ext. ${ext}` : ''}`;
+  return raw.replace(/\s+/g, ' ');
+}
+/** ¿Se puede llamar? (al menos 3 cifras) */
+export const callable = (num) => splitExt(num).main.replace('+', '').length >= 3;
+
+/** Limpia un contacto (al guardar y al restaurar una copia) */
+export function cleanContact(c = {}) {
+  const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  return {
+    name: s(c.name, 120),
+    placeId: typeof c.placeId === 'string' ? c.placeId.slice(0, 40) : '',
+    area: s(c.area, 80),
+    phones: (Array.isArray(c.phones) ? c.phones : []).filter((p) => p && typeof p === 'object' && s(p.num, 60))
+      .slice(0, 12).map((p) => ({ num: s(p.num, 60), label: s(p.label, 40) })),
+    note: s(c.note, 500),
+    fav: c.fav === true,
+    order: Number.isFinite(Number(c.order)) ? Number(c.order) : 0
+  };
+}
+export function cleanPlace(p = {}) {
+  return {
+    name: typeof p.name === 'string' && p.name.trim() ? p.name.trim().slice(0, 80) : 'Lugar',
+    kind: PLACE_KINDS.some((k) => k.id === p.kind) ? p.kind : 'otro',
+    current: p.current === true,
+    archived: p.archived === true,
+    order: Number.isFinite(Number(p.order)) ? Number(p.order) : 0
+  };
+}
+
+/** Texto en el que se busca (sin tildes ni mayúsculas) */
+export function contactText(c, placeName = '') {
+  return norm([c.name, c.area, c.note, placeName, ...(c.phones || []).map((p) => p.label)].join(' '));
+}
+/** Coincide si están todas las palabras (una palabra de cifras busca en los números) */
+export function contactMatches(c, words, placeName = '') {
+  const t = contactText(c, placeName);
+  const nums = (c.phones || []).map((p) => digitsOf(p.num).replace('+', '')).join(' ');
+  return words.every((w) => (/^\+?\d{2,}$/.test(w) ? nums.includes(w.replace('+', '')) : t.includes(w)));
+}
+const byName = (a, b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' });
+export const sortPlaces = (list) => [...list].sort((a, b) => (!!b.current - !!a.current) || (a.order ?? 0) - (b.order ?? 0) || byName(a, b));
+export const sortContacts = (list) => [...list].sort((a, b) => (a.area || '').localeCompare(b.area || '', 'es', { sensitivity: 'base' }) || (a.order ?? 0) - (b.order ?? 0) || byName(a, b));
+
+/**
+ * Grupos para la hoja: [{place, items, archived}]. Orden: el lugar «actual», los demás lugares, «Generales» y,
+ * al final, los archivados. Los contactos de un lugar que ya no existe van a «Generales».
+ */
+export function groupContacts(contacts, places) {
+  const byId = new Map(places.map((p) => [p.id, p]));
+  const buckets = new Map();
+  for (const c of contacts) {
+    const pid = byId.has(c.placeId) ? c.placeId : '';
+    if (!buckets.has(pid)) buckets.set(pid, []);
+    buckets.get(pid).push(c);
+  }
+  const live = sortPlaces(places.filter((p) => !p.archived));
+  const arch = sortPlaces(places.filter((p) => p.archived));
+  const out = [];
+  const push = (p, archived = false) => out.push({ place: p, items: sortContacts(buckets.get(p.id) || []), archived });
+  const cur = live.filter((p) => p.current);
+  cur.forEach((p) => push(p));
+  live.filter((p) => !p.current).forEach((p) => push(p));
+  out.splice(cur.length, 0, { place: GENERAL, items: sortContacts(buckets.get('') || []), archived: false });
+  arch.forEach((p) => push(p, true));
+  return out;
+}
+/** Texto para copiar un contacto: «Cardiología (H. Miguel Servet): 976 765 500 ext. 1234» */
+export function contactLine(c, placeName = '', phone = null) {
+  const ps = phone ? [phone] : (c.phones || []);
+  const where = [c.area, placeName].filter(Boolean).join(' · ');
+  return `${c.name || 'Teléfono'}${where ? ` (${where})` : ''}: ${ps.map((p) => `${fmtNum(p.num)}${p.label && !phone ? ` ${p.label}` : ''}`).join(' · ')}`;
+}

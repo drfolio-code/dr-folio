@@ -30,6 +30,7 @@ import { icon, iconOr } from './icons.js';
 import { bump, forget, topUsed } from './usage.js';
 import { initScales, scalesShown, clearScales, scaleCard, scaleSearch, scalesSettingsChanged, scalesCount } from './scaleui.js';
 import { initPatients, patientsShown, clearPatients, patientsChanged, patientHomeAlert, patientAlertCount, patientCounts, openPatientList, patientSearch, patientCard, createPatient, patientsLoaded, lockPatientIds, checkUnlockRequests } from './patui.js';
+import { initPhones, openPhones, phonesChanged, clearPhones, phoneSearch, phoneCard, createContact, phonesLoaded } from './phoneui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitAlerts, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
@@ -230,6 +231,8 @@ initScales({
   // v1.67.0: «Peso pediátrico» → el peso de la calculadora del Vademécum (pediátrico), sin guardar nada
   useWeight: (v, src) => { if (setDrugKg(v, src)) useWeightInVademecum(v); }
 });
+// v1.78.0: Teléfonos (hoja desde la cabecera de Inicio)
+initPhones({ copy: (text, btn) => copyOut(text, btn) });
 // v1.60.0: Maletín (fármacos y material, caducidades y reposición)
 initKits({ open: (id, o) => openKits(id, o), close: () => closeKit(), copy: (text, btn) => copyOut(text, btn), openDrug: (id) => openDrugInVademecum(id) });
 // v1.63.0: Pacientes a revisar (sin datos identificables; no disponible en «Ordenador público»)
@@ -482,6 +485,7 @@ function onData(name, changed) {
   updateSync();
   if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders', 'kits', 'kitItems', 'patients', 'patientEntries'].includes(name)) renderHomeSoon();
   if (name === 'kits' || name === 'kitItems') { kitsChanged(); if (S.view.type === 'search') renderFindSoon(); }
+  if (name === 'contacts' || name === 'places') { phonesChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'settings') checkUnlockRequests(); // v1.68.0: «Aprobar desde el móvil»
   if (name === 'patients' || name === 'patientEntries' || name === 'settings') { patientsChanged(); renderNavSoon(); if (S.view.type === 'search') renderFindSoon(); }
   if (S.view.type === 'search' && ['notes', 'snippets', 'folders', 'snippetFolders', 'tags', 'drugs', 'drugFolders'].includes(name)) renderFindSoon();
@@ -989,8 +993,6 @@ function initLogos() {
   }).observe($('#app'), { childList: true, subtree: true });
 }
 
-/** Teléfonos (cabecera de Inicio): llega en la fase 2 */
-function openPhones() { toast('Teléfonos: próximamente'); }
 
 /** v1.77.0: una vez por dispositivo, al estrenar el Inicio nuevo: barra inferior con el Vademécum y orden por defecto de los bloques */
 (function homeV2() {
@@ -1313,6 +1315,7 @@ function createMenu(anchor) {
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
     { icon: 'briefcase-medical', label: 'Elemento del maletín', onClick: () => createKitItem() },
     { icon: 'user-round-search', label: 'Paciente', onClick: () => createPatient() },
+    { icon: 'phone', label: 'Teléfono', onClick: () => createContact() },
     '-',
     ...(sec === 'notes' ? [folderItem(TREES.notes, nf)] : sec === 'snippets' ? [folderItem(TREES.snippets, sf)] : sec === 'drugs' ? [folderItem(TREES.drugs, df)]
       : [folderItem(TREES.notes, null), folderItem(TREES.snippets, null), folderItem(TREES.drugs, null)])
@@ -1371,6 +1374,13 @@ const SEARCH_SOURCES = [
     loaded: () => patientsLoaded(),
     run: (words) => patientSearch(words),
     card: (p) => patientCard(p, { onOpen: (x) => openPatients(x.id) })
+  },
+  {
+    // Teléfonos (v1.78.0): nombre, área, lugar, nota, etiqueta y cifras del número; se llama desde el resultado
+    id: 'phones', name: 'Teléfonos', icon: 'phone', all: 'Ver todos', none: 'Ningún teléfono coincide.',
+    loaded: () => phonesLoaded(),
+    run: (words) => phoneSearch(words),
+    card: (c) => phoneCard(c)
   }
 ];
 
@@ -3326,6 +3336,7 @@ function clearTransient() {
   clearScales();
   clearKits();
   clearPatients();
+  clearPhones();
   lockPatientIds(); // identificación de pacientes (solo en el dispositivo): se vuelve a pedir el PIN
 }
 /** Arranque: la ruta guardada en la dirección se cambia por Inicio */

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.77.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.78.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -93,7 +93,7 @@ body[data-screen="app"] #app { display: grid; }
 .icon-btn.on { background: var(--accent-soft); }
 .link { border: 0; background: none; color: var(--accent); padding: 4px; text-decoration: underline; }
 
-input[type=text], input[type=email], input[type=password], input[type=search], input[type=url], input:not([type]), select, textarea {
+input[type=text], input[type=email], input[type=password], input[type=search], input[type=url], input[type=tel], input:not([type]), select, textarea {
   border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel); width: 100%;
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); outline-offset: -1px; }
@@ -3407,3 +3407,53 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
   .g-consult .hm-ico, .g-follow .hm-ico { width: 34px; height: 34px; font-size: 18px; }
 }
 .mod-row-name small { display: block; font-weight: 500; }
+
+/* ===== v1.78.0 · Teléfonos (phoneui.js): hoja desde abajo en el móvil, panel a la derecha en el ordenador ===== */
+.modal.phones-sheet { max-width: 620px; width: 100%; }
+.modal.phones-sheet .modal-body { gap: 8px; }
+@media (min-width: 900px) {
+  .modal-back.phones-sheet { justify-content: flex-end; align-items: stretch; padding: 0; }
+  .modal.phones-sheet { max-width: 440px; height: 100%; max-height: 100%; border-radius: 0; animation: ph-in .18s ease; }
+}
+@keyframes ph-in { from { transform: translateX(30px); opacity: .4; } to { transform: none; opacity: 1; } }
+.ph-tools { display: flex; gap: 6px; align-items: center; position: sticky; top: -8px; z-index: 2; background: var(--panel, var(--bg)); padding: 4px 0 6px; }
+.ph-tools .ph-search { flex: 1; min-width: 0; }
+.ph-tools .btn { white-space: nowrap; }
+.ph-list { display: flex; flex-direction: column; gap: 14px; }
+.ph-group { display: flex; flex-direction: column; gap: 6px; }
+.ph-gh { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
+.ph-gh > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
+.ph-gh .ph-gmenu { margin-left: auto; width: 32px; height: 32px; }
+.ph-cur { font-size: 11px; text-transform: none; letter-spacing: 0; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 7px; font-weight: 700; }
+.ph-area { font-size: 12px; font-weight: 700; color: var(--muted); margin: 4px 0 -2px 2px; }
+.ph-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: flex-start; justify-content: space-between; border: 1px solid var(--border); border-radius: 12px; padding: 8px 8px 8px 12px; background: var(--card, var(--bg)); }
+.ph-who { display: flex; flex-direction: column; min-width: 0; flex: 1 1 150px; }
+.ph-name { all: unset; cursor: pointer; font-weight: 600; font-size: 15px; color: var(--text); display: inline-flex; gap: 5px; align-items: center; overflow-wrap: anywhere; }
+.ph-name:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+.ph-name .ph-fav { color: #e0a400; width: 15px; height: 15px; flex: none; }
+.ph-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.ph-note { font-size: 12px; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+.ph-nums { display: flex; flex-direction: column; gap: 4px; align-items: stretch; flex: 0 1 auto; min-width: 0; }
+.ph-num { display: flex; align-items: center; gap: 2px; }
+.ph-call { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--accent); font-weight: 700; font-size: 15px;
+  border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; min-height: 36px; box-sizing: border-box; flex-wrap: wrap; min-width: 0; }
+.ph-call:hover { border-color: var(--accent); }
+.ph-call .i { width: 16px; height: 16px; flex: none; }
+.ph-call .ph-n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ph-call small { font-weight: 500; color: var(--muted); font-size: 12px; }
+.ph-call.off { color: var(--text); }
+.ph-copy { width: 36px; height: 36px; flex: none; }
+.ph-arch summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 13px; padding: 6px 0; display: flex; gap: 6px; align-items: center; }
+.ph-arch .ph-group { margin-top: 8px; opacity: .85; }
+.ph-empty { text-align: center; padding: 20px 8px; }
+.ph-empty .big .i { width: 40px; height: 40px; color: var(--muted); }
+.ph-card { padding: 0; border: 0; background: none; box-shadow: none; }
+.ph-ed-nums { display: flex; flex-direction: column; gap: 6px; }
+.ph-ed-num { display: flex; gap: 6px; align-items: center; }
+.ph-ed-num input[type=tel] { flex: 2 1 0; min-width: 0; }
+.ph-ed-num .ph-ed-lbl { flex: 1 1 0; min-width: 0; }
+.ph-ed-nums > .btn { align-self: flex-start; }
+.modal.dsheet label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text); }
+.modal.dsheet label.check input { width: 20px; height: 20px; flex: none; }
+.rf select { font-size: 15px; color: var(--text); width: 100%; min-width: 0; }
+@media (max-width: 380px) { .ph-row { padding-left: 10px; } .ph-call { padding: 6px 10px; font-size: 14px; } }

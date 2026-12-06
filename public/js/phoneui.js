@@ -1,0 +1,296 @@
+// Teléfonos (v1.78.0): hoja desde abajo en el móvil, panel a la derecha en el ordenador.
+// Se abre desde el icono de la cabecera de Inicio, ＋ Crear → «Teléfono» y Buscar. Lógica en phones.js.
+import { store, put, patch, remove, newId } from './store.js';
+import { el, $, debounce, norm } from './util.js';
+import { toast, modal, confirm, menu, undoToast } from './ui.js';
+import { icon } from './icons.js';
+import {
+  PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
+  contactMatches, groupContacts, sortPlaces, contactLine
+} from './phones.js';
+
+let ctx = { copy: async () => {} };
+const V = { q: '', open: false, archOpen: false, closeFn: null, body: null };
+
+export function initPhones(c) { ctx = { ...ctx, ...c }; }
+const allContacts = () => [...store.contacts.values()];
+export const allPlaces = () => [...store.places.values()];
+const placeOf = (c) => store.places.get(c.placeId) || GENERAL;
+export const placeName = (id) => store.places.get(id)?.name || GENERAL.name;
+export const phonesLoaded = () => !!(store.loaded.contacts && store.loaded.places);
+
+/** «Volver al inicio»: se olvida la búsqueda */
+export function clearPhones() { V.q = ''; V.archOpen = false; }
+/** Datos nuevos: se repinta la hoja si está abierta */
+export const phonesChanged = debounce(() => { if (V.open) draw(); }, 60);
+
+// ---------- Hoja ----------
+export function openPhones({ q = '' } = {}) {
+  if (V.open) { V.q = q || V.q; draw(); return; }
+  V.q = q;
+  const search = el('input', {
+    type: 'search', class: 'ph-search', placeholder: 'Buscar teléfono', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Buscar teléfono', value: V.q,
+    oninput: debounce((e) => { V.q = e.target.value; draw(); }, 100)
+  });
+  const tools = el('div', { class: 'ph-tools' },
+    search,
+    el('button', { class: 'btn sm primary', type: 'button', onclick: () => editContact(null) }, icon('plus'), ' Teléfono'),
+    el('button', { class: 'icon-btn', type: 'button', title: 'Lugares', 'aria-label': 'Lugares', onclick: (e) => phonesMenu(e.currentTarget) }, icon('ellipsis')));
+  V.body = el('div', { class: 'ph-list' });
+  V.open = true;
+  modal({
+    title: 'Teléfonos', cls: 'dsheet phones-sheet', actions: [], autofocus: false,
+    body: [tools, V.body],
+    onOpen: (_b, c) => { V.closeFn = c; }
+  }).then(() => { V.open = false; V.closeFn = null; V.body = null; });
+  draw();
+}
+export function closePhones() { V.closeFn?.(); }
+
+function phonesMenu(anchor) {
+  menu(anchor, [
+    { icon: 'map-pin', label: 'Lugares…', onClick: () => managePlaces() },
+    { icon: 'plus', label: 'Nuevo teléfono', onClick: () => editContact(null) },
+    { icon: 'copy', label: 'Copiar toda la lista', onClick: () => ctx.copy(allText()) }
+  ]);
+}
+function allText() {
+  return groupContacts(allContacts(), allPlaces()).filter((g) => g.items.length)
+    .map((g) => [`${g.place.name}${g.archived ? ' (archivado)' : ''}`, ...g.items.map((c) => `- ${contactLine(c)}`)].join('\n')).join('\n\n');
+}
+
+function draw() {
+  const box = V.body;
+  if (!box) return;
+  if (!phonesLoaded()) { box.replaceChildren(el('div', { class: 'list-empty' }, 'Cargando…')); return; }
+  const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
+  const contacts = allContacts();
+  if (!contacts.length) {
+    box.replaceChildren(el('div', { class: 'ph-empty' },
+      el('p', { class: 'big' }, icon('phone')),
+      el('p', {}, 'Guarda aquí los teléfonos del trabajo: servicios, busca, centralita, 061…'),
+      el('p', { class: 'muted small' }, 'Agrúpalos por lugar (hospital, centro de salud). Marca tu lugar actual y sale el primero.'),
+      el('button', { class: 'btn primary', type: 'button', onclick: () => editContact(null) }, icon('plus'), ' Añadir teléfono')));
+    return;
+  }
+  if (words.length) {
+    const hits = contacts.filter((c) => contactMatches(c, words, placeOf(c).name));
+    box.replaceChildren(hits.length
+      ? el('div', { class: 'ph-group' }, ...hits.map((c) => contactRow(c, { showPlace: true })))
+      : el('div', { class: 'list-empty' }, `Ningún teléfono coincide con «${V.q.trim()}».`));
+    return;
+  }
+  const out = [];
+  const favs = contacts.filter((c) => c.fav);
+  if (favs.length) out.push(section(icon('star'), 'Favoritos', favs.map((c) => contactRow(c, { showPlace: true }))));
+  const groups = groupContacts(contacts, allPlaces());
+  const live = groups.filter((g) => !g.archived && (g.items.length || !g.place.general));
+  for (const g of live) out.push(section(icon(g.place.general ? 'phone' : placeKind(g.place.kind).icon), g.place.name,
+    g.items.length ? areaRows(g.items) : [el('div', { class: 'fx-hint' }, 'Sin teléfonos.')], { current: g.place.current, place: g.place }));
+  const arch = groups.filter((g) => g.archived);
+  if (arch.length) {
+    const d = el('details', { class: 'ph-arch', open: V.archOpen, ontoggle: (e) => { V.archOpen = e.target.open; } },
+      el('summary', {}, icon('archive'), ` Lugares archivados (${arch.length})`),
+      ...arch.map((g) => section(icon(placeKind(g.place.kind).icon), g.place.name, g.items.length ? areaRows(g.items) : [el('div', { class: 'fx-hint' }, 'Sin teléfonos.')], { place: g.place })));
+    out.push(d);
+  }
+  box.replaceChildren(...out);
+}
+function section(ico, title, rows, { current = false, place = null } = {}) {
+  return el('section', { class: 'ph-group' },
+    el('h4', { class: 'ph-gh' }, ico, el('span', {}, title), current ? el('span', { class: 'ph-cur' }, 'Actual') : null,
+      place && !place.general ? el('button', { class: 'icon-btn ph-gmenu', type: 'button', 'aria-label': `Opciones de ${place.name}`, onclick: (e) => placeMenu(e.currentTarget, place) }, icon('ellipsis')) : null),
+    ...rows);
+}
+/** Filas agrupadas por área («Cardiología», «Urgencias»…) si hay más de una */
+function areaRows(items) {
+  const areas = [...new Set(items.map((c) => c.area || ''))];
+  if (areas.length < 2) return items.map((c) => contactRow(c));
+  const out = [];
+  for (const a of areas) {
+    out.push(el('div', { class: 'ph-area' }, a || 'Sin área'));
+    items.filter((c) => (c.area || '') === a).forEach((c) => out.push(contactRow(c, { hideArea: true })));
+  }
+  return out;
+}
+
+/** Una fila: nombre (y área/lugar) + cada número pulsable (llamar) con su botón Copiar */
+export function contactRow(c, { showPlace = false, hideArea = false } = {}) {
+  const pn = placeOf(c).name;
+  const sub = [hideArea ? '' : c.area, showPlace ? pn : ''].filter(Boolean).join(' · ');
+  return el('div', { class: 'ph-row' },
+    el('div', { class: 'ph-who' },
+      el('button', { class: 'ph-name', type: 'button', title: 'Editar', onclick: () => editContact(c.id) },
+        c.fav ? icon('star', 'ph-fav') : null, el('span', {}, c.name || 'Sin nombre')),
+      sub ? el('span', { class: 'ph-sub' }, sub) : null,
+      c.note ? el('span', { class: 'ph-note' }, c.note) : null),
+    el('div', { class: 'ph-nums' }, ...(c.phones || []).map((p) => numRow(c, p, pn))));
+}
+function numRow(c, p, pn) {
+  const href = telHref(p.num);
+  return el('div', { class: 'ph-num' },
+    href && callable(p.num)
+      ? el('a', { class: 'ph-call', href, title: `Llamar a ${fmtNum(p.num)}`, 'aria-label': `Llamar a ${c.name} ${p.label || ''} ${fmtNum(p.num)}` }, icon('phone'), el('span', { class: 'ph-n' }, fmtNum(p.num)), p.label ? el('small', {}, p.label) : null)
+      : el('span', { class: 'ph-call off' }, el('span', { class: 'ph-n' }, p.num), p.label ? el('small', {}, p.label) : null),
+    el('button', { class: 'icon-btn ph-copy', type: 'button', title: 'Copiar número', 'aria-label': `Copiar ${fmtNum(p.num)}`, onclick: (e) => ctx.copy(fmtNum(p.num), e.currentTarget) }, icon('copy')));
+}
+
+// ---------- Buscar (fuente de SEARCH_SOURCES) ----------
+export function phoneSearch(words) {
+  if (!phonesLoaded()) return [];
+  return allContacts().filter((c) => contactMatches(c, words, placeOf(c).name))
+    .sort((a, b) => (!!b.fav - !!a.fav) || (a.name || '').localeCompare(b.name || '', 'es'));
+}
+export function phoneCard(c) {
+  const card = el('div', { class: 'note-card ph-card' }, contactRow(c, { showPlace: true }));
+  return card;
+}
+
+// ---------- Editor de un teléfono ----------
+export async function editContact(id, { placeId = null } = {}) {
+  const old = id ? store.contacts.get(id) : null;
+  const cur = allPlaces().find((p) => p.current && !p.archived);
+  const c = cleanContact(old || { placeId: placeId ?? cur?.id ?? '', phones: [{ num: '', label: '' }] });
+  if (!c.phones.length) c.phones.push({ num: '', label: '' });
+  const name = el('input', { type: 'text', value: c.name, maxlength: 120, placeholder: 'p. ej. Cardiología guardia, Busca de UCI', 'aria-label': 'Nombre' });
+  const placeSel = el('select', { 'aria-label': 'Lugar' });
+  const fillPlaces = (sel) => {
+    placeSel.replaceChildren(el('option', { value: '' }, 'Generales'),
+      ...sortPlaces(allPlaces()).map((p) => el('option', { value: p.id }, `${p.name}${p.archived ? ' (archivado)' : ''}`)),
+      el('option', { value: '__new' }, '＋ Nuevo lugar…'));
+    placeSel.value = sel;
+  };
+  fillPlaces(store.places.has(c.placeId) ? c.placeId : '');
+  placeSel.addEventListener('change', async () => {
+    if (placeSel.value !== '__new') return;
+    const pid = await editPlace(null);
+    fillPlaces(pid || '');
+  });
+  const areas = [...new Set(allContacts().map((x) => x.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const dl = el('datalist', { id: 'ph-areas' }, ...areas.map((a) => el('option', { value: a })));
+  const area = el('input', { type: 'text', value: c.area, maxlength: 80, list: 'ph-areas', placeholder: 'p. ej. Urgencias, Cardiología (opcional)', 'aria-label': 'Área o servicio' });
+  const note = el('textarea', { rows: 2, maxlength: 500, placeholder: 'p. ej. preguntar por el adjunto de guardia (opcional)', 'aria-label': 'Nota' }, c.note);
+  const fav = el('input', { type: 'checkbox', checked: c.fav });
+  const phonesBox = el('div', { class: 'ph-ed-nums' });
+  const rows = c.phones.map((p) => ({ ...p }));
+  const drawNums = () => {
+    phonesBox.replaceChildren(...rows.map((p, i) => el('div', { class: 'ph-ed-num' },
+      el('input', { type: 'tel', inputmode: 'tel', value: p.num, maxlength: 60, placeholder: 'p. ej. 976 765 500 ext. 1234', 'aria-label': 'Número', oninput: (e) => { p.num = e.target.value; } }),
+      el('input', { type: 'text', value: p.label, maxlength: 40, placeholder: 'p. ej. busca, fijo', 'aria-label': 'Etiqueta del número', class: 'ph-ed-lbl', oninput: (e) => { p.label = e.target.value; } }),
+      el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Quitar número', disabled: rows.length < 2, onclick: () => { rows.splice(i, 1); drawNums(); } }, icon('x')))),
+    el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.push({ num: '', label: '' }); drawNums(); phonesBox.querySelectorAll('input[type=tel]')[rows.length - 1]?.focus(); } }, icon('plus'), ' Otro número'));
+  };
+  drawNums();
+  const row = (label, input) => el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, label), input);
+  const res = await modal({
+    title: old ? 'Editar teléfono' : 'Nuevo teléfono', cls: 'dsheet ph-edit',
+    body: [row('Nombre', name), row('Lugar', placeSel), row('Área o servicio', area), dl,
+      el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Números'), phonesBox),
+      row('Nota', note), el('label', { class: 'check' }, fav, el('span', {}, 'Favorito (sale arriba)'))],
+    actions: [
+      ...(old ? [{ label: 'Eliminar', danger: true, value: 'del' }] : []),
+      { label: 'Cancelar' },
+      { label: 'Guardar', primary: true, value: 'ok', onClick: () => {
+        if (!name.value.trim()) { toast('Escribe un nombre', 'error'); name.focus(); return false; }
+        if (!rows.some((p) => p.num.trim())) { toast('Escribe al menos un número', 'error'); return false; }
+        return true;
+      } }
+    ]
+  });
+  if (res === 'del') { deleteContact(old); return null; }
+  if (res !== 'ok') return null;
+  const now = Date.now();
+  const data = cleanContact({ ...c, name: name.value, placeId: placeSel.value === '__new' ? '' : placeSel.value, area: area.value, note: note.value, fav: fav.checked, phones: rows.filter((p) => p.num.trim()), order: old?.order ?? now });
+  const nid = old?.id || newId('contacts');
+  put('contacts', nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now }) });
+  toast(old ? 'Teléfono guardado' : 'Teléfono añadido', 'ok');
+  return nid;
+}
+function deleteContact(c) {
+  if (!c) return;
+  const copy = { ...c }; delete copy.id;
+  remove('contacts', c.id);
+  undoToast(`«${c.name}» eliminado`, () => put('contacts', c.id, copy));
+}
+
+// ---------- Lugares ----------
+function placeMenu(anchor, p) {
+  menu(anchor, [
+    { icon: 'pencil', label: 'Editar lugar…', onClick: () => editPlace(p.id) },
+    p.current ? { icon: 'x', label: 'Dejar de ser el actual', onClick: () => patch('places', p.id, { current: false, updatedAt: Date.now() }) }
+      : { icon: 'map-pin', label: 'Marcar como actual', onClick: () => setCurrent(p.id) },
+    { icon: p.archived ? 'archive-restore' : 'archive', label: p.archived ? 'Recuperar del archivo' : 'Archivar (ya no trabajo aquí)', onClick: () => patch('places', p.id, { archived: !p.archived, current: false, updatedAt: Date.now() }) },
+    { icon: 'plus', label: 'Teléfono en este lugar', onClick: () => editContact(null, { placeId: p.id }) }
+  ]);
+}
+/** Solo un lugar es el «actual» */
+export function setCurrent(id) {
+  const now = Date.now();
+  for (const p of allPlaces()) {
+    const want = p.id === id;
+    if (!!p.current !== want) patch('places', p.id, { current: want, ...(want ? { archived: false } : {}), updatedAt: now });
+  }
+}
+/** Crear o editar un lugar. Devuelve el id (o null) */
+export async function editPlace(id) {
+  const old = id ? store.places.get(id) : null;
+  const p = cleanPlace(old || { kind: 'hospital' });
+  const name = el('input', { type: 'text', value: old ? p.name : '', maxlength: 80, placeholder: 'p. ej. H. Miguel Servet, CS Delicias', 'aria-label': 'Nombre del lugar' });
+  const kind = el('select', { 'aria-label': 'Tipo' }, ...PLACE_KINDS.map((k) => el('option', { value: k.id, selected: k.id === p.kind }, k.name)));
+  const cur = el('input', { type: 'checkbox', checked: p.current });
+  const arch = el('input', { type: 'checkbox', checked: p.archived });
+  const n = old ? allContacts().filter((c) => c.placeId === old.id).length : 0;
+  const res = await modal({
+    title: old ? 'Editar lugar' : 'Nuevo lugar', cls: 'dsheet',
+    body: [el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Nombre'), name), el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Tipo'), kind),
+      el('label', { class: 'check' }, cur, el('span', {}, 'Es mi lugar actual (sale el primero)')),
+      old ? el('label', { class: 'check' }, arch, el('span', {}, 'Archivado (ya no trabajo aquí: se pliega al final)')) : null,
+      el('p', { class: 'muted small' }, 'Los mismos lugares sirven para los teléfonos y, más adelante, para los protocolos y los consentimientos.')],
+    actions: [
+      ...(old ? [{ label: 'Eliminar', danger: true, value: 'del' }] : []),
+      { label: 'Cancelar' },
+      { label: 'Guardar', primary: true, value: 'ok', onClick: () => { if (!name.value.trim()) { toast('Escribe un nombre', 'error'); return false; } return true; } }
+    ]
+  });
+  if (res === 'del') {
+    if (!await confirm('Eliminar lugar', n ? `Sus ${n} teléfono(s) pasarán a «Generales». ¿Eliminar «${old.name}»?` : `¿Eliminar «${old.name}»?`, { okLabel: 'Eliminar', danger: true })) return null;
+    allContacts().filter((c) => c.placeId === old.id).forEach((c) => patch('contacts', c.id, { placeId: '', updatedAt: Date.now() }));
+    remove('places', old.id);
+    toast('Lugar eliminado', 'ok');
+    return null;
+  }
+  if (res !== 'ok') return null;
+  const now = Date.now();
+  const pid = old?.id || newId('places');
+  put('places', pid, { ...cleanPlace({ ...p, name: name.value, kind: kind.value, current: cur.checked, archived: old ? arch.checked && !cur.checked : false, order: old?.order ?? now }), updatedAt: now, ...(old ? {} : { createdAt: now }) });
+  if (cur.checked) setTimeout(() => setCurrent(pid), 0);
+  return pid;
+}
+/** Lista de lugares: tipo, actual, archivar, orden */
+export function managePlaces() {
+  const box = el('div', { class: 'ph-places' });
+  const drawP = () => {
+    const list = sortPlaces(allPlaces());
+    box.replaceChildren(
+      ...(list.length ? list.map((p, i) => el('div', { class: `mod-row ${p.archived ? 'off' : ''}` },
+        el('span', { class: 'mod-row-ico' }, icon(placeKind(p.kind).icon)),
+        el('span', { class: 'mod-row-name' }, p.name, el('small', { class: 'muted' }, ` · ${placeKind(p.kind).name}${p.current ? ' · actual' : ''}${p.archived ? ' · archivado' : ''}`)),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Subir ${p.name}`, disabled: i === 0, onclick: () => swap(list, i, i - 1) }, icon('chevron-up')),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Bajar ${p.name}`, disabled: i === list.length - 1, onclick: () => swap(list, i, i + 1) }, icon('chevron-down')),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Editar ${p.name}`, onclick: async () => { await editPlace(p.id); setTimeout(drawP, 100); } }, icon('pencil'))))
+        : [el('p', { class: 'muted' }, 'Aún no hay lugares. «Generales» siempre existe.')]),
+      el('button', { class: 'btn sm', type: 'button', onclick: async () => { await editPlace(null); setTimeout(drawP, 100); } }, icon('plus'), ' Nuevo lugar'));
+  };
+  const swap = (list, i, j) => {
+    const now = Date.now();
+    const ids = list.map((p) => p.id);
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    ids.forEach((pid, k) => { if ((store.places.get(pid)?.order ?? 0) !== (k + 1) * 1000) patch('places', pid, { order: (k + 1) * 1000, updatedAt: now }); });
+    setTimeout(drawP, 50);
+  };
+  drawP();
+  return modal({ title: 'Lugares', cls: 'dsheet', body: [el('p', { class: 'muted small' }, 'El lugar «actual» sale primero (solo uno). Los archivados se pliegan al final. El orden vale para los que no son el actual.'), box], actions: [{ label: 'Listo', primary: true }] });
+}
+
+/** ＋ Crear → «Teléfono» */
+export function createContact() { return editContact(null); }
