@@ -250,3 +250,5 @@ export function docRank(c) {
 export const docRole = (c) => ['Residente', 'Adjunto', 'Médico'][docRank(c)] || '';
 /** Orden estable: residentes, adjuntos, otros médicos y después el resto (cada grupo en el orden que traía) */
 export const rankHits = (list) => list.map((c, i) => [c, docRank(c), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
+/** v1.99.3: contacto «busca» (algún número empieza por 710) o médico: se pinta con un fondo ligeramente distinto */
+export const isBusca = (c) => docRank(c) < 9 || (c?.phones || []).some((p) => /^710/.test(numKey(p.num)));

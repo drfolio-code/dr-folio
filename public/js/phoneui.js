@@ -8,7 +8,7 @@ import { saveFile } from './files.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
   contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey, planMerge,
-  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole
+  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole, isBusca
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
@@ -498,7 +498,7 @@ export function contactRow(c, { showPlace = false, hideArea = false, role = '' }
   // v1.99.1: en el bloque de médicos sobra «Médicos ›» y el nombre del lugar
   const area = role ? areaParts(c.area || '').slice(1).join(' › ') : c.area;
   const sub = [hideArea ? '' : area, showPlace && !role ? pn : ''].filter(Boolean).join(' · ');
-  return el('div', { class: `ph-row${role ? ' doc' : ''}`, onclick: (e) => { if (!e.target.closest('a, button:not(.ph-name)')) showContact(c.id); } },
+  return el('div', { class: `ph-row${role ? ' doc' : ''}${isBusca(c) ? ' busca' : ''}`, onclick: (e) => { if (!e.target.closest('a, button:not(.ph-name)')) showContact(c.id); } },
     avatarOf(c),
     el('div', { class: 'ph-who' },
       el('button', { class: 'ph-name', type: 'button', title: 'Ver contacto' }, el('span', {}, c.name || 'Sin nombre'),
