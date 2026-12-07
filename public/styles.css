@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.1.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.2.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4236,3 +4236,52 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 .sc-org-btns .icon-btn { width: 34px; height: 34px; min-width: 34px; }
 .sc-org-btns .icon-btn .i { font-size: 17px; }
 .sc-cat-row .sc-cat-name { max-width: 100%; }
+
+/* ===================== v2.2.0 · Escalas por secciones y diseño general más cuidado ===================== */
+/* Escalas: secciones plegables por categoría en «Todas» */
+#scales .sc-sec { margin: 0 12px 10px; border: 1.5px solid var(--border); border-radius: 16px; background: var(--panel); overflow: hidden; }
+#scales .sc-sec > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-weight: 650; font-size: 15.5px; }
+#scales .sc-sec > summary::-webkit-details-marker { display: none; }
+#scales .sc-sec > summary > .i:first-child { color: var(--gc); font-size: 19px; }
+#scales .sc-sec-t { flex: 1; min-width: 0; }
+#scales .sc-sec-n { font-size: 12px; font-weight: 700; color: var(--gc); background: var(--gc-soft); border-radius: 999px; padding: 2px 9px; }
+#scales .sc-sec-chev { color: var(--muted); transition: transform .2s; }
+#scales .sc-sec[open] > summary { border-bottom: 1px solid var(--border); }
+#scales .sc-sec[open] .sc-sec-chev { transform: rotate(180deg); }
+#scales .sc-sec-body { padding: 8px 0 2px; }
+#scales .sc-sec .sc-row { margin: 0 8px 8px; }
+#scales .sc-sec:has(.sc-row.active) { border-color: var(--gc-line); }
+.sc-filters .find-chip .sc-cn { margin-left: 6px; font-size: 11px; font-weight: 700; opacity: .65; }
+.sc-filters .find-chip.on .sc-cn { opacity: .9; }
+
+/* Diseño general: tipografía, profundidad suave y transiciones (formal, sin adornos) */
+body { font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+:root { --lift: 0 1px 2px rgba(16, 35, 46, .05), 0 2px 8px rgba(16, 35, 46, .04); --lift-h: 0 2px 4px rgba(16, 35, 46, .06), 0 8px 22px rgba(16, 35, 46, .09); }
+@media (prefers-color-scheme: dark) { :root { --lift: 0 1px 2px rgba(0, 0, 0, .35); --lift-h: 0 4px 16px rgba(0, 0, 0, .45); } }
+h1, h2, h3, .list-head h2, .hm-hello, .hm-title, .sc-h2 { letter-spacing: -.01em; }
+.list-head h2, #find h2, #chat h2 { font-size: 20px; }
+/* Tarjetas: sombra mínima y elevación al pasar el ratón */
+.note-card, .folder-card, .hm-card, .sc-row, .kt-row, .pt-card, .dk-row, .ph-pbtn, #scales .sc-sec, .ph-rows > .ph-row, .fx-tile { box-shadow: var(--lift); transition: box-shadow .18s, border-color .18s, transform .18s, background-color .18s; }
+@media (hover: hover) and (pointer: fine) {
+  .note-card:hover, .folder-card:hover, .hm-card:hover, .sc-row:hover, .kt-row:hover, .pt-card:hover, .dk-row:hover, .ph-pbtn:hover, .ph-rows > .ph-row:hover { box-shadow: var(--lift-h); transform: translateY(-1px); }
+}
+/* Botones y chips */
+.btn, .find-chip, .icon-btn, .chip { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .1s; }
+.btn:active, .find-chip:active, .icon-btn:active { transform: scale(.97); }
+.btn.primary { box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 4px 12px color-mix(in srgb, var(--gc) 28%, transparent); }
+.find-chip { font-weight: 600; }
+.find-chip.on { box-shadow: 0 2px 8px color-mix(in srgb, var(--gc) 30%, transparent); }
+:focus-visible { outline: 2.5px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+/* Cabeceras y barras con un velo translúcido */
+.list-head, .ed-head, .sc-head, .hm-head { background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: saturate(1.4) blur(10px); }
+#tabbar { box-shadow: 0 -1px 0 var(--border), 0 -6px 20px rgba(16, 35, 46, .05); }
+/* Modales más suaves */
+.modal { box-shadow: 0 24px 60px rgba(10, 25, 35, .28), 0 2px 6px rgba(10, 25, 35, .08); }
+.modal-back { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+/* Buscadores */
+input[type=search] { box-shadow: var(--lift); }
+/* Barras de desplazamiento discretas (ordenador) */
+@media (pointer: fine) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

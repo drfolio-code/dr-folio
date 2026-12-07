@@ -391,13 +391,13 @@ function renderList() {
   }, icon('tag'), el('span', {}, t.name));
   const list = listed();
   if (V.filter !== 'all' && V.filter !== 'fav' && !V.filter.startsWith('t:') && !visCats().some((c) => c.id === V.filter)) V.filter = 'all';
-  $('#sc-filters').replaceChildren(chip('all', 'Todas'), chip('fav', [icon('star'), ' Favoritas']), ...visCats().map((a) => chip(a.id, a.name)),
+  $('#sc-filters').replaceChildren(chip('all', 'Todas'), chip('fav', [icon('star'), ' Favoritas']), ...visCats().map((a) => chip(a.id, [a.name, el('span', { class: 'sc-cn' }, String(SCALES.filter((x) => areasFor(x).includes(a.id)).length))])),
     ...(tags.length ? [el('span', { class: 'sc-fsep', 'aria-hidden': 'true' })] : []), ...tags.map(tchip),
     el('button', { class: 'find-chip sc-addtag', type: 'button', title: 'Organizar categorías y etiquetas', onclick: () => manageScaleTags() },
       icon('sliders-horizontal'), ' Organizar'));
   const on2 = $('#sc-filters .find-chip.on');
   if (on2 && V.filterScroll !== V.filter) { V.filterScroll = V.filter; on2.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
-  const rows = list.map((sc) => {
+  const row = (sc) => {
     const on = fav.includes(sc.id);
     const mine = ST.tagsOf(s, sc.id);
     return el('div', { class: `sc-row ${sc.id === V.openId ? 'active' : ''}` },
@@ -412,8 +412,30 @@ function renderList() {
         class: `icon-btn sc-row-star ${on ? 'on' : ''}`, type: 'button', title: on ? 'Quitar de favoritas' : 'Añadir a favoritas',
         'aria-label': `${on ? 'Quitar de' : 'Añadir a'} favoritas: ${sc.name}`, 'aria-pressed': String(on), onclick: () => toggleFav(sc.id)
       }, icon('star')));
-  });
+  };
   const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
+  // v2.2.0: sin buscar y en «Todas», la lista va por secciones: Favoritas y cada categoría (en su orden), plegables
+  let rows;
+  if (V.filter === 'all' && !words.length) {
+    const vc = visCats();
+    const groups = [];
+    const favList = list.filter((x) => fav.includes(x.id));
+    if (favList.length) groups.push({ id: 'fav', name: 'Favoritas', ic: 'star', items: favList });
+    // Cada categoría con todas sus escalas (una escala puede estar en varias; mismo nº que en el filtro de arriba)
+    for (const c of vc) {
+      const items = list.filter((x) => areasFor(x).includes(c.id));
+      if (items.length) groups.push({ id: c.id, name: c.name, items });
+    }
+    const other = list.filter((x) => !areasFor(x).length);
+    if (other.length) groups.push({ id: 'other', name: 'Sin categoría', items: other });
+    V.secOpen = V.secOpen || {};
+    rows = groups.map((g) => {
+      const open = V.secOpen[g.id] ?? (g.id === 'fav');
+      return el('details', { class: 'sc-sec', open, ontoggle: (e) => { V.secOpen[g.id] = e.currentTarget.open; } },
+        el('summary', {}, icon(g.ic || 'folder'), el('span', { class: 'sc-sec-t' }, g.name), el('span', { class: 'sc-sec-n' }, String(g.items.length)), icon('chevron-down', 'sc-sec-chev')),
+        el('div', { class: 'sc-sec-body' }, ...g.items.map(row)));
+    });
+  } else rows = list.map(row);
   const ext = V.filter === 'all' ? (words.length ? searchExternal(words) : []) : [];
   const extBox = ext.length ? [el('div', { class: 'sc-ext' }, el('div', { class: 'sc-h2' }, 'Con derechos de autor (solo enlace)'),
     ...ext.map((x) => el('a', { class: 'sc-ext-a', href: x.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), el('span', {}, x.name))))] : [];

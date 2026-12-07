@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.1.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.2.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -794,3 +794,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **«Organizar escalas»** (`manageScaleTags`; botón «Organizar» de la cabecera y chip al final de los filtros): Categorías (nº de visibles, ↑/↓, renombrar, ocultar/mostrar, borrar las propias, «＋ Añadir», «Restablecer» = nombres/orden/escalas originales) y Mis etiquetas (↑/↓, color, renombrar, borrar, crear). Tocar una categoría o etiqueta → `pickScales` (casillas con buscador, «Solo las marcadas», «Ver en la lista») para elegir sus escalas de golpe (`toggleScaleArea`, `setTagOn`). Filtros: Todas · Favoritas · categorías · separador · etiquetas · Organizar.
 - **ACR TI-RADS** (`tirads` en scalesmore.js, categoría AP; `TIRADS` = cortes de PAAF/seguimiento): composición, ecogenicidad, forma, margen (espongiforme oculta el resto = TR1), focos ecogénicos (varios), tamaño opcional en cm/mm → «PAAF», «seguimiento a …» o «ni PAAF ni seguimiento». TR1 ≤ 1 · TR2 2 · TR3 3 · TR4 4-6 · TR5 ≥ 7. Pruebas en scales.test.mjs. 67 escalas.
 - Las escalas y calculadoras nuevas son código (scales*.js): no se pueden crear desde la app.
+
+### Escalas por secciones · diseño general (v2.2.0)
+- **Lista de Escalas** (renderList): sin buscar y en «Todas», secciones plegables `details.sc-sec` (Favoritas abierta; cada categoría visible con **todas** sus escalas —una escala puede salir en varias, el nº coincide con el del filtro—; «Sin categoría»). Lo abierto en memoria (`V.secOpen`). Buscando o con un filtro, lista plana. Los chips de categoría llevan su nº (`.sc-cn`).
+- **Diseño general** (bloque «v2.2.0» al final de styles.css, solo CSS): tipografía suavizada, sombra mínima `--lift` en tarjetas y elevación `--lift-h` al pasar el ratón, botones/chips con transición y pulsación, botón principal con sombra de su color, anillo `:focus-visible`, cabeceras con velo translúcido, modales con sombra más profunda y fondo desenfocado (`.modal-back`), barras de desplazamiento finas con ratón; respeta `prefers-reduced-motion`.
