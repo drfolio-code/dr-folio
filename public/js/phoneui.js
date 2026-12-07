@@ -34,11 +34,9 @@ function savePhSet(p) {
   phonesChanged();
 }
 const sortMode = (pid, path) => (phSet().sorts?.[sortKey(pid, path)] === 'az' ? 'az' : 'manual');
-const FAV_FEW = 3;
-const favAllKey = 'drfolio.phFavAll';
 
 /** «Volver al inicio»: se olvida la búsqueda */
-export function clearPhones() { V.q = ''; V.archOpen = false; V.place = null; V.wide = false; openAp.clear(); }
+export function clearPhones() { V.q = ''; V.archOpen = false; V.place = null; V.wide = false; openAp.clear(); fold.fav = fold.hl = false; }
 /** Datos nuevos: se repinta la hoja si está abierta */
 export const phonesChanged = debounce(() => { if (V.open) draw(); }, 60);
 
@@ -292,42 +290,32 @@ function orderedFavs(contacts = allContacts()) {
   const s = phSet();
   return hlFirst(sortFavs(contacts.filter((c) => c.fav), s.favSort || 'manual', Array.isArray(s.favOrder) ? s.favOrder : [], (c) => placeOf(c).name));
 }
-/** v1.98.0: Favoritos plegados (los primeros 5) con «Ver todos»; ⋯ = ordenar */
-function favSection(favs) {
-  let all = false, closed = false;
-  try { all = localStorage.getItem(favAllKey) === '1'; closed = localStorage.getItem(favClosedKey) === '1'; } catch { /* nada */ }
-  const many = favs.length > FAV_FEW;
-  const shown = all || !many ? favs : favs.slice(0, FAV_FEW);
-  const toggle = () => { try { localStorage.setItem(favAllKey, all ? '0' : '1'); } catch { /* nada */ } draw(); };
-  // v1.99.8: el título pliega o despliega toda la sección (se recuerda en el dispositivo)
-  const fold = () => { try { localStorage.setItem(favClosedKey, closed ? '0' : '1'); } catch { /* nada */ } draw(); };
-  const modeTxt = { manual: '', az: 'A-Z', place: 'por lugar' }[phSet().favSort || 'manual'];
-  return el('section', { class: `ph-group ph-favs${closed ? ' closed' : ''}` },
-    el('div', { class: 'ph-gh ph-favh' },
-      el('button', { class: 'ph-favt', type: 'button', 'aria-expanded': String(!closed), title: closed ? 'Desplegar favoritos' : 'Plegar favoritos', onclick: fold },
-        icon('star'), el('span', {}, 'Favoritos'), el('span', { class: 'ph-ap-n' }, favs.length),
-        modeTxt ? el('small', { class: 'ph-sortnote' }, modeTxt) : null,
-        icon(closed ? 'chevron-down' : 'chevron-up', 'ph-favchev')),
-      closed ? null : el('button', { class: 'icon-btn ph-gmenu', type: 'button', title: 'Ordenar favoritos', 'aria-label': 'Ordenar favoritos', onclick: () => orderFavs() }, icon('arrow-up-down'))),
-    closed ? null : el('div', { class: 'ph-rows' }, ...shown.map((c) => contactRow(c, { showPlace: true }))),
-    !closed && many ? el('button', { class: 'ph-more', type: 'button', onclick: toggle }, all ? 'Ver menos' : `Ver todos (${favs.length})`, icon(all ? 'chevron-up' : 'chevron-down')) : null);
+/** v2.0.1: Favoritos y Destacados como un apartado más: plegados al abrir la hoja (como en toda la app); se abre uno a la vez */
+const fold = { fav: false, hl: false };
+try { for (const k of ['drfolio.phFavAll', 'drfolio.phFavClosed', 'drfolio.phHlOpen']) localStorage.removeItem(k); } catch { /* nada */ }
+function foldBox(kind, { ico, title, n, note, extra, rows, help }) {
+  return el('details', { class: `ph-ap lv-1 ph-fold ph-fold-${kind}`, open: fold[kind],
+    ontoggle: (e) => {
+      fold[kind] = e.currentTarget.open;
+      if (fold[kind]) { for (const k of Object.keys(fold)) if (k !== kind) fold[k] = false;
+        for (const o of e.currentTarget.parentElement.querySelectorAll(':scope > details.ph-fold[open]')) if (o !== e.currentTarget) o.open = false;
+        e.currentTarget.scrollIntoView?.({ block: 'nearest' }); }
+    } },
+    el('summary', {}, icon(ico, 'ph-fold-ico'), el('span', { class: 'ph-ap-t' }, title), note ? el('small', { class: 'ph-sortnote' }, note) : null,
+      el('span', { class: 'ph-ap-n' }, n), extra || null),
+    el('div', { class: 'ph-ap-body' }, help ? el('p', { class: 'muted small ph-hl-help' }, help) : null, el('div', { class: 'ph-rows' }, ...rows)));
 }
-const favClosedKey = 'drfolio.phFavClosed';
-/** v1.99.7: «Destacados» (plegado por defecto): todos los contactos con fondo de color, para revisarlos y quitar/poner rápido */
-const hlOpenKey = 'drfolio.phHlOpen';
+function favSection(favs) {
+  const modeTxt = { manual: '', az: 'A-Z', place: 'por lugar' }[phSet().favSort || 'manual'];
+  return foldBox('fav', { ico: 'star', title: 'Favoritos', n: favs.length, note: modeTxt,
+    extra: el('button', { class: 'icon-btn ph-ap-menu', type: 'button', title: 'Ordenar favoritos', 'aria-label': 'Ordenar favoritos', onclick: (e) => { e.preventDefault(); e.stopPropagation(); orderFavs(); } }, icon('arrow-up-down')),
+    rows: favs.map((c) => contactRow(c, { showPlace: true })) });
+}
 function hlSection(list) {
-  let open = false;
-  try { open = localStorage.getItem(hlOpenKey) === '1'; } catch { /* nada */ }
-  const toggle = () => { try { localStorage.setItem(hlOpenKey, open ? '0' : '1'); } catch { /* nada */ } draw(); };
   const manual = list.filter((c) => c.hl === true).length;
-  return el('section', { class: 'ph-group ph-favs ph-hls' },
-    el('div', { class: 'ph-gh ph-favh' },
-      el('button', { class: 'ph-favt', type: 'button', 'aria-expanded': String(open), onclick: toggle },
-        icon('highlighter'), el('span', {}, 'Destacados'), el('span', { class: 'ph-ap-n' }, list.length),
-        manual ? el('small', { class: 'ph-sortnote' }, `${manual} a mano`) : null,
-        icon(open ? 'chevron-up' : 'chevron-down', 'ph-favchev'))),
-    open ? el('p', { class: 'muted small ph-hl-help' }, 'Toca un contacto y usa «Destacar» para quitarle o ponerle el fondo de color.') : null,
-    open ? el('div', { class: 'ph-rows' }, ...list.map((c) => contactRow(c, { showPlace: true }))) : null);
+  return foldBox('hl', { ico: 'highlighter', title: 'Destacados', n: list.length, note: manual ? `${manual} a mano` : '',
+    help: 'Toca un contacto y usa «Destacar» para quitarle o ponerle el fondo de color.',
+    rows: list.map((c) => contactRow(c, { showPlace: true })) });
 }
 async function orderFavs() {
   const favs = orderedFavs();
@@ -521,17 +509,23 @@ function avatarOf(c, cls = '') {
 /** Fila de un contacto. v1.95.0: tocarla abre su ficha (llamar, copiar, favorito, Editar); ya no edita directamente */
 export function contactRow(c, { showPlace = false, hideArea = false, role = '' } = {}) {
   const pn = placeOf(c).name;
-  // v1.99.1: en el bloque de médicos sobra «Médicos ›» y el nombre del lugar
-  const area = role && norm(c.area || '').startsWith('medicos') ? areaParts(c.area || '').slice(1).join(' › ') : c.area;
+  // v2.0.1: todas las tarjetas iguales: nombre · una línea de detalle (etiqueta, dónde está, nota) · números
+  const parts = areaParts(c.area || '');
+  const area = parts[0] && norm(parts[0]) === 'medicos' && parts.length > 1 ? parts.slice(1) : parts;
+  // sin repetir lo que ya dice el nombre («Medicina interna - residente» en «Medicina interna»)
+  const nn = norm(c.name || '');
+  const where = hideArea ? '' : area.slice(-2).filter((x) => !nn.includes(norm(x))).join(' › ');
+  const many = allPlaces().filter((p) => !p.archived).length > 1;
+  const sub = [where, showPlace && !role && (many || !where) ? pn : ''].filter(Boolean).join(' · ');
   const badge = docRank(c) < 2 ? docRole(c) : ''; // v1.99.9: Residente/Adjunto en todas las listas (también elegido a mano)
-  const sub = [hideArea ? '' : area, showPlace && !role ? pn : ''].filter(Boolean).join(' · ');
+  const meta = badge || sub || c.note;
   return el('div', { class: `ph-row${role ? ' doc' : ''}${isBusca(c) ? ' busca' : ''}`, onclick: (e) => { if (!e.target.closest('a, button:not(.ph-name)')) showContact(c.id); } },
     avatarOf(c),
     el('div', { class: 'ph-who' },
-      el('button', { class: 'ph-name', type: 'button', title: 'Ver contacto' }, el('span', {}, c.name || 'Sin nombre'),
-        badge ? el('span', { class: `ph-role r-${badge === 'Residente' ? 'res' : 'adj'}` }, badge) : null),
-      sub ? el('span', { class: 'ph-sub' }, sub) : null,
-      c.note ? el('span', { class: 'ph-note' }, c.note) : null),
+      el('button', { class: 'ph-name', type: 'button', title: c.name || 'Ver contacto' }, el('span', {}, c.name || 'Sin nombre')),
+      meta ? el('span', { class: 'ph-meta' },
+        badge ? el('span', { class: `ph-role r-${badge === 'Residente' ? 'res' : 'adj'}` }, badge) : null,
+        sub || c.note ? el('span', { class: 'ph-sub', title: [sub, c.note].filter(Boolean).join(' · ') }, sub, sub && c.note ? ' · ' : '', c.note ? el('i', {}, c.note) : null) : null) : null),
     el('div', { class: 'ph-nums' }, ...(c.phones || []).map((p) => numRow(c, p, pn))),
     starBtn(c));
 }

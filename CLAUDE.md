@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.0.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.0.1).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -780,3 +780,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Cabecera: ✕ · nombre · Compartir (o Descargar) · **«Abrir en otra pestaña»** (`.pdfv-tab`, botón con icono, a la vista) · ⋯ (Descargar si se comparte, Imprimir con ratón, Buscar). «Abrir en otra pestaña» ya **no** está en ⋯ (sin funciones repetidas).
 - Carga: en vez del texto «Cargando PDF…», una página en blanco con brillo (`.pdfv-skel`); cada página sin dibujar brilla igual (`.pdfv-page:not(.drawn)`) y el dibujo aparece con un fundido (`.pdfv-canvas.fresh`). Sin animación si el sistema pide menos movimiento.
 - Zoom: `setZoom` cambia el tamaño al momento (las páginas se estiran) y vuelve a dibujar nítido 160 ms después de parar (`zoomT`), así la rueda y el pellizco no dan tirones. Botones −/+ y tocar el % usan `animZoom` (escala visual de 0,18 s y después el zoom real). **Doble toque** (móvil) o doble clic (ratón) = acercar ×2,5 (×2 con ratón) donde se toca, o volver a ajustar al ancho.
+
+### Teléfonos: todo plegado y tarjetas iguales (v2.0.1, phoneui.js)
+- **Favoritos y Destacados** son un apartado más (`foldBox` → `details.ph-ap.ph-fold`, mismo aspecto que los apartados): **siempre plegados** al abrir la hoja, estado en memoria (`fold`), se abre uno a la vez y `clearPhones` los cierra. Se quitan `drfolio.phFavAll`, `drfolio.phFavClosed` y `drfolio.phHlOpen` (se borran) y «Ver todos» (abierto se ven todos). ⇅ de Favoritos en su cabecera.
+- **Tarjeta de contacto única** (`contactRow`, igual en listas, Favoritos, Destacados, búsqueda y panel del ordenador): avatar · nombre (máx. 2 líneas) · una línea de detalle (etiqueta Residente/Adjunto + dónde está —últimos 2 niveles, sin «Médicos ›» ni lo que ya dice el nombre; el lugar solo si hay más de uno— + nota en cursiva, recortada con «…», completa en `title`) · números debajo · estrella a la derecha.
