@@ -34,7 +34,7 @@ function savePhSet(p) {
   phonesChanged();
 }
 const sortMode = (pid, path) => (phSet().sorts?.[sortKey(pid, path)] === 'az' ? 'az' : 'manual');
-const FAV_FEW = 5;
+const FAV_FEW = 3;
 const favAllKey = 'drfolio.phFavAll';
 
 /** «Volver al inicio»: se olvida la búsqueda */
