@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.2.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.3.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -798,3 +798,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Escalas por secciones · diseño general (v2.2.0)
 - **Lista de Escalas** (renderList): sin buscar y en «Todas», secciones plegables `details.sc-sec` (Favoritas abierta; cada categoría visible con **todas** sus escalas —una escala puede salir en varias, el nº coincide con el del filtro—; «Sin categoría»). Lo abierto en memoria (`V.secOpen`). Buscando o con un filtro, lista plana. Los chips de categoría llevan su nº (`.sc-cn`).
 - **Diseño general** (bloque «v2.2.0» al final de styles.css, solo CSS): tipografía suavizada, sombra mínima `--lift` en tarjetas y elevación `--lift-h` al pasar el ratón, botones/chips con transición y pulsación, botón principal con sombra de su color, anillo `:focus-visible`, cabeceras con velo translúcido, modales con sombra más profunda y fondo desenfocado (`.modal-back`), barras de desplazamiento finas con ratón; respeta `prefers-reduced-motion`.
+
+### Favoritas plegadas · herramientas externas (v2.3.0)
+- En la lista de Escalas todas las secciones, también «Favoritas», empiezan plegadas (`V.secOpen[id] ?? false`).
+- `TOOLS` en scales.js (`{name, desc, aka, url, area}`, `searchTools`): apps/webs de terceros que no se pueden incrustar (la CSP bloquea iframes y conexiones externas) → enlace que abre en otra pestaña. Salen en la sección plegable «Herramientas externas» al final de la lista, al buscar (lípidos, colesterol, LDL…) y al filtrar por su categoría (`area`). Primera: **LipidWise** (https://www.lipidwise.es, categoría Cardiovascular).

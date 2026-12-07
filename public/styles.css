@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.2.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.3.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4285,3 +4285,7 @@ input[type=search] { box-shadow: var(--lift); }
   * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* v2.3.0 · Herramientas externas en Escalas */
+#scales .sc-tool { padding: 12px 6px; }
+#scales .sc-tool small { color: var(--muted); font-weight: 400; }

@@ -34,6 +34,15 @@ export const EXTERNAL = [
   { name: 'Clinical Frailty Scale (Rockwood)', aka: 'fragilidad', url: 'https://www.dal.ca/sites/gmr/our-tools/clinical-frailty-scale.html' }
 ];
 
+// Herramientas externas (apps o webs de terceros): solo enlace, se abren aparte.
+export const TOOLS = [
+  { name: 'LipidWise', desc: 'App de lípidos (abre en otra pestaña)', aka: 'lipidos colesterol dislipemia ldl hipercolesterolemia riesgo cardiovascular estatinas', url: 'https://www.lipidwise.es', area: 'cv' }
+];
+export function searchTools(words) {
+  const ws = words.map(normTxt).filter(Boolean);
+  return TOOLS.filter((x) => ws.every((w) => normTxt(`${x.name} ${x.desc} ${x.aka}`).includes(w)));
+}
+
 export const SCALES = [
   // ---------------------------------------------------------------- Glasgow
   {

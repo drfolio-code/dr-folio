@@ -7,7 +7,7 @@ import { store, put } from './store.js';
 import { el, $, norm } from './util.js';
 import { icon } from './icons.js';
 import { toast, modal, prompt, confirm, colorPicker } from './ui.js';
-import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, visibleItems, fmtN, numValue, numRange, scaleText } from './scales.js';
+import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, searchTools, TOOLS, visibleItems, fmtN, numValue, numRange, scaleText } from './scales.js';
 import * as ST from './scaletags.js';
 import { BUILDS, PED_TYPES, estimateWeight } from './drugped.js';
 
@@ -430,20 +430,30 @@ function renderList() {
     if (other.length) groups.push({ id: 'other', name: 'Sin categoría', items: other });
     V.secOpen = V.secOpen || {};
     rows = groups.map((g) => {
-      const open = V.secOpen[g.id] ?? (g.id === 'fav');
+      const open = V.secOpen[g.id] ?? false;
       return el('details', { class: 'sc-sec', open, ontoggle: (e) => { V.secOpen[g.id] = e.currentTarget.open; } },
         el('summary', {}, icon(g.ic || 'folder'), el('span', { class: 'sc-sec-t' }, g.name), el('span', { class: 'sc-sec-n' }, String(g.items.length)), icon('chevron-down', 'sc-sec-chev')),
         el('div', { class: 'sc-sec-body' }, ...g.items.map(row)));
     });
+    if (TOOLS.length) rows.push(el('details', { class: 'sc-sec', open: V.secOpen.tools ?? false, ontoggle: (e) => { V.secOpen.tools = e.currentTarget.open; } },
+      el('summary', {}, icon('external-link'), el('span', { class: 'sc-sec-t' }, 'Herramientas externas'), el('span', { class: 'sc-sec-n' }, String(TOOLS.length)), icon('chevron-down', 'sc-sec-chev')),
+      el('div', { class: 'sc-sec-body' }, ...TOOLS.map(toolLink))));
   } else rows = list.map(row);
   const ext = V.filter === 'all' ? (words.length ? searchExternal(words) : []) : [];
   const extBox = ext.length ? [el('div', { class: 'sc-ext' }, el('div', { class: 'sc-h2' }, 'Con derechos de autor (solo enlace)'),
     ...ext.map((x) => el('a', { class: 'sc-ext-a', href: x.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), el('span', {}, x.name))))] : [];
+  const tools = words.length ? (V.filter === 'all' ? searchTools(words) : []) : (V.filter === 'all' ? [] : TOOLS.filter((x) => V.filter === x.area));
+  if (tools.length) extBox.unshift(el('div', { class: 'sc-ext' }, el('div', { class: 'sc-h2' }, 'Herramientas externas'), ...tools.map(toolLink)));
   const tagF = V.filter.startsWith('t:') ? ST.tagById(s, V.filter.slice(2)) : null;
   const empty = V.filter === 'fav' && !V.q.trim() ? 'Aún no tienes favoritas: toca ☆ junto a una escala.'
     : tagF && !V.q.trim() ? `Aún no hay escalas con «${tagF.name}»: toca la etiqueta junto a una escala para ponérsela.`
       : V.q.trim() ? `Sin resultados para «${V.q.trim()}».` : 'No hay escalas en este filtro.';
-  $('#sc-list').replaceChildren(...(rows.length || ext.length ? [...rows, ...extBox] : [el('div', { class: 'list-empty' }, empty)]));
+  $('#sc-list').replaceChildren(...(rows.length || extBox.length ? [...rows, ...extBox] : [el('div', { class: 'list-empty' }, empty)]));
+}
+
+function toolLink(x) {
+  return el('a', { class: 'sc-ext-a sc-tool', href: x.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'),
+    el('span', {}, el('b', {}, x.name), el('small', {}, ' · ', x.desc)));
 }
 
 // ---------- Escala abierta ----------
