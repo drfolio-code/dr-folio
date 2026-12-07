@@ -294,22 +294,25 @@ function orderedFavs(contacts = allContacts()) {
 }
 /** v1.98.0: Favoritos plegados (los primeros 5) con «Ver todos»; ⋯ = ordenar */
 function favSection(favs) {
-  let all = false;
-  try { all = localStorage.getItem(favAllKey) === '1'; } catch { /* nada */ }
+  let all = false, closed = false;
+  try { all = localStorage.getItem(favAllKey) === '1'; closed = localStorage.getItem(favClosedKey) === '1'; } catch { /* nada */ }
   const many = favs.length > FAV_FEW;
   const shown = all || !many ? favs : favs.slice(0, FAV_FEW);
   const toggle = () => { try { localStorage.setItem(favAllKey, all ? '0' : '1'); } catch { /* nada */ } draw(); };
+  // v1.99.8: el título pliega o despliega toda la sección (se recuerda en el dispositivo)
+  const fold = () => { try { localStorage.setItem(favClosedKey, closed ? '0' : '1'); } catch { /* nada */ } draw(); };
   const modeTxt = { manual: '', az: 'A-Z', place: 'por lugar' }[phSet().favSort || 'manual'];
-  return el('section', { class: 'ph-group ph-favs' },
+  return el('section', { class: `ph-group ph-favs${closed ? ' closed' : ''}` },
     el('div', { class: 'ph-gh ph-favh' },
-      el('button', { class: 'ph-favt', type: 'button', disabled: !many, 'aria-expanded': String(all || !many), onclick: toggle },
+      el('button', { class: 'ph-favt', type: 'button', 'aria-expanded': String(!closed), title: closed ? 'Desplegar favoritos' : 'Plegar favoritos', onclick: fold },
         icon('star'), el('span', {}, 'Favoritos'), el('span', { class: 'ph-ap-n' }, favs.length),
         modeTxt ? el('small', { class: 'ph-sortnote' }, modeTxt) : null,
-        many ? icon(all ? 'chevron-up' : 'chevron-down', 'ph-favchev') : null),
-      el('button', { class: 'icon-btn ph-gmenu', type: 'button', title: 'Ordenar favoritos', 'aria-label': 'Ordenar favoritos', onclick: () => orderFavs() }, icon('arrow-up-down'))),
-    el('div', { class: 'ph-rows' }, ...shown.map((c) => contactRow(c, { showPlace: true }))),
-    many ? el('button', { class: 'ph-more', type: 'button', onclick: toggle }, all ? 'Ver menos' : `Ver todos (${favs.length})`, icon(all ? 'chevron-up' : 'chevron-down')) : null);
+        icon(closed ? 'chevron-down' : 'chevron-up', 'ph-favchev')),
+      closed ? null : el('button', { class: 'icon-btn ph-gmenu', type: 'button', title: 'Ordenar favoritos', 'aria-label': 'Ordenar favoritos', onclick: () => orderFavs() }, icon('arrow-up-down'))),
+    closed ? null : el('div', { class: 'ph-rows' }, ...shown.map((c) => contactRow(c, { showPlace: true }))),
+    !closed && many ? el('button', { class: 'ph-more', type: 'button', onclick: toggle }, all ? 'Ver menos' : `Ver todos (${favs.length})`, icon(all ? 'chevron-up' : 'chevron-down')) : null);
 }
+const favClosedKey = 'drfolio.phFavClosed';
 /** v1.99.7: «Destacados» (plegado por defecto): todos los contactos con fondo de color, para revisarlos y quitar/poner rápido */
 const hlOpenKey = 'drfolio.phHlOpen';
 function hlSection(list) {
