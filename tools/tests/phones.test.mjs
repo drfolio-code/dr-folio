@@ -116,3 +116,17 @@ t('v1.98.0: orden de apartados y favoritos', () => {
   assert.deepEqual(sortFavs(favs, 'az').map((c) => c.id), ['y', 'x', 'z']);
   assert.deepEqual(sortFavs(favs, 'manual', ['z', 'x']).map((c) => c.id), ['z', 'x', 'y']);
 });
+
+t('v1.99.0: médicos primero (residentes, adjuntos)', async () => {
+  const { rankHits, docRole } = await import('../../public/js/phones.js');
+  const l = [
+    { id: 'a', name: 'Cardiología - vascular', area: 'Celadores' },
+    { id: 'b', name: 'Cardiología - adjunto', area: 'Médicos › Especialidades médicas' },
+    { id: 'c', name: 'Ecocardiografía', area: 'Pruebas e imagen' },
+    { id: 'd', name: 'Cardiología - residente', area: 'Médicos › Especialidades médicas' },
+    { id: 'e', name: 'Neurocirugía', area: 'Médicos › Cirugía' }
+  ];
+  assert.deepEqual(rankHits(l).map((c) => c.id), ['d', 'b', 'e', 'a', 'c']);
+  assert.equal(docRole(l[3]), 'Residente');
+  assert.equal(docRole(l[0]), '');
+});

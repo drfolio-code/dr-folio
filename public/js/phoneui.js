@@ -8,7 +8,7 @@ import { saveFile } from './files.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
   contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey, planMerge,
-  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs
+  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
@@ -181,7 +181,7 @@ function drawPlace(box, words) {
       el('p', { class: 'ph-scope' }, icon(sp ? 'folder' : 'search'),
         el('span', {}, hits.length ? `${hits.length} en ` : 'Nada en ', el('b', {}, where), hits.length ? '' : ` coincide con «${V.q.trim()}»`),
         el('span', { class: 'ph-scope-alt' }, '· ', widen)),
-      hits.length ? el('div', { class: 'ph-rows' }, ...hits.map((c) => contactRow(c))) : ''));
+      ...(hits.length ? hitBlocks(hits) : [])));
     return;
   }
   const place = V.place === '' ? GENERAL : store.places.get(V.place);
@@ -266,7 +266,7 @@ function draw() {
   if (words.length) {
     const hits = contacts.filter((c) => contactMatches(c, words, placeOf(c).name));
     box.replaceChildren(hits.length
-      ? el('div', { class: 'ph-group' }, el('div', { class: 'ph-rows' }, ...hits.map((c) => contactRow(c, { showPlace: true }))))
+      ? el('div', { class: 'ph-group' }, ...hitBlocks(hits, { showPlace: true }))
       : el('div', { class: 'list-empty' }, `Ningún teléfono coincide con «${V.q.trim()}».`));
     return;
   }
@@ -380,6 +380,19 @@ async function orderModal({ title, mode, modes, entries, view, note = '' }) {
     actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
   return res === 'ok' ? { mode: m, keys } : null;
 }
+/** v1.99.0: resultados de búsqueda: primero los médicos (residentes, luego adjuntos), destacados; después el resto */
+function hitBlocks(hits, opts = {}) {
+  const ranked = rankHits(hits);
+  const docs = ranked.filter((c) => docRank(c) < 9);
+  const rest = ranked.filter((c) => docRank(c) === 9);
+  if (!docs.length) return [el('div', { class: 'ph-rows' }, ...rest.map((c) => contactRow(c, opts)))];
+  return [
+    el('p', { class: 'ph-hith doc' }, icon('stethoscope'), el('span', {}, 'Médicos'), el('span', { class: 'ph-ap-n' }, docs.length)),
+    el('div', { class: 'ph-rows ph-docs-rows' }, ...docs.map((c) => contactRow(c, { ...opts, role: docRole(c) }))),
+    ...(rest.length ? [el('p', { class: 'ph-hith' }, el('span', {}, 'Otros'), el('span', { class: 'ph-ap-n' }, rest.length)),
+      el('div', { class: 'ph-rows' }, ...rest.map((c) => contactRow(c, opts)))] : [])
+  ];
+}
 function section(ico, title, rows, { current = false, place = null } = {}) {
   return el('section', { class: 'ph-group' },
     el('h4', { class: 'ph-gh' }, ico, el('span', {}, title), current ? el('span', { class: 'ph-cur' }, 'Actual') : null,
@@ -480,13 +493,14 @@ function avatarOf(c, cls = '') {
   return el('span', { class: `ph-av ${cls}`, style: `--h:${hsh}`, 'aria-hidden': 'true' }, ini);
 }
 /** Fila de un contacto. v1.95.0: tocarla abre su ficha (llamar, copiar, favorito, Editar); ya no edita directamente */
-export function contactRow(c, { showPlace = false, hideArea = false } = {}) {
+export function contactRow(c, { showPlace = false, hideArea = false, role = '' } = {}) {
   const pn = placeOf(c).name;
   const sub = [hideArea ? '' : c.area, showPlace ? pn : ''].filter(Boolean).join(' · ');
   return el('div', { class: 'ph-row', onclick: (e) => { if (!e.target.closest('a, button:not(.ph-name)')) showContact(c.id); } },
     avatarOf(c),
     el('div', { class: 'ph-who' },
-      el('button', { class: 'ph-name', type: 'button', title: 'Ver contacto' }, el('span', {}, c.name || 'Sin nombre')),
+      el('button', { class: 'ph-name', type: 'button', title: 'Ver contacto' }, el('span', {}, c.name || 'Sin nombre'),
+        role ? el('span', { class: `ph-role r-${role === 'Residente' ? 'res' : role === 'Adjunto' ? 'adj' : 'med'}` }, role) : null),
       sub ? el('span', { class: 'ph-sub' }, sub) : null,
       c.note ? el('span', { class: 'ph-note' }, c.note) : null),
     el('div', { class: 'ph-nums' }, ...(c.phones || []).map((p) => numRow(c, p, pn))),

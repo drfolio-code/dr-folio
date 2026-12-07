@@ -237,3 +237,16 @@ export function sortFavs(favs, mode = 'manual', favOrder = [], placeName = () =>
   const pos = new Map(favOrder.map((id, i) => [id, i]));
   return byPlace.map((c, i) => [c, pos.has(c.id) ? pos.get(c.id) : 1e6 + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
 }
+
+// ---------- v1.99.0: en las búsquedas, primero los médicos (residentes, luego adjuntos) ----------
+/** 0 = residente · 1 = adjunto · 2 = otro médico · 9 = no es de «Médicos» */
+export function docRank(c) {
+  if (!norm(c?.area || '').startsWith('medicos')) return 9;
+  const n = norm(c.name || '');
+  if (/\bresidentes?\b|\bmir\b/.test(n)) return 0;
+  if (/\badjuntos?\b|\bfacultativo\b/.test(n)) return 1;
+  return 2;
+}
+export const docRole = (c) => ['Residente', 'Adjunto', 'Médico'][docRank(c)] || '';
+/** Orden estable: residentes, adjuntos, otros médicos y después el resto (cada grupo en el orden que traía) */
+export const rankHits = (list) => list.map((c, i) => [c, docRank(c), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);

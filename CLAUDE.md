@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.98.1).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.99.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -762,3 +762,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - En el móvil y la tablet (< 900 px) la hoja de Teléfonos es una tarjeta **centrada y de alto fijo** (`height: min(100%, 860px)`): ya no baja ni cambia de tamaño al plegar apartados o buscar. ≥ 900 px sigue el panel a la derecha.
 - **Favoritos plegados**: se ven los 3 primeros (v1.98.1) y «Ver todos (N)» / «Ver menos» (también tocando el título; `drfolio.phFavAll`, por dispositivo).
 - **Ordenar** (`orderModal`): botón ⇅ de Favoritos, ⋯ de un apartado → «Ordenar «…»…» y ⋯ de una lista → «Ordenar la lista…». Modos «Mi orden» (flechas ↑/↓) y «A-Z» (apartados A-Z y después teléfonos A-Z); Favoritos además «Por lugar». Datos en `settings/phones {sorts: {«idLugar|ruta» ('gen' = Generales; ruta '' = raíz): 'manual'|'az'}, favSort, favOrder: [ids], updatedAt}` (merge: nunca se borra una clave; volver a «Mi orden» = 'manual'). «Mi orden» de un apartado renumera el `order` de los teléfonos del lugar de 10 en 10 (`reorderPlan`; solo escribe los que cambian). `sortedSeq(node, modo)` lo aplica al pintar; renombrar un apartado conserva su orden. app.js repinta Teléfonos al cambiar `settings`.
+
+### Al buscar teléfonos, los médicos primero (v1.99.0)
+- Resultados de búsqueda (todos los lugares o dentro de uno): `hitBlocks` → bloque **Médicos** (contactos con apartado que empieza por «Médicos»; `rankHits`/`docRank` en phones.js: residentes → adjuntos → resto de médicos, por el nombre) en una tarjeta con borde de color y etiqueta Residente (verde) / Adjunto (azul) / Médico; debajo **Otros**. El orden de las listas y apartados no cambia.
