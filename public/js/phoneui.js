@@ -495,12 +495,14 @@ function avatarOf(c, cls = '') {
 /** Fila de un contacto. v1.95.0: tocarla abre su ficha (llamar, copiar, favorito, Editar); ya no edita directamente */
 export function contactRow(c, { showPlace = false, hideArea = false, role = '' } = {}) {
   const pn = placeOf(c).name;
-  const sub = [hideArea ? '' : c.area, showPlace ? pn : ''].filter(Boolean).join(' · ');
-  return el('div', { class: 'ph-row', onclick: (e) => { if (!e.target.closest('a, button:not(.ph-name)')) showContact(c.id); } },
-    avatarOf(c),
+  // v1.99.1: en el bloque de médicos sobra «Médicos ›» y el nombre del lugar
+  const area = role ? areaParts(c.area || '').slice(1).join(' › ') : c.area;
+  const sub = [hideArea ? '' : area, showPlace && !role ? pn : ''].filter(Boolean).join(' · ');
+  return el('div', { class: `ph-row${role ? ' doc' : ''}`, onclick: (e) => { if (!e.target.closest('a, button:not(.ph-name)')) showContact(c.id); } },
+    role ? el('span', { class: 'ph-av ph-av-doc', 'aria-hidden': 'true' }, icon('stethoscope')) : avatarOf(c),
     el('div', { class: 'ph-who' },
       el('button', { class: 'ph-name', type: 'button', title: 'Ver contacto' }, el('span', {}, c.name || 'Sin nombre'),
-        role ? el('span', { class: `ph-role r-${role === 'Residente' ? 'res' : role === 'Adjunto' ? 'adj' : 'med'}` }, role) : null),
+        role && role !== 'Médico' ? el('span', { class: `ph-role r-${role === 'Residente' ? 'res' : 'adj'}` }, role) : null),
       sub ? el('span', { class: 'ph-sub' }, sub) : null,
       c.note ? el('span', { class: 'ph-note' }, c.note) : null),
     el('div', { class: 'ph-nums' }, ...(c.phones || []).map((p) => numRow(c, p, pn))),
