@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.95.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.96.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4033,3 +4033,32 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 .ph-dfav.on .i { fill: #eab308; stroke: #eab308; }
 @media (prefers-color-scheme: dark) { .ph-dfav.on { background: #3a2f05; color: #fde68a; } }
 @media (max-width: 639px) { .ph-add span { display: none; } .ph-add { min-width: 40px; justify-content: center; } }
+
+/* v1.96.0: ficha de un teléfono = tarjeta centrada en pantalla, muy visual */
+.modal-back.has-phc-card { align-items: center; }
+.modal.phc-card { max-width: 380px; border-radius: 24px; animation: phd-pop .16s ease; }
+@keyframes phd-pop { from { opacity: 0; transform: scale(.94); } }
+.modal.phc-card { position: relative; }
+.modal.phc-card .modal-head { position: absolute; top: 0; right: 0; padding: 10px; z-index: 2; }
+.modal.phc-card .modal-head h3 { visibility: hidden; }
+.modal.phc-card .modal-body { display: flex; flex-direction: column; gap: 16px; padding: 0 20px 22px; overflow: auto; }
+.phd-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding-top: 26px; }
+.ph-av.huge { width: 88px; height: 88px; font-size: 38px; font-weight: 700; flex: none; margin-bottom: 4px; }
+.phd-name { margin: 0; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+.phd-hero .phd-where { justify-content: center; font-size: 14px; color: var(--muted); }
+.phd-hero .phd-note { width: 100%; box-sizing: border-box; text-align: left; }
+.phc-card .phd-call { min-height: 64px; border-radius: 18px; padding: 12px 14px; }
+.phc-card a.phd-call { background: var(--accent); border-color: var(--accent); color: #fff; }
+.phc-card a.phd-call > .i { background: rgba(255,255,255,.22); }
+.phc-card a.phd-call .phd-n small { color: rgba(255,255,255,.85); }
+.phc-card .phd-n b { font-size: 24px; letter-spacing: .5px; }
+.phc-card .phd-copy { width: 56px; height: 56px; border-radius: 18px; }
+.phc-card .phd-acts { display: flex; justify-content: center; gap: 22px; flex-wrap: nowrap; }
+.phd-act { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); min-width: 64px; }
+.phd-ico { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--border); background: var(--panel); color: var(--text); }
+.phd-ico .i { width: 20px; height: 20px; }
+.phd-act:hover .phd-ico, .phd-act:focus-visible .phd-ico { border-color: var(--accent); color: var(--accent); }
+.phd-act.ph-dfav.on { background: none; border: 0; color: #a16207; }
+.phd-act.ph-dfav.on .phd-ico { border-color: #eab308; background: #fef9c3; color: #a16207; }
+.phd-act.ph-dfav.on .phd-ico .i { fill: #eab308; stroke: #eab308; }
+@media (prefers-color-scheme: dark) { .phd-act.ph-dfav.on { color: #fde68a; } .phd-act.ph-dfav.on .phd-ico { background: #3a2f05; color: #fde68a; } }

@@ -384,7 +384,7 @@ export function showContact(id) {
   const pl = placeOf(c);
   const where = [pl.name, ...areaParts(c.area)].join(' › ');
   let fav = !!c.fav;
-  const favBtn = el('button', { class: `btn ph-dfav ${fav ? 'on' : ''}`, type: 'button' }, icon('star'), el('span', {}, 'Favorito'));
+  const favBtn = el('button', { class: `btn ph-dfav ${fav ? 'on' : ''}`, type: 'button', 'aria-pressed': String(fav) }, icon('star'), el('span', {}, 'Favorito'));
   favBtn.onclick = () => {
     fav = !fav;
     patch('contacts', c.id, { fav, updatedAt: Date.now() });
@@ -400,13 +400,23 @@ export function showContact(id) {
       el('button', { class: 'icon-btn phd-copy', type: 'button', title: 'Copiar número', 'aria-label': `Copiar ${fmtNum(p.num)}`, onclick: (e) => ctx.copy(fmtNum(p.num), e.currentTarget) }, icon('copy')));
   });
   let closeFn = null;
-  modal({ title: c.name || 'Contacto', cls: 'dsheet ph-detail', autofocus: false, actions: [],
+  // v1.96.0: tarjeta centrada en pantalla (no hoja desde abajo): avatar grande, nombre, dónde y números para llamar
+  favBtn.className = `phd-act ph-dfav ${fav ? 'on' : ''}`;
+  favBtn.replaceChildren(el('span', { class: 'phd-ico' }, icon('star')), el('span', {}, 'Favorito'));
+  const editBtn = el('button', { class: 'phd-act', type: 'button', onclick: () => { closeFn?.(); editContact(c.id); } },
+    el('span', { class: 'phd-ico' }, icon('pencil')), el('span', {}, 'Editar'));
+  const first = (c.phones || []).find((p) => telHref(p.num) && callable(p.num));
+  const copyAll = el('button', { class: 'phd-act', type: 'button', onclick: (e) => ctx.copy((c.phones || []).map((p) => fmtNum(p.num)).join(' / '), e.currentTarget) },
+    el('span', { class: 'phd-ico' }, icon('copy')), el('span', {}, 'Copiar'));
+  modal({ title: '', cls: 'phc-card', autofocus: false, actions: [],
     body: [
-      el('div', { class: 'phd-head' }, avatarOf(c, 'big'), el('div', { class: 'phd-where' }, icon('folder'), el('span', {}, where))),
-      c.note ? el('p', { class: 'phd-note' }, c.note) : '',
+      el('div', { class: 'phd-hero' },
+        avatarOf(c, 'huge'),
+        el('h2', { class: 'phd-name' }, c.name || 'Sin nombre'),
+        el('div', { class: 'phd-where' }, icon('folder'), el('span', {}, where)),
+        c.note ? el('p', { class: 'phd-note' }, c.note) : null),
       el('div', { class: 'phd-nums' }, ...(nums.length ? nums : [el('p', { class: 'muted' }, 'Sin números.')])),
-      el('div', { class: 'phd-acts' }, favBtn,
-        el('button', { class: 'btn', type: 'button', onclick: () => { closeFn?.(); editContact(c.id); } }, icon('pencil'), el('span', {}, 'Editar')))
+      el('div', { class: 'phd-acts' }, favBtn, first ? copyAll : null, editBtn)
     ],
     onOpen: (_b, close) => { closeFn = close; } });
 }
