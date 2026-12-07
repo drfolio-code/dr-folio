@@ -25,7 +25,7 @@ t('enlace para llamar', () => {
 });
 t('limpia contactos y lugares', () => {
   const c = cleanContact({ name: '  Cardio ', phones: [{ num: '976 1' }, { num: '' }, null, 'x'], fav: 'si', evil: 1 });
-  assert.deepEqual(c, { name: 'Cardio', placeId: '', area: '', phones: [{ num: '976 1', label: '' }], note: '', fav: false, order: 0 });
+  assert.deepEqual(c, { name: 'Cardio', placeId: '', area: '', phones: [{ num: '976 1', label: '' }], note: '', fav: false, hl: null, order: 0 });
   assert.equal(cleanPlace({ kind: 'nave' }).kind, 'otro');
   assert.equal(cleanPlace({}).name, 'Lugar');
 });
@@ -149,4 +149,24 @@ t('v1.99.0: médicos primero (residentes, adjuntos)', async () => {
   if (names.join('|') !== 'Cirugía general - residente|Cirugía general - adjunto|Neurocirugía|Box de cirugía') throw new Error(names.join('|'));
   if (!contactMatches(L[0], ['7101'], '')) throw new Error('número');
   console.log('✓ v1.99.5: buscar por nombre, cirugía general primero');
+}
+
+// v1.99.6: destacado = médicos y laboratorios clave; celadores y resto no; a mano manda
+{
+  const { isBusca, cleanContact } = await import('../../public/js/phones.js');
+  const P = (num) => [{ num }];
+  const ok = (c, v, why) => { if (isBusca(c) !== v) throw new Error(why); };
+  ok({ name: 'Cardiología - residente', area: 'Médicos › Especialidades médicas', phones: P('710100') }, true, 'médico');
+  ok({ name: 'Celador - urgencias (dentro)', area: 'Celadores', phones: P('710200') }, false, 'celador 710');
+  ok({ name: 'Enfermería urgencias (busca)', area: 'Enfermería › Urgencias', phones: P('710300') }, false, 'enfermería 710');
+  ok({ name: 'Laboratorio de urgencias (bioquímica)', area: 'Laboratorio', phones: P('163000') }, true, 'bioquímica');
+  ok({ name: 'Laboratorio de hematología', area: 'Laboratorio', phones: P('163001') }, true, 'hematología');
+  ok({ name: 'Microbiología - residente (busca)', area: 'Laboratorio', phones: P('710400') }, true, 'residente 710');
+  ok({ name: 'Banco de sangre', area: 'Laboratorio', phones: P('163002') }, false, 'banco');
+  ok({ name: 'Servet - neurocirugía (busca)', area: 'Otros hospitales y centros', phones: P('710912') }, true, 'otro hospital 710');
+  ok({ name: 'Mantenimiento - electricista', area: 'Servicios › Ingeniería y mantenimiento', phones: P('710500') }, false, 'electricista');
+  ok({ name: 'Celador - paritorios', area: 'Celadores', phones: P('710600'), hl: true }, true, 'a mano sí');
+  ok({ name: 'Cardiología - adjunto', area: 'Médicos', phones: P('710700'), hl: false }, false, 'a mano no');
+  if (cleanContact({ hl: true }).hl !== true || cleanContact({}).hl !== null) throw new Error('cleanContact hl');
+  console.log('✓ v1.99.6: destacados');
 }

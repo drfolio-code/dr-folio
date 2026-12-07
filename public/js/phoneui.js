@@ -8,7 +8,7 @@ import { saveFile } from './files.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
   contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey, planMerge,
-  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole, isBusca
+  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole, isBusca, autoHighlight
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
@@ -530,6 +530,16 @@ export function showContact(id) {
         : el('span', { class: 'phd-call off' }, el('span', { class: 'phd-n' }, el('b', {}, p.num), p.label ? el('small', {}, p.label) : null)),
       el('button', { class: 'icon-btn phd-copy', type: 'button', title: 'Copiar número', 'aria-label': `Copiar ${fmtNum(p.num)}`, onclick: (e) => ctx.copy(fmtNum(p.num), e.currentTarget) }, icon('copy')));
   });
+  // v1.99.6: destacar a mano (fondo de color en las listas)
+  let hl = isBusca(c);
+  const hlBtn = el('button', { class: `phd-act ph-dhl ${hl ? 'on' : ''}`, type: 'button', 'aria-pressed': String(hl) },
+    el('span', { class: 'phd-ico' }, icon('highlighter')), el('span', {}, 'Destacar'));
+  hlBtn.onclick = () => {
+    hl = !hl;
+    patch('contacts', c.id, { hl: hl === autoHighlight(c) ? null : hl, updatedAt: Date.now() });
+    hlBtn.classList.toggle('on', hl); hlBtn.setAttribute('aria-pressed', String(hl));
+    toast(hl ? 'Contacto destacado' : 'Ya no se destaca');
+  };
   let closeFn = null;
   // v1.96.0: tarjeta centrada en pantalla (no hoja desde abajo): avatar grande, nombre, dónde y números para llamar
   favBtn.className = `phd-act ph-dfav ${fav ? 'on' : ''}`;
@@ -547,7 +557,7 @@ export function showContact(id) {
         el('div', { class: 'phd-where' }, icon('folder'), el('span', {}, where)),
         c.note ? el('p', { class: 'phd-note' }, c.note) : null),
       el('div', { class: 'phd-nums' }, ...(nums.length ? nums : [el('p', { class: 'muted' }, 'Sin números.')])),
-      el('div', { class: 'phd-acts' }, favBtn, first ? copyAll : null, editBtn)
+      el('div', { class: 'phd-acts' }, favBtn, hlBtn, first ? copyAll : null, editBtn)
     ],
     onOpen: (_b, close) => { closeFn = close; } });
 }
@@ -638,6 +648,11 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   const fav = el('button', { type: 'button', class: 'ph-fav-tg', onclick: () => { favOn = !favOn; paintFav(); } }, icon('star'), favLbl);
   const paintFav = () => { fav.classList.toggle('on', favOn); fav.setAttribute('aria-pressed', String(favOn)); favLbl.textContent = favOn ? 'Favorito · sale arriba' : 'Marcar como favorito'; };
   paintFav();
+  let hlOn = isBusca(c);
+  const hlLbl = el('span', {});
+  const hlTg = el('button', { type: 'button', class: 'ph-fav-tg ph-hl-tg', onclick: () => { hlOn = !hlOn; paintHl(); } }, icon('highlighter'), hlLbl);
+  const paintHl = () => { hlTg.classList.toggle('on', hlOn); hlTg.setAttribute('aria-pressed', String(hlOn)); hlLbl.textContent = hlOn ? 'Destacado · fondo de color' : 'Destacar (fondo de color)'; };
+  paintHl();
   const phonesBox = el('div', { class: 'ph-ed-nums' });
   const rows = c.phones.map((p) => ({ ...p }));
   const drawNums = () => {
@@ -653,7 +668,7 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
     title: old ? 'Editar teléfono' : 'Nuevo teléfono', cls: 'dsheet ph-edit',
     body: [row('Nombre', name), row('Lista (lugar)', placeSel), row('Apartado', areaSel), newBox,
       el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Números'), phonesBox),
-      fav, row('Nota', note)],
+      el('div', { class: 'ph-tgs' }, fav, hlTg), row('Nota', note)],
     actions: [
       ...(old ? [{ label: 'Eliminar', danger: true, value: 'del' }] : []),
       { label: 'Cancelar' },
@@ -671,6 +686,7 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   const now = Date.now();
   const data = cleanContact({ ...c, name: name.value, placeId: placeSel.value === '__new' ? '' : placeSel.value,
     area: areaSel.value === '__new' ? [parentSel.value, newName.value.replace(/[›>»]/g, ' ')].filter(Boolean).join(' › ') : areaSel.value, note: note.value, fav: favOn, phones: rows.filter((p) => p.num.trim()), order: old?.order ?? now });
+  { const auto = autoHighlight(data); data.hl = hlOn === auto ? null : hlOn; }
   const nid = old?.id || newId('contacts');
   put('contacts', nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now }) });
   toast(old ? 'Teléfono guardado' : 'Teléfono añadido', 'ok');

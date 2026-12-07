@@ -62,6 +62,7 @@ export function cleanContact(c = {}) {
       .slice(0, 12).map((p) => ({ num: s(p.num, 60), label: s(p.label, 40) })),
     note: s(c.note, 500),
     fav: c.fav === true,
+    hl: c.hl === true || c.hl === false ? c.hl : null, // v1.99.6: destacado a mano (null = automático)
     order: Number.isFinite(Number(c.order)) ? Number(c.order) : 0
   };
 }
@@ -263,4 +264,17 @@ export function nameFit(c, words = []) {
 export const rankHits = (list, words = []) => list.map((c, i) => [c, docRank(c) < 9 ? 0 : 1, nameFit(c, words), docRank(c), i])
   .sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4]).map((x) => x[0]);
 /** v1.99.3: contacto «busca» (algún número empieza por 710) o médico: se pinta con un fondo ligeramente distinto */
-export const isBusca = (c) => docRank(c) < 9 || (c?.phones || []).some((p) => /^710/.test(numKey(p.num)));
+// v1.99.6: destacado automático = médicos (apartado «Médicos», o busca 710 de un médico: residente, adjunto, facultativo,
+// analista, radiólogo, otro hospital) y laboratorios clave (bioquímica, hematología, coagulación). Celadores y resto, no.
+const is710 = (c) => (c?.phones || []).some((p) => /^710/.test(numKey(p.num)));
+const DOC_WORDS = /\b(residentes?|adjuntos?|facultativos?|medicos?|analista|radiologos?|internistas?|mir)\b/;
+export function autoHighlight(c) {
+  if (docRank(c) < 9) return true;
+  const n = norm(c?.name || ''), a = norm(c?.area || '');
+  if (/^(celador|enfermer|supervis|servicio|mantenim|limpieza)/.test(a) || /^celador/.test(n)) return false;
+  if (a.startsWith('laboratorio') && /bioquim|hematolog|coagulac/.test(n)) return true;
+  if (is710(c) && (DOC_WORDS.test(n) || a.startsWith('otros hospitales'))) return true;
+  return false;
+}
+/** Destacado: lo que elijas a mano (`hl`) manda; si no, el automático */
+export const isBusca = (c) => (c?.hl === true || c?.hl === false ? c.hl : autoHighlight(c));
