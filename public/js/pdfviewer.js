@@ -76,7 +76,7 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
   };
 
   // ---------- Interfaz ----------
-  const zoomLabel = el('button', { class: 'pdfv-zoom', type: 'button', title: 'Ajustar al ancho', 'aria-label': 'Ajustar al ancho', onclick: () => setZoom(1) }, '100%');
+  const zoomLabel = el('button', { class: 'pdfv-zoom', type: 'button', title: 'Ajustar al ancho', 'aria-label': 'Ajustar al ancho', onclick: () => animZoom(1) }, '100%');
   const pageInput = el('input', { class: 'pdfv-page-in', type: 'text', inputmode: 'numeric', enterkeyhint: 'go', value: '1', 'aria-label': 'Ir a la página' });
   const pageTotal = el('span', { class: 'pdfv-total' }, '/ …');
   const btn = (ic, title, onclick, cls = '') => el('button', { class: `icon-btn ${cls}`, type: 'button', title, 'aria-label': title, onclick }, icon(ic));
@@ -87,21 +87,21 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
     btn('chevron-up', 'Anterior', () => step(-1)), btn('chevron-down', 'Siguiente', () => step(1)),
     btn('x', 'Cerrar búsqueda', () => toggleFind(false)));
   const bar = el('div', { class: 'pdfv-bar' },
-    btn('minus', 'Alejar', () => setZoom(zoom / STEP)),
+    btn('minus', 'Alejar', () => animZoom(zoom / STEP)),
     zoomLabel,
-    btn('plus', 'Acercar', () => setZoom(zoom * STEP)),
+    btn('plus', 'Acercar', () => animZoom(zoom * STEP)),
     el('span', { class: 'pdfv-sep' }),
     el('label', { class: 'pdfv-pages-ctl', title: 'Ir a la página' }, pageInput, pageTotal),
     el('span', { class: 'pdfv-sep' }),
     btn('search', 'Buscar texto', () => toggleFind(), 'pdfv-findbtn'));
   const pagesEl = el('div', { class: 'pdfv-pages' });
-  const msg = el('div', { class: 'pdfv-msg' }, 'Cargando PDF…');
+  // v2.0.0: mientras carga, una página en blanco con brillo (no un texto suelto)
+  const msg = el('div', { class: 'pdfv-msg' }, el('div', { class: 'pdfv-skel' }), el('div', { class: 'pdfv-skel-t' }, 'Cargando PDF…'));
   const scroller = el('div', { class: 'pdfv-scroll', tabindex: '0' }, pagesEl, msg);
   const body = el('div', { class: 'pdfv' }, findBar, scroller, bar);
 
   const moreMenu = (e) => menu(e.currentTarget, [
     canShareFiles ? { icon: 'download', label: 'Descargar', onClick: doDownload } : null,
-    { icon: 'external-link', label: 'Abrir en otra pestaña', onClick: doOpenTab },
     matchMedia('(pointer: fine)').matches ? { icon: 'printer', label: 'Imprimir', onClick: doPrint } : null,
     '-',
     { icon: 'search', label: 'Buscar en el PDF', onClick: () => toggleFind(true) }
@@ -119,6 +119,8 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
         canShareFiles
           ? el('button', { class: 'btn sm primary pdfv-act', type: 'button', title: 'Compartir: enviar, guardar en Archivos, imprimir…', onclick: doShare }, icon('share-2'), el('span', {}, 'Compartir'))
           : el('button', { class: 'btn sm primary pdfv-act', type: 'button', title: 'Descargar', onclick: doDownload }, icon('download'), el('span', {}, 'Descargar')),
+        // v2.0.0: abrir en otra pestaña, a la vista junto a Compartir (ya no está en ⋯)
+        el('button', { class: 'icon-btn pdfv-tab', type: 'button', title: 'Abrir en otra pestaña', 'aria-label': 'Abrir en otra pestaña', onclick: doOpenTab }, icon('external-link')),
         el('button', { class: 'icon-btn pdfv-more', type: 'button', title: 'Más opciones', 'aria-label': 'Más opciones', onclick: moreMenu }, icon('ellipsis')));
       setTimeout(() => scroller.focus({ preventScroll: true }), 50);
     }
@@ -162,12 +164,13 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
     console.error(e);
     if (closed) return;
     msg.textContent = e?.name === 'PasswordException'
-      ? 'Este PDF tiene contraseña. Ábrelo en otra pestaña (⋯) o descárgalo.'
-      : 'No se ha podido mostrar el PDF. Prueba ⋯ → «Abrir en otra pestaña» o descárgalo.';
+      ? 'Este PDF tiene contraseña. Ábrelo en otra pestaña (botón de arriba) o descárgalo.'
+      : 'No se ha podido mostrar el PDF. Prueba «Abrir en otra pestaña» (botón de arriba) o descárgalo.';
     return;
   }
   if (closed) { destroyDoc(); return; }
   msg.remove();
+  scroller.classList.add('ready');
 
   const n = doc.numPages;
   pageTotal.textContent = `/ ${n}`;
@@ -217,14 +220,36 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
     return lo;
   }
 
+  // v2.0.0: el zoom se aplica al momento (las páginas se estiran) y el dibujo nítido llega al parar (sin tirones)
+  let zoomT = 0;
   function setZoom(z, ax = scroller.clientWidth / 2, ay = scroller.clientHeight / 2) {
     z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
     if (Math.abs(z - 1) < 0.03) z = 1;
+    if (z === zoom) return;
     const a = anchorAt(ax, ay);
     zoom = z;
     layout();
     restore(a);
-    update();
+    clearTimeout(zoomT);
+    zoomT = setTimeout(update, 160);
+  }
+  // Botones y doble toque: transición suave (escala visual) y después el zoom real
+  let animating = false;
+  function animZoom(z, ax = scroller.clientWidth / 2, ay = scroller.clientHeight / 2) {
+    z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+    if (Math.abs(z - 1) < 0.03) z = 1;
+    if (animating || z === zoom) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setZoom(z, ax, ay); return; }
+    animating = true;
+    const r = scroller.getBoundingClientRect(), pr = pagesEl.getBoundingClientRect();
+    pagesEl.style.transformOrigin = `${r.left + ax - pr.left}px ${r.top + ay - pr.top}px`;
+    pagesEl.style.transition = 'transform .18s ease-out';
+    pagesEl.style.transform = `scale(${z / zoom})`;
+    setTimeout(() => {
+      pagesEl.style.transition = ''; pagesEl.style.transform = '';
+      setZoom(z, ax, ay);
+      animating = false;
+    }, 180);
   }
 
   // ---------- Dibujo bajo demanda ----------
@@ -264,6 +289,7 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
     p.text?.remove(); p.text = null;
     p.scale = 0;
+    p.div.classList.remove('drawn');
   }
   async function render(i) {
     const p = pages[i];
@@ -289,8 +315,9 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
       await p.task.promise;
       p.task = null;
       if (closed || p.scale !== s) { canvas.width = canvas.height = 0; return; }
-      if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.replaceWith(canvas); } else p.div.prepend(canvas);
+      if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.replaceWith(canvas); } else { canvas.classList.add('fresh'); p.div.prepend(canvas); }
       p.canvas = canvas;
+      p.div.classList.add('drawn');
       // Capa de texto (seleccionar y resaltar búsquedas)
       const content = await page.getTextContent();
       if (closed || p.scale !== s) return;
@@ -383,6 +410,25 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
     if (Math.abs(f - 1) > 0.02) setZoom(zoom * f, x, y);
   };
   scroller.addEventListener('touchend', (e) => { if (e.touches.length < 2) endPinch(); });
+  // v2.0.0: doble toque = acercar ahí (×2,5) o volver a ajustar al ancho
+  let lastTap = 0, tapX = 0, tapY = 0, multi = false;
+  scroller.addEventListener('touchstart', (e) => { if (e.touches.length > 1) multi = true; }, { passive: true });
+  scroller.addEventListener('touchend', (e) => {
+    if (e.touches.length) return;
+    if (multi) { multi = false; lastTap = 0; return; }
+    const t = e.changedTouches[0], now = Date.now();
+    const r = scroller.getBoundingClientRect();
+    const x = t.clientX - r.left, y = t.clientY - r.top;
+    if (now - lastTap < 300 && Math.hypot(x - tapX, y - tapY) < 30) {
+      e.preventDefault(); lastTap = 0;
+      animZoom(zoom > 1.2 ? 1 : 2.5, x, y);
+    } else { lastTap = now; tapX = x; tapY = y; }
+  });
+  scroller.addEventListener('dblclick', (e) => {
+    if (!matchMedia('(pointer: fine)').matches || e.target.closest('.textLayer span')) return;
+    const r = scroller.getBoundingClientRect();
+    animZoom(zoom > 1.2 ? 1 : 2, e.clientX - r.left, e.clientY - r.top);
+  });
   scroller.addEventListener('touchcancel', endPinch);
   // Safari: que el pellizco no amplíe la página entera
   for (const ev of ['gesturestart', 'gesturechange']) scroller.addEventListener(ev, (e) => e.preventDefault());

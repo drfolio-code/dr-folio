@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.99.9"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.0.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4101,7 +4101,7 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 .ph-oarr .icon-btn { width: 40px; height: 40px; }
 .ph-oarr .icon-btn:disabled { opacity: .25; }
 
-/* ===== v1.99.9 · Teléfonos: al buscar, los médicos primero y destacados ===== */
+/* ===== v2.0.0 · Teléfonos: al buscar, los médicos primero y destacados ===== */
 .ph-hith { display: flex; align-items: center; gap: 6px; margin: 4px 2px 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .ph-hith.doc { color: var(--accent); }
 .ph-hith + .ph-rows { margin-top: 0; }
@@ -4113,14 +4113,14 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 .ph-role.r-adj { background: #2a6fb8; color: #fff; }
 .ph-role.r-med { background: var(--border); color: var(--text); }
 
-/* ===== v1.99.9 · médicos al buscar: solo un fondo un poco distinto ===== */
+/* ===== v2.0.0 · médicos al buscar: solo un fondo un poco distinto ===== */
 .ph-rows.ph-docs-rows { border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; }
-/* v1.99.9: fondo ligeramente distinto para médicos y buscas (710…), en listas, favoritos y búsquedas */
-/* v1.99.9: más vistoso (también en oscuro) */
+/* v2.0.0: fondo ligeramente distinto para médicos y buscas (710…), en listas, favoritos y búsquedas */
+/* v2.0.0: más vistoso (también en oscuro) */
 .ph-rows > .ph-row.busca { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); box-shadow: inset 4px 0 0 var(--accent); }
 @media (prefers-color-scheme: dark) { .ph-rows > .ph-row.busca { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); } }
 .ph-rows > .ph-row.busca .ph-call { background: var(--panel); }
-/* v1.99.9: destacar a mano */
+/* v2.0.0: destacar a mano */
 .ph-tgs { display: flex; gap: 8px; flex-wrap: wrap; }
 .ph-hl-tg.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .ph-hl-tg.on .i { color: var(--accent); }
@@ -4131,10 +4131,32 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 }
 .ph-rows .ph-num { flex: none; }
 .ph-rows .ph-call { flex-wrap: nowrap; white-space: nowrap; }
-/* v1.99.9: sección «Destacados» */
+/* v2.0.0: sección «Destacados» */
 .ph-hls .ph-favt .i:first-child { color: var(--accent); }
 .ph-hl-help { margin: 0 2px 8px; }
-/* v1.99.9: tipo del contacto (Residente, Adjunto…) a mano */
+/* v2.0.0: tipo del contacto (Residente, Adjunto…) a mano */
 .ph-roles { flex-wrap: wrap; }
 .ph-roles button { flex: 1 1 auto; white-space: nowrap; font-size: 13px; min-height: 36px; padding: 0 10px; }
 .phd-hero .ph-role { margin-top: 4px; }
+
+/* v2.0.0 · Visor de PDF: botón «abrir en otra pestaña», carga y zoom más suaves */
+.pdfv-tab { flex: none; }
+.pdfv-msg { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 10px; }
+.pdfv-skel { width: min(100%, 720px); aspect-ratio: 210 / 297; border-radius: 3px; background: linear-gradient(100deg, #f3f4f6 30%, #ffffff 50%, #f3f4f6 70%); background-size: 200% 100%; animation: pdfvShine 1.2s linear infinite; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.pdfv-skel-t { color: #cbd5e1; font-size: 14px; }
+@keyframes pdfvShine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.pdfv-page:not(.drawn) { background: linear-gradient(100deg, #f3f4f6 30%, #ffffff 50%, #f3f4f6 70%); background-size: 200% 100%; animation: pdfvShine 1.2s linear infinite; }
+.pdfv-canvas.fresh { animation: pdfvIn .22s ease-out; }
+@keyframes pdfvIn { from { opacity: 0; } to { opacity: 1; } }
+.pdfv-scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.pdfv-pages { transform-origin: 0 0; backface-visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .pdfv-skel, .pdfv-page:not(.drawn) { animation: none; } .pdfv-canvas.fresh { animation: none; } }
+
+/* v2.0.0 · Teléfonos: cada contacto en su propia tarjeta y la etiqueta Residente/Adjunto entera */
+.ph-rows { display: flex; flex-direction: column; gap: 8px; background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; overflow: visible; }
+.ph-rows > .ph-row { background: var(--panel); border: 1.5px solid var(--border) !important; border-radius: 14px; }
+.ph-rows > .ph-row + .ph-row { border-top: 1.5px solid var(--border) !important; }
+.ph-rows > .ph-row.busca { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)) !important; }
+@media (prefers-color-scheme: dark) { .ph-rows > .ph-row.busca { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); } }
+.ph-name { flex-wrap: wrap; row-gap: 3px; }
+.ph-role { flex: none; white-space: nowrap; overflow-wrap: normal; word-break: keep-all; display: inline-block; font-size: 11px; padding: 1px 7px; line-height: 1.45; vertical-align: 2px; }

@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.99.9).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.0.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -774,3 +774,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **v1.99.7, destacados primero y sección «Destacados»**: `hlFirst(list)` (phones.js) pone los destacados delante sin cambiar el orden entre ellos ni entre los demás; se usa en cada tanda de teléfonos seguidos de un apartado (`areaRows`) y en Favoritos. Búsqueda (`rankHits`, `hitBlocks`): bloque «Destacados» (antes «Médicos»; insignia Residente/Adjunto en los médicos) y luego «Otros». En la lista de lugares, tras Favoritos, sección plegable «Destacados (N)» (`hlSection`, plegada por defecto, `drfolio.phHlOpen`) con todos los destacados («N a mano»), para quitarlos o ponerlos rápido desde la ficha.
 - **v1.99.8**: Favoritos se pliega entero tocando su título (`favSection`, `drfolio.phFavClosed`, por dispositivo); plegado solo queda la línea «Favoritos N ⌄» (sin ⇅ ni filas). Desplegado sigue igual: 3 primeros + «Ver todos».
 - **v1.99.9, tipo del contacto a mano**: campo `contacts.role` (`res` | `adj` | `doc` = otro médico | `none` = no es médico | `null` = automático; `ROLES`/`ROLE_IDS`, saneado en `cleanContact`). `docRank(c)` usa el `role` si lo hay; si no, `autoRank(c)` (apartado «Médicos» + residente/adjunto en el nombre, como antes). En el editor, fila «Tipo (etiqueta)» (`.ph-roles`): Automático (dice lo que deduce del nombre, en directo) · Residente · Adjunto · Otro médico · No es médico; si lo elegido coincide con lo automático se guarda `null`. La insignia Residente/Adjunto sale en todas las listas (no solo al buscar) y en la ficha del contacto. `none` quita también el destacado automático por 710.
+- **v2.0.0, contactos en tarjetas sueltas**: dentro de `.ph-rows` cada contacto es su propia tarjeta (separadas 8 px, borde y radio 14 px; las destacadas con borde del color de acento). La insignia Residente/Adjunto (`.ph-role`) ya no se parte (nowrap, `word-break: keep-all`) y baja de línea entera si no cabe junto al nombre.
+
+### Visor de PDF más fluido (v2.0.0, pdfviewer.js)
+- Cabecera: ✕ · nombre · Compartir (o Descargar) · **«Abrir en otra pestaña»** (`.pdfv-tab`, botón con icono, a la vista) · ⋯ (Descargar si se comparte, Imprimir con ratón, Buscar). «Abrir en otra pestaña» ya **no** está en ⋯ (sin funciones repetidas).
+- Carga: en vez del texto «Cargando PDF…», una página en blanco con brillo (`.pdfv-skel`); cada página sin dibujar brilla igual (`.pdfv-page:not(.drawn)`) y el dibujo aparece con un fundido (`.pdfv-canvas.fresh`). Sin animación si el sistema pide menos movimiento.
+- Zoom: `setZoom` cambia el tamaño al momento (las páginas se estiran) y vuelve a dibujar nítido 160 ms después de parar (`zoomT`), así la rueda y el pellizco no dan tirones. Botones −/+ y tocar el % usan `animZoom` (escala visual de 0,18 s y después el zoom real). **Doble toque** (móvil) o doble clic (ratón) = acercar ×2,5 (×2 con ratón) donde se toca, o volver a ajustar al ancho.
