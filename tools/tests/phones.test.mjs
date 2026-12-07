@@ -32,8 +32,8 @@ t('limpia contactos y lugares', () => {
 t('buscar por texto y por cifras', () => {
   const c = { name: 'Cardiología guardia', area: 'Urgencias', phones: [{ num: '976 765 500 ext 1234', label: 'busca' }] };
   assert.ok(contactMatches(c, ['cardio'], 'H. Miguel Servet'));
-  assert.ok(contactMatches(c, ['servet'], 'H. Miguel Servet'));
-  assert.ok(contactMatches(c, ['busca']));
+  assert.ok(!contactMatches(c, ['servet'], 'H. Miguel Servet')); // v1.99.5: solo el nombre
+  assert.ok(!contactMatches(c, ['urgencias']));
   assert.ok(contactMatches(c, ['765']));
   assert.ok(contactMatches(c, ['1234']));
   assert.ok(!contactMatches(c, ['999']));
@@ -130,3 +130,23 @@ t('v1.99.0: médicos primero (residentes, adjuntos)', async () => {
   assert.equal(docRole(l[3]), 'Residente');
   assert.equal(docRole(l[0]), '');
 });
+
+// v1.99.5: buscar solo por nombre; médicos primero y mejor coincidencia del nombre
+{
+  const { contactMatches, rankHits } = await import('../../public/js/phones.js');
+  const M = 'Médicos › Cirugía y especialidades quirúrgicas';
+  const L = [
+    { name: 'Traumatología - residente', area: M, phones: [{ num: '710100' }] },
+    { name: 'Neurocirugía', area: M, phones: [{ num: '710200' }] },
+    { name: 'Box de cirugía', area: 'Enfermería › Urgencias', phones: [{ num: '322' }] },
+    { name: 'Cirugía general - adjunto', area: M, phones: [{ num: '710300' }] },
+    { name: 'Cirugía general - residente', area: M, phones: [{ num: '710400' }] },
+  ];
+  const w = ['cirugia'];
+  const hits = L.filter((c) => contactMatches(c, w, 'HCU'));
+  const names = rankHits(hits, w).map((c) => c.name);
+  if (hits.some((c) => c.name.startsWith('Trauma'))) throw new Error('no debe buscar en el apartado');
+  if (names.join('|') !== 'Cirugía general - residente|Cirugía general - adjunto|Neurocirugía|Box de cirugía') throw new Error(names.join('|'));
+  if (!contactMatches(L[0], ['7101'], '')) throw new Error('número');
+  console.log('✓ v1.99.5: buscar por nombre, cirugía general primero');
+}

@@ -181,7 +181,7 @@ function drawPlace(box, words) {
       el('p', { class: 'ph-scope' }, icon(sp ? 'folder' : 'search'),
         el('span', {}, hits.length ? `${hits.length} en ` : 'Nada en ', el('b', {}, where), hits.length ? '' : ` coincide con «${V.q.trim()}»`),
         el('span', { class: 'ph-scope-alt' }, '· ', widen)),
-      ...(hits.length ? hitBlocks(hits) : [])));
+      ...(hits.length ? hitBlocks(hits, { words }) : [])));
     return;
   }
   const place = V.place === '' ? GENERAL : store.places.get(V.place);
@@ -266,7 +266,7 @@ function draw() {
   if (words.length) {
     const hits = contacts.filter((c) => contactMatches(c, words, placeOf(c).name));
     box.replaceChildren(hits.length
-      ? el('div', { class: 'ph-group' }, ...hitBlocks(hits, { showPlace: true }))
+      ? el('div', { class: 'ph-group' }, ...hitBlocks(hits, { showPlace: true, words }))
       : el('div', { class: 'list-empty' }, `Ningún teléfono coincide con «${V.q.trim()}».`));
     return;
   }
@@ -382,7 +382,7 @@ async function orderModal({ title, mode, modes, entries, view, note = '' }) {
 }
 /** v1.99.0: resultados de búsqueda: primero los médicos (residentes, luego adjuntos), destacados; después el resto */
 function hitBlocks(hits, opts = {}) {
-  const ranked = rankHits(hits);
+  const ranked = rankHits(hits, opts.words || []);
   const docs = ranked.filter((c) => docRank(c) < 9);
   const rest = ranked.filter((c) => docRank(c) === 9);
   if (!docs.length) return [el('div', { class: 'ph-rows' }, ...rest.map((c) => contactRow(c, opts)))];
@@ -570,8 +570,7 @@ function numRow(c, p, pn) {
 // ---------- Buscar (fuente de SEARCH_SOURCES) ----------
 export function phoneSearch(words) {
   if (!phonesLoaded()) return [];
-  return allContacts().filter((c) => contactMatches(c, words, placeOf(c).name))
-    .sort((a, b) => (!!b.fav - !!a.fav) || (a.name || '').localeCompare(b.name || '', 'es'));
+  return rankHits(allContacts().filter((c) => contactMatches(c, words, placeOf(c).name)), words);
 }
 export function phoneCard(c) {
   const card = el('div', { class: 'note-card ph-card' }, contactRow(c, { showPlace: true }));

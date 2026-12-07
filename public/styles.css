@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.99.4"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.99.5"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4101,7 +4101,7 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 .ph-oarr .icon-btn { width: 40px; height: 40px; }
 .ph-oarr .icon-btn:disabled { opacity: .25; }
 
-/* ===== v1.99.4 · Teléfonos: al buscar, los médicos primero y destacados ===== */
+/* ===== v1.99.5 · Teléfonos: al buscar, los médicos primero y destacados ===== */
 .ph-hith { display: flex; align-items: center; gap: 6px; margin: 4px 2px 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .ph-hith.doc { color: var(--accent); }
 .ph-hith + .ph-rows { margin-top: 0; }
@@ -4113,10 +4113,10 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 .ph-role.r-adj { background: #2a6fb8; color: #fff; }
 .ph-role.r-med { background: var(--border); color: var(--text); }
 
-/* ===== v1.99.4 · médicos al buscar: solo un fondo un poco distinto ===== */
+/* ===== v1.99.5 · médicos al buscar: solo un fondo un poco distinto ===== */
 .ph-rows.ph-docs-rows { border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; }
-/* v1.99.4: fondo ligeramente distinto para médicos y buscas (710…), en listas, favoritos y búsquedas */
-/* v1.99.4: más vistoso (también en oscuro) */
+/* v1.99.5: fondo ligeramente distinto para médicos y buscas (710…), en listas, favoritos y búsquedas */
+/* v1.99.5: más vistoso (también en oscuro) */
 .ph-rows > .ph-row.busca { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); box-shadow: inset 4px 0 0 var(--accent); }
 @media (prefers-color-scheme: dark) { .ph-rows > .ph-row.busca { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); } }
 .ph-rows > .ph-row.busca .ph-call { background: var(--panel); }

@@ -85,8 +85,9 @@ export function contactText(c, placeName = '') {
   return norm([c.name, c.area, c.note, placeName, ...(c.phones || []).map((p) => p.label)].join(' '));
 }
 /** Coincide si están todas las palabras (una palabra de cifras busca en los números) */
+// v1.99.5: se busca solo en el nombre del contacto (no en lugar, apartado ni nota); las cifras, en los números
 export function contactMatches(c, words, placeName = '') {
-  const t = contactText(c, placeName);
+  const t = norm(c.name || '');
   const nums = (c.phones || []).map((p) => digitsOf(p.num).replace('+', '')).join(' ');
   return words.every((w) => (/^\+?\d{2,}$/.test(w) ? nums.includes(w.replace('+', '')) : t.includes(w)));
 }
@@ -249,6 +250,17 @@ export function docRank(c) {
 }
 export const docRole = (c) => ['Residente', 'Adjunto', 'Médico'][docRank(c)] || '';
 /** Orden estable: residentes, adjuntos, otros médicos y después el resto (cada grupo en el orden que traía) */
-export const rankHits = (list) => list.map((c, i) => [c, docRank(c), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
+/** v1.99.5: qué tal coincide el nombre: 0 empieza por lo buscado · 1 alguna palabra empieza por ello · 2 está dentro */
+export function nameFit(c, words = []) {
+  const ws = words.filter((w) => !/^\+?\d{2,}$/.test(w));
+  if (!ws.length) return 0;
+  const n = norm(c?.name || '');
+  if (n.startsWith(ws[0])) return 0;
+  const parts = n.split(/[^a-z0-9ñ]+/);
+  return ws.every((w) => parts.some((p) => p.startsWith(w))) ? 1 : 2;
+}
+/** Médicos primero; dentro, mejor coincidencia del nombre y después residente → adjunto → otro (orden estable) */
+export const rankHits = (list, words = []) => list.map((c, i) => [c, docRank(c) < 9 ? 0 : 1, nameFit(c, words), docRank(c), i])
+  .sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4]).map((x) => x[0]);
 /** v1.99.3: contacto «busca» (algún número empieza por 710) o médico: se pinta con un fondo ligeramente distinto */
 export const isBusca = (c) => docRank(c) < 9 || (c?.phones || []).some((p) => /^710/.test(numKey(p.num)));

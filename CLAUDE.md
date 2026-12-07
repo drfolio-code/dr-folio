@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.99.4).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.99.5).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -769,3 +769,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **v1.99.2** (a Adrián no le gustó v1.99.1): el bloque de médicos vuelve al aspecto normal (inicial, número en píldora suave, borde fino) y solo se distingue por un **fondo un poco distinto** (acento al 7 %). Se mantienen el orden (residentes, adjuntos), las etiquetas Residente/Adjunto, la especialidad sin «Médicos ›» y los números que no se parten en el ordenador.
 - **v1.99.3**: el fondo ligeramente distinto (acento al 8 %) va **por fila**: todo contacto de «Médicos» o con algún número que empiece por **710** (busca), en listas, Favoritos y búsquedas (`isBusca` en phones.js, `.ph-row.busca`). El bloque «Médicos» de la búsqueda ya no lleva fondo propio.
 - **v1.99.4**: fondo de `.ph-row.busca` más visible: acento al 15 % (26 % en modo oscuro), raya de color de 4 px a la izquierda y el número en píldora del color del panel para que destaque.
+- **v1.99.5, buscar teléfonos solo por el nombre**: `contactMatches` mira solo el nombre del contacto (no lugar, apartado, nota ni etiqueta del número; las cifras siguen buscando en los números). Orden (`rankHits(list, words)`, también en Buscar general): médicos primero; dentro, mejor coincidencia del nombre (`nameFit`: empieza por lo buscado · una palabra empieza · está dentro) y después residente → adjunto → otro. «cirugía» → Cirugía general (residente, adjunto), Neurocirugía; luego Box de cirugía, Servet - neurocirugía.
