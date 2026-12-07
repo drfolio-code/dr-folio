@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { saveFile } from './files.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
-  contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey
+  contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey, planMerge
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
@@ -671,45 +671,80 @@ export async function importPhones() {
   if (!f) return;
   let lists;
   try { lists = parsePhoneImport(await f.text()); } catch (e) { toast(e.message || 'No se pudo leer el archivo', 'error', 4000); return; }
-  const have = new Set(allContacts().map((c) => contactKey(c, store.places.has(c.placeId) ? c.placeId : '')));
+  // v1.97.0: en un lugar que ya tienes se compara por NÚMERO: lo nuevo se añade; si un número ya está,
+  // se completa ese contacto (números que le falten y la nota) y tú eliges si cambiar su nombre
   const plan = lists.map((l) => {
     const pl = allPlaces().find((p) => norm(p.name) === norm(l.place.name)) || null;
-    const fresh = l.contacts.filter((c) => !pl || !have.has(contactKey(c, pl.id)));
-    return { ...l, pl, fresh };
+    const mine = pl ? allContacts().filter((c) => c.placeId === pl.id) : [];
+    const m = planMerge(l.contacts, mine);
+    return { ...l, pl, fresh: pl ? m.fresh : l.contacts, same: pl ? m.same : [], overlap: pl ? m.overlap : [] };
   });
-  // v1.85.0: si el lugar ya existe se puede «sustituir su lista» por la del archivo (p. ej. una versión corregida)
   const existing = plan.filter((p) => p.pl);
   const repl = el('input', { type: 'checkbox' });
-  const total = () => plan.reduce((s, p) => s + (repl.checked && p.pl ? p.contacts.length : p.fresh.length), 0);
+  const ren = new Map();
+  const overlaps = plan.flatMap((p) => p.overlap);
+  const ovRow = (o) => {
+    const cb = o.nameDiff ? el('input', { type: 'checkbox' }) : null;
+    if (cb) ren.set(o, cb);
+    const nums = (o.m.phones || []).map((x) => fmtNum(x.num)).join(' · ');
+    return el('li', { class: 'ph-ov' },
+      el('div', { class: 'ph-ov-h' }, el('b', {}, o.m.name || 'Sin nombre'), el('span', { class: 'muted' }, ` · ${nums}`)),
+      o.nameDiff ? el('label', { class: 'check' }, cb, el('span', {}, `Cambiar el nombre a «${o.c.name}»`)) : null,
+      o.missing.length ? el('div', { class: 'ph-ov-add' }, icon('plus'), el('span', {}, `Se añade ${o.missing.map((x) => fmtNum(x.num) + (x.label ? ` (${x.label})` : '')).join(', ')}`)) : null,
+      o.note ? el('div', { class: 'ph-ov-add' }, icon('message-square-plus'), el('span', {}, `Nota: ${o.note}`)) : null);
+  };
+  const ovBox = el('div', {}, overlaps.length ? [
+    el('h4', { class: 'ph-ov-t' }, `Ya los tienes con el mismo número (${overlaps.length})`),
+    el('p', { class: 'muted small' }, 'Se queda tu contacto; solo se le añaden los números y notas que le falten. Marca si prefieres el nombre del archivo.'),
+    el('div', { class: 'ph-ov-acts' },
+      el('button', { class: 'btn small', type: 'button', onclick: () => ren.forEach((cb) => { cb.checked = true; }) }, 'Usar todos los nombres del archivo'),
+      el('button', { class: 'btn small', type: 'button', onclick: () => ren.forEach((cb) => { cb.checked = false; }) }, 'Dejar los míos')),
+    el('ul', { class: 'ph-ovl' }, ...overlaps.map(ovRow))] : []);
+  repl.onchange = () => { ovBox.hidden = repl.checked; };
+  const sameN = plan.reduce((s2, p) => s2 + p.same.length, 0);
   const res = await modal({
     title: 'Importar teléfonos', cls: 'dsheet',
-    body: [el('ul', { class: 'ph-imp' }, ...plan.map((p) => el('li', {}, el('b', {}, p.place.name || 'Generales'), ` · ${p.contacts.length} teléfono(s) en el archivo`,
-      p.pl ? el('span', { class: 'muted' }, ` · lugar que ya tienes (${allContacts().filter((c) => c.placeId === p.pl.id).length}; ${p.fresh.length} nuevos)`) : el('span', { class: 'muted' }, ' · lugar nuevo')))),
+    body: [el('ul', { class: 'ph-imp' }, ...plan.map((p) => el('li', {}, el('b', {}, p.place.name || 'Generales'), ` · ${p.contacts.length} en el archivo`,
+      p.pl ? el('span', { class: 'muted' }, ` · ${p.fresh.length} nuevos · ${p.overlap.length} ya los tienes con otro nombre o datos · ${p.same.length} iguales`) : el('span', { class: 'muted' }, ' · lugar nuevo')))),
     existing.length ? el('label', { class: 'check' }, repl, el('span', {}, `Sustituir la lista de ${existing.map((p) => `«${p.pl.name}»`).join(', ')} por la del archivo (se borran sus teléfonos actuales; se puede deshacer)`)) : null,
-    el('p', { class: 'muted small' }, existing.length ? 'Sin marcar, solo se añade lo que falta y no se cambia nada de lo que ya tienes.' : 'No se borra ni se cambia nada de lo que ya tienes.')],
+    ovBox,
+    el('p', { class: 'muted small' }, sameN ? `${sameN} teléfono(s) ya están igual y no se tocan.` : '')],
     actions: [{ label: 'Cancelar' }, { label: 'Importar', primary: true, value: 'ok' }]
   });
   if (res !== 'ok') return;
-  const n = total();
-  if (!n) { toast('Nada nuevo que importar'); return; }
   const now = Date.now();
-  const removed = [];
-  const added = [];
+  const removed = [], added = [], changed = [];
   for (const p of plan) {
     const replace = repl.checked && p.pl;
     const list = replace ? p.contacts : p.fresh;
-    if (!list.length && !replace) continue;
     let pid = p.pl?.id ?? '';
     if (!p.pl && p.place.name) {
+      if (!list.length) continue;
       pid = newId('places');
       put('places', pid, { ...cleanPlace({ name: p.place.name, kind: p.place.kind, order: now }), createdAt: now, updatedAt: now });
     }
     if (replace) for (const c of allContacts().filter((x) => x.placeId === pid)) { const copy = { ...c }; delete copy.id; removed.push([c.id, copy]); remove('contacts', c.id); }
+    if (!replace) for (const o of p.overlap) {
+      const m = store.contacts.get(o.m.id);
+      if (!m) continue;
+      const upd = {};
+      if (o.missing.length) upd.phones = [...(m.phones || []), ...o.missing];
+      if (o.note) upd.note = [m.note, o.note].filter(Boolean).join(' · ').slice(0, 500);
+      if (ren.get(o)?.checked) upd.name = o.c.name;
+      if (!Object.keys(upd).length) continue;
+      changed.push([m.id, { phones: m.phones, note: m.note || '', name: m.name }]);
+      patch('contacts', m.id, { ...upd, updatedAt: now });
+    }
     const base = Math.max(now, ...allContacts().map((c) => c.order || 0)) + 1;
     list.forEach((c, i) => { const id = newId('contacts'); added.push(id); put('contacts', id, { ...c, placeId: pid, order: base + i, createdAt: now, updatedAt: now }); });
   }
-  if (removed.length) undoToast(`Lista sustituida: ${added.length} teléfono(s)`, () => { added.forEach((id) => remove('contacts', id)); removed.forEach(([id, c]) => put('contacts', id, c)); });
-  else toast(`${n} teléfono(s) importados`, 'ok');
+  if (!added.length && !changed.length && !removed.length) { toast('Nada nuevo que importar'); return; }
+  const msg = removed.length ? `Lista sustituida: ${added.length} teléfono(s)` : [added.length ? `${added.length} nuevo(s)` : '', changed.length ? `${changed.length} completado(s)` : ''].filter(Boolean).join(' · ');
+  undoToast(msg, () => {
+    added.forEach((id) => remove('contacts', id));
+    removed.forEach(([id, c]) => put('contacts', id, c));
+    changed.forEach(([id, old]) => patch('contacts', id, { ...old, updatedAt: Date.now() }));
+  });
 }
 
 /** ＋ Crear → «Teléfono» */

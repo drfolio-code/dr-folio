@@ -84,3 +84,15 @@ t('importar lista', () => {
   assert.equal(contactKey(r[0].contacts[1], 'p1'), 'p1|jefe|710621,200');
 });
 console.log(`${n} pruebas OK`);
+
+// v1.97.0: importar comparando por número
+{
+  const { planMerge, numKey } = await import('../../public/js/phones.js');
+  const have = [{ id: 'a', name: 'Anestesia - adjunto', phones: [{ num: '710469' }] }, { id: 'b', name: 'Seguridad', phones: [{ num: '710476' }] }, { id: 'c', name: 'Centralita', phones: [{ num: '160009' }] }];
+  const r = planMerge([{ name: 'Anestesia', phones: [{ num: '710469' }] }, { name: 'Seguridad', phones: [{ num: '164920' }, { num: '710476' }] }, { name: 'Centralita', phones: [{ num: '16-0009' }] }, { name: 'Nuevo', phones: [{ num: '710237' }] }], have);
+  console.assert(r.fresh.length === 1 && r.fresh[0].name === 'Nuevo', 'nuevo');
+  console.assert(r.same.length === 1, 'igual (16-0009 = 160009)');
+  console.assert(r.overlap.length === 2 && r.overlap[0].nameDiff && r.overlap[1].missing[0].num === '164920', 'coincide por número');
+  console.assert(numKey('+34 976 466 910') === numKey('976466910'), 'prefijo');
+  console.log('planMerge ok');
+}

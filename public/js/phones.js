@@ -172,3 +172,31 @@ export function contactLine(c, placeName = '', phone = null) {
   const where = [areaParts(c.area).slice(-1)[0], placeName].filter(Boolean).join(' · ');
   return `${c.name || 'Teléfono'}${where ? ` (${where})` : ''}: ${ps.map((p) => `${fmtNum(p.num)}${p.label && !phone ? ` ${p.label}` : ''}`).join(' · ')}`;
 }
+
+/** v1.97.0: clave de un número para comparar («16-0009», «160009» y «+34 976…» = lo mismo) */
+export function numKey(num = '') {
+  const { main, ext } = splitExt(num);
+  return main.replace(/^\+34|^0034/, '').replace('+', '') + (ext ? `x${ext}` : '');
+}
+/**
+ * v1.97.0: compara los teléfonos de un archivo con los de un lugar por NÚMERO (no por nombre).
+ * fresh = ningún número está ya · same = mismos números y mismo nombre (nada que hacer) ·
+ * overlap = comparte algún número con un contacto que ya tienes: {c, m, missing (números nuevos para m), nameDiff, note (nota que se añadiría)}
+ */
+export function planMerge(fileContacts = [], have = []) {
+  const byNum = new Map();
+  for (const m of have) for (const p of m.phones || []) { const k = numKey(p.num); if (k && !byNum.has(k)) byNum.set(k, m); }
+  const out = { fresh: [], same: [], overlap: [] };
+  for (const c of fileContacts) {
+    const keys = (c.phones || []).map((p) => numKey(p.num));
+    const m = keys.map((k) => byNum.get(k)).find(Boolean);
+    if (!m) { out.fresh.push(c); continue; }
+    const missing = (c.phones || []).filter((p) => !byNum.has(numKey(p.num)));
+    const nameDiff = norm(c.name) !== norm(m.name);
+    const note = c.note && !norm(m.note || '').includes(norm(c.note)) ? c.note : '';
+    if (!missing.length && !nameDiff && !note) out.same.push({ c, m });
+    else out.overlap.push({ c, m, missing, nameDiff, note });
+    for (const p of missing) byNum.set(numKey(p.num), m);
+  }
+  return out;
+}

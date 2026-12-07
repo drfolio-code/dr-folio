@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.96.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.97.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4062,3 +4062,11 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 .phd-act.ph-dfav.on .phd-ico { border-color: #eab308; background: #fef9c3; color: #a16207; }
 .phd-act.ph-dfav.on .phd-ico .i { fill: #eab308; stroke: #eab308; }
 @media (prefers-color-scheme: dark) { .phd-act.ph-dfav.on { color: #fde68a; } .phd-act.ph-dfav.on .phd-ico { background: #3a2f05; color: #fde68a; } }
+/* v1.97.0: importar teléfonos comparando por número */
+.ph-ov-t { margin: 8px 0 2px; font-size: 15px; }
+.ph-ov-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ph-ovl { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ph-ov { border: 1.5px solid var(--border); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.ph-ov .check { font-size: 13.5px; }
+.ph-ov-add { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.ph-ov-add .i { width: 14px; height: 14px; flex: none; color: var(--accent); }

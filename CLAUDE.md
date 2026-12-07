@@ -753,3 +753,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Ficha de un teléfono centrada (v1.96.0, phoneui.js)
 - `showContact` abre una **tarjeta centrada** (`modal({cls: 'phc-card'})`, no hoja desde abajo; ojo: `.ph-card` ya existía con otro uso): avatar grande (`.ph-av.huge`), nombre, «Lugar › apartado», nota, cada número como botón grande de color para llamar (+ Copiar al lado) y abajo tres botones redondos: Favorito · Copiar (todos los números) · Editar. La × del modal va flotando arriba a la derecha.
+
+### Importar teléfonos comparando por número (v1.97.0)
+- `planMerge(fileContacts, contactosDelLugar)` (phones.js, prueba en `phones.test.mjs`) compara por **número** (`numKey`: sin guiones, espacios ni +34). En un lugar que ya existe: `fresh` (ningún número está) se añaden; `same` (mismos números, nombre y nota) no se tocan; `overlap` (comparte un número) → se queda el contacto de la app y se le añaden los números y la nota que le falten; casilla por contacto «Cambiar el nombre a «…»» (botones «Usar todos los nombres del archivo» / «Dejar los míos»). Todo con «Deshacer». «Sustituir la lista» sigue igual.
+- Ampliación del HCU (3 PDF de Adrián: «Teléfonos to have in mind», «Números Cirugía», «Números Trauma»): `hcu-telefonos-ampliacion.json` (92 contactos; apartados Urgencias, Laboratorio, Pruebas e imagen, Médicos, Servicios, Otros hospitales y centros), no se sube al repositorio.
