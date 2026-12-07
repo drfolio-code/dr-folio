@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.0.1).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.0.2).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -784,3 +784,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Teléfonos: todo plegado y tarjetas iguales (v2.0.1, phoneui.js)
 - **Favoritos y Destacados** son un apartado más (`foldBox` → `details.ph-ap.ph-fold`, mismo aspecto que los apartados): **siempre plegados** al abrir la hoja, estado en memoria (`fold`), se abre uno a la vez y `clearPhones` los cierra. Se quitan `drfolio.phFavAll`, `drfolio.phFavClosed` y `drfolio.phHlOpen` (se borran) y «Ver todos» (abierto se ven todos). ⇅ de Favoritos en su cabecera.
 - **Tarjeta de contacto única** (`contactRow`, igual en listas, Favoritos, Destacados, búsqueda y panel del ordenador): avatar · nombre (máx. 2 líneas) · una línea de detalle (etiqueta Residente/Adjunto + dónde está —últimos 2 niveles, sin «Médicos ›» ni lo que ya dice el nombre; el lugar solo si hay más de uno— + nota en cursiva, recortada con «…», completa en `title`) · números debajo · estrella a la derecha.
+
+### Inicio de sesión (v2.0.2)
+- Arreglo: el botón «Entrar» salía transparente porque `.btn.primary` usa `--gc`, que solo existía dentro de `#app`. Ahora `--gc` también está en `:root` (y `--gc-soft`/`--gc-line` en `#login`), y `#login-btn` tiene su color fijo (claro `#0e7490` con texto blanco; oscuro `#22a6c4` con texto oscuro).
+- Mejoras: campos más altos (16 px, sin zoom en iOS) con anillo al escribir, botón del ojo para ver u ocultar la contraseña (`#login-eye`, iconos `eye`/`eye-off`; vuelve a ocultarse al entrar), «Ordenador público» en recuadro que se colorea al marcarlo, fondo degradado y logo con sombra.

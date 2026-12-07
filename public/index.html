@@ -34,7 +34,10 @@
         <input type="email" id="login-email" autocomplete="username" required>
       </label>
       <label>Contraseña
-        <input type="password" id="login-pass" autocomplete="current-password" required>
+        <span class="login-pass-wrap">
+          <input type="password" id="login-pass" autocomplete="current-password" required>
+          <button type="button" class="login-eye" id="login-eye" aria-label="Mostrar contraseña" title="Mostrar contraseña"><svg class="i"><use href="#i-eye"/></svg></button>
+        </span>
       </label>
       <label class="check">
         <input type="checkbox" id="login-public">

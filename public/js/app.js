@@ -302,6 +302,15 @@ function loginMsg(text, ok = false) {
   m.classList.toggle('ok', ok);
 }
 $('#login-public').checked = getMode() === 'public';
+// v2.0.2: ver u ocultar la contraseña al escribirla
+$('#login-eye').addEventListener('click', () => {
+  const inp = $('#login-pass'), show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  const b = $('#login-eye'), t = show ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  b.setAttribute('aria-label', t); b.title = t;
+  b.querySelector('use').setAttribute('href', show ? '#i-eye-off' : '#i-eye');
+  inp.focus();
+});
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('#login-btn');
@@ -309,7 +318,7 @@ $('#login-form').addEventListener('submit', async (e) => {
   loginMsg('');
   try {
     await login($('#login-email').value.trim(), $('#login-pass').value, $('#login-public').checked);
-    $('#login-pass').value = '';
+    $('#login-pass').value = ''; $('#login-pass').type = 'password';
   } catch (err) {
     loginMsg(authError(err));
   } finally {

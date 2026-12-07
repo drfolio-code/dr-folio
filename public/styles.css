@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.0.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.0.2"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -3830,11 +3830,12 @@ body:has(#app:is([data-section="kits"], [data-section="patients"])) #toast-root 
    Mismo lenguaje que Inicio en toda la app: fondo gris claro, tarjetas con borde de 1,5 px y esquinas
    redondeadas (sin sombras), color de cada bloque (verde Mis textos · azul Consulta · morado Seguimiento)
    en el icono de la cabecera, el botón principal, los filtros activos y el borde al pasar. */
-#app { --gc: var(--accent); }
+/* v2.0.2: también fuera de #app (inicio de sesión, avisos): sin esto el botón principal quedaba transparente */
+:root, #app { --gc: var(--accent); }
 #app[data-section="notes"], #app[data-section="snippets"], #app[data-section="patinfo"] { --gc: var(--g-texts); }
 #app[data-section="drugs"], #app[data-section="scales"], #app[data-section="protocols"], #app[data-section="library"] { --gc: var(--g-consult); }
 #app[data-section="kits"], #app[data-section="patients"] { --gc: var(--g-follow); }
-#app { --gc-soft: color-mix(in srgb, var(--gc) 12%, transparent); --gc-line: color-mix(in srgb, var(--gc) 45%, var(--border)); }
+#login, #app { --gc-soft: color-mix(in srgb, var(--gc) 12%, transparent); --gc-line: color-mix(in srgb, var(--gc) 45%, var(--border)); }
 
 /* Fondos: la lista y las secciones sobre el gris de Inicio; las tarjetas en blanco */
 #list, #scales, #kits, #patients, #protocols, #library, #patinfo, #find, #chat { background: var(--bg); }
@@ -4184,3 +4185,26 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
   .ph-rows > .ph-row { grid-template-columns: 40px minmax(0, 1fr) 40px; grid-template-areas: "av who star" "av nums star"; }
   .ph-rows .ph-nums { flex-direction: row; align-items: center; justify-content: flex-start; }
 }
+
+/* v2.0.2 · Inicio de sesión: botón «Entrar» siempre visible y tarjeta más cuidada */
+#login { background: radial-gradient(120% 90% at 15% 0%, #14a3c2 0%, #0e7490 38%, #10232e 85%); }
+.login-card { max-width: 400px; padding: 32px 26px 22px; gap: 14px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); box-shadow: 0 18px 50px rgba(0,0,0,.28); }
+.login-card .logo-big { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 18px rgba(14,116,144,.3); }
+.login-card h1 { font-size: 28px; letter-spacing: -.3px; }
+.login-card > p { font-size: 14px; }
+.login-card input[type=email], .login-card input[type=password], .login-card input[type=text] { min-height: 46px; font-size: 16px; border-radius: 12px; border-width: 1.5px; padding: 10px 12px; box-sizing: border-box; }
+.login-card input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.login-pass-wrap { position: relative; display: block; }
+.login-pass-wrap input { padding-right: 48px !important; }
+.login-eye { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 40px; height: 40px; border: 0; background: none; color: var(--muted); border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.login-eye:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.login-eye .i { font-size: 20px; }
+#login-btn { background: #0e7490 !important; border-color: #0e7490 !important; color: #fff !important; min-height: 50px; font-size: 17px; font-weight: 700; border-radius: 14px; margin-top: 4px; box-shadow: 0 6px 16px rgba(14,116,144,.35); display: flex; align-items: center; justify-content: center; gap: 8px; }
+#login-btn:hover { background: #0b5f76 !important; }
+#login-btn:active { transform: translateY(1px); }
+#login-btn:disabled { opacity: .75; cursor: progress; }
+@media (prefers-color-scheme: dark) { #login-btn { background: #22a6c4 !important; border-color: #22a6c4 !important; color: #06212a !important; box-shadow: 0 6px 16px rgba(0,0,0,.4); } #login-btn:hover { background: #3bb8d4 !important; } }
+.login-card label.check { padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 12px; font-size: 13.5px; cursor: pointer; }
+.login-card label.check:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+#login-reset { align-self: center; font-size: 14px; text-decoration: none; color: var(--accent); }
+#login-reset:hover { text-decoration: underline; }
