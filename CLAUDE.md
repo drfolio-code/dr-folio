@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.3.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.4.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -802,3 +802,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Favoritas plegadas · herramientas externas (v2.3.0)
 - En la lista de Escalas todas las secciones, también «Favoritas», empiezan plegadas (`V.secOpen[id] ?? false`).
 - `TOOLS` en scales.js (`{name, desc, aka, url, area}`, `searchTools`): apps/webs de terceros que no se pueden incrustar (la CSP bloquea iframes y conexiones externas) → enlace que abre en otra pestaña. Salen en la sección plegable «Herramientas externas» al final de la lista, al buscar (lípidos, colesterol, LDL…) y al filtrar por su categoría (`area`). Primera: **LipidWise** (https://www.lipidwise.es, categoría Cardiovascular).
+
+### Escalas y herramientas: vista por áreas o por tipo · Web + App (v2.4.0)
+- El módulo se llama «Escalas y herramientas» (`short: 'Escalas'`). En la lista agrupada (sin buscar, filtro «Todas»), selector `.sc-viewseg` **Por áreas** (categorías, como antes) · **Por tipo** (`TYPES` en scales.js: Escalas · Calculadoras · Conversores; `typeOf(sc)` = `sc.kind` o `calc`/`tool` → calculadora); se recuerda en `drfolio.scView`. Para añadir un conversor: escala con `kind: 'conv'`. Los tipos vacíos no salen.
+- `TOOLS` lleva `ios` (App Store) y `android` (Google Play): cada herramienta externa muestra «Web» y «App» (la tienda del dispositivo, que ofrece «Abrir» si ya está instalada; no hay forma fiable de abrir otra app directamente desde una PWA). LipidWise: App Store id6748886450; Google Play = búsqueda (no se encontró ficha).

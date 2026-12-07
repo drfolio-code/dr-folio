@@ -35,9 +35,21 @@ export const EXTERNAL = [
 ];
 
 // Herramientas externas (apps o webs de terceros): solo enlace, se abren aparte.
+// url = web · ios = App Store · android = Google Play (la tienda muestra «Abrir» si ya está instalada)
 export const TOOLS = [
-  { name: 'LipidWise', desc: 'App de lípidos (abre en otra pestaña)', aka: 'lipidos colesterol dislipemia ldl hipercolesterolemia riesgo cardiovascular estatinas', url: 'https://www.lipidwise.es', area: 'cv' }
+  {
+    name: 'LipidWise', desc: 'Riesgo CV (SCORE2) y tratamiento hipolipemiante', aka: 'lipidos colesterol dislipemia ldl hipercolesterolemia riesgo cardiovascular estatinas score2',
+    url: 'https://www.lipidwise.es', ios: 'https://apps.apple.com/es/app/lipidwise/id6748886450',
+    android: 'https://play.google.com/store/search?q=LipidWise&c=apps', area: 'cv'
+  }
 ];
+// v2.4.0: tipos de herramienta (vista «Por tipo»). Una escala nueva puede llevar kind: 'conv' (conversor).
+export const TYPES = [
+  { id: 'scale', name: 'Escalas', ic: 'gauge' },
+  { id: 'calc', name: 'Calculadoras', ic: 'calculator' },
+  { id: 'conv', name: 'Conversores', ic: 'arrow-left-right' }
+];
+export const typeOf = (sc) => sc.kind || (sc.calc || sc.tool ? 'calc' : 'scale');
 export function searchTools(words) {
   const ws = words.map(normTxt).filter(Boolean);
   return TOOLS.filter((x) => ws.every((w) => normTxt(`${x.name} ${x.desc} ${x.aka}`).includes(w)));

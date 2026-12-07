@@ -7,7 +7,7 @@ import { store, put } from './store.js';
 import { el, $, norm } from './util.js';
 import { icon } from './icons.js';
 import { toast, modal, prompt, confirm, colorPicker } from './ui.js';
-import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, searchTools, TOOLS, visibleItems, fmtN, numValue, numRange, scaleText } from './scales.js';
+import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, searchTools, TOOLS, TYPES, typeOf, visibleItems, fmtN, numValue, numRange, scaleText } from './scales.js';
 import * as ST from './scaletags.js';
 import { BUILDS, PED_TYPES, estimateWeight } from './drugped.js';
 
@@ -322,7 +322,7 @@ function build() {
   V.built = true;
   const box = $('#scales');
   const search = el('input', {
-    type: 'search', id: 'sc-search', placeholder: 'Busca una escala', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Buscar escala',
+    type: 'search', id: 'sc-search', placeholder: 'Busca una escala o herramienta', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Buscar escala',
     oninput: (e) => { V.q = e.target.value; renderList(); },
     onkeydown: (e) => { if (e.key === 'Enter') { const f = listed()[0]; if (f) { e.target.blur(); ctx.open(f.id); } } }
   });
@@ -361,7 +361,7 @@ export function renderScales() {
   if (!V.built) return;
   const sc = scaleById(V.openId);
   $('#scales').classList.toggle('open', !!sc);
-  $('#sc-title').replaceChildren(icon('gauge'), el('span', {}, sc ? sc.name : 'Escalas'));
+  $('#sc-title').replaceChildren(icon('gauge'), el('span', {}, sc ? sc.name : 'Escalas y herramientas'));
   $('#sc-title').classList.toggle('in-detail', !!sc);
   const fb = $('#sc-fav');
   fb.classList.toggle('hidden', !sc);
@@ -378,6 +378,7 @@ export function renderScales() {
 }
 
 function renderList() {
+  if (!V.view) { try { V.view = localStorage.getItem('drfolio.scView') === 'type' ? 'type' : 'area'; } catch { V.view = 'area'; } }
   const fav = favs();
   const chip = (id, label) => el('button', {
     class: `find-chip ${V.filter === id ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(V.filter === id),
@@ -419,15 +420,23 @@ function renderList() {
   if (V.filter === 'all' && !words.length) {
     const vc = visCats();
     const groups = [];
+    const byType = V.view === 'type';
     const favList = list.filter((x) => fav.includes(x.id));
     if (favList.length) groups.push({ id: 'fav', name: 'Favoritas', ic: 'star', items: favList });
     // Cada categoría con todas sus escalas (una escala puede estar en varias; mismo nº que en el filtro de arriba)
-    for (const c of vc) {
-      const items = list.filter((x) => areasFor(x).includes(c.id));
-      if (items.length) groups.push({ id: c.id, name: c.name, items });
+    if (byType) {
+      for (const t of TYPES) {
+        const items = list.filter((x) => typeOf(x) === t.id);
+        if (items.length) groups.push({ id: 'ty-' + t.id, name: t.name, ic: t.ic, items });
+      }
+    } else {
+      for (const c of vc) {
+        const items = list.filter((x) => areasFor(x).includes(c.id));
+        if (items.length) groups.push({ id: c.id, name: c.name, items });
+      }
+      const other = list.filter((x) => !areasFor(x).length);
+      if (other.length) groups.push({ id: 'other', name: 'Sin categoría', items: other });
     }
-    const other = list.filter((x) => !areasFor(x).length);
-    if (other.length) groups.push({ id: 'other', name: 'Sin categoría', items: other });
     V.secOpen = V.secOpen || {};
     rows = groups.map((g) => {
       const open = V.secOpen[g.id] ?? false;
@@ -435,6 +444,11 @@ function renderList() {
         el('summary', {}, icon(g.ic || 'folder'), el('span', { class: 'sc-sec-t' }, g.name), el('span', { class: 'sc-sec-n' }, String(g.items.length)), icon('chevron-down', 'sc-sec-chev')),
         el('div', { class: 'sc-sec-body' }, ...g.items.map(row)));
     });
+    rows.unshift(el('div', { class: 'sc-viewseg', role: 'tablist', 'aria-label': 'Agrupar' },
+      ...[['area', 'Por áreas'], ['type', 'Por tipo']].map(([v, t]) => el('button', {
+        type: 'button', role: 'tab', class: (V.view === v) ? 'on' : '', 'aria-selected': String(V.view === v),
+        onclick: () => { V.view = v; try { localStorage.setItem('drfolio.scView', v); } catch {} renderList(); }
+      }, t))));
     if (TOOLS.length) rows.push(el('details', { class: 'sc-sec', open: V.secOpen.tools ?? false, ontoggle: (e) => { V.secOpen.tools = e.currentTarget.open; } },
       el('summary', {}, icon('external-link'), el('span', { class: 'sc-sec-t' }, 'Herramientas externas'), el('span', { class: 'sc-sec-n' }, String(TOOLS.length)), icon('chevron-down', 'sc-sec-chev')),
       el('div', { class: 'sc-sec-body' }, ...TOOLS.map(toolLink))));
@@ -451,9 +465,18 @@ function renderList() {
   $('#sc-list').replaceChildren(...(rows.length || extBox.length ? [...rows, ...extBox] : [el('div', { class: 'list-empty' }, empty)]));
 }
 
+// Herramienta externa: «Web» y «App» (la tienda de este dispositivo: abre la app si ya está instalada)
 function toolLink(x) {
-  return el('a', { class: 'sc-ext-a sc-tool', href: x.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'),
-    el('span', {}, el('b', {}, x.name), el('small', {}, ' · ', x.desc)));
+  const ua = navigator.userAgent || '';
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const store = ios ? x.ios : android ? x.android : (x.ios || x.android);
+  const a = (href, ic, t, cls) => el('a', { class: `btn sm ${cls || ''}`, href, target: '_blank', rel: 'noopener noreferrer' }, icon(ic), ' ', t);
+  return el('div', { class: 'sc-tool' },
+    el('span', { class: 'sc-tool-t' }, el('b', {}, x.name), el('small', {}, x.desc)),
+    el('span', { class: 'sc-tool-b' },
+      x.url ? a(x.url, 'globe', 'Web') : null,
+      store ? a(store, 'smartphone', 'App', 'primary') : null));
 }
 
 // ---------- Escala abierta ----------

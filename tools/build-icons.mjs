@@ -28,7 +28,7 @@ const USED = [
   // Vademécum v1.24.0: unir fichas repetidas
   'combine',
   // Vademécum v1.27.0: enlaces y bibliografía
-  'calculator',
+  'calculator', 'arrow-left-right',
   // Escalas clínicas (v1.59.0)
   'gauge', 'rotate-ccw',
   // Maletín (v1.60.0)

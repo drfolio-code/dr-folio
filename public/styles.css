@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.3.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.4.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4287,5 +4287,14 @@ input[type=search] { box-shadow: var(--lift); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* v2.3.0 · Herramientas externas en Escalas */
-#scales .sc-tool { padding: 12px 6px; }
-#scales .sc-tool small { color: var(--muted); font-weight: 400; }
+/* v2.4.0 · vista por áreas / por tipo y herramientas con Web + App */
+#scales .sc-viewseg { display: flex; gap: 4px; padding: 4px; margin: 0 0 10px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--panel); }
+#scales .sc-viewseg button { flex: 1; border: 0; background: none; padding: 8px 6px; border-radius: 9px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+#scales .sc-viewseg button.on { background: var(--gc-soft, var(--accent-soft)); color: var(--gc, var(--accent)); }
+#scales .sc-tool { display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+#scales .sc-tool:last-child { border-bottom: 0; }
+#scales .sc-tool-t { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
+#scales .sc-tool-t small { color: var(--muted); }
+#scales .sc-tool-b { display: flex; gap: 6px; }
+#scales .sc-tool-b a { text-decoration: none; }
+@media (max-width: 480px) { #scales .sc-tagsbtn > span { display: none; } #scales .sc-tagsbtn { padding-inline: 10px; } }
