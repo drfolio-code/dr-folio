@@ -170,3 +170,17 @@ t('v1.99.0: médicos primero (residentes, adjuntos)', async () => {
   if (cleanContact({ hl: true }).hl !== true || cleanContact({}).hl !== null) throw new Error('cleanContact hl');
   console.log('✓ v1.99.6: destacados');
 }
+
+// v1.99.7: los destacados primero
+{
+  const { hlFirst, rankHits } = await import('../../public/js/phones.js');
+  const L = [
+    { name: 'Banco de sangre', area: 'Laboratorio', phones: [{ num: '1' }] },
+    { name: 'Laboratorio de hematología', area: 'Laboratorio', phones: [{ num: '2' }] },
+    { name: 'Gota gruesa', area: 'Laboratorio', phones: [{ num: '3' }], hl: true },
+    { name: 'Coagulación', area: 'Laboratorio', phones: [{ num: '4' }] },
+  ];
+  if (hlFirst(L).map((c) => c.phones[0].num).join('') !== '2341') throw new Error('hlFirst');
+  if (rankHits(L, ['laboratorio']).map((c) => c.phones[0].num).join('') !== '2341') throw new Error(rankHits(L, ['laboratorio']).map((c) => c.name).join('|'));
+  console.log('✓ v1.99.7: destacados primero');
+}

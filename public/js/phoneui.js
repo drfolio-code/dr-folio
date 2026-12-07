@@ -8,7 +8,7 @@ import { saveFile } from './files.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
   contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey, planMerge,
-  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole, isBusca, autoHighlight
+  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole, isBusca, autoHighlight, hlFirst
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
@@ -273,6 +273,8 @@ function draw() {
   const out = [];
   const favs = orderedFavs(contacts);
   if (favs.length) out.push(favSection(favs));
+  const hls = hlFirst(contacts.filter((c) => isBusca(c)));
+  if (hls.length) out.push(hlSection(hls));
   // v1.85.0: cada lugar es un botón; al tocarlo se entra en su lista (apartados y subapartados)
   const groups = groupContacts(contacts, allPlaces());
   const live = groups.filter((g) => !g.archived && (g.items.length || !g.place.general));
@@ -288,7 +290,7 @@ function draw() {
 }
 function orderedFavs(contacts = allContacts()) {
   const s = phSet();
-  return sortFavs(contacts.filter((c) => c.fav), s.favSort || 'manual', Array.isArray(s.favOrder) ? s.favOrder : [], (c) => placeOf(c).name);
+  return hlFirst(sortFavs(contacts.filter((c) => c.fav), s.favSort || 'manual', Array.isArray(s.favOrder) ? s.favOrder : [], (c) => placeOf(c).name));
 }
 /** v1.98.0: Favoritos plegados (los primeros 5) con «Ver todos»; ⋯ = ordenar */
 function favSection(favs) {
@@ -307,6 +309,22 @@ function favSection(favs) {
       el('button', { class: 'icon-btn ph-gmenu', type: 'button', title: 'Ordenar favoritos', 'aria-label': 'Ordenar favoritos', onclick: () => orderFavs() }, icon('arrow-up-down'))),
     el('div', { class: 'ph-rows' }, ...shown.map((c) => contactRow(c, { showPlace: true }))),
     many ? el('button', { class: 'ph-more', type: 'button', onclick: toggle }, all ? 'Ver menos' : `Ver todos (${favs.length})`, icon(all ? 'chevron-up' : 'chevron-down')) : null);
+}
+/** v1.99.7: «Destacados» (plegado por defecto): todos los contactos con fondo de color, para revisarlos y quitar/poner rápido */
+const hlOpenKey = 'drfolio.phHlOpen';
+function hlSection(list) {
+  let open = false;
+  try { open = localStorage.getItem(hlOpenKey) === '1'; } catch { /* nada */ }
+  const toggle = () => { try { localStorage.setItem(hlOpenKey, open ? '0' : '1'); } catch { /* nada */ } draw(); };
+  const manual = list.filter((c) => c.hl === true).length;
+  return el('section', { class: 'ph-group ph-favs ph-hls' },
+    el('div', { class: 'ph-gh ph-favh' },
+      el('button', { class: 'ph-favt', type: 'button', 'aria-expanded': String(open), onclick: toggle },
+        icon('highlighter'), el('span', {}, 'Destacados'), el('span', { class: 'ph-ap-n' }, list.length),
+        manual ? el('small', { class: 'ph-sortnote' }, `${manual} a mano`) : null,
+        icon(open ? 'chevron-up' : 'chevron-down', 'ph-favchev'))),
+    open ? el('p', { class: 'muted small ph-hl-help' }, 'Toca un contacto y usa «Destacar» para quitarle o ponerle el fondo de color.') : null,
+    open ? el('div', { class: 'ph-rows' }, ...list.map((c) => contactRow(c, { showPlace: true }))) : null);
 }
 async function orderFavs() {
   const favs = orderedFavs();
@@ -382,15 +400,17 @@ async function orderModal({ title, mode, modes, entries, view, note = '' }) {
 }
 /** v1.99.0: resultados de búsqueda: primero los médicos (residentes, luego adjuntos), destacados; después el resto */
 function hitBlocks(hits, opts = {}) {
+  // v1.99.7: primero los destacados (médicos, laboratorios clave y los que destaques a mano); después el resto
   const ranked = rankHits(hits, opts.words || []);
-  const docs = ranked.filter((c) => docRank(c) < 9);
-  const rest = ranked.filter((c) => docRank(c) === 9);
-  if (!docs.length) return [el('div', { class: 'ph-rows' }, ...rest.map((c) => contactRow(c, opts)))];
+  const top = ranked.filter((c) => isBusca(c));
+  const rest = ranked.filter((c) => !isBusca(c));
+  const row = (c) => contactRow(c, { ...opts, role: docRank(c) < 9 ? docRole(c) : '' });
+  if (!top.length) return [el('div', { class: 'ph-rows' }, ...rest.map(row))];
   return [
-    el('p', { class: 'ph-hith doc' }, icon('stethoscope'), el('span', {}, 'Médicos'), el('span', { class: 'ph-ap-n' }, docs.length)),
-    el('div', { class: 'ph-rows ph-docs-rows' }, ...docs.map((c) => contactRow(c, { ...opts, role: docRole(c) }))),
+    el('p', { class: 'ph-hith doc' }, icon('highlighter'), el('span', {}, 'Destacados'), el('span', { class: 'ph-ap-n' }, top.length)),
+    el('div', { class: 'ph-rows ph-docs-rows' }, ...top.map(row)),
     ...(rest.length ? [el('p', { class: 'ph-hith' }, el('span', {}, 'Otros'), el('span', { class: 'ph-ap-n' }, rest.length)),
-      el('div', { class: 'ph-rows' }, ...rest.map((c) => contactRow(c, opts)))] : [])
+      el('div', { class: 'ph-rows' }, ...rest.map(row))] : [])
   ];
 }
 function section(ico, title, rows, { current = false, place = null } = {}) {
@@ -414,13 +434,16 @@ function areaRows(items, place) {
       el('div', { class: 'ph-ap-body' }, ...seqRows(sub, depth + 1)));
   };
   // Teléfonos y subapartados en el orden de la lista (v1.86.0)
+  const flush = (r) => { if (r) r.box.append(...hlFirst(r.cs).map((c) => contactRow(c, { hideArea: true }))); };
   const seqRows = (n, depth) => {
     const out = [];
     let run = null;
     for (const x of sortedSeq(n, sortMode(place.id || '', n.path))) {
-      if (x.c) { if (!run) { run = el('div', { class: 'ph-rows' }); out.push(run); } run.append(contactRow(x.c, { hideArea: true })); }
-      else { run = null; out.push(node(x.sub, depth)); }
+      // v1.99.7: en cada tanda de teléfonos seguidos, primero los destacados
+      if (x.c) { if (!run) { run = { box: el('div', { class: 'ph-rows' }), cs: [] }; out.push(run.box); } run.cs.push(x.c); }
+      else { flush(run); run = null; out.push(node(x.sub, depth)); }
     }
+    flush(run);
     return out;
   };
   return seqRows(tree, 1);

@@ -261,8 +261,11 @@ export function nameFit(c, words = []) {
   return ws.every((w) => parts.some((p) => p.startsWith(w))) ? 1 : 2;
 }
 /** Médicos primero; dentro, mejor coincidencia del nombre y después residente → adjunto → otro (orden estable) */
-export const rankHits = (list, words = []) => list.map((c, i) => [c, docRank(c) < 9 ? 0 : 1, nameFit(c, words), docRank(c), i])
-  .sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4]).map((x) => x[0]);
+// v1.99.7: primero los destacados (fondo de color); dentro, médicos, mejor coincidencia y residente → adjunto
+export const rankHits = (list, words = []) => list.map((c, i) => [c, isBusca(c) ? 0 : 1, docRank(c) < 9 ? 0 : 1, nameFit(c, words), docRank(c), i])
+  .sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4] || a[5] - b[5]).map((x) => x[0]);
+/** v1.99.7: los destacados primero, sin cambiar el orden entre ellos ni entre los demás */
+export const hlFirst = (list) => [...list.filter((c) => isBusca(c)), ...list.filter((c) => !isBusca(c))];
 /** v1.99.3: contacto «busca» (algún número empieza por 710) o médico: se pinta con un fondo ligeramente distinto */
 // v1.99.6: destacado automático = médicos (apartado «Médicos», o busca 710 de un médico: residente, adjunto, facultativo,
 // analista, radiólogo, otro hospital) y laboratorios clave (bioquímica, hematología, coagulación). Celadores y resto, no.
