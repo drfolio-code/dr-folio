@@ -25,7 +25,7 @@ t('enlace para llamar', () => {
 });
 t('limpia contactos y lugares', () => {
   const c = cleanContact({ name: '  Cardio ', phones: [{ num: '976 1' }, { num: '' }, null, 'x'], fav: 'si', evil: 1 });
-  assert.deepEqual(c, { name: 'Cardio', placeId: '', area: '', phones: [{ num: '976 1', label: '' }], note: '', fav: false, hl: null, order: 0 });
+  assert.deepEqual(c, { name: 'Cardio', placeId: '', area: '', phones: [{ num: '976 1', label: '' }], note: '', fav: false, hl: null, role: null, order: 0 });
   assert.equal(cleanPlace({ kind: 'nave' }).kind, 'otro');
   assert.equal(cleanPlace({}).name, 'Lugar');
 });
@@ -183,4 +183,16 @@ t('v1.99.0: médicos primero (residentes, adjuntos)', async () => {
   if (hlFirst(L).map((c) => c.phones[0].num).join('') !== '2341') throw new Error('hlFirst');
   if (rankHits(L, ['laboratorio']).map((c) => c.phones[0].num).join('') !== '2341') throw new Error(rankHits(L, ['laboratorio']).map((c) => c.name).join('|'));
   console.log('✓ v1.99.7: destacados primero');
+}
+
+// v1.99.9: tipo a mano
+{
+  const { docRank, docRole, cleanContact, isBusca } = await import('../../public/js/phones.js');
+  const d = { name: 'Dermatología - residente', area: 'Médicos › Especialidades médicas', phones: [{ num: '710111' }] };
+  if (docRole(d) !== 'Residente') throw new Error('auto');
+  if (docRole({ ...d, role: 'adj' }) !== 'Adjunto') throw new Error('a mano');
+  if (docRank({ ...d, role: 'none' }) !== 9 || isBusca({ ...d, role: 'none' })) throw new Error('none');
+  if (docRole({ name: 'Celador', area: 'Celadores', role: 'res' }) !== 'Residente') throw new Error('fuera de Médicos');
+  if (cleanContact({ role: 'x' }).role !== null || cleanContact({ role: 'adj' }).role !== 'adj') throw new Error('clean');
+  console.log('✓ v1.99.9: tipo a mano');
 }

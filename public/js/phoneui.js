@@ -8,7 +8,7 @@ import { saveFile } from './files.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
   contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey, planMerge,
-  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole, isBusca, autoHighlight, hlFirst
+  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs, rankHits, docRank, docRole, isBusca, autoHighlight, hlFirst, ROLES, autoRank, roleOfRank
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
@@ -522,13 +522,14 @@ function avatarOf(c, cls = '') {
 export function contactRow(c, { showPlace = false, hideArea = false, role = '' } = {}) {
   const pn = placeOf(c).name;
   // v1.99.1: en el bloque de médicos sobra «Médicos ›» y el nombre del lugar
-  const area = role ? areaParts(c.area || '').slice(1).join(' › ') : c.area;
+  const area = role && norm(c.area || '').startsWith('medicos') ? areaParts(c.area || '').slice(1).join(' › ') : c.area;
+  const badge = docRank(c) < 2 ? docRole(c) : ''; // v1.99.9: Residente/Adjunto en todas las listas (también elegido a mano)
   const sub = [hideArea ? '' : area, showPlace && !role ? pn : ''].filter(Boolean).join(' · ');
   return el('div', { class: `ph-row${role ? ' doc' : ''}${isBusca(c) ? ' busca' : ''}`, onclick: (e) => { if (!e.target.closest('a, button:not(.ph-name)')) showContact(c.id); } },
     avatarOf(c),
     el('div', { class: 'ph-who' },
       el('button', { class: 'ph-name', type: 'button', title: 'Ver contacto' }, el('span', {}, c.name || 'Sin nombre'),
-        role && role !== 'Médico' ? el('span', { class: `ph-role r-${role === 'Residente' ? 'res' : 'adj'}` }, role) : null),
+        badge ? el('span', { class: `ph-role r-${badge === 'Residente' ? 'res' : 'adj'}` }, badge) : null),
       sub ? el('span', { class: 'ph-sub' }, sub) : null,
       c.note ? el('span', { class: 'ph-note' }, c.note) : null),
     el('div', { class: 'ph-nums' }, ...(c.phones || []).map((p) => numRow(c, p, pn))),
@@ -580,6 +581,7 @@ export function showContact(id) {
       el('div', { class: 'phd-hero' },
         avatarOf(c, 'huge'),
         el('h2', { class: 'phd-name' }, c.name || 'Sin nombre'),
+        docRank(c) < 2 ? el('span', { class: `ph-role r-${docRank(c) === 0 ? 'res' : 'adj'}` }, docRole(c)) : null,
         el('div', { class: 'phd-where' }, icon('folder'), el('span', {}, where)),
         c.note ? el('p', { class: 'phd-note' }, c.note) : null),
       el('div', { class: 'phd-nums' }, ...(nums.length ? nums : [el('p', { class: 'muted' }, 'Sin números.')])),
@@ -674,6 +676,14 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   const fav = el('button', { type: 'button', class: 'ph-fav-tg', onclick: () => { favOn = !favOn; paintFav(); } }, icon('star'), favLbl);
   const paintFav = () => { fav.classList.toggle('on', favOn); fav.setAttribute('aria-pressed', String(favOn)); favLbl.textContent = favOn ? 'Favorito · sale arriba' : 'Marcar como favorito'; };
   paintFav();
+  // v1.99.9: tipo (etiqueta Residente/Adjunto y orden al buscar), a mano o automático por el nombre
+  let roleSel = c.role || '';
+  const roleBox = el('div', { class: 'ph-oseg ph-roles' });
+  const autoTxt = () => { const r = autoRank({ ...c, name: name.value }); return ['Residente', 'Adjunto', 'Otro médico'][r] || 'No es médico'; };
+  const paintRole = () => roleBox.replaceChildren(...[['', `Automático (${autoTxt()})`], ...ROLES].map(([v, t]) =>
+    el('button', { type: 'button', class: `chip${roleSel === v ? ' on' : ''}`, 'aria-pressed': String(roleSel === v), onclick: () => { roleSel = v; paintRole(); } }, t)));
+  paintRole();
+  name.addEventListener('input', () => { if (!roleSel) paintRole(); });
   let hlOn = isBusca(c);
   const hlLbl = el('span', {});
   const hlTg = el('button', { type: 'button', class: 'ph-fav-tg ph-hl-tg', onclick: () => { hlOn = !hlOn; paintHl(); } }, icon('highlighter'), hlLbl);
@@ -694,6 +704,7 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
     title: old ? 'Editar teléfono' : 'Nuevo teléfono', cls: 'dsheet ph-edit',
     body: [row('Nombre', name), row('Lista (lugar)', placeSel), row('Apartado', areaSel), newBox,
       el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Números'), phonesBox),
+      el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Tipo (etiqueta)'), roleBox),
       el('div', { class: 'ph-tgs' }, fav, hlTg), row('Nota', note)],
     actions: [
       ...(old ? [{ label: 'Eliminar', danger: true, value: 'del' }] : []),
@@ -712,7 +723,10 @@ export async function editContact(id, { placeId = null, area: preArea = '', focu
   const now = Date.now();
   const data = cleanContact({ ...c, name: name.value, placeId: placeSel.value === '__new' ? '' : placeSel.value,
     area: areaSel.value === '__new' ? [parentSel.value, newName.value.replace(/[›>»]/g, ' ')].filter(Boolean).join(' › ') : areaSel.value, note: note.value, fav: favOn, phones: rows.filter((p) => p.num.trim()), order: old?.order ?? now });
-  { const auto = autoHighlight(data); data.hl = hlOn === auto ? null : hlOn; }
+  { // v1.99.9: lo que coincide con lo automático se guarda como null (sigue al nombre)
+    const r = roleSel ? { res: 0, adj: 1, doc: 2, none: 9 }[roleSel] : null;
+    data.role = roleSel && r !== autoRank(data) ? roleSel : null;
+    const auto = autoHighlight(data); data.hl = hlOn === auto ? null : hlOn; }
   const nid = old?.id || newId('contacts');
   put('contacts', nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now }) });
   toast(old ? 'Teléfono guardado' : 'Teléfono añadido', 'ok');

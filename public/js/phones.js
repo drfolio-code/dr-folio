@@ -63,6 +63,7 @@ export function cleanContact(c = {}) {
     note: s(c.note, 500),
     fav: c.fav === true,
     hl: c.hl === true || c.hl === false ? c.hl : null, // v1.99.6: destacado a mano (null = automático)
+    role: ROLE_IDS.includes(c.role) ? c.role : null, // v1.99.9: tipo elegido a mano (null = automático por el nombre)
     order: Number.isFinite(Number(c.order)) ? Number(c.order) : 0
   };
 }
@@ -242,13 +243,23 @@ export function sortFavs(favs, mode = 'manual', favOrder = [], placeName = () =>
 
 // ---------- v1.99.0: en las búsquedas, primero los médicos (residentes, luego adjuntos) ----------
 /** 0 = residente · 1 = adjunto · 2 = otro médico · 9 = no es de «Médicos» */
+// v1.99.9: tipo a mano (res · adj · doc = otro médico · none = no es médico); null = automático
+export const ROLE_IDS = ['res', 'adj', 'doc', 'none'];
+export const ROLES = [['res', 'Residente'], ['adj', 'Adjunto'], ['doc', 'Otro médico'], ['none', 'No es médico']];
+const ROLE_RANK = { res: 0, adj: 1, doc: 2, none: 9 };
 export function docRank(c) {
+  if (c && ROLE_RANK[c.role] !== undefined) return ROLE_RANK[c.role];
+  return autoRank(c);
+}
+/** Lo que se deduce del apartado y del nombre, sin lo elegido a mano */
+export function autoRank(c) {
   if (!norm(c?.area || '').startsWith('medicos')) return 9;
   const n = norm(c.name || '');
   if (/\bresidentes?\b|\bmir\b/.test(n)) return 0;
   if (/\badjuntos?\b|\bfacultativo\b/.test(n)) return 1;
   return 2;
 }
+export const roleOfRank = (r) => ['res', 'adj', 'doc'][r] || 'none';
 export const docRole = (c) => ['Residente', 'Adjunto', 'Médico'][docRank(c)] || '';
 /** Orden estable: residentes, adjuntos, otros médicos y después el resto (cada grupo en el orden que traía) */
 /** v1.99.5: qué tal coincide el nombre: 0 empieza por lo buscado · 1 alguna palabra empieza por ello · 2 está dentro */
@@ -276,7 +287,7 @@ export function autoHighlight(c) {
   const n = norm(c?.name || ''), a = norm(c?.area || '');
   if (/^(celador|enfermer|supervis|servicio|mantenim|limpieza)/.test(a) || /^celador/.test(n)) return false;
   if (a.startsWith('laboratorio') && /bioquim|hematolog|coagulac/.test(n)) return true;
-  if (is710(c) && (DOC_WORDS.test(n) || a.startsWith('otros hospitales'))) return true;
+  if (c?.role !== 'none' && is710(c) && (DOC_WORDS.test(n) || a.startsWith('otros hospitales'))) return true;
   return false;
 }
 /** Destacado: lo que elijas a mano (`hl`) manda; si no, el automático */
