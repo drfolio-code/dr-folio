@@ -43,7 +43,7 @@ t('todas las escalas tienen fuente, ítems y nombre únicos', () => {
       for (let i = 1; i < sc.bands.length; i++) assert.ok(sc.bands[i].max > sc.bands[i - 1].max, `${sc.id}: cortes ordenados`);
     }
   }
-  assert.equal(SCALES.length, 66);
+  assert.equal(SCALES.length, 67);
 });
 t('sin respuestas no hay resultado ni línea', () => {
   for (const sc of SCALES) {
@@ -553,6 +553,24 @@ t('buscar sin tildes, por sinónimo y por contenido', () => {
   assert.equal(ids('ULCERAS presion')[0], 'braden');
   assert.deepEqual(ids('zzzz'), []);
   assert.equal(searchScales([]).length, SCALES.length);
+});
+
+t('ACR TI-RADS (v2.1.0)', () => {
+  const sc = scaleById('tirads');
+  const ev = (sel) => evaluate(sc, sel);
+  // Espongiforme: no se suma nada más
+  assert.equal(ev({ comp: 1, punt: true }).label.slice(0, 3), 'TR1');
+  assert.equal(ev({ comp: 1, punt: true }).score, 0);
+  assert.equal(ev({ comp: 2, eco: 1, forma: 0, margen: 0 }).label.slice(0, 3), 'TR2');
+  assert.equal(ev({ comp: 3, eco: 1, forma: 0, margen: 0 }).label.slice(0, 3), 'TR3');
+  assert.equal(ev({ comp: 3, eco: 2, forma: 0, margen: 0 }).label.slice(0, 3), 'TR4');
+  assert.equal(ev({ comp: 3, eco: 3, forma: 0, margen: 2 }).label.slice(0, 3), 'TR5');
+  // Tamaño: TR4 1,5 cm → PAAF; 1 cm → seguimiento; 0,9 cm → nada
+  assert.match(ev({ comp: 3, eco: 2, forma: 0, margen: 0, tam: '1,5' }).text, /PAAF\.$/);
+  assert.match(ev({ comp: 3, eco: 2, forma: 0, margen: 0, tam: '1' }).text, /seguimiento/);
+  assert.match(ev({ comp: 3, eco: 2, forma: 0, margen: 0, tam: '9', 'tam~u': 1 }).text, /ni PAAF ni seguimiento/);
+  assert.match(copyText(sc, { comp: 3, eco: 2, forma: 1, margen: 0, punt: true }), /^ACR TI-RADS: TR5 \(10 puntos: sólido, hipoecoico, más alto que ancho, focos puntiformes\)/);
+  assert.equal(searchScales(['nodulo', 'tiroideo'])[0].id, 'tirads');
 });
 
 console.log(`\n${n} pruebas correctas`);

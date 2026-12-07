@@ -36,8 +36,11 @@ function toggleFav(id) {
 }
 
 // ---------- Etiquetas propias y categorías (v1.76.0) ----------
-const AREA_IDS = AREAS.map((a) => a.id);
-const areaName = (id) => AREAS.find((a) => a.id === id)?.name || id;
+// v2.1.0: categorías editables (nombre, orden, ocultar, propias): ver scaletags.js (cats)
+const cats = () => ST.catList(sset(), AREAS);
+const visCats = () => ST.visibleCats(sset(), AREAS);
+const catIds = () => cats().map((c) => c.id);
+const areaName = (id) => cats().find((c) => c.id === id)?.name || id;
 function sset() {
   const s = store.settings?.get('scales') || {};
   return Array.isArray(s.fav) ? s : { ...s, fav: favs() };
@@ -50,7 +53,8 @@ function saveSet(p) {
   if (store.uid) put('settings', 'scales', { ...p, updatedAt: Date.now() });
   renderScales();
 }
-const areasFor = (sc) => ST.areasOf(sset(), sc, AREA_IDS);
+/** Categorías visibles de una escala */
+const areasFor = (sc) => { const vis = new Set(visCats().map((c) => c.id)); return ST.areasOf(sset(), sc, catIds()).filter((a) => vis.has(a)); };
 const tagChip = (t, attrs = {}, ...kids) => el(attrs.onclick ? 'button' : 'span', {
   type: attrs.onclick ? 'button' : null, ...attrs, class: `dtag ${attrs.class || ''}`, style: t.color ? { '--tc': t.color } : {}
 }, ...(kids.length ? kids : [t.name]));
@@ -112,50 +116,152 @@ async function openClassify(scId) {
       el('div', { class: 'sc-h2 sc-cls-h' }, icon('sliders-horizontal'), ' Categorías',
         ST.areasChanged(s, sc) ? el('button', { class: 'link sc-cls-reset', type: 'button', onclick: () => { saveSet(ST.resetScaleAreas(sc)); render(); } }, icon('rotate-ccw'), ' Restablecer') : null),
       el('p', { class: 'muted small' }, 'Los filtros de arriba de la lista donde aparece esta escala.'),
-      el('div', { class: 'sc-area-pick' }, ...AREAS.map((a) => {
+      el('div', { class: 'sc-area-pick' }, ...visCats().map((a) => {
         const on = ar.includes(a.id);
         return el('button', {
           type: 'button', class: `find-chip ${on ? 'on' : ''}`, 'aria-pressed': String(on),
-          onclick: () => { saveSet(ST.toggleScaleArea(sset(), sc, a.id, AREA_IDS)); render(); }
+          onclick: () => { saveSet(ST.toggleScaleArea(sset(), sc, a.id, catIds())); render(); }
         }, on ? icon('check') : null, a.name);
       })),
-      tags.length ? el('button', { class: 'link sc-cls-manage', type: 'button', onclick: async () => { await manageScaleTags(); render(); } }, icon('pencil'), ' Renombrar, colores, orden y borrar etiquetas…') : null);
+      el('button', { class: 'link sc-cls-manage', type: 'button', onclick: async () => { await manageScaleTags(); render(); } }, icon('sliders-horizontal'), ' Organizar categorías y etiquetas…'));
   };
   render();
   await modal({ title: `Etiquetas · ${sc.name}`, body: [box], cls: 'sc-cls-modal', autofocus: false, actions: [{ label: 'Listo', value: true, primary: true }] });
   renderScales();
 }
 
-/** Gestionar etiquetas: crear, renombrar, color, orden, borrar; restablecer categorías */
+/** Elegir de golpe las escalas de una categoría o etiqueta (casillas, buscador, «solo las marcadas») */
+async function pickScales({ title, sub, isOn, set, onShow }) {
+  const box = el('div', { class: 'sc-pick' });
+  const q = el('input', { type: 'search', placeholder: 'Buscar escala', 'aria-label': 'Buscar escala', autocomplete: 'off', oninput: () => draw() });
+  let only = false;
+  let closeMe = () => {};
+  const onlyBtn = el('button', { type: 'button', class: 'find-chip', onclick: () => { only = !only; draw(); } });
+  const count = el('span', { class: 'muted small' });
+  const draw = () => {
+    const words = norm(q.value.trim()).split(/\s+/).filter(Boolean);
+    let list = (words.length ? findScales(words) : [...SCALES].sort((x, y) => x.name.localeCompare(y.name, 'es')));
+    const n = SCALES.filter((x) => isOn(x.id)).length;
+    count.textContent = plural(n, 'escala marcada', 'escalas marcadas');
+    onlyBtn.classList.toggle('on', only);
+    onlyBtn.replaceChildren(...(only ? [icon('check')] : []), 'Solo las marcadas');
+    if (only) list = list.filter((x) => isOn(x.id));
+    box.replaceChildren(...(list.length ? list.map((x) => {
+      const on = isOn(x.id);
+      return el('button', { type: 'button', class: `sc-pick-row ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick: () => { set(x.id, !on); draw(); } },
+        icon(on ? 'square-check' : 'square'), el('span', { class: 'n' }, x.name), el('span', { class: 'd' }, x.desc));
+    }) : [el('p', { class: 'muted small' }, only ? 'Ninguna marcada.' : 'Sin resultados.')]));
+  };
+  draw();
+  await modal({
+    title, cls: 'sc-cls-modal sc-pick-modal', autofocus: false,
+    body: [sub ? el('p', { class: 'muted small' }, sub) : null, el('div', { class: 'sc-pick-bar' }, q, onlyBtn), el('div', { class: 'sc-pick-count' }, count,
+      onShow ? el('button', { class: 'link', type: 'button', onclick: () => { closeMe(); onShow(); } }, icon('list-checks'), ' Ver en la lista') : null), box],
+    actions: [{ label: 'Listo', value: true, primary: true }], onOpen: (_b, close) => { closeMe = () => close(); }
+  });
+}
+
+/** Organizar (v2.1.0): categorías (pocas, editables) y mis etiquetas, con sus escalas */
 async function manageScaleTags() {
   const box = el('div', { class: 'tag-admin sc-tag-admin' });
   let closeMgr = () => {};
-  const input = el('input', {
-    type: 'text', class: 'sc-newtag-in', placeholder: 'Nueva etiqueta', maxlength: 40, autocomplete: 'off', enterkeyhint: 'done', 'data-own-enter': '', 'aria-label': 'Nombre de la nueva etiqueta',
-    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }
+  const showFilter = (f) => { V.filter = f; V.q = ''; const q = $('#sc-search'); if (q) q.value = ''; closeMgr(); if (V.openId) ctx.close(); else renderList(); };
+  const tagIn = el('input', {
+    type: 'text', class: 'sc-newtag-in', placeholder: 'Nueva etiqueta, p. ej. «Guardia»', maxlength: 40, autocomplete: 'off', enterkeyhint: 'done', 'data-own-enter': '', 'aria-label': 'Nombre de la nueva etiqueta',
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }
   });
-  const add = () => { if (createTag(input.value)) { input.value = ''; render(); } else input.focus(); };
+  const catIn = el('input', {
+    type: 'text', class: 'sc-newtag-in', placeholder: 'Nueva categoría', maxlength: 40, autocomplete: 'off', enterkeyhint: 'done', 'data-own-enter': '', 'aria-label': 'Nombre de la nueva categoría',
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); addCat(); } }
+  });
+  const addTag = () => { if (createTag(tagIn.value)) { tagIn.value = ''; render(); } else tagIn.focus(); };
+  const addCat = () => {
+    const r = ST.addCat(sset(), AREAS, catIn.value);
+    if (r.error === 'empty') { catIn.focus(); return; }
+    if (r.error === 'dup') { toast(`Ya tienes «${r.dup.name}»`, 'error'); return; }
+    if (r.error === 'max') { toast(`Como mucho ${ST.MAX_CATS} categorías visibles: oculta o borra alguna antes`, 'error', 3000); return; }
+    saveSet(r.patch); catIn.value = ''; render();
+    catScales(cats().find((c) => c.id === r.id));
+  };
+  const btn = (ic, title, onclick, extra = {}) => el('button', { class: 'icon-btn', type: 'button', title, 'aria-label': title, onclick, ...extra }, icon(ic));
+  const catScales = async (c) => {
+    if (!c) return;
+    await pickScales({
+      title: `Escalas de «${c.name}»`, sub: 'Marca las escalas que aparecen al tocar esta categoría arriba de la lista.',
+      isOn: (id) => ST.areasOf(sset(), scaleById(id), catIds()).includes(c.id),
+      set: (id, on) => { const sc = scaleById(id); if (ST.areasOf(sset(), sc, catIds()).includes(c.id) !== on) saveSet(ST.toggleScaleArea(sset(), sc, c.id, catIds())); },
+      onShow: c.hidden ? null : () => showFilter(c.id)
+    });
+    render();
+  };
+  const tagScales = async (t) => {
+    await pickScales({
+      title: `Escalas con «${t.name}»`, sub: 'Marca las escalas que llevan esta etiqueta.',
+      isOn: (id) => ST.tagIdsOf(sset(), id).includes(t.id),
+      set: (id, on) => saveSet(ST.setTagOn(sset(), t.id, [id], on)),
+      onShow: () => showFilter(`t:${t.id}`)
+    });
+    render();
+  };
   const render = () => {
     const s = sset();
+    const allIds = SCALES.map((x) => x.id);
+    const cl = cats();
+    const nVis = cl.filter((c) => !c.hidden).length;
+    const catCount = (c) => allIds.filter((id) => ST.areasOf(s, scaleById(id), catIds()).includes(c.id)).length;
     const list = ST.tagList(s);
-    const counts = ST.tagCounts(s, SCALES.map((x) => x.id));
+    const counts = ST.tagCounts(s, allIds);
     const nAreas = ST.changedAreaCount(s);
-    box.replaceChildren(
-      ...(list.length ? list.map((t, i) => el('div', { class: 'tag-row' },
-        tagChip(t, { title: 'Ver sus escalas', onclick: () => { V.filter = `t:${t.id}`; V.q = ''; const q = $('#sc-search'); if (q) q.value = ''; closeMgr(); if (V.openId) ctx.close(); else renderList(); } }),
-        el('span', { class: 'muted small tag-n' }, plural(counts[t.id] || 0, 'escala', 'escalas')), el('span', { class: 'spacer' }),
-        el('button', { class: 'icon-btn', type: 'button', title: 'Subir', 'aria-label': `Subir ${t.name}`, disabled: i === 0, onclick: () => { saveSet(ST.moveTag(sset(), t.id, -1)); render(); } }, icon('arrow-up')),
-        el('button', { class: 'icon-btn', type: 'button', title: 'Bajar', 'aria-label': `Bajar ${t.name}`, disabled: i === list.length - 1, onclick: () => { saveSet(ST.moveTag(sset(), t.id, 1)); render(); } }, icon('arrow-down')),
-        el('button', { class: 'icon-btn', type: 'button', title: 'Color', 'aria-label': `Color de ${t.name}`, onclick: () => recolor(t) }, icon('palette')),
-        el('button', { class: 'icon-btn', type: 'button', title: 'Renombrar', 'aria-label': `Renombrar ${t.name}`, onclick: () => rename(t) }, icon('pencil')),
-        el('button', { class: 'icon-btn', type: 'button', title: 'Borrar', 'aria-label': `Borrar ${t.name}`, onclick: () => del(t, counts[t.id] || 0) }, icon('trash-2'))))
+    box.replaceChildren(...[
+      el('div', { class: 'sc-h2 sc-org-h' }, icon('sliders-horizontal'), ` Categorías · ${nVis} de ${ST.MAX_CATS}`),
+      el('p', { class: 'muted small' }, 'Los filtros grandes de arriba (pocos). Toca una para elegir sus escalas.'),
+      ...cl.map((c, i) => el('div', { class: `tag-row sc-org-row sc-cat-row ${c.hidden ? 'off' : ''}` },
+        el('div', { class: 'sc-org-main' }, el('button', { type: 'button', class: 'find-chip sc-cat-name', title: 'Elegir sus escalas', onclick: () => catScales(c) }, el('span', {}, c.name)),
+          el('span', { class: 'muted small tag-n' }, c.hidden ? 'oculta' : plural(catCount(c), 'escala', 'escalas'))),
+        el('div', { class: 'sc-org-btns' },
+        btn('arrow-up', `Subir ${c.name}`, () => { saveSet(ST.moveCat(sset(), AREAS, c.id, -1)); render(); }, { disabled: i === 0 }),
+        btn('arrow-down', `Bajar ${c.name}`, () => { saveSet(ST.moveCat(sset(), AREAS, c.id, 1)); render(); }, { disabled: i === cl.length - 1 }),
+        btn('pencil', `Renombrar ${c.name}`, () => renameCat(c)),
+        btn(c.hidden ? 'eye' : 'eye-off', c.hidden ? `Mostrar ${c.name}` : `Ocultar ${c.name}`, () => hideCat(c)),
+        c.custom ? btn('trash-2', `Borrar ${c.name}`, () => delCat(c, catCount(c))) : null))),
+      el('div', { class: 'sc-newtag' }, catIn, el('button', { class: 'btn sm', type: 'button', onclick: addCat, disabled: nVis >= ST.MAX_CATS }, icon('plus'), ' Añadir')),
+      ST.catsChanged(s) || nAreas ? el('div', { class: 'sc-areas-note' }, el('span', { class: 'muted small' },
+        [ST.catsChanged(s) ? 'Has cambiado las categorías' : '', nAreas ? `${ST.catsChanged(s) ? ' y' : 'Has cambiado'} las de ${plural(nAreas, 'escala', 'escalas')}` : ''].join('') + '.'),
+      el('button', { class: 'link', type: 'button', onclick: async () => {
+        if (!await confirm('Restablecer categorías', 'Vuelven los nombres, el orden y las escalas originales de cada categoría. Tus categorías propias se quedan, pero vacías. Tus etiquetas no cambian.', { okLabel: 'Restablecer' })) return;
+        saveSet({ ...ST.resetCats(sset(), AREAS), ...ST.resetAllAreas(sset()) }); render();
+      } }, icon('rotate-ccw'), ' Restablecer')) : null,
+      el('div', { class: 'sc-h2 sc-org-h' }, icon('tag'), ' Mis etiquetas'),
+      el('p', { class: 'muted small' }, 'Tuyas, todas las que quieras: «Guardia», «Residencia», «Para el informe»… Toca una para elegir sus escalas.'),
+      ...(list.length ? list.map((t, i) => el('div', { class: 'tag-row sc-org-row' },
+        el('div', { class: 'sc-org-main' }, tagChip(t, { title: 'Elegir sus escalas', onclick: () => tagScales(t) }),
+          el('span', { class: 'muted small tag-n' }, plural(counts[t.id] || 0, 'escala', 'escalas'))),
+        el('div', { class: 'sc-org-btns' },
+        btn('arrow-up', `Subir ${t.name}`, () => { saveSet(ST.moveTag(sset(), t.id, -1)); render(); }, { disabled: i === 0 }),
+        btn('arrow-down', `Bajar ${t.name}`, () => { saveSet(ST.moveTag(sset(), t.id, 1)); render(); }, { disabled: i === list.length - 1 }),
+        btn('palette', `Color de ${t.name}`, () => recolor(t)),
+        btn('pencil', `Renombrar ${t.name}`, () => rename(t)),
+        btn('trash-2', `Borrar ${t.name}`, () => del(t, counts[t.id] || 0)))))
         : [el('p', { class: 'muted small' }, 'Aún no tienes etiquetas.')]),
-      el('div', { class: 'sc-newtag' }, input, el('button', { class: 'btn sm primary', type: 'button', onclick: add }, icon('plus'), ' Crear')),
-      nAreas ? el('div', { class: 'sc-areas-note' }, el('span', { class: 'muted small' }, `Has cambiado las categorías de ${plural(nAreas, 'escala', 'escalas')}.`),
-        el('button', { class: 'link', type: 'button', onclick: async () => {
-          if (!await confirm('Restablecer categorías', `¿Volver a las categorías originales en ${plural(nAreas, 'escala', 'escalas')}? Tus etiquetas no cambian.`, { okLabel: 'Restablecer' })) return;
-          saveSet(ST.resetAllAreas(sset())); render();
-        } }, icon('rotate-ccw'), ' Restablecer')) : null);
+      el('div', { class: 'sc-newtag' }, tagIn, el('button', { class: 'btn sm primary', type: 'button', onclick: addTag }, icon('plus'), ' Crear'))].filter(Boolean));
+  };
+  const renameCat = async (c) => {
+    const v = await prompt('Renombrar categoría', c.name, { okLabel: 'Guardar' });
+    if (v == null) return;
+    const r = ST.renameCat(sset(), AREAS, c.id, v);
+    if (r.error === 'dup') { toast(`Ya tienes «${r.dup.name}»`, 'error'); return; }
+    if (r.patch) { saveSet(r.patch); render(); }
+  };
+  const hideCat = (c) => {
+    const r = ST.toggleHideCat(sset(), AREAS, c.id);
+    if (r.error === 'max') { toast(`Como mucho ${ST.MAX_CATS} categorías visibles: oculta otra antes`, 'error', 3000); return; }
+    if (!c.hidden && V.filter === c.id) V.filter = 'all';
+    saveSet(r.patch); render();
+  };
+  const delCat = async (c, n) => {
+    if (!await confirm('Borrar categoría', `¿Borrar «${c.name}»?${n ? ` Se quitará de ${plural(n, 'escala', 'escalas')} (las escalas no se borran).` : ''}`, { okLabel: 'Borrar', danger: true })) return;
+    if (V.filter === c.id) V.filter = 'all';
+    saveSet(ST.deleteCat(sset(), AREAS, c.id)); render();
   };
   const rename = async (t) => {
     const v = await prompt('Renombrar etiqueta', t.name, { okLabel: 'Guardar' });
@@ -177,9 +283,8 @@ async function manageScaleTags() {
   };
   render();
   await modal({
-    title: 'Etiquetas de Escalas',
-    body: [el('p', { class: 'muted small' }, 'Agrupa las escalas a tu manera, p. ej. «Guardia», «Residencia», «Para el informe». Una escala puede tener varias. Para ponerlas, toca ', icon('tag'), ' junto a una escala.'), box],
-    cls: 'sc-cls-modal', autofocus: false, actions: [{ label: 'Cerrar' }], onOpen: (_b, close) => { closeMgr = () => close(); }
+    title: 'Organizar escalas', body: [box],
+    cls: 'sc-cls-modal sc-org-modal', autofocus: false, actions: [{ label: 'Cerrar' }], onOpen: (_b, close) => { closeMgr = () => close(); }
   });
   renderScales();
 }
@@ -226,7 +331,7 @@ function build() {
       el('button', { class: 'icon-btn sc-back', type: 'button', id: 'sc-back', 'aria-label': 'Volver a la lista', title: 'Volver a la lista', onclick: () => ctx.close() }, icon('arrow-left')),
       el('h2', { id: 'sc-title' }),
       el('span', { class: 'spacer' }),
-      el('button', { class: 'btn sm sc-tagsbtn', type: 'button', id: 'sc-tagsbtn', title: 'Crear y editar tus etiquetas', onclick: () => manageScaleTags() }, icon('tag'), el('span', {}, ' Etiquetas')),
+      el('button', { class: 'btn sm sc-tagsbtn', type: 'button', id: 'sc-tagsbtn', title: 'Organizar categorías y etiquetas', onclick: () => manageScaleTags() }, icon('sliders-horizontal'), el('span', {}, ' Organizar')),
       el('button', { class: 'icon-btn sc-fav', type: 'button', id: 'sc-fav', onclick: () => V.openId && toggleFav(V.openId) }, icon('star'))),
     el('div', { class: 'sc-body' },
       el('div', { class: 'sc-listpane' },
@@ -285,9 +390,11 @@ function renderList() {
     onclick: () => { V.filter = `t:${t.id}`; renderList(); }
   }, icon('tag'), el('span', {}, t.name));
   const list = listed();
-  $('#sc-filters').replaceChildren(chip('all', 'Todas'), chip('fav', [icon('star'), ' Favoritas']), ...tags.map(tchip), ...AREAS.map((a) => chip(a.id, a.name)),
-    el('button', { class: 'find-chip sc-addtag', type: 'button', title: 'Crear y editar tus etiquetas', onclick: () => manageScaleTags() },
-      icon(tags.length ? 'pencil' : 'plus'), tags.length ? ' Editar etiquetas' : ' Crear etiqueta'));
+  if (V.filter !== 'all' && V.filter !== 'fav' && !V.filter.startsWith('t:') && !visCats().some((c) => c.id === V.filter)) V.filter = 'all';
+  $('#sc-filters').replaceChildren(chip('all', 'Todas'), chip('fav', [icon('star'), ' Favoritas']), ...visCats().map((a) => chip(a.id, a.name)),
+    ...(tags.length ? [el('span', { class: 'sc-fsep', 'aria-hidden': 'true' })] : []), ...tags.map(tchip),
+    el('button', { class: 'find-chip sc-addtag', type: 'button', title: 'Organizar categorías y etiquetas', onclick: () => manageScaleTags() },
+      icon('sliders-horizontal'), ' Organizar'));
   const on2 = $('#sc-filters .find-chip.on');
   if (on2 && V.filterScroll !== V.filter) { V.filterScroll = V.filter; on2.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   const rows = list.map((sc) => {

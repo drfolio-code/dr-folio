@@ -7,6 +7,14 @@ const freq4 = [opt(0, 'Nunca'), opt(1, 'Varios días'), opt(2, 'Más de la mitad
 const n07 = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => opt(n, String(n)));
 const maxPts = (c) => Math.max(0, ...Object.entries(c.pts).filter(([k]) => !c.sc.items.find((i) => i.id === k)?.noScore).map(([, p]) => p));
 const has = (c, ...ids) => ids.some((id) => c.sel[id] === true && c.items.some((i) => i.id === id));
+/** ACR TI-RADS: qué hacer en cada categoría (cm de PAAF y de seguimiento) */
+const TIRADS = {
+  1: { name: 'Benigno', level: 'ok', todo: 'Ni PAAF ni seguimiento.' },
+  2: { name: 'No sospechoso', level: 'ok', todo: 'Ni PAAF ni seguimiento.' },
+  3: { name: 'Levemente sospechoso', level: 'warn', fna: 2.5, fu: 1.5, when: 'a 1, 3 y 5 años', todo: 'PAAF si ≥ 2,5 cm; seguimiento si ≥ 1,5 cm (a 1, 3 y 5 años).' },
+  4: { name: 'Moderadamente sospechoso', level: 'high', fna: 1.5, fu: 1, when: 'a 1, 2, 3 y 5 años', todo: 'PAAF si ≥ 1,5 cm; seguimiento si ≥ 1 cm (a 1, 2, 3 y 5 años).' },
+  5: { name: 'Muy sospechoso', level: 'bad', fna: 1, fu: 0.5, when: 'cada año durante 5 años', todo: 'PAAF si ≥ 1 cm; seguimiento si ≥ 0,5 cm (cada año durante 5 años).' }
+};
 const listed = (c) => (c.positives.length ? ` (${c.positives.join(', ')})` : '');
 
 export const MORE_SCALES = [
@@ -923,6 +931,65 @@ export const MORE_SCALES = [
     source: [
       { text: 'Bellelli G, et al. Validation of the 4AT, a new instrument for rapid delirium screening: a study in 234 hospitalised older people. Age Ageing. 2014;43(4):496-502.', url: doi('10.1093/ageing/afu021') },
       { text: 'Tieges Z, et al. Diagnostic accuracy of the 4AT for delirium detection in older adults: systematic review and meta-analysis. Age Ageing. 2021;50(3):733-43.', url: doi('10.1093/ageing/afaa224') }
+    ]
+  },
+
+  // ---------------------------------------------------------------- ACR TI-RADS (v2.1.0)
+  {
+    id: 'tirads', updated: 'ACR TI-RADS 2017', name: 'ACR TI-RADS', full: 'ACR TI-RADS (nódulo tiroideo en la ecografía)',
+    aka: ['tirads', 'ti-rads', 't-rads', 'trads', 'nodulo tiroideo', 'tiroides', 'ecografia tiroidea', 'bocio', 'paaf', 'eco tiroides', 'nodulo'],
+    areas: ['ap'], desc: '¿PAAF o seguimiento de un nódulo tiroideo? (TR1-TR5)', noMax: true, parts: 'none',
+    items: [
+      ch('comp', 'Composición', [opt(0, 'Quístico o casi completamente quístico', null, 'quístico'), opt(0, 'Espongiforme', '> 50 % de pequeños espacios quísticos: no se suman más puntos', 'espongiforme'),
+        opt(1, 'Mixto quístico y sólido', 'Puntúa la parte sólida en lo demás', 'mixto'), opt(2, 'Sólido o casi completamente sólido', 'También si no se puede valorar', 'sólido')], { head: 'Elige una en cada apartado' }),
+      ch('eco', 'Ecogenicidad', [opt(0, 'Anecoico', null, 'anecoico'), opt(1, 'Hiperecoico o isoecoico', null, 'iso/hiperecoico'), opt(2, 'Hipoecoico', null, 'hipoecoico'),
+        opt(3, 'Muy hipoecoico', 'Más que la musculatura del cuello', 'muy hipoecoico')], { show: (s) => s.comp !== 1 }),
+      ch('forma', 'Forma (en el plano transversal)', [opt(0, 'Más ancho que alto'), opt(3, 'Más alto que ancho', null, 'más alto que ancho')], { show: (s) => s.comp !== 1 }),
+      ch('margen', 'Margen', [opt(0, 'Liso'), opt(0, 'Mal definido'), opt(2, 'Lobulado o irregular', null, 'margen lobulado/irregular'),
+        opt(3, 'Extensión extratiroidea', null, 'extensión extratiroidea')], { show: (s) => s.comp !== 1 }),
+      chk('macro', 'Macrocalcificaciones', 'macrocalcificaciones', 1, { head: 'Focos ecogénicos (marca todos los que haya; ninguno o artefacto en cola de cometa grande = 0)', show: (s) => s.comp !== 1 }),
+      chk('rim', 'Calcificaciones periféricas (en anillo)', 'calcificación periférica', 2, { show: (s) => s.comp !== 1 }),
+      chk('punt', 'Focos ecogénicos puntiformes', 'focos puntiformes', 3, { show: (s) => s.comp !== 1 }),
+      num('tam', 'Diámetro mayor del nódulo', 'cm', 0.1, 10, { units: [{ u: 'cm', f: 1 }, { u: 'mm', f: 0.1 }], optional: true, head: 'Tamaño (opcional: dice si toca PAAF o seguimiento)' })
+    ],
+    interpret: (c) => {
+      const p = c.score;
+      const tr = p <= 1 ? 1 : p === 2 ? 2 : p === 3 ? 3 : p <= 6 ? 4 : 5;
+      const T = TIRADS[tr];
+      const cm = c.v.tam;
+      let todo = T.todo;
+      if (cm != null && T.fna) {
+        const f = (n) => String(n).replace('.', ',');
+        todo = cm >= T.fna ? `${f(cm)} cm ≥ ${f(T.fna)} cm: PAAF.`
+          : cm >= T.fu ? `${f(cm)} cm ≥ ${f(T.fu)} cm: seguimiento ecográfico ${T.when} (sin PAAF).`
+            : `${f(cm)} cm < ${f(T.fu)} cm: ni PAAF ni seguimiento por tamaño.`;
+      }
+      return { level: T.level, label: `TR${tr} · ${T.name}`, text: `${p} ${p === 1 ? 'punto' : 'puntos'}. ${todo}`, todo };
+    },
+    copy: (c, r) => {
+      const feats = c.items.filter((it) => it.kind === 'choice' && c.pts[it.id] > 0).map((it) => it.opts[c.sel[it.id]]?.s).filter(Boolean);
+      if (c.sel.comp === 1) feats.push('espongiforme');
+      const all = [...feats, ...c.positives];
+      const cm = c.v.tam != null ? `, ${String(c.v.tam).replace('.', ',')} cm` : '';
+      return `ACR TI-RADS: TR${r.label.slice(2, 3)} (${c.score} ${c.score === 1 ? 'punto' : 'puntos'}${all.length ? `: ${all.join(', ')}` : ''}${cm}) — ${r.todo}`;
+    },
+    cuts: [
+      { level: 'ok', label: 'TR1 · Benigno (0 puntos)', text: 'Ni PAAF ni seguimiento.' },
+      { level: 'ok', label: 'TR2 · No sospechoso (2 puntos)', text: 'Ni PAAF ni seguimiento.' },
+      { level: 'warn', label: 'TR3 · Levemente sospechoso (3 puntos)', text: 'PAAF si ≥ 2,5 cm · seguimiento si ≥ 1,5 cm (a 1, 3 y 5 años).' },
+      { level: 'high', label: 'TR4 · Moderadamente sospechoso (4-6)', text: 'PAAF si ≥ 1,5 cm · seguimiento si ≥ 1 cm (a 1, 2, 3 y 5 años).' },
+      { level: 'bad', label: 'TR5 · Muy sospechoso (≥ 7)', text: 'PAAF si ≥ 1 cm · seguimiento si ≥ 0,5 cm (cada año durante 5 años).' }
+    ],
+    notes: [
+      'Se elige una opción en cada uno de los cuatro primeros apartados y todos los focos ecogénicos que haya; se suman los puntos.',
+      'Espongiforme: no se suman más puntos (TR1). Mixto: la ecogenicidad es la de la parte sólida.',
+      'Si un nódulo crece ≥ 20 % en dos diámetros (y ≥ 2 mm) o ≥ 50 % de volumen, o sube de categoría, valora PAAF. Se puede parar el seguimiento a los 5 años si no cambia.',
+      'Con varios nódulos, como mucho 2 PAAF: las de los nódulos con más puntos que cumplan el tamaño.',
+      'Las sociedades europeas usan también la EU-TIRADS (5 categorías, cortes de PAAF 2/1,5/1 cm).'
+    ],
+    source: [
+      { text: 'Tessler FN, et al. ACR Thyroid Imaging, Reporting and Data System (TI-RADS): White Paper of the ACR TI-RADS Committee. J Am Coll Radiol. 2017;14(5):587-95.', url: doi('10.1016/j.jacr.2017.01.046') },
+      { text: 'Tessler FN, et al. Thyroid Imaging Reporting and Data System (TI-RADS): a user’s guide. Radiology. 2018;287(1):29-36.', url: doi('10.1148/radiol.2017171240') }
     ]
   }
 ];

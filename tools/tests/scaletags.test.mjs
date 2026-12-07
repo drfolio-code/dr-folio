@@ -74,4 +74,45 @@ t('categorías a mano y restablecer', () => {
   assert.equal(ST.changedAreaCount(s), 0);
 });
 
+t('categorías editables (v2.1.0)', () => {
+  const D = [{ id: 'urg', name: 'Urgencias' }, { id: 'ap', name: 'Atención Primaria' }];
+  let s = {};
+  assert.deepEqual(ST.catList(s, D).map((c) => c.id), ['urg', 'ap']);
+  s = ST.applyPatch(s, ST.renameCat(s, D, 'ap', 'Primaria').patch);
+  assert.equal(ST.catList(s, D)[1].name, 'Primaria');
+  const r = ST.addCat(s, D, 'Tiroides');
+  s = ST.applyPatch(s, r.patch);
+  assert.equal(ST.catList(s, D)[2].custom, true);
+  assert.equal(ST.addCat(s, D, 'tiroides').error, 'dup');
+  s = ST.applyPatch(s, ST.moveCat(s, D, r.id, -1));
+  assert.deepEqual(ST.catList(s, D).map((c) => c.name), ['Urgencias', 'Tiroides', 'Primaria']);
+  s = ST.applyPatch(s, ST.toggleHideCat(s, D, 'urg').patch);
+  assert.deepEqual(ST.visibleCats(s, D).map((c) => c.id), [r.id, 'ap']);
+  // Una original nueva de la app aparece al final
+  assert.equal(ST.catList(s, [...D, { id: 'x', name: 'Nueva' }]).at(-1).id, 'x');
+  // Máximo de visibles
+  let m = {};
+  const many = Array.from({ length: ST.MAX_CATS }, (_, i) => ({ id: `d${i}`, name: `C${i}` }));
+  assert.equal(ST.addCat(m, many, 'Otra').error, 'max');
+  m = ST.applyPatch(m, ST.toggleHideCat(m, many, 'd0').patch);
+  assert.ok(ST.addCat(m, many, 'Otra').patch);
+  // Borrar una propia la quita de las escalas; restablecer conserva las propias
+  const sc = { id: 'tirads', areas: ['ap'] };
+  s = ST.applyPatch(s, ST.toggleScaleArea(s, sc, r.id, ST.catList(s, D).map((c) => c.id)));
+  assert.deepEqual(ST.areasOf(s, sc), ['ap', r.id].sort((a, b) => ST.catList(s, D).findIndex((c) => c.id === a) - ST.catList(s, D).findIndex((c) => c.id === b)));
+  s = ST.applyPatch(s, ST.deleteCat(s, D, r.id));
+  assert.ok(!ST.areasOf(s, sc).includes(r.id));
+  s = ST.applyPatch(s, ST.resetCats(s, D));
+  assert.equal(s.cats, null);
+  assert.deepEqual(ST.catList(s, D).map((c) => c.name), ['Urgencias', 'Atención Primaria']);
+});
+
+t('etiqueta en varias escalas (v2.1.0)', () => {
+  let s = ST.applyPatch({}, ST.addTag({}, 'Guardia', { id: 'g' }).patch);
+  s = ST.applyPatch(s, ST.setTagOn(s, 'g', ['a', 'b'], true));
+  assert.deepEqual([ST.tagIdsOf(s, 'a'), ST.tagIdsOf(s, 'b')], [['g'], ['g']]);
+  s = ST.applyPatch(s, ST.setTagOn(s, 'g', ['a'], false));
+  assert.deepEqual(ST.tagIdsOf(s, 'a'), []);
+});
+
 console.log(`\n${n} pruebas correctas`);

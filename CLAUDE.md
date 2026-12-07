@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.0.2).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.1.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -788,3 +788,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Inicio de sesión (v2.0.2)
 - Arreglo: el botón «Entrar» salía transparente porque `.btn.primary` usa `--gc`, que solo existía dentro de `#app`. Ahora `--gc` también está en `:root` (y `--gc-soft`/`--gc-line` en `#login`), y `#login-btn` tiene su color fijo (claro `#0e7490` con texto blanco; oscuro `#22a6c4` con texto oscuro).
 - Mejoras: campos más altos (16 px, sin zoom en iOS) con anillo al escribir, botón del ojo para ver u ocultar la contraseña (`#login-eye`, iconos `eye`/`eye-off`; vuelve a ocultarse al entrar), «Ordenador público» en recuadro que se colorea al marcarlo, fondo degradado y logo con sombra.
+
+### Escalas: organizar categorías y etiquetas · ACR TI-RADS (v2.1.0)
+- **Categorías editables** (`settings/scales.cats = [{id, name, hidden}]`, `null` = las de `AREAS`; scaletags.js: `catList`/`visibleCats` —añade al final las originales nuevas de la app—, `addCat`, `renameCat`, `moveCat`, `toggleHideCat`, `deleteCat` (solo las propias, id «c…»; las originales se ocultan), `resetCats`, `MAX_CATS = 8` visibles). La pertenencia sigue en `areas` (override por escala; las propias solo existen ahí). En scaleui.js `cats()`/`visCats()`/`catIds()`/`areaName()` sustituyen a `AREAS` directo; `areasFor` = solo visibles.
+- **«Organizar escalas»** (`manageScaleTags`; botón «Organizar» de la cabecera y chip al final de los filtros): Categorías (nº de visibles, ↑/↓, renombrar, ocultar/mostrar, borrar las propias, «＋ Añadir», «Restablecer» = nombres/orden/escalas originales) y Mis etiquetas (↑/↓, color, renombrar, borrar, crear). Tocar una categoría o etiqueta → `pickScales` (casillas con buscador, «Solo las marcadas», «Ver en la lista») para elegir sus escalas de golpe (`toggleScaleArea`, `setTagOn`). Filtros: Todas · Favoritas · categorías · separador · etiquetas · Organizar.
+- **ACR TI-RADS** (`tirads` en scalesmore.js, categoría AP; `TIRADS` = cortes de PAAF/seguimiento): composición, ecogenicidad, forma, margen (espongiforme oculta el resto = TR1), focos ecogénicos (varios), tamaño opcional en cm/mm → «PAAF», «seguimiento a …» o «ni PAAF ni seguimiento». TR1 ≤ 1 · TR2 2 · TR3 3 · TR4 4-6 · TR5 ≥ 7. Pruebas en scales.test.mjs. 67 escalas.
+- Las escalas y calculadoras nuevas son código (scales*.js): no se pueden crear desde la app.
