@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.99.1).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.99.2).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -766,3 +766,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Al buscar teléfonos, los médicos primero (v1.99.0)
 - Resultados de búsqueda (todos los lugares o dentro de uno): `hitBlocks` → bloque **Médicos** (contactos con apartado que empieza por «Médicos»; `rankHits`/`docRank` en phones.js: residentes → adjuntos → resto de médicos, por el nombre) en una tarjeta con borde de color y etiqueta Residente (verde) / Adjunto (azul) / Médico; debajo **Otros**. El orden de las listas y apartados no cambia.
 - **v1.99.1, médicos más destacados**: tarjeta con fondo tintado del color de acento, icono de fonendo en lugar de la inicial (`.ph-av-doc`), nombre más grande, número en píldora de color sólido, sin «Médicos ›» ni el lugar debajo (solo la especialidad), etiqueta solo para Residente/Adjunto; «Otros» más discretos.
+- **v1.99.2** (a Adrián no le gustó v1.99.1): el bloque de médicos vuelve al aspecto normal (inicial, número en píldora suave, borde fino) y solo se distingue por un **fondo un poco distinto** (acento al 7 %). Se mantienen el orden (residentes, adjuntos), las etiquetas Residente/Adjunto, la especialidad sin «Médicos ›» y los números que no se parten en el ordenador.

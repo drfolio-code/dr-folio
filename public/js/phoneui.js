@@ -499,7 +499,7 @@ export function contactRow(c, { showPlace = false, hideArea = false, role = '' }
   const area = role ? areaParts(c.area || '').slice(1).join(' › ') : c.area;
   const sub = [hideArea ? '' : area, showPlace && !role ? pn : ''].filter(Boolean).join(' · ');
   return el('div', { class: `ph-row${role ? ' doc' : ''}`, onclick: (e) => { if (!e.target.closest('a, button:not(.ph-name)')) showContact(c.id); } },
-    role ? el('span', { class: 'ph-av ph-av-doc', 'aria-hidden': 'true' }, icon('stethoscope')) : avatarOf(c),
+    avatarOf(c),
     el('div', { class: 'ph-who' },
       el('button', { class: 'ph-name', type: 'button', title: 'Ver contacto' }, el('span', {}, c.name || 'Sin nombre'),
         role && role !== 'Médico' ? el('span', { class: `ph-role r-${role === 'Residente' ? 'res' : 'adj'}` }, role) : null),
