@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.4.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.5.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4298,3 +4298,7 @@ input[type=search] { box-shadow: var(--lift); }
 #scales .sc-tool-b { display: flex; gap: 6px; }
 #scales .sc-tool-b a { text-decoration: none; }
 @media (max-width: 480px) { #scales .sc-tagsbtn > span { display: none; } #scales .sc-tagsbtn { padding-inline: 10px; } }
+/* v2.5.0 · Escalas por aparato */
+#scales .sc-row .n .sc-ty, #scales .sc-tool-t .sc-ty { font-size: .9em; color: var(--gc, var(--accent)); margin-right: 6px; vertical-align: -2px; }
+#scales .sc-tool-b { align-items: center; }
+.sc-atajo ol { padding-left: 20px; margin: 8px 0; } .sc-atajo li { margin: 4px 0; }

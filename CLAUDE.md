@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.4.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.5.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -806,3 +806,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Escalas y herramientas: vista por áreas o por tipo · Web + App (v2.4.0)
 - El módulo se llama «Escalas y herramientas» (`short: 'Escalas'`). En la lista agrupada (sin buscar, filtro «Todas»), selector `.sc-viewseg` **Por áreas** (categorías, como antes) · **Por tipo** (`TYPES` en scales.js: Escalas · Calculadoras · Conversores; `typeOf(sc)` = `sc.kind` o `calc`/`tool` → calculadora); se recuerda en `drfolio.scView`. Para añadir un conversor: escala con `kind: 'conv'`. Los tipos vacíos no salen.
 - `TOOLS` lleva `ios` (App Store) y `android` (Google Play): cada herramienta externa muestra «Web» y «App» (la tienda del dispositivo, que ofrece «Abrir» si ya está instalada; no hay forma fiable de abrir otra app directamente desde una PWA). LipidWise: App Store id6748886450; Google Play = búsqueda (no se encontró ficha).
+
+### Escalas por aparato · ámbito como filtro · abrir apps con Atajos (v2.5.0)
+- `AREAS` (scales.js) = 12 categorías por aparato/problema: Paciente grave e infección · Cardiovascular y trombosis · Respiratorio · Neurología · Trauma · Digestivo e hígado · Riñón, iones y laboratorio · Endocrino y metabolismo · Dolor, sedación y fármacos · Pediatría · Geriatría y funcional · Salud mental y adicciones. Mapa `SYS` (escala → categorías, puede ser varias); al cargar, `sc.scope` = urg/ap (de las áreas antiguas) y `sc.areas` = `SYS`. Escala nueva: añadirla a `SYS`.
+- Las categorías personalizadas y los cambios de categoría guardados antes de v2.5.0 se ignoran (`catsV !== 2` en `sset`); la primera escritura pone `catsV: 2` y anula las claves antiguas de `areas`. `MAX_CATS` = 14.
+- Lista: filtros Todas · Favoritas · Urgencias · Consulta AP (`s:urg`/`s:ap`, por `sc.scope`) · etiquetas propias · Organizar; la categoría solo sale como chip si se eligió desde una escala. Vista agrupada (sin buscar, con Todas o un ámbito): Favoritas · «Usadas hace poco» (5, `drfolio.scRecent`, solo el dispositivo) · secciones **Por aparato** o **Por tipo** (`TYPES`: Escalas, Calculadoras, Conversores, Apps y webs externas). Icono de tipo delante del nombre (calculadora, conversor). Las herramientas externas van dentro de su aparato (`area`) y en «Apps y webs externas».
+- Módulo: `name: 'Escalas'` (la cabecera de la sección dice «Escalas y herramientas»).
+- **Abrir la app directamente en iPhone**: una PWA no puede abrir otra app; se usa un Atajo («Abrir app» → la app, con el nombre `TOOLS[].shortcut`). ⋯ de la herramienta (solo iOS) → instrucciones y «Ya lo tengo» (`drfolio.scAtajo.<nombre>` = 1) → «App» va a `shortcuts://run-shortcut?name=…`. Sin activarlo, «App» abre la App Store.

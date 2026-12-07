@@ -13,15 +13,40 @@ import { MORE_SCALES } from './scalesmore.js';
 import { CALC_SCALES } from './scalecalc.js';
 export { fmtN };
 
+// v2.5.0: categorías = aparato o problema clínico (el orden pensado para urgencias, 061 y AP).
+// El ámbito (urgencias / consulta) pasa a ser un filtro: SCOPES y sc.scope.
 export const AREAS = [
-  { id: 'urg', name: 'Urgencias' },
-  { id: 'ap', name: 'Atención Primaria' },
-  { id: 'cv', name: 'Cardiovascular' },
+  { id: 'grave', name: 'Paciente grave e infección' },
+  { id: 'cv', name: 'Cardiovascular y trombosis' },
+  { id: 'resp', name: 'Respiratorio' },
+  { id: 'neuro', name: 'Neurología' },
+  { id: 'trauma', name: 'Trauma' },
+  { id: 'dig', name: 'Digestivo e hígado' },
+  { id: 'renal', name: 'Riñón, iones y laboratorio' },
+  { id: 'endo', name: 'Endocrino y metabolismo' },
+  { id: 'farm', name: 'Dolor, sedación y fármacos' },
   { id: 'ped', name: 'Pediatría' },
-  { id: 'ger', name: 'Geriatría y cuidados' },
-  { id: 'sm', name: 'Salud mental' },
-  { id: 'calc', name: 'Calculadoras' }
+  { id: 'ger', name: 'Geriatría y funcional' },
+  { id: 'sm', name: 'Salud mental y adicciones' }
 ];
+export const SCOPES = [{ id: 'urg', name: 'Urgencias' }, { id: 'ap', name: 'Consulta AP' }];
+// Escala → categorías (puede estar en varias). Lo que no esté aquí usa su campo `areas`.
+const SYS = {
+  qsofa: ['grave'], news2: ['grave'], curb65: ['resp', 'grave'], centor: ['resp'],
+  'wells-tvp': ['cv'], 'wells-tep': ['cv'], perc: ['cv'], cha2ds2vasc: ['cv'], hasbled: ['cv'], heart: ['cv'], csrs: ['cv'],
+  pesi: ['cv'], spesi: ['cv'], qtc: ['cv'], score2: ['cv'], itb: ['cv'], pam: ['cv', 'grave'],
+  mmrc: ['resp'], westley: ['resp', 'ped'], 'wood-downes': ['resp', 'ped'], pulmonary: ['resp', 'ped'],
+  glasgow: ['neuro', 'grave'], nihss: ['neuro'], race: ['neuro'], rankin: ['neuro', 'ger'], 'ottawa-hsa': ['neuro'],
+  cchr: ['trauma', 'neuro'], nexus: ['trauma'], ccspine: ['trauma'], 'ottawa-tobillo': ['trauma'], 'ottawa-rodilla': ['trauma'],
+  pecarn: ['trauma', 'ped'], parkland: ['trauma', 'grave'],
+  gbs: ['dig'], childpugh: ['dig'], alvarado: ['dig'], pas: ['dig', 'ped'],
+  ckdepi: ['renal'], cockcroft: ['renal'], aniongap: ['renal'], nacorr: ['renal'], cacorr: ['renal'], osm: ['renal'],
+  tirads: ['endo'], findrisc: ['endo', 'cv'], imc: ['endo'],
+  eva: ['farm'], flacc: ['farm', 'ped'], rass: ['farm', 'grave'],
+  apgar: ['ped'], tanner: ['ped'], pesoped: ['ped'], cds: ['ped', 'dig'],
+  barthel: ['ger'], pfeiffer: ['ger'], braden: ['ger'], lawton: ['ger'], downton: ['ger'], gijon: ['ger'], frail: ['ger'], '4at': ['ger', 'neuro'],
+  ciwa: ['sm'], auditc: ['sm'], fagerstrom: ['sm'], phq9: ['sm'], gad7: ['sm'], gds15: ['sm', 'ger']
+};
 
 /** Escalas y cuestionarios con derechos de autor: no se reproducen, solo enlace a la fuente oficial */
 export const EXTERNAL = [
@@ -40,14 +65,15 @@ export const TOOLS = [
   {
     name: 'LipidWise', desc: 'Riesgo CV (SCORE2) y tratamiento hipolipemiante', aka: 'lipidos colesterol dislipemia ldl hipercolesterolemia riesgo cardiovascular estatinas score2',
     url: 'https://www.lipidwise.es', ios: 'https://apps.apple.com/es/app/lipidwise/id6748886450',
-    android: 'https://play.google.com/store/search?q=LipidWise&c=apps', area: 'cv'
+    android: 'https://play.google.com/store/search?q=LipidWise&c=apps', shortcut: 'LipidWise', area: 'cv', scope: ['ap']
   }
 ];
 // v2.4.0: tipos de herramienta (vista «Por tipo»). Una escala nueva puede llevar kind: 'conv' (conversor).
 export const TYPES = [
   { id: 'scale', name: 'Escalas', ic: 'gauge' },
   { id: 'calc', name: 'Calculadoras', ic: 'calculator' },
-  { id: 'conv', name: 'Conversores', ic: 'arrow-left-right' }
+  { id: 'conv', name: 'Conversores', ic: 'arrow-left-right' },
+  { id: 'app', name: 'Apps y webs externas', ic: 'smartphone' }
 ];
 export const typeOf = (sc) => sc.kind || (sc.calc || sc.tool ? 'calc' : 'scale');
 export function searchTools(words) {
@@ -682,6 +708,11 @@ export const SCALES = [
   ...MORE_SCALES,
   ...CALC_SCALES
 ];
+for (const sc of SCALES) {
+  sc.scope = (sc.scope || sc.areas || []).filter((a) => a === 'urg' || a === 'ap');
+  if (!sc.scope.length) sc.scope = ['urg', 'ap'];
+  sc.areas = SYS[sc.id] || (sc.areas || []).filter((a) => AREAS.some((x) => x.id === a));
+}
 
 export const scaleById = (id) => SCALES.find((s) => s.id === id) || null;
 

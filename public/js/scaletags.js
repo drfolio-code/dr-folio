@@ -121,7 +121,7 @@ export function applyPatch(s, p) {
 export const tagSearchText = (s, scaleId) => normTxt(tagsOf(s, scaleId).map((t) => t.name).join(' '));
 
 // ---------- Categorías editables (v2.1.0) ----------
-export const MAX_CATS = 8;
+export const MAX_CATS = 14;
 /** Todas las categorías en su orden: las guardadas + las originales que falten (p. ej. una nueva de la app) */
 export function catList(s, defaults) {
   const def = new Map(defaults.map((a) => [a.id, a]));

@@ -7,7 +7,7 @@ import { store, put } from './store.js';
 import { el, $, norm } from './util.js';
 import { icon } from './icons.js';
 import { toast, modal, prompt, confirm, colorPicker } from './ui.js';
-import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, searchTools, TOOLS, TYPES, typeOf, visibleItems, fmtN, numValue, numRange, scaleText } from './scales.js';
+import { SCALES, AREAS, scaleById, evaluate, copyText, maxScore, searchScales, searchExternal, searchTools, TOOLS, TYPES, SCOPES, typeOf, visibleItems, fmtN, numValue, numRange, scaleText } from './scales.js';
 import * as ST from './scaletags.js';
 import { BUILDS, PED_TYPES, estimateWeight } from './drugped.js';
 
@@ -41,14 +41,22 @@ const cats = () => ST.catList(sset(), AREAS);
 const visCats = () => ST.visibleCats(sset(), AREAS);
 const catIds = () => cats().map((c) => c.id);
 const areaName = (id) => cats().find((c) => c.id === id)?.name || id;
+// v2.5.0: categorías nuevas (por aparato). Las categorías y cambios de categoría guardados antes (catsV < 2) se ignoran.
 function sset() {
-  const s = store.settings?.get('scales') || {};
+  let s = store.settings?.get('scales') || {};
+  if (s.catsV !== 2) s = { ...s, cats: null, areas: {} };
   return Array.isArray(s.fav) ? s : { ...s, fav: favs() };
 }
 /** Guarda un cambio (merge) y repinta. Se aplica también en memoria al momento. */
 function saveSet(p) {
   if (!p) return;
-  const next = ST.applyPatch(store.settings?.get('scales') || {}, p);
+  const raw = store.settings?.get('scales') || {};
+  if (raw.catsV !== 2) {
+    const areas = {};
+    for (const k of Object.keys(raw.areas || {})) areas[k] = null;
+    p = { cats: null, ...p, areas: { ...areas, ...(p.areas || {}) }, catsV: 2 };
+  }
+  const next = ST.applyPatch(raw, p);
   store.settings?.set('scales', next);
   if (store.uid) put('settings', 'scales', { ...p, updatedAt: Date.now() });
   renderScales();
@@ -303,7 +311,7 @@ export function clearScales() {
 export function scalesShown(id) {
   build();
   const sc = id ? scaleById(id) : null;
-  if ((sc?.id || null) !== V.openId) { V.sel = {}; V.w = W0(); V.openId = sc?.id || null; $('#sc-scroll').scrollTop = 0; }
+  if ((sc?.id || null) !== V.openId) { V.sel = {}; V.w = W0(); V.openId = sc?.id || null; $('#sc-scroll').scrollTop = 0; if (sc) pushRecent(sc.id); }
   renderScales();
 }
 
@@ -349,6 +357,7 @@ function listed() {
   if (V.filter.startsWith('t:') && !ST.tagById(s, V.filter.slice(2))) V.filter = 'all';
   if (V.filter === 'fav') list = list.filter((x) => isFav(x.id));
   else if (V.filter.startsWith('t:')) { const id = V.filter.slice(2); list = list.filter((x) => ST.tagIdsOf(s, x.id).includes(id)); }
+  else if (V.filter.startsWith('s:')) { const sc = V.filter.slice(2); list = list.filter((x) => (x.scope || []).includes(sc)); }
   else if (V.filter !== 'all') list = list.filter((x) => areasFor(x).includes(V.filter));
   if (!words.length) {
     const f = favs();
@@ -391,8 +400,10 @@ function renderList() {
     onclick: () => { V.filter = `t:${t.id}`; renderList(); }
   }, icon('tag'), el('span', {}, t.name));
   const list = listed();
-  if (V.filter !== 'all' && V.filter !== 'fav' && !V.filter.startsWith('t:') && !visCats().some((c) => c.id === V.filter)) V.filter = 'all';
-  $('#sc-filters').replaceChildren(chip('all', 'Todas'), chip('fav', [icon('star'), ' Favoritas']), ...visCats().map((a) => chip(a.id, [a.name, el('span', { class: 'sc-cn' }, String(SCALES.filter((x) => areasFor(x).includes(a.id)).length))])),
+  if (V.filter !== 'all' && V.filter !== 'fav' && !/^[ts]:/.test(V.filter) && !visCats().some((c) => c.id === V.filter)) V.filter = 'all';
+  const catOn = visCats().find((c) => c.id === V.filter);
+  $('#sc-filters').replaceChildren(chip('all', 'Todas'), chip('fav', [icon('star'), ' Favoritas']), ...SCOPES.map((a) => chip('s:' + a.id, a.name)),
+    ...(catOn ? [chip(catOn.id, [catOn.name, el('span', { class: 'sc-cn' }, '×')])] : []),
     ...(tags.length ? [el('span', { class: 'sc-fsep', 'aria-hidden': 'true' })] : []), ...tags.map(tchip),
     el('button', { class: 'find-chip sc-addtag', type: 'button', title: 'Organizar categorías y etiquetas', onclick: () => manageScaleTags() },
       icon('sliders-horizontal'), ' Organizar'));
@@ -403,7 +414,7 @@ function renderList() {
     const mine = ST.tagsOf(s, sc.id);
     return el('div', { class: `sc-row ${sc.id === V.openId ? 'active' : ''}` },
       el('button', { class: 'sc-row-main', type: 'button', onclick: () => ctx.open(sc.id) },
-        el('span', { class: 'n' }, sc.name), el('span', { class: 'd' }, sc.desc),
+        el('span', { class: 'n' }, typeOf(sc) !== 'scale' ? icon(TYPES.find((t) => t.id === typeOf(sc)).ic, 'sc-ty') : null, sc.name), el('span', { class: 'd' }, sc.desc),
         mine.length ? el('span', { class: 'sc-row-tags' }, ...mine.map((t) => tagChip(t, { class: 'xs' }))) : null),
       el('button', {
         class: `icon-btn sc-row-tag ${mine.length ? 'on' : ''}`, type: 'button', title: 'Etiquetas', 'aria-label': `Etiquetas de ${sc.name}`,
@@ -417,22 +428,28 @@ function renderList() {
   const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
   // v2.2.0: sin buscar y en «Todas», la lista va por secciones: Favoritas y cada categoría (en su orden), plegables
   let rows;
-  if (V.filter === 'all' && !words.length) {
+  const grouped = (V.filter === 'all' || V.filter.startsWith('s:')) && !words.length;
+  const scopeF = V.filter.startsWith('s:') ? V.filter.slice(2) : null;
+  const toolsHere = TOOLS.filter((x) => !scopeF || (x.scope || ['urg', 'ap']).includes(scopeF));
+  if (grouped) {
     const vc = visCats();
     const groups = [];
     const byType = V.view === 'type';
     const favList = list.filter((x) => fav.includes(x.id));
     if (favList.length) groups.push({ id: 'fav', name: 'Favoritas', ic: 'star', items: favList });
+    const rec = recents().map(scaleById).filter((x) => x && list.includes(x));
+    if (rec.length) groups.push({ id: 'rec', name: 'Usadas hace poco', ic: 'history', items: rec });
     // Cada categoría con todas sus escalas (una escala puede estar en varias; mismo nº que en el filtro de arriba)
     if (byType) {
       for (const t of TYPES) {
-        const items = list.filter((x) => typeOf(x) === t.id);
-        if (items.length) groups.push({ id: 'ty-' + t.id, name: t.name, ic: t.ic, items });
+        const items = t.id === 'app' ? toolsHere : list.filter((x) => typeOf(x) === t.id);
+        if (items.length) groups.push({ id: 'ty-' + t.id, name: t.name, ic: t.ic, items, tools: t.id === 'app' });
       }
     } else {
       for (const c of vc) {
         const items = list.filter((x) => areasFor(x).includes(c.id));
-        if (items.length) groups.push({ id: c.id, name: c.name, items });
+        const tl = toolsHere.filter((x) => x.area === c.id);
+        if (items.length || tl.length) groups.push({ id: c.id, name: c.name, items, extra: tl });
       }
       const other = list.filter((x) => !areasFor(x).length);
       if (other.length) groups.push({ id: 'other', name: 'Sin categoría', items: other });
@@ -441,22 +458,20 @@ function renderList() {
     rows = groups.map((g) => {
       const open = V.secOpen[g.id] ?? false;
       return el('details', { class: 'sc-sec', open, ontoggle: (e) => { V.secOpen[g.id] = e.currentTarget.open; } },
-        el('summary', {}, icon(g.ic || 'folder'), el('span', { class: 'sc-sec-t' }, g.name), el('span', { class: 'sc-sec-n' }, String(g.items.length)), icon('chevron-down', 'sc-sec-chev')),
-        el('div', { class: 'sc-sec-body' }, ...g.items.map(row)));
+        el('summary', {}, icon(g.ic || 'folder'), el('span', { class: 'sc-sec-t' }, g.name), el('span', { class: 'sc-sec-n' }, String(g.items.length + (g.extra?.length || 0))), icon('chevron-down', 'sc-sec-chev')),
+        el('div', { class: 'sc-sec-body' }, ...(g.tools ? g.items.map(toolLink) : g.items.map(row)), ...(g.extra || []).map(toolLink)));
     });
     rows.unshift(el('div', { class: 'sc-viewseg', role: 'tablist', 'aria-label': 'Agrupar' },
-      ...[['area', 'Por áreas'], ['type', 'Por tipo']].map(([v, t]) => el('button', {
+      ...[['area', 'Por aparato'], ['type', 'Por tipo']].map(([v, t]) => el('button', {
         type: 'button', role: 'tab', class: (V.view === v) ? 'on' : '', 'aria-selected': String(V.view === v),
         onclick: () => { V.view = v; try { localStorage.setItem('drfolio.scView', v); } catch {} renderList(); }
       }, t))));
-    if (TOOLS.length) rows.push(el('details', { class: 'sc-sec', open: V.secOpen.tools ?? false, ontoggle: (e) => { V.secOpen.tools = e.currentTarget.open; } },
-      el('summary', {}, icon('external-link'), el('span', { class: 'sc-sec-t' }, 'Herramientas externas'), el('span', { class: 'sc-sec-n' }, String(TOOLS.length)), icon('chevron-down', 'sc-sec-chev')),
-      el('div', { class: 'sc-sec-body' }, ...TOOLS.map(toolLink))));
+
   } else rows = list.map(row);
   const ext = V.filter === 'all' ? (words.length ? searchExternal(words) : []) : [];
   const extBox = ext.length ? [el('div', { class: 'sc-ext' }, el('div', { class: 'sc-h2' }, 'Con derechos de autor (solo enlace)'),
     ...ext.map((x) => el('a', { class: 'sc-ext-a', href: x.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), el('span', {}, x.name))))] : [];
-  const tools = words.length ? (V.filter === 'all' ? searchTools(words) : []) : (V.filter === 'all' ? [] : TOOLS.filter((x) => V.filter === x.area));
+  const tools = words.length ? (V.filter === 'all' ? searchTools(words) : []) : (grouped ? [] : TOOLS.filter((x) => V.filter === x.area));
   if (tools.length) extBox.unshift(el('div', { class: 'sc-ext' }, el('div', { class: 'sc-h2' }, 'Herramientas externas'), ...tools.map(toolLink)));
   const tagF = V.filter.startsWith('t:') ? ST.tagById(s, V.filter.slice(2)) : null;
   const empty = V.filter === 'fav' && !V.q.trim() ? 'Aún no tienes favoritas: toca ☆ junto a una escala.'
@@ -465,18 +480,49 @@ function renderList() {
   $('#sc-list').replaceChildren(...(rows.length || extBox.length ? [...rows, ...extBox] : [el('div', { class: 'list-empty' }, empty)]));
 }
 
+// Usadas hace poco (solo en este dispositivo)
+function recents() { try { return JSON.parse(localStorage.getItem('drfolio.scRecent') || '[]').slice(0, 5); } catch { return []; } }
+function pushRecent(id) { try { localStorage.setItem('drfolio.scRecent', JSON.stringify([id, ...recents().filter((x) => x !== id)].slice(0, 5))); } catch {} }
+
 // Herramienta externa: «Web» y «App» (la tienda de este dispositivo: abre la app si ya está instalada)
 function toolLink(x) {
   const ua = navigator.userAgent || '';
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua);
-  const store = ios ? x.ios : android ? x.android : (x.ios || x.android);
+  const shop = ios ? x.ios : android ? x.android : (x.ios || x.android);
+  // iPhone: «App» abre la app directamente con un Atajo («Abrir app»), si está activado en este dispositivo
+  const key = 'drfolio.scAtajo.' + x.name;
+  let atajo = false; try { atajo = ios && localStorage.getItem(key) === '1'; } catch {}
   const a = (href, ic, t, cls) => el('a', { class: `btn sm ${cls || ''}`, href, target: '_blank', rel: 'noopener noreferrer' }, icon(ic), ' ', t);
+  const app = atajo ? el('a', { class: 'btn sm primary', href: 'shortcuts://run-shortcut?name=' + encodeURIComponent(x.shortcut || x.name) }, icon('smartphone'), ' App')
+    : shop ? a(shop, 'smartphone', 'App', 'primary') : null;
+  const more = ios && x.shortcut ? el('button', { class: 'icon-btn', type: 'button', title: 'Abrir la app directamente', 'aria-label': `Opciones de ${x.name}`, onclick: () => atajoSetup(x, key) }, icon('ellipsis')) : null;
   return el('div', { class: 'sc-tool' },
-    el('span', { class: 'sc-tool-t' }, el('b', {}, x.name), el('small', {}, x.desc)),
-    el('span', { class: 'sc-tool-b' },
-      x.url ? a(x.url, 'globe', 'Web') : null,
-      store ? a(store, 'smartphone', 'App', 'primary') : null));
+    el('span', { class: 'sc-tool-t' }, el('b', {}, icon('smartphone', 'sc-ty'), x.name), el('small', {}, x.desc)),
+    el('span', { class: 'sc-tool-b' }, x.url ? a(x.url, 'globe', 'Web') : null, app, more));
+}
+function atajoSetup(x, key) {
+  let on = false; try { on = localStorage.getItem(key) === '1'; } catch {}
+  const name = x.shortcut || x.name;
+  modal({
+    title: `Abrir ${x.name} directamente`,
+    body: el('div', { class: 'sc-atajo' },
+      el('p', {}, 'Desde una web no se puede abrir otra app del iPhone directamente. Se hace con un Atajo (una sola vez):'),
+      el('ol', {},
+        el('li', {}, 'Abre la app «Atajos» y toca ＋.'),
+        el('li', {}, 'Añade la acción «Abrir app» y elige ', el('b', {}, x.name), '.'),
+        el('li', {}, 'Llama al atajo exactamente ', el('b', {}, `«${name}»`), ' y guárdalo.'),
+        el('li', {}, 'Vuelve aquí y toca «Ya lo tengo».')),
+      el('p', { class: 'muted' }, 'Desde entonces, «App» abre ', x.name, ' al momento (iOS puede enseñar Atajos un instante).'),
+      x.ios ? el('a', { class: 'btn sm', href: x.ios, target: '_blank', rel: 'noopener noreferrer' }, icon('smartphone'), ' Ver en la App Store') : null),
+    actions: [
+      on ? { label: 'Volver a la App Store', value: 'off' } : null,
+      { label: on ? 'Hecho' : 'Ya lo tengo', primary: true, value: 'on' }
+    ].filter(Boolean)
+  }).then((v) => {
+    try { if (v === 'on') localStorage.setItem(key, '1'); else if (v === 'off') localStorage.removeItem(key); } catch {}
+    if (v) renderList();
+  });
 }
 
 // ---------- Escala abierta ----------
