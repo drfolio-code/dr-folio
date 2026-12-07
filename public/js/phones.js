@@ -200,3 +200,40 @@ export function planMerge(fileContacts = [], have = []) {
   }
   return out;
 }
+
+// ---------- v1.98.0: orden de cada apartado y de Favoritos ----------
+/** Clave del orden de un apartado: «idLugar|Médicos › UCI» ('' = la raíz del lugar; Generales = 'gen') */
+export const sortKey = (pid, path = '') => `${pid || 'gen'}|${path}`;
+/** Hijos de un apartado para mostrarlos: 'manual' = el orden de la lista; 'az' = apartados A-Z y luego teléfonos A-Z */
+export function sortedSeq(node, mode = 'manual') {
+  if (mode !== 'az') return node.seq;
+  const subs = node.seq.filter((x) => x.sub).sort((a, b) => byName(a.sub, b.sub));
+  const cs = node.seq.filter((x) => x.c).sort((a, b) => byName(a.c, b.c));
+  return [...subs, ...cs];
+}
+const tokKey = (x) => (x.c ? `c:${x.c.id}` : `s:${x.sub.path}`);
+export const seqKey = tokKey;
+/**
+ * Nuevo orden manual: `path` = apartado cuyo orden cambia, `keys` = sus hijos en el orden nuevo («c:ID» / «s:ruta»).
+ * Devuelve [{id, order}] solo de los teléfonos cuyo `order` cambia (se renumera todo el lugar de 10 en 10).
+ */
+export function reorderPlan(items, path, keys) {
+  const tree = areaTree(items);
+  const find = (n) => (n.path === path ? n : n.subs.map(find).find(Boolean));
+  const node = find(tree);
+  if (!node) return [];
+  const pos = new Map(keys.map((k, i) => [k, i]));
+  node.seq = [...node.seq].sort((a, b) => (pos.get(tokKey(a)) ?? 1e9) - (pos.get(tokKey(b)) ?? 1e9));
+  const flat = [];
+  const walk = (n) => { for (const x of n.seq) { if (x.c) flat.push(x.c); else walk(x.sub); } };
+  walk(tree);
+  return flat.map((c, i) => ({ id: c.id, order: (i + 1) * 10 })).filter((x, i) => flat[i].order !== x.order);
+}
+/** Favoritos: 'manual' (favOrder; los nuevos al final) · 'az' · 'place' (por lugar y en el orden de su lista) */
+export function sortFavs(favs, mode = 'manual', favOrder = [], placeName = () => '') {
+  if (mode === 'az') return [...favs].sort(byName);
+  const byPlace = [...favs].sort((a, b) => placeName(a).localeCompare(placeName(b), 'es', { sensitivity: 'base' }) || (a.order ?? 0) - (b.order ?? 0) || byName(a, b));
+  if (mode === 'place') return byPlace;
+  const pos = new Map(favOrder.map((id, i) => [id, i]));
+  return byPlace.map((c, i) => [c, pos.has(c.id) ? pos.get(c.id) : 1e6 + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+}

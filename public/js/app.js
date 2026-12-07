@@ -519,7 +519,7 @@ function onData(name, changed) {
   if (name === 'consents' || name === 'places') { docsChanged('consents'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'library') { docsChanged('library'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'protocols' || name === 'places') { docsChanged('protocols'); if (S.view.type === 'search') renderFindSoon(); }
-  if (name === 'contacts' || name === 'places') { phonesChanged(); if (S.view.type === 'search') renderFindSoon(); }
+  if (name === 'contacts' || name === 'places' || name === 'settings') { phonesChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'settings') checkUnlockRequests(); // v1.68.0: «Aprobar desde el móvil»
   if (name === 'patients' || name === 'patientEntries' || name === 'settings') { patientsChanged(); renderNavSoon(); if (S.view.type === 'search') renderFindSoon(); }
   if (S.view.type === 'search' && ['notes', 'snippets', 'folders', 'snippetFolders', 'tags', 'drugs', 'drugFolders'].includes(name)) renderFindSoon();

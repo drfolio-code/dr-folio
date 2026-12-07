@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "1.97.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "1.98.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4070,3 +4070,33 @@ a.phd-call > .i { width: 22px; height: 22px; color: #fff; background: var(--acce
 .ph-ov .check { font-size: 13.5px; }
 .ph-ov-add { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .ph-ov-add .i { width: 14px; height: 14px; flex: none; color: var(--accent); }
+
+/* ===== v1.98.0 · Teléfonos: hoja centrada y de alto fijo en el móvil, favoritos plegables, ordenar ===== */
+@media (max-width: 899px) {
+  .modal-back.phones-sheet { align-items: center; justify-content: center;
+    padding: max(12px, var(--safe-top)) max(10px, var(--safe-right)) max(12px, var(--safe-bottom)) max(10px, var(--safe-left)); }
+  .modal.dsheet.phones-sheet { height: min(100%, 860px); max-height: 100%; max-width: 620px; border-radius: 22px; animation: phd-pop .16s ease; padding-bottom: 0; }
+  body.kb-open .modal-back.phones-sheet { padding: 6px; }
+  body.kb-open .modal.dsheet.phones-sheet { height: 100%; border-radius: 16px; }
+}
+.ph-favh { gap: 4px; }
+.ph-favt { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; text-align: left; }
+.ph-favt:disabled { cursor: default; color: inherit; opacity: 1; }
+.ph-favt .i:first-child { color: #e0a800; }
+.ph-favt .ph-favchev { margin-left: 2px; }
+.ph-sortnote { font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; }
+.ph-more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 6px; min-height: 40px; border: 1.5px dashed var(--border); border-radius: 12px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.ph-oseg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1.5px solid var(--border); }
+.ph-oseg button { flex: 1; min-height: 38px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.ph-oseg button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.ph-olist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1.5px solid var(--border); border-radius: 14px; overflow: hidden; }
+.ph-oitem { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 10px; min-height: 52px; }
+.ph-oitem + .ph-oitem { border-top: 1px solid var(--border); }
+.ph-olist.auto .ph-oitem { opacity: .85; }
+.ph-ot { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ph-ot b { font-weight: 600; overflow-wrap: anywhere; }
+.ph-ot small { color: var(--muted); font-size: 12.5px; }
+.ph-ofold { color: var(--muted); background: var(--bg) !important; }
+.ph-oarr { display: flex; gap: 2px; flex: none; }
+.ph-oarr .icon-btn { width: 40px; height: 40px; }
+.ph-oarr .icon-btn:disabled { opacity: .25; }

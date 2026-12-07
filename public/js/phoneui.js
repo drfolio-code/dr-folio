@@ -7,7 +7,8 @@ import { icon } from './icons.js';
 import { saveFile } from './files.js';
 import {
   PLACE_KINDS, GENERAL, placeKind, telHref, fmtNum, callable, cleanContact, cleanPlace,
-  contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey, planMerge
+  contactMatches, groupContacts, sortPlaces, contactLine, areaParts, areaTree, cleanArea, parsePhoneImport, contactKey, planMerge,
+  sortKey, sortedSeq, seqKey, reorderPlan, sortFavs
 } from './phones.js';
 
 let ctx = { copy: async () => {} };
@@ -23,6 +24,18 @@ export const allPlaces = () => [...store.places.values()];
 const placeOf = (c) => store.places.get(c.placeId) || GENERAL;
 export const placeName = (id) => store.places.get(id)?.name || GENERAL.name;
 export const phonesLoaded = () => !!(store.loaded.contacts && store.loaded.places);
+
+// v1.98.0: orden de cada apartado y de Favoritos en settings/phones { sorts: {«lugar|ruta»: 'manual'|'az'}, favSort, favOrder: [ids] }
+const phSet = () => store.settings?.get('phones') || {};
+function savePhSet(p) {
+  const cur = phSet();
+  store.settings?.set('phones', { ...cur, ...p, sorts: { ...(cur.sorts || {}), ...(p.sorts || {}) } });
+  if (store.uid) put('settings', 'phones', { ...p, updatedAt: Date.now() });
+  phonesChanged();
+}
+const sortMode = (pid, path) => (phSet().sorts?.[sortKey(pid, path)] === 'az' ? 'az' : 'manual');
+const FAV_FEW = 5;
+const favAllKey = 'drfolio.phFavAll';
 
 /** «Volver al inicio»: se olvida la búsqueda */
 export function clearPhones() { V.q = ''; V.archOpen = false; V.place = null; V.wide = false; openAp.clear(); }
@@ -120,7 +133,7 @@ function setPlaceholder() {
   if (!V.search) return;
   const p = V.place === null ? null : V.place === '' ? GENERAL : store.places.get(V.place);
   const sp = scopePath();
-  V.search.placeholder = !p ? 'Buscar en todos los lugares' : sp ? `Buscar en ${areaParts(sp).pop()}` : `Buscar en ${p.name}`;
+  V.search.placeholder = !p ? 'Buscar un teléfono' : sp ? `Buscar en ${areaParts(sp).pop()}` : `Buscar en ${p.name}`;
 }
 function drawHead() {
   const h = V.head;
@@ -258,8 +271,8 @@ function draw() {
     return;
   }
   const out = [];
-  const favs = contacts.filter((c) => c.fav);
-  if (favs.length) out.push(section(icon('star'), 'Favoritos', [el('div', { class: 'ph-rows' }, ...favs.map((c) => contactRow(c, { showPlace: true })))]));
+  const favs = orderedFavs(contacts);
+  if (favs.length) out.push(favSection(favs));
   // v1.85.0: cada lugar es un botón; al tocarlo se entra en su lista (apartados y subapartados)
   const groups = groupContacts(contacts, allPlaces());
   const live = groups.filter((g) => !g.archived && (g.items.length || !g.place.general));
@@ -272,6 +285,100 @@ function draw() {
     out.push(d);
   }
   box.replaceChildren(...out);
+}
+function orderedFavs(contacts = allContacts()) {
+  const s = phSet();
+  return sortFavs(contacts.filter((c) => c.fav), s.favSort || 'manual', Array.isArray(s.favOrder) ? s.favOrder : [], (c) => placeOf(c).name);
+}
+/** v1.98.0: Favoritos plegados (los primeros 5) con «Ver todos»; ⋯ = ordenar */
+function favSection(favs) {
+  let all = false;
+  try { all = localStorage.getItem(favAllKey) === '1'; } catch { /* nada */ }
+  const many = favs.length > FAV_FEW;
+  const shown = all || !many ? favs : favs.slice(0, FAV_FEW);
+  const toggle = () => { try { localStorage.setItem(favAllKey, all ? '0' : '1'); } catch { /* nada */ } draw(); };
+  const modeTxt = { manual: '', az: 'A-Z', place: 'por lugar' }[phSet().favSort || 'manual'];
+  return el('section', { class: 'ph-group ph-favs' },
+    el('div', { class: 'ph-gh ph-favh' },
+      el('button', { class: 'ph-favt', type: 'button', disabled: !many, 'aria-expanded': String(all || !many), onclick: toggle },
+        icon('star'), el('span', {}, 'Favoritos'), el('span', { class: 'ph-ap-n' }, favs.length),
+        modeTxt ? el('small', { class: 'ph-sortnote' }, modeTxt) : null,
+        many ? icon(all ? 'chevron-up' : 'chevron-down', 'ph-favchev') : null),
+      el('button', { class: 'icon-btn ph-gmenu', type: 'button', title: 'Ordenar favoritos', 'aria-label': 'Ordenar favoritos', onclick: () => orderFavs() }, icon('arrow-up-down'))),
+    el('div', { class: 'ph-rows' }, ...shown.map((c) => contactRow(c, { showPlace: true }))),
+    many ? el('button', { class: 'ph-more', type: 'button', onclick: toggle }, all ? 'Ver menos' : `Ver todos (${favs.length})`, icon(all ? 'chevron-up' : 'chevron-down')) : null);
+}
+async function orderFavs() {
+  const favs = orderedFavs();
+  if (favs.length < 2) { toast('Marca al menos dos favoritos con la estrella'); return; }
+  const s = phSet();
+  const manual = sortFavs(favs, 'manual', Array.isArray(s.favOrder) ? s.favOrder : [], (c) => placeOf(c).name);
+  const r = await orderModal({
+    title: 'Ordenar favoritos',
+    mode: s.favSort || 'manual',
+    modes: [['manual', 'Mi orden'], ['az', 'A-Z'], ['place', 'Por lugar']],
+    entries: manual.map((c) => ({ key: c.id, label: c.name, sub: placeOf(c).name, av: c })),
+    view: (mode, keys) => (mode === 'manual' ? keys : sortFavs(favs, mode, [], (c) => placeOf(c).name).map((c) => c.id))
+  });
+  if (!r) return;
+  savePhSet({ favSort: r.mode, ...(r.mode === 'manual' ? { favOrder: r.keys } : {}) });
+  toast('Orden de favoritos guardado', 'ok');
+}
+/** v1.98.0: ordenar un apartado (o la raíz de un lugar): «Mi orden» con flechas o A-Z */
+async function orderArea(place, path = '') {
+  const pid = place.id || '';
+  const items = allContacts().filter((c) => inPlace(c, pid));
+  const tree = areaTree(items);
+  const find = (n) => (n.path === path ? n : n.subs.map(find).find(Boolean));
+  const node = find(tree);
+  if (!node || node.seq.length < 2) { toast('No hay nada que ordenar aquí'); return; }
+  const name = path ? areaParts(path).pop() : place.name;
+  const r = await orderModal({
+    title: `Ordenar «${name}»`,
+    mode: sortMode(pid, path),
+    modes: [['manual', 'Mi orden'], ['az', 'A-Z']],
+    entries: node.seq.map((x) => (x.c ? { key: seqKey(x), label: x.c.name, av: x.c } : { key: seqKey(x), label: x.sub.name, sub: `${x.sub.n} teléfono${x.sub.n === 1 ? '' : 's'}`, folder: true })),
+    view: (mode, keys) => (mode === 'az' ? sortedSeq({ seq: node.seq }, 'az').map(seqKey) : keys),
+    note: 'En A-Z van primero los apartados y después los teléfonos.'
+  });
+  if (!r) return;
+  savePhSet({ sorts: { [sortKey(pid, path)]: r.mode } });
+  if (r.mode === 'manual') {
+    const plan = reorderPlan(items, path, r.keys);
+    const now = Date.now();
+    for (const x of plan) patch('contacts', x.id, { order: x.order, updatedAt: now });
+  }
+  toast('Orden guardado', 'ok');
+}
+/** Ventana para ordenar: modos (segmentos) y, en «Mi orden», flechas para subir y bajar. Devuelve {mode, keys} o null */
+async function orderModal({ title, mode, modes, entries, view, note = '' }) {
+  const byKey = new Map(entries.map((e) => [e.key, e]));
+  let keys = entries.map((e) => e.key);
+  let m = mode;
+  const seg = el('div', { class: 'seg ph-oseg', role: 'tablist' });
+  const list = el('ol', { class: 'ph-olist' });
+  const hint = el('p', { class: 'muted small' });
+  const paint = () => {
+    seg.replaceChildren(...modes.map(([id, lb]) => el('button', { type: 'button', class: m === id ? 'on' : '', 'aria-pressed': String(m === id), onclick: () => { m = id; paint(); } }, lb)));
+    const manual = m === 'manual';
+    const ks = view(m, keys);
+    hint.textContent = manual ? 'Usa las flechas para subir o bajar.' : note || 'Se ordenan solos.';
+    list.classList.toggle('auto', !manual);
+    list.replaceChildren(...ks.map((k, i) => {
+      const e = byKey.get(k);
+      const mv = (d) => { const j = keys.indexOf(k); const t = j + d; if (t < 0 || t >= keys.length) return; [keys[j], keys[t]] = [keys[t], keys[j]]; paint(); list.children[t]?.querySelector(d < 0 ? '.up' : '.down')?.focus(); };
+      return el('li', { class: 'ph-oitem' },
+        e.folder ? el('span', { class: 'ph-av ph-ofold', 'aria-hidden': 'true' }, icon('folder')) : avatarOf(e.av),
+        el('span', { class: 'ph-ot' }, el('b', {}, e.label), e.sub ? el('small', {}, e.sub) : null),
+        manual ? el('span', { class: 'ph-oarr' },
+          el('button', { class: 'icon-btn up', type: 'button', disabled: i === 0, 'aria-label': `Subir ${e.label}`, onclick: () => mv(-1) }, icon('chevron-up')),
+          el('button', { class: 'icon-btn down', type: 'button', disabled: i === ks.length - 1, 'aria-label': `Bajar ${e.label}`, onclick: () => mv(1) }, icon('chevron-down'))) : null);
+    }));
+  };
+  paint();
+  const res = await modal({ title, cls: 'dsheet ph-order', autofocus: false, body: [seg, hint, list],
+    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
+  return res === 'ok' ? { mode: m, keys } : null;
 }
 function section(ico, title, rows, { current = false, place = null } = {}) {
   return el('section', { class: 'ph-group' },
@@ -297,7 +404,7 @@ function areaRows(items, place) {
   const seqRows = (n, depth) => {
     const out = [];
     let run = null;
-    for (const x of n.seq) {
+    for (const x of sortedSeq(n, sortMode(place.id || '', n.path))) {
       if (x.c) { if (!run) { run = el('div', { class: 'ph-rows' }); out.push(run); } run.append(contactRow(x.c, { hideArea: true })); }
       else { run = null; out.push(node(x.sub, depth)); }
     }
@@ -323,6 +430,7 @@ function areaMenu(anchor, place, sub) {
   menu(anchor, [
     { icon: 'plus', label: 'Teléfono en este apartado', onClick: () => editContact(null, { placeId: place.id || '', area: sub.path }) },
     { icon: 'folder-plus', label: 'Subapartado nuevo…', onClick: () => editContact(null, { placeId: place.id || '', area: `${sub.path} › `, focusArea: true }) },
+    { icon: 'arrow-up-down', label: `Ordenar «${sub.name}»…`, onClick: () => orderArea(place, sub.path) },
     { icon: 'pencil', label: 'Renombrar apartado…', onClick: () => renameArea(place, sub) },
     { icon: 'copy', label: 'Copiar este apartado', onClick: () => ctx.copy([sub.name, ...treeText(sub, 0)].join('\n')) },
     { icon: 'trash-2', label: 'Borrar este apartado y sus teléfonos…', danger: true, onClick: () => deleteArea(place, sub) }
@@ -354,6 +462,13 @@ async function renameArea(place, sub) {
     const a = cleanArea(c.area);
     if (a === sub.path || a.startsWith(`${sub.path} › `)) { patch('contacts', c.id, { area: to + a.slice(sub.path.length), updatedAt: now }); n++; }
   }
+  const sorts = phSet().sorts || {};
+  const moved = {};
+  for (const [k, v] of Object.entries(sorts)) {
+    const pre = sortKey(pid, sub.path);
+    if (k === pre || k.startsWith(`${pre} › `)) moved[sortKey(pid, to) + k.slice(pre.length)] = v;
+  }
+  if (Object.keys(moved).length) savePhSet({ sorts: moved });
   toast(`Apartado renombrado (${n})`, 'ok');
 }
 
@@ -557,6 +672,7 @@ function deleteContact(c) {
 function generalMenu(anchor) {
   menu(anchor, [
     { icon: 'plus', label: 'Teléfono en Generales', onClick: () => editContact(null, { placeId: '' }) },
+    { icon: 'arrow-up-down', label: 'Ordenar la lista…', onClick: () => orderArea(GENERAL, '') },
     { icon: 'trash-2', label: 'Borrar todos los de Generales…', danger: true, onClick: () => wipeContacts('') }
   ]);
 }
@@ -567,6 +683,7 @@ function placeMenu(anchor, p) {
       : { icon: 'map-pin', label: 'Marcar como actual', onClick: () => setCurrent(p.id) },
     { icon: p.archived ? 'archive-restore' : 'archive', label: p.archived ? 'Recuperar del archivo' : 'Archivar (ya no trabajo aquí)', onClick: () => patch('places', p.id, { archived: !p.archived, current: false, updatedAt: Date.now() }) },
     { icon: 'plus', label: 'Teléfono en este lugar', onClick: () => editContact(null, { placeId: p.id }) },
+    { icon: 'arrow-up-down', label: 'Ordenar la lista…', onClick: () => orderArea(p, '') },
     { icon: 'file-plus', label: 'Añadir PDF (p. ej. el documento original)…', onClick: () => addPlaceFile(p) },
     { icon: 'trash-2', label: 'Borrar lista…', danger: true, onClick: () => deleteList(p) }
   ]);

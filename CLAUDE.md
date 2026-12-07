@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.95.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v1.98.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -757,3 +757,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Importar teléfonos comparando por número (v1.97.0)
 - `planMerge(fileContacts, contactosDelLugar)` (phones.js, prueba en `phones.test.mjs`) compara por **número** (`numKey`: sin guiones, espacios ni +34). En un lugar que ya existe: `fresh` (ningún número está) se añaden; `same` (mismos números, nombre y nota) no se tocan; `overlap` (comparte un número) → se queda el contacto de la app y se le añaden los números y la nota que le falten; casilla por contacto «Cambiar el nombre a «…»» (botones «Usar todos los nombres del archivo» / «Dejar los míos»). Todo con «Deshacer». «Sustituir la lista» sigue igual.
 - Ampliación del HCU (3 PDF de Adrián: «Teléfonos to have in mind», «Números Cirugía», «Números Trauma»): `hcu-telefonos-ampliacion.json` (92 contactos; apartados Urgencias, Laboratorio, Pruebas e imagen, Médicos, Servicios, Otros hospitales y centros), no se sube al repositorio.
+
+### Hoja centrada, favoritos plegables y ordenar (v1.98.0, phoneui.js + phones.js)
+- En el móvil y la tablet (< 900 px) la hoja de Teléfonos es una tarjeta **centrada y de alto fijo** (`height: min(100%, 860px)`): ya no baja ni cambia de tamaño al plegar apartados o buscar. ≥ 900 px sigue el panel a la derecha.
+- **Favoritos plegados**: se ven los 5 primeros y «Ver todos (N)» / «Ver menos» (también tocando el título; `drfolio.phFavAll`, por dispositivo).
+- **Ordenar** (`orderModal`): botón ⇅ de Favoritos, ⋯ de un apartado → «Ordenar «…»…» y ⋯ de una lista → «Ordenar la lista…». Modos «Mi orden» (flechas ↑/↓) y «A-Z» (apartados A-Z y después teléfonos A-Z); Favoritos además «Por lugar». Datos en `settings/phones {sorts: {«idLugar|ruta» ('gen' = Generales; ruta '' = raíz): 'manual'|'az'}, favSort, favOrder: [ids], updatedAt}` (merge: nunca se borra una clave; volver a «Mi orden» = 'manual'). «Mi orden» de un apartado renumera el `order` de los teléfonos del lugar de 10 en 10 (`reorderPlan`; solo escribe los que cambian). `sortedSeq(node, modo)` lo aplica al pintar; renombrar un apartado conserva su orden. app.js repinta Teléfonos al cambiar `settings`.

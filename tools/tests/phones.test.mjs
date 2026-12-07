@@ -1,7 +1,7 @@
 // Pruebas de Teléfonos (v1.78.0): números, llamar, buscar y agrupar por lugar.
 // Ejecutar: node tools/tests/phones.test.mjs
 import assert from 'node:assert/strict';
-import { fmtNum, telHref, splitExt, callable, cleanContact, cleanPlace, contactMatches, groupContacts, contactLine , cleanArea, areaParts, areaTree, parsePhoneImport, contactKey } from '../../public/js/phones.js';
+import { fmtNum, telHref, splitExt, callable, cleanContact, cleanPlace, contactMatches, groupContacts, contactLine , cleanArea, areaParts, areaTree, parsePhoneImport, contactKey, sortedSeq, seqKey, reorderPlan, sortFavs } from '../../public/js/phones.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('✓', name); };
@@ -96,3 +96,23 @@ console.log(`${n} pruebas OK`);
   console.assert(numKey('+34 976 466 910') === numKey('976466910'), 'prefijo');
   console.log('planMerge ok');
 }
+
+t('v1.98.0: orden de apartados y favoritos', () => {
+  const items = [
+    { id: 'a', name: 'Zeta', area: 'Médicos', order: 0 },
+    { id: 'b', name: 'Alfa', area: 'Médicos › UCI', order: 1 },
+    { id: 'c', name: 'Beta', area: 'Médicos', order: 2 },
+    { id: 'd', name: 'Centralita', area: '', order: 3 }
+  ].map((c) => ({ ...c, phones: [{ num: '1', label: '' }] }));
+  const t = areaTree(items);
+  const med = t.subs[0];
+  assert.deepEqual(sortedSeq(med, 'az').map(seqKey), ['s:Médicos › UCI', 'c:c', 'c:a']);
+  assert.deepEqual(sortedSeq(med).map(seqKey), ['c:a', 's:Médicos › UCI', 'c:c']);
+  const plan = reorderPlan(items, 'Médicos', ['c:c', 'c:a', 's:Médicos › UCI']);
+  const ord = Object.fromEntries(items.map((c) => [c.id, c.order]));
+  for (const p of plan) ord[p.id] = p.order;
+  assert.deepEqual(Object.entries(ord).sort((x, y) => x[1] - y[1]).map((x) => x[0]), ['c', 'a', 'b', 'd']);
+  const favs = [{ id: 'x', name: 'B' }, { id: 'y', name: 'A' }, { id: 'z', name: 'C' }];
+  assert.deepEqual(sortFavs(favs, 'az').map((c) => c.id), ['y', 'x', 'z']);
+  assert.deepEqual(sortFavs(favs, 'manual', ['z', 'x']).map((c) => c.id), ['z', 'x', 'y']);
+});
