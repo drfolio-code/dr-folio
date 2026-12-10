@@ -11,9 +11,11 @@ import { icon } from './icons.js';
 const ALLOWED_TAGS = ['p', 'div', 'br', 'span', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'mark', 'sub', 'sup',
   'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr', 'a', 'img',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption'];
-const ALLOWED_ATTR = ['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'data-file', 'data-note', 'data-drug', 'data-checked', 'data-toc', 'data-collapsed', 'class', 'style'];
+const ALLOWED_ATTR = ['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'data-file', 'data-note', 'data-drug', 'data-checked', 'data-toc', 'data-collapsed', 'data-size', 'class', 'style'];
 const ALLOWED_CLASSES = new Set(['checklist', 'note-link', 'drug-link', 'note-toc', 'keep-ws']);
 let pasteMode = false;
+const coarse = () => matchMedia('(pointer: coarse)').matches;
+const IMG_SIZES = [['s', 'Pequeña'], ['m', 'Mediana'], ['', 'Grande (todo el ancho)']];
 
 function parseColor(v) {
   const m = v.match(/rgba?\(([^)]+)\)/i);
@@ -318,7 +320,8 @@ export function createEditor(opts) {
   async function runAct(act, b) {
     if (act === 'insert') {
       barMenu(b, [
-        { icon: 'image', label: 'Imagen', run: () => runAct('image', b) },
+        { icon: 'image', label: 'Imagen (galería o archivos)', run: () => runAct('image', b) },
+        coarse() ? { icon: 'camera', label: 'Hacer una foto', run: () => runAct('camera', b) } : null,
         { icon: 'table', label: 'Tabla', run: () => runAct('table', b) },
         { icon: 'link', label: 'Enlace web', run: () => runAct('link', b) },
         { icon: 'notebook-text', label: 'Enlace a un apunte', run: () => runAct('notelink', b) },
@@ -374,6 +377,12 @@ export function createEditor(opts) {
       await insertTable();
     } else if (act === 'image') {
       fileInput.click();
+    } else if (act === 'camera') {
+      // v2.8.0: cámara directa (móvil). El selector se abre en el mismo toque
+      const inp = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+      inp.addEventListener('change', async () => { const fs = [...inp.files]; inp.remove(); if (fs.length) { restoreRange(); await insertImages(fs); } });
+      document.body.append(inp);
+      inp.click();
     } else if (act === 'link') {
       await insertLink();
     } else if (act === 'notelink') {
@@ -817,12 +826,17 @@ export function createEditor(opts) {
     }
     const img = e.target.closest('img');
     if (img && inContent(img)) {
-      if (readOnly) { opts.onImage(img.dataset.file, img.src); return; }
+      if (img.classList.contains('uploading')) return;
+      if (readOnly) { openGallery(img); return; }
       img.classList.add('selected');
-      const fileId = img.dataset.file;
       showBubble(img, [
-        { label: '🔍 Ver', onClick: () => opts.onImage(fileId, img.src) },
-        ...(readOnly ? [] : [{ label: 'Borrar imagen', danger: true, onClick: () => { img.remove(); changed(); } }])
+        { icon: 'maximize-2', label: 'Ver', onClick: () => openGallery(img) },
+        { icon: 'scaling', label: 'Tamaño', onClick: () => menu(img, IMG_SIZES.map(([v, l]) => ({ icon: (img.dataset.size || '') === v ? 'check' : null, label: l, onClick: () => { if (v) img.dataset.size = v; else img.removeAttribute('data-size'); changed(); } }))) },
+        { icon: 'type', label: img.alt ? 'Pie' : 'Pie de foto', onClick: async () => { const v = await prompt('Pie de foto (se ve debajo; no se copia)', img.alt || ''); if (v !== null && v !== undefined) { img.alt = v.trim().slice(0, 200); changed(); } } },
+        { icon: 'arrow-up-down', label: 'Mover', onClick: () => menu(img, [
+          { icon: 'arrow-up', label: 'Subir un bloque', onClick: () => moveImage(img, -1) },
+          { icon: 'arrow-down', label: 'Bajar un bloque', onClick: () => moveImage(img, 1) }]) },
+        { icon: 'trash-2', label: 'Borrar', danger: true, onClick: () => { const p = img.parentElement; img.remove(); if (p && p !== content && !p.textContent.trim() && !p.querySelector('img,table')) p.remove(); changed(); } }
       ]);
     }
   });
@@ -912,16 +926,58 @@ export function createEditor(opts) {
     if (others.length) opts.onDropFiles(others);
   });
 
+  /**
+   * v2.8.0: cada imagen en su propio bloque, visible al momento (vista previa) mientras se sube;
+   * si falla, se quita y se avisa. Tamaño por defecto según el editor (prerredactados: mediana).
+   */
+  let upSeq = 0;
   async function insertImages(files) {
-    try {
-      const saved = await opts.uploadImages(files);
-      restoreRange();
-      const html = saved.map((s) => `<img data-file="${escapeAttr(s.id)}" src="${escapeAttr(s.url)}" alt="">`).join(' ');
-      exec('insertHTML', `${html}&nbsp;`);
+    files = files.filter((f) => (f.type || '').startsWith('image/') || /\.(heic|heif|jpe?g|png|webp|gif)$/i.test(f.name || ''));
+    if (!files.length) { toast('Elige una imagen (JPG, PNG, HEIC…)', 'error'); return; }
+    const tmp = files.map((f) => ({ f, k: `u${Date.now()}${upSeq++}`, url: URL.createObjectURL(f) }));
+    const size = opts.imageSize ? ` data-size="${opts.imageSize}"` : '';
+    restoreRange();
+    exec('insertHTML', `${tmp.map((t) => `<p><img data-up="${t.k}" src="${t.url}" alt="" class="uploading"${size}></p>`).join('')}<p><br></p>`);
+    const find = (k) => $$('img[data-up]', content).find((i) => i.getAttribute('data-up') === k);
+    if (files.length > 1) toast(`Subiendo ${files.length} imágenes…`);
+    let ok = 0;
+    for (const t of tmp) {
+      try {
+        const [sv] = await opts.uploadImages([t.f]);
+        const img = find(t.k);
+        if (img) { img.dataset.file = sv.id; img.src = sv.url; img.removeAttribute('data-up'); img.classList.remove('uploading'); if (!img.classList.length) img.removeAttribute('class'); ok++; }
+      } catch (err) {
+        const img = find(t.k);
+        const p = img?.parentElement;
+        img?.remove();
+        if (p && p !== content && !p.textContent.trim() && !p.querySelector('img')) p.remove();
+        toast(err.message || 'No se pudo subir la imagen', 'error');
+      } finally { setTimeout(() => URL.revokeObjectURL(t.url), 4000); }
       changed();
-    } catch (err) {
-      toast(err.message || 'No se pudo insertar la imagen', 'error');
     }
+    if (ok > 1) toast(`${ok} imágenes añadidas`, 'ok');
+  }
+  /** Mueve la imagen un bloque arriba o abajo (si iba dentro de un párrafo con texto, sale a su propio bloque) */
+  function moveImage(img, dir) {
+    let block = img;
+    while (block.parentElement && block.parentElement !== content) block = block.parentElement;
+    if (block.parentElement !== content) return;
+    if (block !== img && (block.textContent.trim() || $$('img', block).length > 1)) {
+      const p = el('p'); p.append(img);
+      (dir < 0 ? block.before(p) : block.after(p));
+      block = p;
+    }
+    const sib = dir < 0 ? block.previousElementSibling : block.nextElementSibling;
+    if (!sib || sib.classList.contains('note-toc')) { changed(); return; }
+    if (dir < 0) sib.before(block); else sib.after(block);
+    changed();
+    block.scrollIntoView({ block: 'nearest' });
+  }
+  /** Ver la imagen con las demás de la nota (anterior / siguiente) */
+  function openGallery(img) {
+    const list = $$('img', content).filter((i) => !i.classList.contains('uploading') && (i.dataset.file || i.getAttribute('src')));
+    const items = list.map((i) => ({ fileId: i.dataset.file || null, src: i.getAttribute('src') || '', alt: i.alt || '' }));
+    opts.onImage(img.dataset.file, img.src, { items, index: Math.max(0, list.indexOf(img)) });
   }
 
   /** Imágenes pegadas como data: → archivos propios */
@@ -1073,7 +1129,14 @@ export function createEditor(opts) {
     return nodes;
   }
   function sectionText(h) { return nodesToPlain(sectionNodes(h)); }
+  /** v2.8.0: pie de foto (alt) debajo de la imagen, solo al leer (no se guarda ni se copia) */
+  function markCaptions() {
+    $$('.img-cap', content).forEach((c) => c.remove());
+    if (!readOnly) return;
+    for (const i of $$('img', content)) if (i.alt && i.alt.trim()) i.after(el('span', { class: 'img-cap', contenteditable: 'false' }, i.alt));
+  }
   function updateCopyButtons() {
+    markCaptions();
     $$('.sec-copy', content).forEach((b) => b.remove());
     if (!readOnly) return;
     for (const h of $$(':scope > h1, :scope > h2, :scope > h3', content)) {
@@ -1167,7 +1230,7 @@ export function createEditor(opts) {
     },
     getContent() {
       const clone = content.cloneNode(true);
-      clone.querySelectorAll('.sec-copy').forEach((b) => b.remove());
+      clone.querySelectorAll('.sec-copy, .img-cap, img.uploading').forEach((b) => b.remove());
       clone.querySelectorAll('span.fld, span.drug-auto').forEach((sp) => sp.replaceWith(...sp.childNodes));
       clone.querySelectorAll('img[data-file]').forEach((i) => i.removeAttribute('src'));
       clone.querySelectorAll('.selected,.loading,.flash,.broken,.fold-hidden,.foldable').forEach((n) => n.classList.remove('selected', 'loading', 'flash', 'broken', 'fold-hidden', 'foldable'));
@@ -1178,7 +1241,7 @@ export function createEditor(opts) {
     },
     getText() {
       const clone = content.cloneNode(true);
-      clone.querySelectorAll('.note-toc,.sec-copy').forEach((n) => n.remove());
+      clone.querySelectorAll('.note-toc,.sec-copy,.img-cap').forEach((n) => n.remove());
       return htmlToText(clone.innerHTML);
     },
     /** Texto plano de toda la nota (para «Copiar nota entera») */

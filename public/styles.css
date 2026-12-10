@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.7.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.8.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4458,3 +4458,25 @@ input[type=search] { box-shadow: var(--lift); }
 .nsf-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow: auto; }
 .nsf-area { border: 1.5px solid var(--border); border-radius: 12px; padding: 8px 10px; }
 .nsf-groups { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0 0 28px; font-size: 14px; }
+
+/* ===== v2.8.0 · Imágenes en apuntes y prerredactados ===== */
+.content img { border-radius: 10px; }
+.content p > img:only-child { display: block; margin: 6px 0; }
+.content img[data-size="s"] { max-width: min(38%, 240px); }
+.content img[data-size="m"] { max-width: min(62%, 440px); }
+.content img.uploading { opacity: .55; filter: grayscale(.4); animation: imgUp 1.2s ease-in-out infinite alternate; outline: 2px dashed var(--accent); outline-offset: 2px; }
+@keyframes imgUp { from { opacity: .4; } to { opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .content img.uploading { animation: none; } }
+.content .img-cap { display: block; margin: -2px 0 8px; font-size: .85em; color: var(--muted); font-style: italic; }
+#snip-wrap.reading .content img { outline: 1px dashed var(--border); outline-offset: 3px; }
+.viewer-gal { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.viewer-gal .viewer-img { flex: 1; min-height: 0; }
+.viewer-nav { position: absolute; top: 45%; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .5); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; }
+.viewer-nav.prev { left: 10px; } .viewer-nav.next { right: 10px; }
+.viewer-nav .i { width: 22px; height: 22px; }
+.viewer-foot { display: flex; gap: 10px; align-items: baseline; padding: 8px 4px 0; font-size: 14px; color: var(--muted); }
+.viewer-n { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.viewer-cap { color: var(--text); }
+.viewer-cap.hidden { display: none; }
+.modal.img-full .viewer-foot { color: #bbb; padding: 8px 14px; }
+.modal.img-full .viewer-cap { color: #fff; }

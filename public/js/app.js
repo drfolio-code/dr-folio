@@ -363,7 +363,7 @@ function startApp(user) {
       if (!store.notes.has(id)) { toast('Ese apunte ya no existe', 'error'); return; }
       openNote(id, { push: true });
     },
-    onImage: (fileId, src) => openViewer({ fileId, src, name: 'Imagen', kind: 'image' }),
+    onImage: (fileId, src, gallery) => openViewer({ fileId, src, name: 'Imagen', kind: 'image', gallery }),
     pickNote: pickNoteForLink,
     uploadImages,
     resolveImage: fileUrl,
@@ -395,9 +395,10 @@ function startApp(user) {
       flushSnippet();
       openNote(id, { push: true });
     },
-    onImage: (fileId, src) => openViewer({ fileId, src, name: 'Imagen', kind: 'image' }),
+    onImage: (fileId, src, gallery) => openViewer({ fileId, src, name: 'Imagen', kind: 'image', gallery }),
     pickNote: pickNoteForLink,
     uploadImages: (files) => uploadImages(files, { snippetId: snippetImageOwner() }),
+    imageSize: 'm', // v2.8.0: en los prerredactados las imágenes entran medianas
     resolveImage: fileUrl,
     noteExists: (id) => store.notes.has(id) && !store.notes.get(id).trashed,
     onDropFiles: () => toast('En los prerredactados solo se pueden añadir imágenes', 'error'),
@@ -421,7 +422,7 @@ function startApp(user) {
       flushDrug();
       openNote(id, { push: true });
     },
-    onImage: (fileId, src) => openViewer({ fileId, src, name: 'Imagen', kind: 'image' }),
+    onImage: (fileId, src, gallery) => openViewer({ fileId, src, name: 'Imagen', kind: 'image', gallery }),
     pickNote: pickNoteForLink,
     uploadImages: (files) => uploadImages(files, { drugId: drugImageOwner() }),
     resolveImage: fileUrl,
@@ -3642,7 +3643,7 @@ async function addAttachment(f) {
 }
 
 // ---------- Visor ----------
-async function openViewer({ fileId, src, name, kind, mime, full = false, print = false }) {
+async function openViewer({ fileId, src, name, kind, mime, full = false, print = false, gallery = null }) {
   let url = src;
   try {
     if (!url) { toast('Abriendo…'); url = await fileUrl(fileId); }
@@ -3652,28 +3653,64 @@ async function openViewer({ fileId, src, name, kind, mime, full = false, print =
   const isImg = kind === 'image' || type.startsWith('image/');
   const isPdf = type === 'application/pdf';
   const fileName = name || meta?.name || 'archivo';
-  const openTab = () => { window.open(url, '_blank'); return false; };
+  let cur = { fileId, url };
+  const openTab = () => { window.open(cur.url, '_blank'); return false; };
   const save = async () => {
-    const blob = fileId ? await fileBlob(fileId) : await (await fetch(url)).blob();
-    download(fileName, blob);
+    const blob = cur.fileId ? await fileBlob(cur.fileId) : await (await fetch(cur.url)).blob();
+    download(cur.fileId ? (store.files.get(cur.fileId)?.name || fileName) : fileName, blob);
     return false;
   };
   if (isPdf) { openPdfViewer({ url, name: name || meta?.name || 'PDF', autoPrint: print }); return; }
-  const body = isImg
-    ? el('div', { class: 'viewer-img' }, el('img', { src: url, alt: name || '' }))
+  const imgEl = el('img', { src: url, alt: name || '' });
+  const body = isImg ? el('div', { class: 'viewer-img' }, imgEl)
     : el('p', {}, 'Este tipo de archivo no se puede previsualizar. Descárgalo para abrirlo.');
-  if (isImg) zoomable(body, body.firstChild);
-  modal({
-    title: name || meta?.name || 'Archivo',
+  if (isImg) zoomable(body, imgEl);
+  // v2.8.0: varias imágenes (las de la nota o el prerredactado): anterior / siguiente, pie de foto y n.º
+  const items = isImg && gallery?.items?.length > 1 ? gallery.items : null;
+  let idx = items ? Math.min(items.length - 1, gallery.index || 0) : 0;
+  const cap = el('div', { class: 'viewer-cap' });
+  const count = el('span', { class: 'viewer-n' });
+  const show = async (i) => {
+    idx = (i + items.length) % items.length;
+    const it = items[idx];
+    count.textContent = `${idx + 1} / ${items.length}`;
+    cap.textContent = it.alt || '';
+    cap.classList.toggle('hidden', !it.alt);
+    let u = it.src;
+    if (!u && it.fileId) { try { u = await fileUrl(it.fileId); } catch { /* */ } }
+    cur = { fileId: it.fileId, url: u };
+    imgEl.style.transform = ''; imgEl.src = u || '';
+  };
+  const wrap = items ? el('div', { class: 'viewer-gal' }, body,
+    el('button', { class: 'viewer-nav prev', type: 'button', 'aria-label': 'Imagen anterior', onclick: () => show(idx - 1) }, icon('chevron-left')),
+    el('button', { class: 'viewer-nav next', type: 'button', 'aria-label': 'Imagen siguiente', onclick: () => show(idx + 1) }, icon('chevron-right')),
+    el('div', { class: 'viewer-foot' }, count, cap)) : isImg && gallery?.items?.[0]?.alt ? el('div', { class: 'viewer-gal' }, body, el('div', { class: 'viewer-foot' }, el('div', { class: 'viewer-cap' }, gallery.items[0].alt))) : body;
+  const onKey = (e) => { if (!items || !wrap.isConnected) return; if (e.key === 'ArrowLeft') show(idx - 1); if (e.key === 'ArrowRight') show(idx + 1); };
+  if (items) {
+    document.addEventListener('keydown', onKey);
+    // Deslizar a los lados (un dedo y sin zoom)
+    let sx = null, sy = 0;
+    body.addEventListener('touchstart', (e) => { sx = e.touches.length === 1 && +((imgEl.style.transform.match(/scale\(([\d.]+)\)/) || [0, 1])[1]) <= 1.01 ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, { passive: true });
+    body.addEventListener('touchend', (e) => {
+      if (sx === null) return;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) show(idx + (dx < 0 ? 1 : -1));
+      sx = null;
+    });
+    show(idx);
+  }
+  await modal({
+    title: items ? 'Imágenes' : (name || meta?.name || 'Archivo'),
     wide: isImg,
-    cls: isImg && full ? 'img-full' : '',
-    body,
+    cls: isImg && (full || items) ? 'img-full' : '',
+    body: wrap,
     actions: [
       { label: '↗ Abrir en pestaña', onClick: openTab },
       { label: '⬇ Descargar', onClick: save },
       { label: 'Cerrar', primary: true }
     ]
   });
+  document.removeEventListener('keydown', onKey);
 }
 
 // ====================== Volver al estado inicial (v1.38.0) ======================
