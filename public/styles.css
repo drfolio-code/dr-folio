@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.5.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.5.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4302,3 +4302,13 @@ input[type=search] { box-shadow: var(--lift); }
 #scales .sc-row .n .sc-ty, #scales .sc-tool-t .sc-ty { font-size: .9em; color: var(--gc, var(--accent)); margin-right: 6px; vertical-align: -2px; }
 #scales .sc-tool-b { align-items: center; }
 .sc-atajo ol { padding-left: 20px; margin: 8px 0; } .sc-atajo li { margin: 4px 0; }
+/* v2.5.1 · secciones compactas: una sola tarjeta con filas finas */
+#scales .sc-secs { margin: 0 12px 12px; border: 1.5px solid var(--border); border-radius: 16px; background: var(--panel); overflow: hidden; box-shadow: var(--lift); }
+#scales .sc-secs > .sc-sec { margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none; border-bottom: 1px solid var(--border); }
+#scales .sc-secs > .sc-sec:last-child { border-bottom: 0; }
+#scales .sc-secs > .sc-sec > summary { padding: 9px 12px; font-size: 14.5px; font-weight: 600; gap: 9px; }
+#scales .sc-secs > .sc-sec > summary > .i:first-child { font-size: 17px; }
+#scales .sc-secs > .sc-sec[open] { background: var(--bg); }
+#scales .sc-secs > .sc-sec[open] > summary { background: var(--panel); }
+#scales .sc-viewseg { margin: 0 12px 8px; padding: 3px; }
+#scales .sc-viewseg button { padding: 6px; font-size: 13.5px; }

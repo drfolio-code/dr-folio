@@ -26,7 +26,7 @@ export const MODULES = [
   { id: 'patinfo', group: 'texts', name: 'Info paciente', short: 'Info pac.', icon: 'file-heart', sub: 'Hojas y consentimientos', desc: 'Hojas, consejos y consentimientos para el paciente', route: '#/info', status: 'active', tab: true },
   { id: 'drugs', group: 'consult', name: 'Vademécum', icon: 'pill', sub: 'Dosis y pautas', desc: 'Tus fármacos: pautas para copiar al informe', route: '#/vademecum', status: 'active', count: 'drugs', tab: true },
   // v1.59.0: escalas de AP y urgencias con resultado en directo y Copiar (scales.js + scaleui.js)
-  { id: 'scales', group: 'consult', name: 'Escalas', short: 'Escalas', icon: 'gauge', sub: 'Calculadoras, conversores y apps', desc: 'Escalas, calculadoras, conversores y enlaces a apps externas', route: '#/escalas', status: 'active', count: 'scales', tab: true },
+  { id: 'scales', group: 'consult', name: 'Escalas', short: 'Escalas', icon: 'gauge', sub: 'Y calculadoras', desc: 'Glasgow, CURB-65, Wells, CHA₂DS₂-VA… con su interpretación', route: '#/escalas', status: 'active', count: 'scales', tab: true },
   // Fase 3: protocolos de tu hospital o centro (PDF o enlace)
   { id: 'protocols', group: 'consult', name: 'Protocolos', icon: 'file-text', sub: 'De tu centro', desc: 'Protocolos por lugar y carpeta: PDF o enlace', route: '#/protocolos', status: 'active', tab: true },
   // Fase 5: guías, libros y artículos (enlaces a Drive o PDF en el móvil)

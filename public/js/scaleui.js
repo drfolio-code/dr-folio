@@ -370,7 +370,7 @@ export function renderScales() {
   if (!V.built) return;
   const sc = scaleById(V.openId);
   $('#scales').classList.toggle('open', !!sc);
-  $('#sc-title').replaceChildren(icon('gauge'), el('span', {}, sc ? sc.name : 'Escalas y herramientas'));
+  $('#sc-title').replaceChildren(icon('gauge'), el('span', {}, sc ? sc.name : 'Escalas'));
   $('#sc-title').classList.toggle('in-detail', !!sc);
   const fb = $('#sc-fav');
   fb.classList.toggle('hidden', !sc);
@@ -461,6 +461,7 @@ function renderList() {
         el('summary', {}, icon(g.ic || 'folder'), el('span', { class: 'sc-sec-t' }, g.name), el('span', { class: 'sc-sec-n' }, String(g.items.length + (g.extra?.length || 0))), icon('chevron-down', 'sc-sec-chev')),
         el('div', { class: 'sc-sec-body' }, ...(g.tools ? g.items.map(toolLink) : g.items.map(row)), ...(g.extra || []).map(toolLink)));
     });
+    rows = [el('div', { class: 'sc-secs' }, ...rows)];
     rows.unshift(el('div', { class: 'sc-viewseg', role: 'tablist', 'aria-label': 'Agrupar' },
       ...[['area', 'Por aparato'], ['type', 'Por tipo']].map(([v, t]) => el('button', {
         type: 'button', role: 'tab', class: (V.view === v) ? 'on' : '', 'aria-selected': String(V.view === v),
