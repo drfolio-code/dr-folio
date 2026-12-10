@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.14.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.15.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4575,3 +4575,26 @@ input[type=search] { box-shadow: var(--lift); }
   .modal.pdf .pdfv-act { width: auto; height: auto; padding: 7px 14px; }
   .modal.pdf .pdfv-act .pdfv-lbl { display: inline; }
 }
+
+/* ===== v2.15.0 · Carpetas sugeridas para apuntes ===== */
+.nsf-rules { margin: 0 0 10px; padding-left: 18px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+.nsf-rules b { color: var(--text); }
+.nsf-modal input[type=search] { width: 100%; margin-bottom: 6px; }
+.nsf-where { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.nsf-wb { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--text); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.nsf-wb .i { width: 15px; height: 15px; color: var(--accent); }
+.nsf-list { max-height: none; overflow: visible; gap: 6px; margin-top: 6px; }
+.nsf-area { padding: 0; }
+.nsf-area > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; }
+.nsf-area > summary::-webkit-details-marker { display: none; }
+.nsf-area > summary::after { content: ''; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-left: 4px; transition: transform .15s; flex: none; }
+.nsf-area[open] > summary::after { transform: rotate(-135deg); }
+.nsf-chk { display: inline-flex; }
+.nsf-an { flex: 1; min-width: 0; }
+.nsf-cnt { flex: none; font-variant-numeric: tabular-nums; }
+.nsf-groups { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px; padding: 0 12px 10px 40px; }
+.nsf-modal .nsf-g { display: flex; flex-direction: row; align-items: flex-start; justify-content: flex-start; text-align: left; gap: 10px; padding: 6px 6px; border-radius: 8px; width: 100%; }
+.nsf-modal .nsf-g input { flex: none; margin: 2px 0 0; }
+.nsf-g > span { display: flex; flex-direction: column; line-height: 1.3; }
+.nsf-ej { color: var(--muted); font-size: 12.5px; }
+.nsf-g.nsf-hit { background: color-mix(in srgb, #f5b400 28%, transparent); }

@@ -21,6 +21,7 @@ import { snippetFileIds, htmlOf as snipHtml } from './snipbody.js';
 import { GROUPS, MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesInOrder, hiddenModules, setModuleOrder, setModuleHidden, resetModules } from './modules.js';
 import { initViewport, initTitles, fitTitle, screenInfo, zoomable } from './viewport.js';
 import { initUpdates, checkForUpdate } from './update.js';
+import { NOTE_AREAS, sameName, whereGoes } from './notefolders.js';
 import { openPdfViewer } from './pdfviewer.js';
 import { initBackup, openBackup, backupReminder, backupPublicReason, exportJson, progress, lastBackupAt } from './backup.js';
 import {
@@ -3433,50 +3434,72 @@ function renderQuick(n, reading) {
 }
 
 /** v2.7.0: carpetas sugeridas de Apuntes (áreas y grupos; los temas los creas tú) */
-const NOTE_AREAS = [
-  ['Emergencias', ['Soporte vital', 'Shock', 'Politrauma', 'Vía aérea']],
-  ['Diagnóstico diferencial', []],
-  ['Cardiovascular', ['Arritmias', 'Cardiopatía isquémica', 'Insuficiencia cardiaca', 'HTA', 'Anticoagulación y antiagregación', 'ECG']],
-  ['Respiratorio', ['Asma', 'EPOC', 'Infecciones respiratorias', 'Tromboembolismo pulmonar']],
-  ['Digestivo', ['Esófago y estómago', 'Intestino', 'Hígado y vías biliares', 'Hemorragia digestiva']],
-  ['Neurología', ['Ictus', 'Cefaleas', 'Epilepsia', 'Vértigo', 'Demencias']],
-  ['Nefrourología', ['Insuficiencia renal', 'Infecciones urinarias', 'Litiasis', 'Próstata']],
-  ['Endocrino y metabolismo', ['Diabetes', 'Tiroides', 'Dislipemia y obesidad', 'Iones']],
-  ['Infecciosas', ['Piel y partes blandas', 'ITS', 'Fiebre', 'Vacunas']],
-  ['Hematología', ['Anemias', 'Coagulación']],
-  ['Locomotor y trauma', ['Columna', 'Hombro y miembro superior', 'Rodilla y miembro inferior', 'Reumatología']],
-  ['Dermatología', []], ['ORL', []], ['Oftalmología', []],
-  ['Ginecología y obstetricia', ['Embarazo', 'Anticoncepción', 'Menopausia']],
-  ['Pediatría', ['Niño sano', 'Fiebre', 'Respiratorio', 'Digestivo']],
-  ['Salud mental', ['Ansiedad y depresión', 'Adicciones', 'Urgencias psiquiátricas']],
-  ['Geriatría y paliativos', ['Fragilidad', 'Paliativos']],
-  ['Pruebas e imagen', ['ECG', 'Radiología', 'Ecografía', 'Analítica']],
-  ['Técnicas y procedimientos', []],
-  ['Toxicología y agentes físicos', []],
-  ['Farmacología', []]
-];
+// v2.15.0: estructura en notefolders.js (áreas, grupos, ejemplos y nombres equivalentes)
 async function suggestNoteFolders() {
   const kids = (pid) => childFolders(pid, store.folders);
-  const findIn = (pid, name) => kids(pid).find((f) => norm(f.name) === norm(name)) || null;
+  const findIn = (pid, item) => kids(pid).find((f) => sameName(f.name, item)) || null;
   const rows = [];
-  for (const [area, groups] of NOTE_AREAS) {
-    const af = findIn(null, area);
-    const ab = el('input', { type: 'checkbox', checked: false, disabled: !!af });
-    const gbs = groups.map((g) => ({ name: g, has: !!(af && findIn(af.id, g)), box: null }));
-    for (const g of gbs) g.box = el('input', { type: 'checkbox', checked: false, disabled: g.has });
-    ab.addEventListener('change', () => { if (!ab.checked) for (const g of gbs) if (!g.has) g.box.checked = false; });
-    for (const g of gbs) g.box.addEventListener('change', () => { if (g.box.checked && !af) ab.checked = true; });
-    rows.push({ area, af, ab, gbs });
+  for (const A of NOTE_AREAS) {
+    const af = findIn(null, A);
+    const ab = el('input', { type: 'checkbox', checked: false, disabled: !!af, 'aria-label': A.area });
+    const gbs = A.groups.map((g) => { const gf = af ? findIn(af.id, g) : null; return { ...g, gf, box: el('input', { type: 'checkbox', checked: false, disabled: !!gf }) }; });
+    ab.addEventListener('change', () => { if (!ab.checked) for (const g of gbs) if (!g.gf) g.box.checked = false; count(); });
+    for (const g of gbs) g.box.addEventListener('change', () => { if (g.box.checked && !af) ab.checked = true; count(); });
+    const have = gbs.filter((g) => g.gf).length;
+    const det = el('details', { class: 'nsf-area' },
+      el('summary', {},
+        el('span', { class: 'nsf-chk', onclick: (e) => e.stopPropagation() }, ab),
+        el('span', { class: 'nsf-an' }, el('b', {}, A.area),
+          af ? el('small', { class: 'muted' }, af.name !== A.area ? ` · ya existe como «${af.name}»` : ' · ya existe') : null),
+        el('small', { class: 'muted nsf-cnt' }, `${have ? `${have}/` : ''}${gbs.length}`)),
+      el('div', { class: 'nsf-groups' }, ...gbs.map((g) => {
+        g.row = el('label', { class: 'check nsf-g' }, g.box, el('span', {}, g.name,
+          g.gf ? el('small', { class: 'muted' }, g.gf.name !== g.name ? ` · ya existe como «${g.gf.name}»` : ' · ya existe') : null,
+          g.ej ? el('small', { class: 'nsf-ej' }, g.ej) : null));
+        return g.row;
+      })));
+    rows.push({ A, af, ab, gbs, det });
   }
-  const list = el('div', { class: 'nsf-list' }, ...rows.map((r) => el('div', { class: 'nsf-area' },
-    el('label', { class: 'check nsf-a' }, r.ab, el('span', {}, el('b', {}, r.area), r.af ? el('small', { class: 'muted' }, ' · ya existe') : null)),
-    r.gbs.length ? el('div', { class: 'nsf-groups' }, ...r.gbs.map((g) => el('label', { class: 'check' }, g.box, el('span', {}, g.name, g.has ? el('small', { class: 'muted' }, ' · ya existe') : null)))) : null)));
-  const res = await modal({ title: 'Carpetas sugeridas', cls: 'dsheet',
-    body: [el('p', { class: 'muted small' }, 'Áreas (aparatos y bloques transversales) y, dentro, grupos. Los temas los creas tú al escribir. Máximo 3 niveles: Área › Grupo › Tema.'),
+  const total = el('span', { class: 'muted small' });
+  const count = () => {
+    let n = 0;
+    for (const r of rows) { if (r.ab.checked && !r.af) n++; n += r.gbs.filter((g) => g.box.checked && !g.gf).length; }
+    total.textContent = n ? `Se crearán ${n} carpeta${n > 1 ? 's' : ''}` : 'Marca las que quieras crear';
+  };
+  count();
+  // «¿Dónde va?»: escribe un tema y te dice en qué área y grupo encaja
+  const where = el('div', { class: 'nsf-where' });
+  const q = el('input', { type: 'search', placeholder: '¿Dónde va? p. ej. fibrilación auricular', 'aria-label': 'Buscar dónde va un tema', enterkeyhint: 'search' });
+  const findWhere = () => {
+    const hits = whereGoes(q.value).slice(0, 4);
+    rows.forEach((r) => r.gbs.forEach((g) => g.row.classList.remove('nsf-hit')));
+    if (!q.value.trim()) { where.replaceChildren(); return; }
+    if (!hits.length) { where.replaceChildren(el('div', { class: 'muted small' }, 'No encaja claro en ninguna: créale una carpeta propia o usa una etiqueta.')); return; }
+    where.replaceChildren(...hits.map((h) => el('button', { class: 'nsf-wb', type: 'button', onclick: () => {
+      const r = rows.find((x) => x.A.area === h.area); if (!r) return;
+      r.det.open = true;
+      const g = h.group && r.gbs.find((x) => x.name === h.group);
+      const target = g ? g.row : r.det;
+      if (g) g.row.classList.add('nsf-hit');
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } }, icon('folder'), h.group ? `${h.area} › ${h.group}` : h.area)));
+  };
+  q.addEventListener('input', debounce(findWhere, 150));
+  const list = el('div', { class: 'nsf-list' }, ...rows.map((r) => r.det));
+  const res = await modal({ title: 'Carpetas sugeridas para apuntes', cls: 'dsheet nsf-modal',
+    body: [
+      el('ul', { class: 'nsf-rules small' },
+        el('li', {}, el('b', {}, 'Área › Grupo › Tema'), ': como mucho 3 niveles. Los temas los creas tú al escribir.'),
+        el('li', {}, 'Una enfermedad va en su aparato; cómo enfocar un síntoma, en «Síntomas y diagnóstico diferencial»; lo de los primeros minutos, en «Urgencias y emergencias».'),
+        el('li', {}, 'Dónde lo usas (AP, Urgencias, 061, montaña) va en ', el('b', {}, 'etiquetas'), ', no en carpetas.'),
+        el('li', {}, 'Crea solo lo que vayas a llenar: una carpeta con un solo apunte no hace falta.')),
+      q, where,
       el('div', { class: 'nsf-btns' },
-        el('button', { class: 'btn sm', type: 'button', onclick: () => rows.forEach((r) => { if (!r.af) r.ab.checked = true; }) }, 'Marcar todas las áreas'),
-        el('button', { class: 'btn sm', type: 'button', onclick: () => rows.forEach((r) => { if (!r.af) r.ab.checked = true; r.gbs.forEach((g) => { if (!g.has) g.box.checked = true; }); }) }, 'Marcar todo')),
-      list],
+        el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { if (!r.af) r.ab.checked = true; }); count(); } }, 'Marcar todas las áreas'),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { if (!r.af) r.ab.checked = true; r.gbs.forEach((g) => { if (!g.gf) g.box.checked = true; }); }); count(); } }, 'Marcar todo'),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { r.ab.checked = false; r.gbs.forEach((g) => { g.box.checked = false; }); }); count(); } }, 'Desmarcar'),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => { const open = !rows.every((r) => r.det.open); rows.forEach((r) => { r.det.open = open; }); } }, 'Abrir / cerrar todas')),
+      total, list],
     actions: [{ label: 'Cancelar' }, { label: 'Crear', primary: true, value: 'ok' }] });
   if (res !== 'ok') return;
   let n = 0, order = Date.now();
@@ -3488,9 +3511,9 @@ async function suggestNoteFolders() {
   };
   for (const r of rows) {
     let aid = r.af?.id || null;
-    if (!aid && r.ab.checked) aid = mk(r.area, null);
+    if (!aid && r.ab.checked) aid = mk(r.A.area, null);
     if (!aid) continue;
-    for (const g of r.gbs) if (g.box.checked && !g.has) mk(g.name, aid);
+    for (const g of r.gbs) if (g.box.checked && !g.gf) mk(g.name, aid);
   }
   if (n) { toast(`${n} carpeta${n > 1 ? 's' : ''} creada${n > 1 ? 's' : ''}`, 'ok'); renderList(); renderSidebar(); }
 }

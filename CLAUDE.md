@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.14.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.15.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -871,3 +871,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Nombre de los PDF y volver a su carpeta (v2.14.0, docui.js + patinfoui.js)
 - **Cambiar el nombre** (`renameDoc`) cambia `title`, `fileName` (= título + «.pdf») y `files/{id}.name`, también en memoria al momento. El visor, Imprimir, Compartir y Descargar usan `pdfName(d)` (el título, no el nombre original del archivo). El visor muestra el nombre sin «.pdf». Inicio se repinta al cambiar `patientInfo` («Más usados»).
 - **Abrir una hoja PDF (o enlace) desde «Más usados» o Buscar**: detrás del visor queda Info paciente → Hojas, **en la carpeta de la hoja** (`revealDoc(type, d)`: ruta del explorador = carpeta del documento y la fila resaltada) y la entrada del historial pasa a `#/info` (`ctx.toList`), así al cerrar el visor se puede subir por las carpetas con la ruta o ↑; «atrás» vuelve a Inicio o Buscar.
+
+### Carpetas sugeridas para Apuntes, revisadas (v2.15.0, `notefolders.js`)
+- La estructura sale de `NOTE_AREAS` en notefolders.js (sin DOM; pruebas en `tools/tests/notefolders.test.mjs`): **25 áreas y 130 grupos**, cada grupo con ejemplos de temas (`ej`) y nombres equivalentes (`alias`) para reconocer carpetas que ya existen con otro nombre («Emergencias» = «Urgencias y emergencias», «Shock» = «Shock y sepsis», «ORL»…): no se crean repetidas y se dice «ya existe como «…»».
+- Criterio: Área › Grupo › Tema (los temas los crea Adrián); enfermedad → su aparato; enfoque de un síntoma → «Síntomas y diagnóstico diferencial»; primeros minutos → «Urgencias y emergencias»; el sitio (AP, Urgencias, 061, montaña) en etiquetas. Áreas nuevas respecto a v2.7.0: Síntomas (antes «Diagnóstico diferencial» vacío), Prevención y salud comunitaria, Gestión y trámites, Residencia y formación; Toxicología y medio ambiente incluye rescate en montaña.
+- Ventana (`suggestNoteFolders` en app.js): reglas en 4 líneas, buscador **«¿Dónde va?»** (`whereGoes`: «fibrilación auricular» → Cardiovascular › Arritmias; tocar abre el área y resalta el grupo), áreas plegables con su nº de grupos (existentes/total), grupos con sus ejemplos debajo, «Marcar todas las áreas · Marcar todo · Desmarcar · Abrir / cerrar todas» y «Se crearán N carpetas».
