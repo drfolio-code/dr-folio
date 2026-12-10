@@ -9,16 +9,14 @@ import { createEditor, sanitize } from './editor.js';
 import { fitTitle } from './viewport.js';
 import { fillTemplate, parseFields, copyText } from './snippets.js';
 import { bump } from './usage.js';
-import { mountDocs, clearDocs, editDoc } from './docui.js';
+import { mountDocs, clearDocs, addPdfs, folderCfg, docRow } from './docui.js';
 import { cleanFolder, cleanTags, subGroups, tagCounts, hasTag, distinct, sheetMatches, sheetFileIds } from './docs.js';
-import { folderView, newFolder, moveDocs, pickFolder as pickTreeFolder } from './docexplorer.js';
-import { formatBytes } from './util.js';
+import { moveDocs, pickFolder as pickTreeFolder } from './docexplorer.js';
 import { bodyHash } from './snipbody.js';
 
 let ctx = {};
 let editor = null;
-const V = { tab: 'sheets', q: '', tags: [], path: '', id: null, reading: true, dirty: false, built: false };
-const MAX_PDF = 10 * 1024 * 1024;
+const V = { tab: 'sheets', id: null, reading: true, dirty: false, built: false };
 
 export const patInfoLoaded = () => !!store.loaded.patientInfo;
 const sheets = () => [...store.patientInfo.values()];
@@ -63,12 +61,6 @@ export function initPatInfo(c) {
   title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editor.focus(); } });
 }
 
-/** Carpetas de las hojas (v2.6.0, docexplorer.js) */
-const sheetCfg = () => ({
-  kind: 'sheets', col: 'patientInfo', docs: sheets(), folderOf: (d) => cleanFolder(d.folder), rootLabel: 'Hojas',
-  folderPatch: (path) => ({ folder: path }), path: V.path,
-  onPath: (p) => { V.path = p; drawSheets(); document.querySelector('#pi-sheets .dk-scroll')?.scrollTo?.(0, 0); }
-});
 const isPdf = (d) => !!d?.fileId;
 
 // ---------- Mostrar ----------
@@ -83,6 +75,7 @@ export function patInfoShown(id) {
     }
     const sd = id ? store.patientInfo.get(id) : null;
     if (isPdf(sd)) { openPdfSheet(sd); ctx.close(); return; }
+    if (sd?.url) { used(sd)(); window.open(sd.url, '_blank', 'noopener'); ctx.close(); return; }
     V.id = id || null;
     if (V.id) openForm(V.focusNew === V.id);
   }
@@ -96,9 +89,8 @@ export function patInfoHidden() {
   if (V.id) { flushPatInfo(); V.id = null; editor?.hideFloating(); }
 }
 export function clearPatInfo() {
-  V.q = ''; V.tags = []; V.tab = 'sheets'; V.path = '';
-  const i = document.getElementById('pi-search'); if (i) i.value = '';
-  clearDocs('consents');
+  V.tab = 'sheets';
+  clearDocs('sheets'); clearDocs('consents');
 }
 export const patInfoChanged = debounce(() => {
   if (!V.built || document.getElementById('app')?.dataset.section !== 'patinfo') return;
@@ -122,57 +114,17 @@ function build() {
     tabs,
     el('div', { id: 'pi-sheets', class: 'pi-pane' }),
     el('div', { id: 'pi-consents', class: 'pi-pane hidden' }));
-  const search = el('input', { type: 'search', id: 'pi-search', class: 'dk-search', placeholder: 'Buscar hojas', 'aria-label': 'Buscar hojas', autocomplete: 'off', enterkeyhint: 'search',
-    oninput: debounce((e) => { V.q = e.target.value; drawSheets(); }, 120) });
-  $('#pi-sheets').append(
-    el('div', { class: 'dk-toolbar' }, search,
-      el('div', { class: 'kt-actions' },
-        el('button', { class: 'icon-btn', type: 'button', title: 'Nueva carpeta', 'aria-label': 'Nueva carpeta', onclick: async () => { const p = await newFolder(sheetCfg()); if (p) { V.path = p; drawSheets(); } } }, icon('folder-plus')),
-        el('button', { class: 'btn sm primary', type: 'button', title: 'Subir PDF', 'aria-label': 'Subir PDF', onclick: () => uploadPdfSheet() }, icon('plus'), el('span', { class: 'dk-btn-t' }, ' PDF')),
-        el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Más opciones', onclick: (e) => menu(e.currentTarget, [
-          { icon: 'file-up', label: 'Subir PDF…', onClick: () => uploadPdfSheet() },
-          { icon: 'folder-plus', label: 'Nueva carpeta…', onClick: async () => { const p = await newFolder(sheetCfg()); if (p) { V.path = p; drawSheets(); } } },
-          { icon: 'copy', label: 'Copiar la lista de títulos', onClick: () => ctx.copy(sheets().map((d) => d.title || 'Sin título').sort().join('\n')) }]) }, icon('ellipsis')))),
-    el('div', { class: 'kt-scroll dk-scroll' }, el('div', { class: 'kt-inner dk-inner' }, el('div', { class: 'dk-filters', id: 'pi-filters' }), el('div', { class: 'dk-list', id: 'pi-list' }))));
 }
 function drawList() {
   for (const b of document.querySelectorAll('.pi-tab')) { const on = b.dataset.tab === V.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
   $('#pi-sheets').classList.toggle('hidden', V.tab !== 'sheets');
   $('#pi-consents').classList.toggle('hidden', V.tab !== 'consents');
+  // v2.6.2: Hojas y Consentimientos con la misma lista, los mismos botones y los mismos pasos (docui.js)
   if (V.tab === 'consents') mountDocs($('#pi-consents'), 'consents', { head: false });
-  else drawSheets();
+  else mountDocs($('#pi-sheets'), 'sheets', { head: false });
 }
-function drawSheets() {
-  const box = $('#pi-list');
-  if (!box) return;
-  if (!patInfoLoaded()) { box.replaceChildren(el('div', { class: 'list-empty' }, 'Cargando…')); return; }
-  const all = sheets();
-  const tags = tagCounts(all);
-  $('#pi-filters').replaceChildren(...(tags.length ? [el('div', { class: 'dk-chips dk-tags', role: 'group', 'aria-label': 'Etiquetas' }, icon('tag'),
-    ...tags.map((t) => { const on = V.tags.some((y) => norm(y) === norm(t.name)); return el('button', { type: 'button', class: `chip dk-chip ${on ? 'on' : ''}`, 'aria-pressed': String(on),
-      onclick: () => { V.tags = on ? V.tags.filter((y) => norm(y) !== norm(t.name)) : [...V.tags, t.name]; drawSheets(); } }, t.name, ' ', el('small', {}, String(t.n))); }))] : []));
-  if (!all.length) {
-    box.replaceChildren(el('div', { class: 'kt-empty' }, el('p', { class: 'big' }, icon('file-heart')),
-      el('p', {}, 'Hojas y consejos para dar al paciente: recomendaciones al alta, dietas, ejercicios, cuidados…'),
-      el('p', { class: 'muted small' }, 'Sube el PDF ya maquetado, listo para imprimir (máx. 10 MB). Ordénalos en carpetas. Sin datos del paciente.'),
-      el('div', { class: 'dk-chips', style: { justifyContent: 'center' } },
-        el('button', { class: 'btn primary', type: 'button', onclick: () => uploadPdfSheet() }, icon('file-up'), ' Subir PDF'))));
-    return;
-  }
-  const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
-  if (!words.length && !V.tags.length) { box.replaceChildren(...folderView({ ...sheetCfg(), row: (d) => sheetRow(d) })); return; }
-  const shown = all.filter((d) => (!words.length || sheetMatches(d, words)) && V.tags.every((t) => hasTag(d, t)));
-  if (!shown.length) { box.replaceChildren(el('div', { class: 'list-empty' }, 'Ninguna hoja coincide.')); return; }
-  const groups = subGroups(shown, 'protocols');
-  const multi = groups.length > 1 || groups[0]?.key;
-  box.replaceChildren(el('section', { class: 'dk-group' }, ...groups.flatMap((g) => [
-    multi ? el('div', { class: 'dk-sub' }, icon('folder'), ` ${g.label || 'Sin carpeta'}`) : null,
-    ...g.items.map((d) => sheetRow(d))])));
-}
-
-/** Fila de una hoja (lista y Buscar) */
+/** Fila de una hoja de texto antigua (las de PDF las pinta docui.js) */
 export function sheetRow(d, { onOpen = null, showFolder = false } = {}) {
-  if (isPdf(d)) return pdfRow(d, { showFolder });
   const nf = parseFields(d.body).size;
   const meta = [showFolder ? d.folder : '', nf ? `${nf} campo${nf > 1 ? 's' : ''}` : '', d.uses ? `usada ${d.uses} ${d.uses > 1 ? 'veces' : 'vez'}` : ''].filter(Boolean).join(' · ');
   const prev = (d.body || '').replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -195,7 +147,7 @@ function rowMenu(d, anchor) {
     { icon: 'maximize-2', label: 'Mostrar al paciente', onClick: () => showSheet(d.id) },
     '-',
     { icon: 'clipboard-list', label: 'Pasar a Prerredactados', onClick: () => toSnippet(d.id) },
-    { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(sheetCfg(), [d]) },
+    { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(folderCfg('sheets'), [d]) },
     { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteSheet(d.id) }
   ]);
 }
@@ -215,68 +167,13 @@ async function toSnippet(id) {
   undoToast('Ahora está en Prerredactados', () => { put('patientInfo', id, copy); remove('snippets', sid); }, 8000);
 }
 
-// ---------- Hojas en PDF (v2.6.0) ----------
-function pdfRow(d, { showFolder = false } = {}) {
-  const meta = [showFolder ? d.folder : '', `PDF${d.fileSize ? ` · ${formatBytes(d.fileSize)}` : ''}`, d.uses ? `usada ${d.uses} ${d.uses > 1 ? 'veces' : 'vez'}` : ''].filter(Boolean).join(' · ');
-  return el('div', { class: 'dk-row pi-row', 'data-id': d.id },
-    el('button', { class: 'dk-open', type: 'button', title: 'Abrir PDF', onclick: () => openPdfSheet(d) },
-      el('span', { class: 'dk-ico pdf' }, icon('file-text')),
-      el('span', { class: 'dk-main' },
-        el('span', { class: 'dk-title' }, el('span', {}, d.title || 'Sin título')),
-        el('span', { class: 'dk-meta' }, meta),
-        (d.tags || []).length ? el('span', { class: 'dk-tagline' }, ...d.tags.map((t) => el('span', { class: 'dk-tag' }, t))) : null)),
-    el('button', { class: 'icon-btn dk-more pi-qcopy', type: 'button', title: 'Imprimir', 'aria-label': `Imprimir ${d.title}`, onclick: () => openPdfSheet(d, { print: true }) }, icon('printer')),
-    el('button', { class: 'icon-btn dk-more', type: 'button', 'aria-label': `Opciones de ${d.title}`, onclick: (e) => pdfMenu(d, e.currentTarget) }, icon('ellipsis')));
-}
+// ---------- Hojas en PDF ----------
 function openPdfSheet(d, { print = false } = {}) {
   used(d)();
   ctx.openFile(d.fileId, d.fileName || `${d.title || 'Hoja'}.pdf`, { print });
 }
-function pdfMenu(d, anchor) {
-  menu(anchor, [
-    { icon: 'file-text', label: 'Abrir', onClick: () => openPdfSheet(d) },
-    { icon: 'printer', label: 'Imprimir', onClick: () => openPdfSheet(d, { print: true }) },
-    '-',
-    { icon: 'pencil', label: 'Cambiar el nombre…', onClick: () => renamePdf(d) },
-    { icon: 'tag', label: 'Etiqueta…', onClick: () => addTag(d.id) },
-    { icon: 'file-up', label: 'Sustituir el PDF…', onClick: () => uploadPdfSheet(d) },
-    { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(sheetCfg(), [d]) },
-    { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteSheet(d.id) }
-  ]);
-}
-async function renamePdf(d) {
-  const inp = el('input', { type: 'text', maxlength: 200, value: d.title || '', 'aria-label': 'Nombre' });
-  const res = await modal({ title: 'Nombre de la hoja', cls: 'dsheet', body: [inp], actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
-  if (res !== 'ok' || !inp.value.trim()) return;
-  patch('patientInfo', d.id, { title: inp.value.trim().slice(0, 200), updatedAt: Date.now() });
-}
-/** Subir un PDF como hoja (nueva o sustituyendo el de `old`) */
-function uploadPdfSheet(old = null) {
-  const picker = el('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
-  picker.addEventListener('change', async () => {
-    const f = picker.files[0]; picker.remove();
-    if (!f) return;
-    if (f.type && f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { toast('Solo PDF', 'error'); return; }
-    if (f.size > MAX_PDF) { toast(`El PDF ocupa ${formatBytes(f.size)}: el máximo es 10 MB`, 'error', 5000); return; }
-    const id = old?.id || newId('patientInfo');
-    toast('Subiendo el PDF…');
-    let fileId;
-    try { fileId = await ctx.saveFile(f, { docId: id, name: f.name, kind: 'file' }); } catch (e) { toast(e.message || String(e), 'error'); return; }
-    const now = Date.now();
-    if (old) {
-      patch('patientInfo', id, { fileId, fileName: f.name, fileSize: f.size, updatedAt: now });
-      if (old.fileId && old.fileId !== fileId) setTimeout(() => ctx.dropFiles([old.fileId]), 1500);
-      toast('PDF sustituido', 'ok');
-      return;
-    }
-    const title = f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Hoja';
-    put('patientInfo', id, { title, html: '', body: '', folder: cleanFolder(V.path), tags: V.tags.length ? cleanTags(V.tags) : [], uses: 0, lastUsedAt: 0,
-      fileId, fileName: f.name, fileSize: f.size, createdAt: now, updatedAt: now });
-    toast('Hoja en PDF añadida', 'ok');
-  });
-  document.body.append(picker);
-  picker.click();
-}
+/** Cuenta como uso (Más usados de Inicio) al abrir o imprimir desde la lista */
+export const sheetUsed = (d) => used(d)();
 
 // ---------- Hoja abierta ----------
 function openForm(isNew) {
@@ -346,7 +243,7 @@ function setTags(id, tags) {
 async function pickFolder(id = V.id) {
   const d = store.patientInfo.get(id);
   if (!d) return;
-  const p = await pickTreeFolder(sheetCfg(), { title: 'Carpeta', current: cleanFolder(d.folder) });
+  const p = await pickTreeFolder(folderCfg('sheets'), { title: 'Carpeta', current: cleanFolder(d.folder) });
   if (p == null) return;
   d.folder = p;
   patch('patientInfo', id, { folder: d.folder, updatedAt: Date.now() });
@@ -373,7 +270,7 @@ function saveNow() {
 
 // ---------- Crear, duplicar, eliminar ----------
 /** ＋ Crear → «Hoja para el paciente» (v2.6.1: solo PDF) */
-export function createSheet() { uploadPdfSheet(); }
+export function createSheet() { V.tab = 'sheets'; return addPdfs('sheets'); }
 async function deleteSheet(id) {
   const d = store.patientInfo.get(id);
   if (!d) return;
@@ -501,6 +398,6 @@ export function patInfoSearch(words) {
   if (!patInfoLoaded()) return [];
   return sheets().filter((d) => sheetMatches(d, words)).sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'));
 }
-export const patInfoCard = (d, { onOpen } = {}) => el('div', { class: 'note-card dk-card' }, sheetRow(d, { onOpen, showFolder: true }));
+export const patInfoCard = (d, { onOpen } = {}) => el('div', { class: 'note-card dk-card' }, d.fileId || d.url ? docRow('sheets', d, { showWhere: true }) : sheetRow(d, { onOpen, showFolder: true }));
 /** ＋ Crear → «Consentimiento» */
-export function createConsent() { V.tab = 'consents'; return editDoc('consents', null); }
+export function createConsent() { V.tab = 'consents'; return addPdfs('consents'); }

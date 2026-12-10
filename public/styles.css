@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.6.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.6.2"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4380,3 +4380,10 @@ input[type=search] { box-shadow: var(--lift); }
 .dk-linkopt { margin-top: 4px; }
 .dk-linkopt > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; padding: 6px 0; }
 .dk-linkopt[open] > summary { margin-bottom: 4px; }
+/* v2.6.2 · Añadir PDF igual en Protocolos, Consentimientos y Hojas */
+.dk-addlist { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; max-height: 45vh; overflow: auto; }
+.dk-additem { display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--border); border-radius: 12px; padding: 8px 10px; background: var(--panel); }
+.dk-addmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dk-addmain input { width: 100%; }
+.dk-addmain small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-print { color: var(--gc, var(--accent)); }

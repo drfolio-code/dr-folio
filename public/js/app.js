@@ -33,8 +33,8 @@ import { initPatients, patientsShown, clearPatients, patientsChanged, patientHom
 import { initPhones, openPhones, phonesChanged, clearPhones, phoneSearch, phoneCard, createContact, phonesLoaded } from './phoneui.js';
 import { placeFileIds } from './phones.js';
 import * as offline from './offline.js';
-import { initDocs, mountDocs, docsChanged, clearDocs, docSearch, docCard, editDoc, docsLoaded, docFileIds } from './docui.js';
-import { initPatInfo, patInfoShown, patInfoHidden, clearPatInfo, patInfoChanged, setPatInfoTab, flushPatInfo, piEditing, piReading, piFileIds, patInfoSearch, patInfoCard, createSheet, createConsent, patInfoLoaded, currentSheet } from './patinfoui.js';
+import { initDocs, mountDocs, docsChanged, clearDocs, docSearch, docCard, editDoc, addPdfs, docsLoaded, docFileIds } from './docui.js';
+import { initPatInfo, patInfoShown, patInfoHidden, clearPatInfo, patInfoChanged, setPatInfoTab, flushPatInfo, piEditing, piReading, piFileIds, patInfoSearch, patInfoCard, createSheet, createConsent, patInfoLoaded, currentSheet, sheetRow, sheetUsed } from './patinfoui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitAlerts, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
@@ -245,6 +245,8 @@ initPhones({ copy: (text, btn) => copyOut(text, btn), openFile: (fileId, name) =
 initDocs({
   openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }), copy: (text, btn) => copyOut(text, btn),
   print: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf', print: true }),
+  // v2.6.2: Hojas para el paciente con la misma lista (las de texto antiguas, con su fila propia)
+  sheetRow: (d, o) => sheetRow(d, o), onOpen: (type, d) => { if (type === 'sheets') sheetUsed(d); },
   dropFiles: (ids) => dropUnusedFiles(ids),
   // v1.81.0: Biblioteca → «Guardar en este móvil» (PDF solo en el dispositivo, IndexedDB)
   offline: { has: offline.has, can: offline.can, keep: offline.keep, drop: offline.drop, open: offline.open,
@@ -526,13 +528,13 @@ function onData(name, changed) {
   updateSync();
   if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders', 'kits', 'kitItems', 'patients', 'patientEntries'].includes(name)) renderHomeSoon();
   if (name === 'kits' || name === 'kitItems') { kitsChanged(); if (S.view.type === 'search') renderFindSoon(); }
-  if (name === 'patientInfo') { patInfoChanged(); if (S.view.type === 'search') renderFindSoon(); }
+  if (name === 'patientInfo') { patInfoChanged(); docsChanged('sheets'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'consents' || name === 'places') { docsChanged('consents'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'library') { docsChanged('library'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'protocols' || name === 'places') { docsChanged('protocols'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'contacts' || name === 'places' || name === 'settings') { phonesChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'settings') checkUnlockRequests(); // v1.68.0: «Aprobar desde el móvil»
-  if (name === 'settings' && changed?.has?.('docFolders')) { docsChanged('protocols'); docsChanged('consents'); patInfoChanged(); } // v2.6.0: carpetas vacías
+  if (name === 'settings' && changed?.has?.('docFolders')) { docsChanged('protocols'); docsChanged('consents'); docsChanged('sheets'); } // v2.6.0: carpetas vacías
   if (name === 'patients' || name === 'patientEntries' || name === 'settings') { patientsChanged(); renderNavSoon(); if (S.view.type === 'search') renderFindSoon(); }
   if (S.view.type === 'search' && ['notes', 'snippets', 'folders', 'snippetFolders', 'tags', 'drugs', 'drugFolders'].includes(name)) renderFindSoon();
   if (['notes', 'snippets'].includes(name)) renderNavSoon();
@@ -1471,9 +1473,9 @@ function createMenu(anchor) {
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
     { icon: 'briefcase-medical', label: 'Elemento del maletín', onClick: () => createKitItem() },
     { icon: 'user-round-search', label: 'Paciente', onClick: () => createPatient() },
-    { icon: 'file-heart', label: 'Hoja para el paciente', onClick: () => createSheet() },
-    { icon: 'signature', label: 'Consentimiento', onClick: () => openPatInfo(null, { tab: 'consents' }).then(() => createConsent()) },
-    { icon: 'file-text', label: 'Protocolo', onClick: () => editDoc('protocols', null) },
+    { icon: 'file-heart', label: 'Hoja para el paciente (PDF)', onClick: () => { createSheet(); openPatInfo(null, { tab: 'sheets' }); } },
+    { icon: 'signature', label: 'Consentimiento (PDF)', onClick: () => { createConsent(); openPatInfo(null, { tab: 'consents' }); } },
+    { icon: 'file-text', label: 'Protocolo (PDF)', onClick: () => { addPdfs('protocols'); openDocSection('protocols'); } }, // el selector se abre en el mismo toque (iPhone)
     { icon: 'library-big', label: 'Documento de la Biblioteca', onClick: () => editDoc('library', null) },
     { icon: 'phone', label: 'Teléfono', onClick: () => createContact() },
     '-',

@@ -16,7 +16,7 @@ import { nameOf } from './docfolders.js';
 import { domainOf } from './drugres.js';
 
 const MAX_PDF = 10 * 1024 * 1024;
-let ctx = { openFile: () => {}, copy: async () => {}, offline: null };
+let ctx = { openFile: () => {}, copy: async () => {}, offline: null, sheetRow: null, onOpen: null };
 export function initDocs(c) { ctx = { ...ctx, ...c }; }
 
 const all = (type) => [...store[DOC_TYPES[type].col].values()];
@@ -32,8 +32,8 @@ export function clearDocs(type) {
   const x = st(type); x.q = ''; x.place = 'all'; x.kind = 'all'; x.spec = ''; x.tags = []; x.path = '';
   const i = x.box?.querySelector('.dk-search'); if (i) i.value = '';
 }
-/** Explorador de carpetas (v2.6.0): solo Protocolos y Consentimientos */
-function folderCfg(type) {
+/** Explorador de carpetas (v2.6.0): Protocolos, Consentimientos y Hojas (v2.6.2) */
+export function folderCfg(type) {
   const T = DOC_TYPES[type];
   const x = st(type);
   return {
@@ -58,7 +58,9 @@ export function mountDocs(box, type, opts = {}) {
       oninput: debounce((e) => { x.q = e.target.value; draw(type); }, 120) });
     const actions = el('div', { class: 'kt-actions' },
       T.folders ? el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Nueva carpeta', title: 'Nueva carpeta', onclick: async () => { const p = await newFolder(folderCfg(type)); if (p) { x.path = p; draw(type); } } }, icon('folder-plus')) : null,
-      el('button', { class: 'btn sm primary', type: 'button', 'aria-label': `Nuevo ${T.one}`, title: `Nuevo ${T.one}`, onclick: () => editDoc(type, null, T.folders ? { folder: x.path } : {}) }, icon('plus'), el('span', { class: 'dk-btn-t' }, T.folders ? ' PDF' : ` ${T.One}`)),
+      T.folders
+        ? el('button', { class: 'btn sm primary', type: 'button', 'aria-label': 'Añadir PDF', title: 'Añadir PDF (puedes elegir varios)', onclick: () => addPdfs(type) }, icon('plus'), el('span', { class: 'dk-btn-t' }, ' PDF'))
+        : el('button', { class: 'btn sm primary', type: 'button', 'aria-label': `Nuevo ${T.one}`, title: `Nuevo ${T.one}`, onclick: () => editDoc(type, null) }, icon('plus'), el('span', { class: 'dk-btn-t' }, ` ${T.One}`)),
       el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Más opciones de ${T.name}`, onclick: (e) => sectionMenu(type, e.currentTarget) }, icon('ellipsis')));
     box.replaceChildren(
       opts.head === false ? el('div', { class: 'dk-toolbar' }, search, actions)
@@ -74,7 +76,8 @@ export function mountDocs(box, type, opts = {}) {
 function sectionMenu(type, anchor) {
   const T = DOC_TYPES[type];
   menu(anchor, [
-    { icon: 'plus', label: `Nuevo ${T.one}`, onClick: () => editDoc(type, null, T.folders ? { folder: st(type).path } : {}) },
+    T.folders ? { icon: 'file-up', label: 'Añadir PDF…', onClick: () => addPdfs(type) } : { icon: 'plus', label: `Nuevo ${T.one}`, onClick: () => editDoc(type, null) },
+    T.folders ? { icon: 'link', label: 'Añadir con un enlace (sin PDF)…', onClick: () => editDoc(type, null, { folder: st(type).path, linkOnly: true }) } : null,
     T.folders ? { icon: 'folder-plus', label: 'Nueva carpeta…', onClick: async () => { const p = await newFolder(folderCfg(type)); if (p) { st(type).path = p; draw(type); } } } : null,
     T.byPlace ? { icon: 'map-pin', label: 'Lugares…', onClick: () => managePlaces() } : null,
     T.offline && ctx.offline ? { icon: 'hard-drive', label: 'Guardados en este móvil…', onClick: () => ctx.offline.manage() } : null,
@@ -98,7 +101,7 @@ function drawFilters(type, docs) {
       const opts = [{ id: 'all', name: 'Todos' }, ...places.map((p) => ({ id: p.id, name: p.name, cur: p.current })), ...(used.has('') && places.length ? [{ id: '', name: GENERAL.name }] : [])];
       if (opts.length > 2) rows.push(el('div', { class: 'dk-chips', role: 'group', 'aria-label': 'Lugar' }, ...opts.map((o) => chip(o.cur ? [icon('map-pin'), ` ${o.name}`] : o.name, x.place === o.id, () => { x.place = o.id; draw(type); }))));
     }
-  } else {
+  } else if (type === 'library') {
     const n = (k) => docs.filter((d) => d.kind === k).length;
     rows.push(el('div', { class: 'dk-chips', role: 'group', 'aria-label': 'Tipo' }, chip('Todos', x.kind === 'all', () => { x.kind = 'all'; draw(type); }),
       ...LIB_KINDS.filter((k) => n(k.id)).map((k) => chip([icon(k.icon), ` ${k.many} `, el('small', {}, String(n(k.id)))], x.kind === k.id, () => { x.kind = x.kind === k.id ? 'all' : k.id; draw(type); }))));
@@ -159,6 +162,8 @@ function draw(type) {
       if (!items?.length) continue;
       out.push(group(type, icon(p.general ? 'folder' : placeKind(p.kind).icon), p.name, subGroups(items, type), { current: p.current, archived: p.archived }));
     }
+  } else if (type !== 'library') {
+    out.push(group(type, icon('folder'), 'Resultados', subGroups(shown, type), { flat: false, where: false }));
   } else {
     for (const k of LIB_KINDS) {
       const items = shown.filter((d) => d.kind === k.id);
@@ -178,14 +183,17 @@ function emptyState(type) {
   const txt = {
     protocols: ['Sube los protocolos en PDF (hasta 10 MB), listos para consultar e imprimir.', 'Ordénalos en carpetas y por lugar (los mismos que en Teléfonos). Si alguno pesa mucho, pon su enlace.'],
     consents: ['Sube los consentimientos informados en PDF, listos para imprimir y firmar.', 'Ordénalos en carpetas. Sin datos de pacientes: solo el documento en blanco.'],
+    sheets: ['Sube las hojas y consejos en PDF (recomendaciones al alta, dietas, ejercicios…), listas para imprimir.', 'Puedes elegir varios PDF a la vez. Ordénalos en carpetas. Sin datos del paciente.'],
     library: ['Guías, libros, artículos y webs: pega el enlace (Drive incluido) o sube un PDF.', 'Los PDF se pueden guardar en este móvil para leerlos sin conexión.']
   }[type];
   return el('div', { class: 'kt-empty' }, el('p', { class: 'big' }, icon(T.icon)), ...txt.map((t, i) => el('p', { class: i ? 'muted small' : '' }, t)),
-    el('button', { class: 'btn primary', type: 'button', onclick: () => editDoc(type, null) }, icon('plus'), ` Añadir ${T.one}`));
+    T.folders ? el('button', { class: 'btn primary', type: 'button', onclick: () => addPdfs(type) }, icon('file-up'), ' Añadir PDF')
+      : el('button', { class: 'btn primary', type: 'button', onclick: () => editDoc(type, null) }, icon('plus'), ` Añadir ${T.one}`));
 }
 
 /** Fila de un documento (también la usa Buscar) */
 export function docRow(type, d, { showWhere = false, place = false, folder = false } = {}) {
+  if (type === 'sheets' && !d.fileId && !d.url && ctx.sheetRow) return ctx.sheetRow(d, { showFolder: showWhere || folder });
   const T = DOC_TYPES[type];
   const old = isOld(d);
   const off = T.offline && ctx.offline?.has(d.id);
@@ -199,10 +207,12 @@ export function docRow(type, d, { showWhere = false, place = false, folder = fal
         meta ? el('span', { class: 'dk-meta' }, meta, off ? el('span', { class: 'dk-off' }, ' · ', icon('hard-drive'), ' en este móvil') : null) : null,
         old ? el('span', { class: 'dk-old' }, icon('triangle-alert'), ` Revisa si hay versión nueva (${yearsOld(d)} años)`) : null,
         (d.tags || []).length ? el('span', { class: 'dk-tagline' }, ...d.tags.map((t) => el('span', { class: 'dk-tag' }, t))) : null)),
+    d.fileId && ctx.print ? el('button', { class: 'icon-btn dk-more dk-print', type: 'button', title: 'Imprimir', 'aria-label': `Imprimir ${d.title}`, onclick: () => { ctx.onOpen?.(type, d); ctx.print(d.fileId, d.fileName || d.title); } }, icon('printer')) : null,
     el('button', { class: 'icon-btn dk-more', type: 'button', 'aria-label': `Opciones de ${d.title}`, onclick: (e) => docMenu(type, d, e.currentTarget) }, icon('ellipsis')));
 }
 
 export async function openDoc(type, d) {
+  ctx.onOpen?.(type, d);
   if (DOC_TYPES[type].offline && ctx.offline?.has(d.id)) { ctx.offline.open(d); return; }
   if (d.fileId) { ctx.openFile(d.fileId, d.fileName || d.title); return; }
   if (d.url) { window.open(d.url, '_blank', 'noopener'); return; }
@@ -213,21 +223,107 @@ function docMenu(type, d, anchor) {
   const star = isStarred(d, type);
   const off = T.offline && ctx.offline;
   menu(anchor, [
-    d.fileId ? { icon: 'file-text', label: 'Abrir PDF', onClick: () => ctx.openFile(d.fileId, d.fileName || d.title) } : null,
-    d.url ? { icon: 'external-link', label: 'Abrir enlace', onClick: () => window.open(d.url, '_blank', 'noopener') } : null,
+    d.fileId ? { icon: 'file-text', label: 'Abrir', onClick: () => openDoc(type, d) } : null,
+    ctx.print && d.fileId ? { icon: 'printer', label: 'Imprimir', onClick: () => { ctx.onOpen?.(type, d); ctx.print(d.fileId, d.fileName || d.title); } } : null,
+    d.url ? { icon: 'external-link', label: 'Abrir enlace', onClick: () => { ctx.onOpen?.(type, d); window.open(d.url, '_blank', 'noopener'); } } : null,
     d.url ? { icon: 'copy', label: 'Copiar enlace', onClick: () => ctx.copy(d.url) } : null,
-    ctx.share && (d.fileId || d.url) ? { icon: 'share-2', label: 'Compartir…', onClick: () => ctx.share(d) } : null,
-    ctx.print && d.fileId ? { icon: 'printer', label: 'Imprimir', onClick: () => ctx.print(d.fileId, d.fileName || d.title) } : null,
-    T.folders ? { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(folderCfg(type), [d]) } : null,
     off && off.has(d.id) ? { icon: 'trash-2', label: 'Quitar de este móvil', onClick: () => off.drop(d.id) } : null,
     off && !off.has(d.id) && off.can(d) ? { icon: 'hard-drive-download', label: 'Guardar en este móvil', onClick: () => off.keep(d) } : null,
+    '-',
+    { icon: 'pencil', label: 'Cambiar el nombre…', onClick: () => renameDoc(type, d) },
+    T.folders ? { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(folderCfg(type), [d]) } : null,
+    { icon: 'file-up', label: d.fileId ? 'Sustituir el PDF…' : 'Añadir un PDF…', onClick: () => replacePdf(type, d) },
     { icon: T.star === 'favorite' ? (star ? 'star-off' : 'star') : (star ? 'pin-off' : 'pin'), label: T.star === 'favorite' ? (star ? 'Quitar de favoritos' : 'Favorito') : (star ? 'Desfijar' : 'Fijar arriba'),
       onClick: () => put(T.col, d.id, { [T.star]: !star, updatedAt: Date.now() }) },
+    { icon: 'sliders-horizontal', label: 'Más datos (año, etiquetas, nota…)', onClick: () => editDoc(type, d.id) },
     '-',
-    { icon: 'pencil', label: 'Editar…', onClick: () => editDoc(type, d.id) },
     { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteDoc(type, d) }
   ]);
 }
+async function renameDoc(type, d) {
+  const inp = el('input', { type: 'text', maxlength: 200, value: d.title || '', 'aria-label': 'Nombre' });
+  const res = await modal({ title: 'Cambiar el nombre', cls: 'dsheet', body: [inp], actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
+  if (res !== 'ok' || !inp.value.trim()) return;
+  put(DOC_TYPES[type].col, d.id, { title: inp.value.trim().slice(0, 200), updatedAt: Date.now() });
+}
+const pdfOk = (f) => !f.type || f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const titleOf = (name) => name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Documento';
+/** Abre el selector de archivos (PDF). multiple = varios a la vez */
+function choosePdfs(multiple) {
+  return new Promise((resolve) => {
+    const inp = el('input', { type: 'file', accept: 'application/pdf,.pdf', multiple, hidden: true });
+    inp.addEventListener('change', () => { const fs = [...inp.files]; inp.remove(); resolve(fs); });
+    inp.addEventListener('cancel', () => { inp.remove(); resolve([]); });
+    document.body.append(inp);
+    inp.click();
+  });
+}
+async function replacePdf(type, d) {
+  const [f] = await choosePdfs(false);
+  if (!f) return;
+  if (!pdfOk(f)) { toast('Solo PDF', 'error'); return; }
+  if (f.size > MAX_PDF) { toast(`El PDF ocupa ${formatBytes(f.size)}: el máximo es 10 MB`, 'error', 5000); return; }
+  toast('Subiendo el PDF…');
+  let fileId;
+  try { fileId = await saveFile(f, { docId: d.id, name: f.name, kind: 'file' }); } catch (e) { toast(e.message || String(e), 'error'); return; }
+  put(DOC_TYPES[type].col, d.id, { fileId, fileName: f.name, fileSize: f.size, updatedAt: Date.now() });
+  if (d.fileId && d.fileId !== fileId) setTimeout(() => ctx.dropFiles?.([d.fileId]), 1500);
+  if (DOC_TYPES[type].offline && ctx.offline?.has(d.id)) ctx.offline.drop(d.id, { quiet: true });
+  toast(d.fileId ? 'PDF sustituido' : 'PDF añadido', 'ok');
+}
+
+/**
+ * v2.6.2 · Añadir PDF, igual en Protocolos, Consentimientos y Hojas: 1) elegir uno o varios PDF; 2) revisar sus
+ * nombres y la carpeta (la abierta) —y el lugar en protocolos y consentimientos—; 3) Guardar.
+ */
+export async function addPdfs(type, { folder = null } = {}) {
+  const T = DOC_TYPES[type];
+  const x = st(type);
+  const files = await choosePdfs(true);
+  if (!files.length) return;
+  const bad = files.filter((f) => !pdfOk(f));
+  const big = files.filter((f) => pdfOk(f) && f.size > MAX_PDF);
+  const ok = files.filter((f) => pdfOk(f) && f.size <= MAX_PDF);
+  if (bad.length || big.length) toast([bad.length ? `${bad.length} no son PDF` : '', big.length ? `${big.length} pasan de 10 MB (mejor un enlace)` : ''].filter(Boolean).join(' · '), 'error', 6000);
+  if (!ok.length) return;
+  let path = cleanFolder(folder ?? x.path);
+  const names = ok.map((f) => el('input', { type: 'text', maxlength: 200, value: titleOf(f.name), 'aria-label': `Nombre de ${f.name}` }));
+  const list = el('div', { class: 'dk-addlist' }, ...ok.map((f, i) => el('div', { class: 'dk-additem' },
+    el('span', { class: 'dk-ico pdf' }, icon('file-text')),
+    el('span', { class: 'dk-addmain' }, names[i], el('small', { class: 'muted' }, `${f.name} · ${formatBytes(f.size)}`)))));
+  const fb = el('button', { type: 'button', class: 'btn sm dx-fieldbtn' });
+  const drawFb = () => fb.replaceChildren(icon('folder'), el('span', {}, ` ${path || 'Sin carpeta'}`));
+  fb.addEventListener('click', async () => { const p = await pickFolder(folderCfg(type), { title: 'Carpeta', current: path }); if (p != null) { path = p; drawFb(); } });
+  drawFb();
+  const body = [list, el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Carpeta'), fb)];
+  let placeSel = null;
+  if (T.byPlace) {
+    const cur = [...store.places.values()].find((p) => p.current && !p.archived);
+    const def = x.place !== 'all' ? x.place : (cur?.id || '');
+    placeSel = el('select', { 'aria-label': 'Lugar' }, el('option', { value: '' }, GENERAL.name),
+      ...sortPlaces([...store.places.values()].filter((p) => !p.archived)).map((p) => el('option', { value: p.id }, p.name)));
+    placeSel.value = store.places.has(def) ? def : '';
+    body.push(el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Lugar'), placeSel));
+  }
+  body.push(el('p', { class: 'muted small' }, 'El año, las etiquetas o una nota se añaden después desde ⋯ → «Más datos».'));
+  const res = await modal({ title: ok.length > 1 ? `Añadir ${ok.length} PDF` : 'Añadir PDF', cls: 'dsheet dk-add', body,
+    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
+  if (res !== 'ok') return;
+  toast(ok.length > 1 ? `Subiendo ${ok.length} PDF…` : 'Subiendo el PDF…');
+  let n = 0;
+  for (let i = 0; i < ok.length; i++) {
+    const f = ok[i];
+    const id = newId(T.col);
+    let fileId;
+    try { fileId = await saveFile(f, { docId: id, name: f.name, kind: 'file' }); } catch (e) { toast(`${f.name}: ${e.message || e}`, 'error', 6000); continue; }
+    const now = Date.now();
+    const data = cleanDoc({ title: names[i].value || titleOf(f.name), folder: path, placeId: placeSel ? placeSel.value : undefined, fileId, fileName: f.name, fileSize: f.size }, type);
+    put(T.col, id, { ...data, ...(type === 'sheets' ? { html: '', body: '', uses: 0, lastUsedAt: 0 } : {}), createdAt: now, updatedAt: now });
+    n++;
+  }
+  if (n) { x.path = path; toast(n > 1 ? `${n} PDF añadidos` : 'PDF añadido', 'ok'); draw(type); }
+}
+
 async function deleteDoc(type, d) {
   const T = DOC_TYPES[type];
   if (!await confirm(`Eliminar ${T.one}`, `¿Eliminar «${d.title}»?${d.fileId ? ' Su PDF se borrará si nada más lo usa.' : ''}`, { okLabel: 'Eliminar', danger: true })) return;
@@ -316,7 +412,7 @@ export async function editDoc(type, id, preset = {}) {
   drawFile();
   if (T.folders) { // v2.6.1: protocolos y consentimientos son PDF; el enlace solo si el PDF es muy grande o está en la intranet
     fields.splice(1, 0, el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'PDF'), fileBox));
-    fields.push(el('details', { class: 'dk-linkopt', open: !!d.url }, el('summary', {}, 'Enlace en lugar de PDF (opcional)'),
+    fields.push(el('details', { class: 'dk-linkopt', open: !!d.url || !!preset.linkOnly }, el('summary', {}, 'Enlace en lugar de PDF (opcional)'),
       row('', url, 'Solo si el PDF pasa de 10 MB o está en la intranet o en Drive («Compartir» → «Copiar enlace»).')));
   } else fields.push(row('Enlace', url, 'Para Drive: «Compartir» → «Copiar enlace» y pégalo aquí.'), el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'PDF en la app'), fileBox));
   const note = el('textarea', { rows: 2, maxlength: 1000, placeholder: 'p. ej. versión del servicio, quién lo actualiza (opcional)', 'aria-label': 'Nota' }, d.note);
@@ -347,7 +443,7 @@ export async function editDoc(type, id, preset = {}) {
     specialty: type === 'consents' ? '' : spec?.value, kind: kind?.value, society: society?.value, year: year.value, tags: tags.value, url: url.value,
     fileId, fileName: file?.name || '', fileSize: file?.size || 0, note: note.value, [T.star]: star.checked
   }, type);
-  put(T.col, nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now }) });
+  put(T.col, nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now, ...(type === 'sheets' ? { html: '', body: '', uses: 0, lastUsedAt: 0 } : {}) }) });
   if (old?.fileId && old.fileId !== fileId) setTimeout(() => ctx.dropFiles?.([old.fileId]), 1500);
   if (old && T.offline && ctx.offline?.has(nid) && old.fileId !== fileId) ctx.offline.drop(nid, { quiet: true });
   toast(old ? 'Guardado' : `${T.One} añadido`, 'ok');

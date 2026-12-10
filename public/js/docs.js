@@ -19,6 +19,8 @@ export const libKind = (k) => LIB_KINDS.find((x) => x.id === k) || LIB_KINDS[0];
 export const DOC_TYPES = {
   protocols: { col: 'protocols', name: 'Protocolos', one: 'protocolo', One: 'Protocolo', icon: 'file-text', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'protocols' },
   consents: { col: 'consents', name: 'Consentimientos', one: 'consentimiento', One: 'Consentimiento', icon: 'signature', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'consents' },
+  // v2.6.2: las hojas para el paciente usan la misma lista (solo PDF); las de texto antiguas se pintan aparte (patinfoui.js)
+  sheets: { col: 'patientInfo', name: 'Hojas y consejos', one: 'hoja', One: 'Hoja', icon: 'file-heart', byPlace: false, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'sheets' },
   library: { col: 'library', name: 'Biblioteca', one: 'documento', One: 'Documento', icon: 'library-big', byPlace: false, sub: 'specialty', subName: 'Especialidad', star: 'favorite', offline: true }
 };
 
@@ -59,7 +61,7 @@ export function cleanDoc(d = {}, type = 'protocols') {
   if (!x.fileId) { x.fileName = ''; x.fileSize = 0; }
   if (T.byPlace) x.placeId = typeof d.placeId === 'string' && (d.placeId === '' || ID_RE.test(d.placeId)) ? d.placeId : '';
   if (type !== 'library') x.folder = cleanFolder(d.folder);
-  if (type !== 'protocols') x.specialty = s(d.specialty, 60);
+  if (type !== 'protocols' && type !== 'sheets') x.specialty = s(d.specialty, 60);
   if (type === 'library') {
     x.kind = LIB_KINDS.some((k) => k.id === d.kind) ? d.kind : 'guia';
     x.society = s(d.society, 100);
@@ -75,7 +77,7 @@ export const isStarred = (d, type) => !!d[DOC_TYPES[type]?.star || 'pinned'];
 
 /** Texto en el que se busca (sin tildes ni mayúsculas) */
 export function docText(d, extra = '') {
-  return norm([d.title, d.folder, d.specialty, d.society, d.note, d.year || '', d.fileName, domainOf(d.url), ...(d.tags || []), d.kind ? libKind(d.kind).name : '', extra].join(' '));
+  return norm([d.title, d.folder, d.specialty, d.society, d.note, d.body, d.year || '', d.fileName, domainOf(d.url), ...(d.tags || []), d.kind ? libKind(d.kind).name : '', extra].join(' '));
 }
 export const docMatches = (d, words, extra = '') => { const t = docText(d, extra); return words.every((w) => t.includes(w)); };
 
@@ -127,7 +129,9 @@ export function cleanSheet(d = {}) {
     // v2.6.0: una hoja puede ser un PDF listo para imprimir (en vez de texto)
     fileId: typeof d.fileId === 'string' && ID_RE.test(d.fileId) ? d.fileId : '',
     fileName: typeof d.fileId === 'string' && ID_RE.test(d.fileId) ? s(d.fileName, 200) : '',
-    fileSize: typeof d.fileId === 'string' && ID_RE.test(d.fileId) && Number(d.fileSize) > 0 ? Math.round(Number(d.fileSize)) : 0
+    fileSize: typeof d.fileId === 'string' && ID_RE.test(d.fileId) && Number(d.fileSize) > 0 ? Math.round(Number(d.fileSize)) : 0,
+    // v2.6.2: mismos datos que protocolos y consentimientos
+    pinned: d.pinned === true, year: cleanYear(d.year), url: cleanUrl(d.url), note: typeof d.note === 'string' ? d.note.trim().slice(0, 1000) : ''
   };
 }
 export const sheetMatches = (d, words) => { const t = norm([d.title, d.folder, d.body, d.fileName, ...(d.tags || [])].join(' ')); return words.every((w) => t.includes(w)); };
