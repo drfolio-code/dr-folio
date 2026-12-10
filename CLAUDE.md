@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.11.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.12.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -858,3 +858,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Ventanita común** (`peekPopover(anchor, título, build(close), {cls})` en drugs.js; `drugPopover` la usa): popover junto al texto en tablet/PC, hoja desde abajo en el móvil. Al tocar leyendo un enlace o mención (`openLinkTarget` en app.js, clase `link-pop`): escala (tipo · aparato, descripción, «Abrir escala»), apunte (incluidos los `note-link` en lectura: tipo · carpeta, vista previa, «Abrir apunte»), prerredactado (texto, «Abrir» · «Copiar»), documento (tipo · carpeta · año · PDF/enlace, nota, «Abrir PDF/enlace»).
 - **«Aparece en…»**: en la escala (`ctx.appears` → `scaleAppears(id)`: apuntes con `notes.scales[]` —nuevo campo calculado en `deriveLight`/`DERIVED_FIELDS`— o nombrada en el contenido descargado/vista previa, y prerredactados por `html`/`body`/`nb`; de menos a más veces), sección plegable `.sc-appears`; tocar → `jumpToMention({kind, id, scaleId})` (abre en lectura, resalta la mención). En un apunte, «Aparece en» (antes «Enlazada desde») lista apuntes y también prerredactados que lo enlazan (`.bl-chip`).
 - **Aspecto**: todos los enlaces y menciones con el mismo subrayado de puntos fino y tenue; el icono de los enlaces a mano, pequeño y gris. Notas «no se copia»: texto gris sin fondo ni cursiva; en bloque, raya gris fina a la izquierda y «No se copia» muy pequeño.
+
+### Cabecera del visor de PDF sin solapes (v2.12.0, pdfviewer.js)
+- Cabecera: ✕ · título · Imprimir · Compartir (o Descargar) · ⋯. En el móvil (< 640 px o táctil) solo iconos y el título ocupa hasta 2 líneas con «…» (antes la etiqueta «Imprimir» forzada con `!important` lo tapaba). Con ratón y ≥ 900 px, Imprimir y Compartir con texto.
+- «Abrir en otra pestaña» pasa al ⋯ (con «Descargar» si se puede compartir). «Buscar» sale del ⋯: ya está en la píldora de abajo. Ninguna función se pierde.

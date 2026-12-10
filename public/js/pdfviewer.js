@@ -108,10 +108,10 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload, autoPrin
   const scroller = el('div', { class: 'pdfv-scroll', tabindex: '0' }, pagesEl, msg);
   const body = el('div', { class: 'pdfv' }, findBar, scroller, bar);
 
+  // v2.12.0: ⋯ solo con lo que se usa poco (Buscar ya está abajo, en la píldora)
   const moreMenu = (e) => menu(e.currentTarget, [
-    canShareFiles ? { icon: 'download', label: 'Descargar', onClick: doDownload } : null,
-    '-',
-    { icon: 'search', label: 'Buscar en el PDF', onClick: () => toggleFind(true) }
+    { icon: 'external-link', label: 'Abrir en otra pestaña', onClick: doOpenTab },
+    canShareFiles ? { icon: 'download', label: 'Descargar', onClick: doDownload } : null
   ]);
 
   let closed = false;
@@ -122,14 +122,13 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload, autoPrin
       const x = head.lastElementChild;
       x.classList.add('pdfv-close');
       head.prepend(x);  // ✕ a la izquierda, como «atrás»
+      // v2.12.0: ✕ · título · Imprimir · Compartir (o Descargar) · ⋯. En el móvil solo iconos (el título no se solapa)
       head.append(
-        el('button', { class: 'btn sm primary pdfv-act pdfv-printbtn', type: 'button', title: 'Imprimir', onclick: printNow }, icon('printer'), el('span', {}, 'Imprimir')),
+        el('button', { class: 'btn sm primary pdfv-act pdfv-printbtn', type: 'button', title: 'Imprimir', 'aria-label': 'Imprimir', onclick: printNow }, icon('printer'), el('span', { class: 'pdfv-lbl' }, 'Imprimir')),
         canShareFiles
           ? el('button', { class: 'btn sm pdfv-act', type: 'button', title: 'Compartir: enviar, guardar en Archivos…', 'aria-label': 'Compartir', onclick: doShare }, icon('share-2'), el('span', { class: 'pdfv-lbl' }, 'Compartir'))
           : el('button', { class: 'btn sm pdfv-act', type: 'button', title: 'Descargar', 'aria-label': 'Descargar', onclick: doDownload }, icon('download'), el('span', { class: 'pdfv-lbl' }, 'Descargar')),
-        // v2.0.0: abrir en otra pestaña, a la vista junto a Compartir (ya no está en ⋯)
-        el('button', { class: 'icon-btn pdfv-tab', type: 'button', title: 'Abrir en otra pestaña', 'aria-label': 'Abrir en otra pestaña', onclick: doOpenTab }, icon('external-link')),
-        el('button', { class: 'icon-btn pdfv-more', type: 'button', title: 'Más opciones', 'aria-label': 'Más opciones', onclick: moreMenu }, icon('ellipsis')));
+        el('button', { class: 'icon-btn pdfv-more', type: 'button', title: 'Más: abrir en otra pestaña, descargar', 'aria-label': 'Más opciones', onclick: moreMenu }, icon('ellipsis')));
       setTimeout(() => scroller.focus({ preventScroll: true }), 50);
     }
   });

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.11.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.12.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4374,7 +4374,6 @@ input[type=search] { box-shadow: var(--lift); }
 .usage-parts { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
 .usage-row { display: flex; justify-content: space-between; gap: 12px; }
 .usage-row > span:last-child { white-space: nowrap; }
-.modal.pdf .pdfv-printbtn span { display: inline !important; }
 /* v2.6.1 · solo PDF */
 .pi-oldtxt { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; vertical-align: middle; }
 .dk-linkopt { margin-top: 4px; }
@@ -4561,3 +4560,18 @@ input[type=search] { box-shadow: var(--lift); }
 .sc-ap:hover { background: var(--panel-2); }
 .sc-ap .i { width: 15px; height: 15px; color: var(--muted); flex: 0 0 auto; }
 .sc-ap .sc-ap-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== v2.12.0 · Cabecera del visor de PDF: el título nunca se solapa ===== */
+.modal.pdf .modal-head h3 { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.modal.pdf .modal-head > * { flex-shrink: 0; }
+.modal.pdf .modal-head > h3 { flex-shrink: 1; }
+.modal.pdf .pdfv-act .pdfv-lbl { display: none; }
+.modal.pdf .pdfv-act { padding: 0; width: 40px; height: 40px; justify-content: center; }
+@media (max-width: 640px), (pointer: coarse) {
+  .modal.pdf .modal-head { gap: 4px; }
+  .modal.pdf .modal-head h3 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; font-size: 14.5px; word-break: break-word; }
+}
+@media (min-width: 900px) and (pointer: fine) {
+  .modal.pdf .pdfv-act { width: auto; height: auto; padding: 7px 14px; }
+  .modal.pdf .pdfv-act .pdfv-lbl { display: inline; }
+}
