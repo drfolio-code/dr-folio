@@ -265,6 +265,7 @@ offline.initOffline({ changed: () => docsChanged('library'), publicMode: () => g
 // v1.80.0: Info paciente (hojas con el mismo editor que los prerredactados, y consentimientos)
 initPatInfo({
   open: (id) => openPatInfo(id), close: () => closePatInfo(), copy: (text, btn) => copyOut(text, btn),
+  toList: () => { history.replaceState({ ...(history.state || {}), nt: 0, lv: 0 }, '', PI_HASH); applyHash(); },
   openMode: () => openMode(), fontStep: (d) => setReadSize(readSize() + d), updateWakeLock: () => updateWakeLock(),
   openNote: (id) => openNote(id, { push: true }), openImage: (fileId, src) => openViewer({ fileId, src, name: 'Imagen', kind: 'image' }),
   pickNote: () => pickNoteForLink(), uploadImages: (files, owner) => uploadImages(files, owner), resolveImage: fileUrl,
@@ -540,7 +541,7 @@ const renderSidebarSoon = debounce(() => renderSidebar(), 60);
 
 function onData(name, changed) {
   updateSync();
-  if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders', 'kits', 'kitItems', 'patients', 'patientEntries'].includes(name)) renderHomeSoon();
+  if (S.view.type === 'home' && ['notes', 'snippets', 'folders', 'tags', 'files', 'snippetFolders', 'drugs', 'drugFolders', 'kits', 'kitItems', 'patients', 'patientEntries', 'patientInfo'].includes(name)) renderHomeSoon();
   if (name === 'kits' || name === 'kitItems') { kitsChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'patientInfo') { patInfoChanged(); docsChanged('sheets'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'consents' || name === 'places') { docsChanged('consents'); if (S.view.type === 'search') renderFindSoon(); }

@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.13.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.14.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -867,3 +867,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Deshacer**: «No copiar» cambia el HTML a mano y el «Deshacer» del navegador no lo veía. Ahora `toggleNoCopy` guarda antes/después en `ncHist` (máx. 30); `undo()`/`redo()` del editor (botones de la cabecera) y Ctrl/Cmd+Z / Mayús+Ctrl+Z los aplican si el contenido sigue igual que justo después del cambio; si no, el deshacer normal.
 - **Volver a «Sí copiar»**: `inNoCopy` mira todo el texto elegido (`textsIn`), no solo dónde empieza la selección (en el móvil solía empezar justo antes del trozo marcado y salía «No copiar» otra vez). Con texto que ya es nota: `unmarkRange` quita la marca **solo de lo elegido** (parte los trozos que sobresalen). Párrafo entero marcado y se elige una parte → el párrafo pasa a trozos y solo esa parte se copia. Con el cursor (sin selección) dentro de un trozo, se quita el trozo entero; en un párrafo o título marcado, el párrafo o la sección.
 - **Copiar solo una parte leyendo** (prerredactados e Info paciente, `opts.fields`): al seleccionar texto sale «Copiar selección» debajo (`readSelCheck`): copia lo elegido como «Copiar» (tablas, listas, sin notas «no se copia») y pide los campos `{…}` que haya (`opts.onCopy`). El «Copiar» del propio teléfono o Ctrl+C leyendo también quita las notas (evento `copy`).
+
+### Nombre de los PDF y volver a su carpeta (v2.14.0, docui.js + patinfoui.js)
+- **Cambiar el nombre** (`renameDoc`) cambia `title`, `fileName` (= título + «.pdf») y `files/{id}.name`, también en memoria al momento. El visor, Imprimir, Compartir y Descargar usan `pdfName(d)` (el título, no el nombre original del archivo). El visor muestra el nombre sin «.pdf». Inicio se repinta al cambiar `patientInfo` («Más usados»).
+- **Abrir una hoja PDF (o enlace) desde «Más usados» o Buscar**: detrás del visor queda Info paciente → Hojas, **en la carpeta de la hoja** (`revealDoc(type, d)`: ruta del explorador = carpeta del documento y la fila resaltada) y la entrada del historial pasa a `#/info` (`ctx.toList`), así al cerrar el visor se puede subir por las carpetas con la ruta o ↑; «atrás» vuelve a Inicio o Buscar.

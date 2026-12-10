@@ -50,7 +50,7 @@ function findAll(str, q) {
  * onOpenTab / onDownload (opcionales): si no se pasan, se abre o se descarga el propio PDF.
  */
 export async function openPdfViewer({ url, name, onOpenTab, onDownload, autoPrint = false }) {
-  const title = name || 'PDF';
+  const title = (name || 'PDF').replace(/\.pdf$/i, '') || 'PDF'; // v2.14.0: arriba, sin «.pdf»
   const fileName = /\.pdf$/i.test(title) ? title : `${title}.pdf`;
   let blob = null;              // el PDF (para compartir/descargar con su nombre)
   const getBlob = async () => blob || (blob = await (await fetch(url)).blob());

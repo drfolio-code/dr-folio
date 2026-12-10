@@ -9,7 +9,7 @@ import { createEditor, sanitize } from './editor.js';
 import { fitTitle } from './viewport.js';
 import { fillTemplate, parseFields, copyText } from './snippets.js';
 import { bump } from './usage.js';
-import { mountDocs, clearDocs, addPdfs, folderCfg, docRow } from './docui.js';
+import { mountDocs, clearDocs, addPdfs, folderCfg, docRow, pdfName, revealDoc } from './docui.js';
 import { cleanFolder, cleanTags, subGroups, tagCounts, hasTag, distinct, sheetMatches, sheetFileIds } from './docs.js';
 import { moveDocs, pickFolder as pickTreeFolder } from './docexplorer.js';
 import { bodyHash } from './snipbody.js';
@@ -75,8 +75,15 @@ export function patInfoShown(id) {
       toast('La hoja ya no existe', 'error'); ctx.close(); return;
     }
     const sd = id ? store.patientInfo.get(id) : null;
-    if (isPdf(sd)) { openPdfSheet(sd); ctx.close(); return; }
-    if (sd?.url) { used(sd)(); window.open(sd.url, '_blank', 'noopener'); ctx.close(); return; }
+    // v2.14.0: detrás del visor queda la lista en la carpeta de la hoja (se puede subir por las carpetas)
+    if (isPdf(sd) || sd?.url) {
+      V.tab = 'sheets';
+      revealDoc('sheets', sd);
+      ctx.toList();
+      if (isPdf(sd)) openPdfSheet(sd);
+      else { used(sd)(); window.open(sd.url, '_blank', 'noopener'); }
+      return;
+    }
     V.id = id || null;
     if (V.id) openForm(V.focusNew === V.id);
   }
@@ -171,7 +178,7 @@ async function toSnippet(id) {
 // ---------- Hojas en PDF ----------
 function openPdfSheet(d, { print = false } = {}) {
   used(d)();
-  ctx.openFile(d.fileId, d.fileName || `${d.title || 'Hoja'}.pdf`, { print });
+  ctx.openFile(d.fileId, pdfName(d), { print });
 }
 /** Cuenta como uso (Más usados de Inicio) al abrir o imprimir desde la lista */
 export const sheetUsed = (d) => used(d)();

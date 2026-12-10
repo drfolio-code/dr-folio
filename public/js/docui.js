@@ -1,6 +1,6 @@
 // Interfaz común de documentos con PDF o enlace (v1.79.0): Protocolos (sección propia), Consentimientos (pestaña de
 // Info paciente) y Biblioteca. Lógica en docs.js; lugares en phones.js / phoneui.js (los mismos que Teléfonos).
-import { store, put, remove, newId } from './store.js';
+import { store, put, patch, remove, newId } from './store.js';
 import { el, debounce, norm, formatBytes } from './util.js';
 import { toast, modal, confirm, menu, undoToast } from './ui.js';
 import { icon } from './icons.js';
@@ -143,6 +143,14 @@ function drawFilters(type, docs) {
 
 // ---------- Lista ----------
 function draw(type) {
+  drawInner(type);
+  const x = st(type);
+  if (x.flash && x.box?.isConnected) {
+    const row = x.box.querySelector(`.dk-row[data-id="${CSS.escape(x.flash)}"]`);
+    if (row) { x.flash = null; setTimeout(() => row.scrollIntoView?.({ block: 'center' }), 60); setTimeout(() => row.classList.remove('mention-flash'), 2600); }
+  }
+}
+function drawInner(type) {
   const T = DOC_TYPES[type];
   const x = st(type);
   if (!x.box) return;
@@ -225,7 +233,8 @@ export function docRow(type, d, { showWhere = false, place = false, folder = fal
     T.langs && d.lang && d.lang !== 'es' ? el('span', { class: 'dk-badge' }, langName(d.lang)) : null,
     T.langs && d.audience ? el('span', { class: 'dk-badge' }, AUDIENCES.find((a) => a.id === d.audience)?.name || '') : null].filter(Boolean);
   const meta = [where, showWhere || folder ? (T.folders ? folderOfDoc(d) : (d.folder || d.specialty)) : '', type === 'library' ? d.society : '', d.year || '', d.fileId ? `PDF${d.fileSize ? ` · ${formatBytes(d.fileSize)}` : ''}` : '', d.url ? domainOf(d.url) : ''].filter(Boolean).join(' · ');
-  return el('div', { class: `dk-row ${old ? 'old' : ''}`, 'data-id': d.id },
+  const fl = st(type).flash === d.id;
+  return el('div', { class: `dk-row ${old ? 'old' : ''} ${fl ? 'mention-flash' : ''}`, 'data-id': d.id },
     el('button', { class: 'dk-open', type: 'button', onclick: () => openDoc(type, d), title: d.fileId || off ? 'Abrir PDF' : d.url ? 'Abrir enlace' : 'Ver' },
       el('span', { class: `dk-ico ${d.fileId ? 'pdf' : 'lnk'}` }, icon(d.fileId ? 'file-text' : d.url ? 'link' : 'file')),
       el('span', { class: 'dk-main' },
@@ -234,14 +243,25 @@ export function docRow(type, d, { showWhere = false, place = false, folder = fal
         badges.length ? el('span', { class: 'dk-badges' }, ...badges) : null,
         old ? el('span', { class: 'dk-old' }, icon('triangle-alert'), ` Revisa si hay versión nueva (${yearsOld(d)} años)`) : null,
         (d.tags || []).length ? el('span', { class: 'dk-tagline' }, ...d.tags.map((t) => el('span', { class: 'dk-tag' }, t))) : null)),
-    d.fileId && ctx.print ? el('button', { class: 'icon-btn dk-more dk-print', type: 'button', title: 'Imprimir', 'aria-label': `Imprimir ${d.title}`, onclick: () => { ctx.onOpen?.(type, d); ctx.print(d.fileId, d.fileName || d.title); } }, icon('printer')) : null,
+    d.fileId && ctx.print ? el('button', { class: 'icon-btn dk-more dk-print', type: 'button', title: 'Imprimir', 'aria-label': `Imprimir ${d.title}`, onclick: () => { ctx.onOpen?.(type, d); ctx.print(d.fileId, pdfName(d)); } }, icon('printer')) : null,
     el('button', { class: 'icon-btn dk-more', type: 'button', 'aria-label': `Opciones de ${d.title}`, onclick: (e) => docMenu(type, d, e.currentTarget) }, icon('ellipsis')));
 }
 
+/** v2.14.0: el nombre que se ve y con el que se comparte es el título (no el nombre original del archivo) */
+export const pdfName = (d) => (d.title ? `${String(d.title).replace(/[\\/:*?"<>|]/g, ' ').trim()}.pdf` : d.fileName || 'Documento.pdf');
+/** v2.14.0: deja la lista en la carpeta del documento (para subir por las carpetas) y lo resalta */
+export function revealDoc(type, d) {
+  clearDocs(type);
+  const T = DOC_TYPES[type];
+  const x = st(type);
+  if (T.folders) x.path = folderOfDoc(d) || '';
+  x.flash = d.id;
+  if (x.box?.isConnected) draw(type);
+}
 export async function openDoc(type, d) {
   ctx.onOpen?.(type, d);
   if (DOC_TYPES[type].offline && ctx.offline?.has(d.id)) { ctx.offline.open(d); return; }
-  if (d.fileId) { ctx.openFile(d.fileId, d.fileName || d.title); return; }
+  if (d.fileId) { ctx.openFile(d.fileId, pdfName(d)); return; }
   if (d.url) { window.open(d.url, '_blank', 'noopener'); return; }
   editDoc(type, d.id);
 }
@@ -251,7 +271,7 @@ function docMenu(type, d, anchor) {
   const off = T.offline && ctx.offline;
   menu(anchor, [
     d.fileId ? { icon: 'file-text', label: 'Abrir', onClick: () => openDoc(type, d) } : null,
-    ctx.print && d.fileId ? { icon: 'printer', label: 'Imprimir', onClick: () => { ctx.onOpen?.(type, d); ctx.print(d.fileId, d.fileName || d.title); } } : null,
+    ctx.print && d.fileId ? { icon: 'printer', label: 'Imprimir', onClick: () => { ctx.onOpen?.(type, d); ctx.print(d.fileId, pdfName(d)); } } : null,
     d.url ? { icon: 'external-link', label: 'Abrir enlace', onClick: () => { ctx.onOpen?.(type, d); window.open(d.url, '_blank', 'noopener'); } } : null,
     d.url ? { icon: 'copy', label: 'Copiar enlace', onClick: () => ctx.copy(d.url) } : null,
     off && off.has(d.id) ? { icon: 'trash-2', label: 'Quitar de este móvil', onClick: () => off.drop(d.id) } : null,
@@ -271,7 +291,16 @@ async function renameDoc(type, d) {
   const inp = el('input', { type: 'text', maxlength: 200, value: d.title || '', 'aria-label': 'Nombre' });
   const res = await modal({ title: 'Cambiar el nombre', cls: 'dsheet', body: [inp], actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
   if (res !== 'ok' || !inp.value.trim()) return;
-  put(DOC_TYPES[type].col, d.id, { title: inp.value.trim().slice(0, 200), updatedAt: Date.now() });
+  const title = inp.value.trim().slice(0, 200);
+  const col = DOC_TYPES[type].col;
+  const cur = store[col]?.get(d.id) || d;
+  const data = { title, ...(cur.fileId ? { fileName: pdfName({ title }) } : {}), updatedAt: Date.now() };
+  // v2.14.0: también en memoria al momento (Inicio, Buscar, el visor) y en los datos del archivo
+  store[col]?.set(d.id, { ...cur, ...data });
+  put(col, d.id, data);
+  if (cur.fileId && store.files.has(cur.fileId)) { store.files.set(cur.fileId, { ...store.files.get(cur.fileId), name: data.fileName }); patch('files', cur.fileId, { name: data.fileName }); }
+  ctx.onRename?.(type, d.id);
+  draw(type);
 }
 const pdfOk = (f) => !f.type || f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 const titleOf = (name) => name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Documento';
