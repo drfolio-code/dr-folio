@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.5.1).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.5.2).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -814,3 +814,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Módulo: `name: 'Escalas'` (la cabecera de la sección dice «Escalas y herramientas»).
 - **Abrir la app directamente en iPhone**: una PWA no puede abrir otra app; se usa un Atajo («Abrir app» → la app, con el nombre `TOOLS[].shortcut`). ⋯ de la herramienta (solo iOS) → instrucciones y «Ya lo tengo» (`drfolio.scAtajo.<nombre>` = 1) → «App» va a `shortcuts://run-shortcut?name=…`. Sin activarlo, «App» abre la App Store.
 - **v2.5.1**: portada «Escalas · Y calculadoras» (como antes, una línea) y la cabecera de la sección dice «Escalas». Las secciones agrupadas van todas en una sola tarjeta `.sc-secs` con filas finas (9 px) para verlas de un vistazo; selector de vista más bajo.
+- **v2.5.2, Inicio compacto** (< 1000 px, bloque al final de styles.css): cada tarjeta = icono a la izquierda + **una sola línea** con el nombre (sin subtítulo; solo se ve el aviso en ámbar de Pacientes/Maletín si lo hay). Mis textos con los nombres cortos (`short`, también «Info pac.»). Títulos de bloque y separaciones más pequeños.

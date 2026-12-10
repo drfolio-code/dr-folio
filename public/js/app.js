@@ -2798,7 +2798,7 @@ function renderHome() {
         'aria-label': soon ? `${m.name} (próximamente)` : m.name, onclick: () => navTo(m)
       },
       el('span', { class: 'hm-ico' }, iconOr(m.icon)),
-      el('span', { class: 'hm-txt' }, el('span', { class: 'hm-name', title: m.name }, g.id === 'texts' && m.short && m.id !== 'patinfo' ? [el('span', { class: 'nm-short' }, m.short), el('span', { class: 'nm-full' }, m.name)] : m.name),
+      el('span', { class: 'hm-txt' }, el('span', { class: 'hm-name', title: m.name }, g.id === 'texts' && m.short ? [el('span', { class: 'nm-short' }, m.short), el('span', { class: 'nm-full' }, m.name)] : m.name),
         // v1.82.0: los avisos van en el subtítulo («3 hoy», «2 avisos»), como en el boceto
         g.id !== 'texts' ? el('span', { class: `hm-sub${!soon && n && warn ? ' warn' : ''}` }, soon ? 'Próximamente'
           : n && warn ? (m.count === 'kits' ? `${n} aviso${n > 1 ? 's' : ''}` : `${n} por revisar`) : m.sub || '') : soon ? el('span', { class: 'hm-sub' }, 'Próximamente') : null,
