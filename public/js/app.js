@@ -13,7 +13,7 @@ import {
   initSnippets, newSnippet, openSnippet, closeSnippet, currentSnippet, flushSnippet, onSnippetsChange, pickSnippetText,
   snippetCard, snippetItemMenu, snippetMatches, snippetsForView, sortSnippets, allSnippets, moveSnippetTo,
   snipSort, setSnipSort, SNIP_SORTS, migrateCategories, copyText,
-  onSnippetEditorChange, onSnippetSectionCopy, snippetImageOwner, isSnippetReading, copySnippet, snipPathText
+  onSnippetEditorChange, onSnippetSectionCopy, snippetImageOwner, isSnippetReading, copySnippet, snipPathText, dropFreshSnippet
 } from './snippets.js';
 import { SCALES, scaleById, AREAS as SCALE_AREAS } from './scales.js';
 import { DOC_TYPES } from './docs.js';
@@ -22,6 +22,7 @@ import { GROUPS, MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesIn
 import { initViewport, initTitles, fitTitle, screenInfo, zoomable } from './viewport.js';
 import { initUpdates, checkForUpdate } from './update.js';
 import { NOTE_AREAS, sameName, whereGoes, normName } from './notefolders.js';
+import { openImageViewer } from './imgviewer.js';
 import { openPdfViewer } from './pdfviewer.js';
 import { initBackup, openBackup, backupReminder, backupPublicReason, exportJson, progress, lastBackupAt } from './backup.js';
 import {
@@ -2966,6 +2967,26 @@ const QA_BLOCKS = [
 ];
 const qaBlockHtml = (b) => `<h2>${b.name}</h2>${b.body}`;
 const QUICK_TEMPLATE = QA_BLOCKS.filter((b) => !b.extra).map(qaBlockHtml).join('') + '<p><br></p>';
+// v2.19.0: un apunte recién creado que se deja vacío (sin título ni contenido; la plantilla sola no cuenta) se descarta al salir
+let freshNote = null;
+function noteIsBlank(id) {
+  const n = store.notes.get(id);
+  if (!n || n.trashed || (n.title || '').trim()) return false;
+  const html = S.noteId === id && S.bodyReady ? editor.getContent() : (bodyOf(id)?.html || '');
+  const d = new DOMParser().parseFromString(html, 'text/html').body;
+  d.querySelectorAll('h1,h2,h3,h4,.note-toc').forEach((h) => h.remove());
+  return !d.textContent.trim() && !d.querySelector('img,[data-note],[data-drug]') && !(bodyOf(id)?.refs || []).length;
+}
+function dropFreshNote(except = null) {
+  if (!freshNote || freshNote === except) return;
+  const id = freshNote;
+  freshNote = null;
+  if (!noteIsBlank(id)) return;
+  if (S.noteId === id) { saveSoon.cancel?.(); S.dirty = false; }
+  purgeNote(id);
+  toast('Apunte vacío descartado');
+  renderList(); renderSidebar();
+}
 function newNote({ quick = false } = {}) {
   saveSoon.flush();
   const id = newId('notes');
@@ -2981,6 +3002,7 @@ function newNote({ quick = false } = {}) {
     createdAt: now, updatedAt: now
   };
   const isQuick = !!data.quick;
+  dropFreshNote(); freshNote = id;
   writeNote(id, data, { html: isQuick ? QUICK_TEMPLATE : '', text: '', refs: [] }); // nota ligera + contenido vacío (visible al instante)
   if (v.type === 'trash' || !treeOf(v.type) || isSnipView(v.type) || isDrugView(v.type)) {
     // Desde Inicio, Buscar, Prerredactados, el Vademécum o la Papelera: la nota se crea en la raíz de Notas
@@ -3008,6 +3030,7 @@ function openNote(id, { push = false, focusTitle = false, fromHash = false, read
     return;
   }
   if (S.noteId !== id) { saveSoon.flush(); if (!focusTitle) bump('n', id); } // v1.77.0: «Más usados»
+  dropFreshNote(id);
   if (isSnipView()) { closeSnippet({ fromHash: true }); S.view = { type: 'all', id: null }; renderSidebar(); }
   if (isDrugView()) { closeDrug({ fromHash: true }); S.view = { type: 'all', id: null }; renderSection(); renderSidebar(); } // desde una ficha del Vademécum
   if (!treeOf(S.view.type)) { S.view = { type: 'all', id: null }; renderSection(); renderSidebar(); } // desde Inicio o Buscar
@@ -3077,6 +3100,8 @@ function showEditorEmpty() { showPane('empty'); }
 
 /** Panel derecho: 'note' (editor), 'snip' (prerredactado) o 'empty' */
 function showPane(which) {
+  if (which !== 'note') dropFreshNote(); // v2.19.0
+  if (which !== 'snip') dropFreshSnippet();
   $('#editor-wrap').classList.toggle('hidden', which !== 'note');
   $('#snip-wrap').classList.toggle('hidden', which !== 'snip');
   $('#drug-wrap').classList.toggle('hidden', which !== 'drug');
@@ -3465,6 +3490,7 @@ function newQuickFor(n) {
   saveSoon.flush();
   const id = newId('notes');
   const now = Date.now();
+  dropFreshNote(); freshNote = id;
   writeNote(id, { title: n.title || '', folderId: n.folderId || null, tags: [...(n.tags || [])], pinned: false, quick: true, quickOf: n.id, trashed: false, trashedAt: null, createdAt: now, updatedAt: now },
     { html: QUICK_TEMPLATE, text: '', refs: [] });
   openNote(id, { push: true });
@@ -3986,6 +4012,12 @@ async function openViewer({ fileId, src, name, kind, mime, full = false, print =
     return false;
   };
   if (isPdf) { openPdfViewer({ url, name: name || meta?.name || 'PDF', autoPrint: print }); return; }
+  // v2.19.0: imágenes en el visor propio (zoom, galería, compartir)
+  if (isImg) {
+    const items = gallery?.items?.length ? gallery.items : [{ fileId, src: url, name: fileName }];
+    openImageViewer({ items, index: gallery?.index || 0, title: name || '' });
+    return;
+  }
   const imgEl = el('img', { src: url, alt: name || '' });
   const body = isImg ? el('div', { class: 'viewer-img' }, imgEl)
     : el('p', {}, 'Este tipo de archivo no se puede previsualizar. Descárgalo para abrirlo.');

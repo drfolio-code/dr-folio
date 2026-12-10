@@ -501,9 +501,26 @@ function browseSnippets() {
 
 // ---------- Editor ----------
 /** Crea un prerredactado. folderId = carpeta donde se crea; favorite si se crea desde «Favoritos». */
+// v2.19.0: un prerredactado recién creado que se deja vacío se descarta al salir
+let freshId = null;
+export function dropFreshSnippet(except = null) {
+  if (!freshId || freshId === except) return;
+  if (curId === freshId) saveSoon.flush();
+  const id = freshId;
+  freshId = null;
+  const s = store.snippets.get(id);
+  if (!s || (s.title || '').trim() || (s.body || '').trim() || (s.nb || '').trim() || /<img/i.test(s.html || '')) return;
+  if (curId === id) { saveSoon.cancel(); dirty = false; curId = null; reading = false; }
+  ctx.purgeSnippetFiles(id);
+  remove('snippets', id);
+  store.snippets.delete(id);
+  toast('Prerredactado vacío descartado');
+}
 export function newSnippet({ folderId = null, favorite = false, tags = [] } = {}) {
   saveSoon.flush();
+  dropFreshSnippet();
   const id = newId('snippets');
+  freshId = id;
   const now = Date.now();
   const data = { title: '', body: '', html: '', bh: bodyHash(''), category: '', folderId: folderId || null, favorite: !!favorite, tags: [...tags], order: now, uses: 0, lastUsedAt: null, createdAt: now, updatedAt: now };
   store.snippets.set(id, { id, ...data });
@@ -520,7 +537,7 @@ export function openSnippet(id, { push = false, focusTitle = false, fromHash = f
     return;
   }
   const same = curId === id;
-  if (!same) { saveSoon.flush(); if (!focusTitle) bump('s', id); showCopy = false; $('#snip-wrap')?.classList.remove('show-copy'); }
+  if (!same) { saveSoon.flush(); dropFreshSnippet(id); if (!focusTitle) bump('s', id); showCopy = false; $('#snip-wrap')?.classList.remove('show-copy'); }
   curId = id;
   dirty = false;
   // Los nuevos (focusTitle) se abren en edición; el resto, según Ajustes (como las notas; por defecto, lectura)
@@ -537,6 +554,7 @@ export function openSnippet(id, { push = false, focusTitle = false, fromHash = f
 
 export function closeSnippet({ fromHash = false } = {}) {
   saveSoon.flush();
+  dropFreshSnippet();
   curId = null;
   reading = false;
   editor?.hideFloating();

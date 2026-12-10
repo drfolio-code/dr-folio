@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.18.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.19.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4690,3 +4690,40 @@ input[type=search] { box-shadow: var(--lift); }
 #editor-wrap.quick.reading #content > .qa-b.qa-key { font-size: 1em; font-weight: 600; }
 #editor-wrap.quick.reading #content > .qa-b img, #editor-wrap.quick.reading #content > .qa-b img[data-size] { width: auto; max-height: 72vh; margin: 4px auto; }
 @media (max-width: 639px) { #editor-wrap.quick.reading #content > .qa-b img, #editor-wrap.quick.reading #content > .qa-b img[data-size] { width: 100%; max-height: none; } }
+
+/* v2.19.0: visor de imágenes (imgviewer.js) */
+.modal-back.has-imgv { padding: 0; }
+.modal.imgv { max-width: none; width: 100%; height: 100%; max-height: none; border-radius: 0; background: transparent; color: #fff; box-shadow: none; border: 0;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); display: flex; flex-direction: column; }
+.modal.imgv .modal-head { gap: 8px; padding: 8px 10px; border: 0; background: linear-gradient(rgba(0, 0, 0, .55), transparent); position: relative; z-index: 3; transition: opacity .2s; }
+.modal.imgv .modal-head h3 { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; color: #fff; font-size: 15px; font-weight: 600; margin: 0; }
+.modal.imgv .iv-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal.imgv .iv-count { flex: none; font-size: 13px; color: #bbb; font-weight: 500; }
+.modal.imgv .icon-btn { color: #fff; background: transparent; border-color: transparent; }
+.modal.imgv .icon-btn:hover { background: rgba(255, 255, 255, .12); }
+.modal.imgv .iv-act { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .18); color: #fff; }
+.modal.imgv .iv-act .i { width: 16px; height: 16px; }
+.modal.imgv .iv-lbl { display: none; }
+@media (min-width: 900px) and (pointer: fine) { .modal.imgv .iv-lbl { display: inline; } }
+.modal.imgv .modal-body { flex: 1; min-height: 0; padding: 0; overflow: hidden; display: flex; }
+.iv { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.modal-back.has-imgv { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.modal.imgv { background: rgb(5 5 5 / var(--iv-fade, 1)) !important; }
+.modal.imgv .iv-act { gap: 6px; }
+.iv-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; cursor: zoom-in; user-select: none; -webkit-user-select: none; }
+.iv-zoomed .iv-stage { cursor: grab; }
+.iv-zoomed .iv-stage:active { cursor: grabbing; }
+.iv-img { max-width: 100%; max-height: 100%; object-fit: contain; will-change: transform; transform-origin: center center; -webkit-user-drag: none; -webkit-touch-callout: none; pointer-events: none; }
+.iv-img.iv-loading { opacity: .25; }
+.iv-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; background: rgba(0, 0, 0, .45) !important; z-index: 2; transition: opacity .2s; }
+.iv-nav.prev { left: 10px; } .iv-nav.next { right: 10px; }
+.iv-nav .i { width: 24px; height: 24px; }
+@media (pointer: coarse) { .iv-nav { display: none; } }
+.iv-foot { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 12px 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .55)); transition: opacity .2s; }
+.iv-cap { max-width: 720px; text-align: center; font-size: 14.5px; line-height: 1.35; color: #eee; }
+.iv-cap.hidden { display: none; }
+.iv-pill { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(30, 30, 30, .85); border: 1px solid rgba(255, 255, 255, .15); }
+.iv-pill .icon-btn { width: 38px; height: 38px; }
+.iv-zoom { min-width: 56px; height: 34px; border: 0; background: none; color: #fff; font-weight: 650; font-size: 13.5px; cursor: pointer; border-radius: 999px; }
+.iv-zoom:hover { background: rgba(255, 255, 255, .12); }
+.modal.imgv.iv-bare .modal-head, .modal.imgv.iv-bare .iv-foot, .modal.imgv.iv-bare .iv-nav { opacity: 0; pointer-events: none; }
