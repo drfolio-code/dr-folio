@@ -375,6 +375,7 @@ function startApp(user) {
     },
     onImage: (fileId, src, gallery) => openViewer({ fileId, src, name: 'Imagen', kind: 'image', gallery }),
     pickNote: pickNoteForLink,
+    insertExtra: (b) => quickInsertItems(b), // v2.17.0
     uploadImages,
     resolveImage: fileUrl,
     noteExists: (id) => store.notes.has(id) && !store.notes.get(id).trashed,
@@ -2939,7 +2940,20 @@ function usedRow() {
 
 // ====================== Notas ======================
 // v2.7.0: «Actuación rápida»: un apunte corto con bloques fijos (se colorean al leer, según el título de cada bloque)
-const QUICK_TEMPLATE = '<h2>Sospecha</h2><p><br></p><h2>Gravedad: criterios de alarma</h2><ul><li><br></li></ul><h2>Pruebas</h2><p><br></p><h2>Tratamiento</h2><ul><li><br></li></ul><h2>Destino</h2><p><br></p>';
+// v2.17.0: ficha de ataque para verla de un vistazo: bloques con icono y color, índice de chips y algoritmo en pasos
+const QA_BLOCKS = [
+  { k: 'key', name: 'Claves', short: 'Claves', body: '<ul><li><br></li></ul>', hint: 'Lo esencial en 2-4 líneas' },
+  { k: 'algo', name: 'Algoritmo', short: 'Algoritmo', body: '<ol><li><br></li></ol>', hint: 'Imagen del algoritmo o pasos numerados' },
+  { k: 'alarm', name: 'Gravedad: criterios de alarma', short: 'Alarma', body: '<ul><li><br></li></ul>', hint: 'Signos de gravedad' },
+  { k: 'tests', name: 'Pruebas', short: 'Pruebas', body: '<ul><li><br></li></ul>', hint: 'Qué pedir' },
+  { k: 'treat', name: 'Tratamiento: fármacos y dosis', short: 'Tratamiento', hint: 'Tabla fármaco · dosis y vía · notas',
+    body: '<table><tbody><tr><th>Fármaco</th><th>Dosis y vía</th><th>Notas</th></tr><tr><td><br></td><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table>' },
+  { k: 'dest', name: 'Destino', short: 'Destino', body: '<ul><li><br></li></ul>', hint: 'Alta, observación, derivación, ingreso' },
+  { k: 'forget', name: 'No olvidar', short: 'No olvidar', body: '<ul><li><br></li></ul>', hint: 'Errores frecuentes, trampas' },
+  { k: 'susp', name: 'Sospecha', short: 'Sospecha', body: '<ul><li><br></li></ul>', hint: 'Cuándo pensar en ello', extra: true }
+];
+const qaBlockHtml = (b) => `<h2>${b.name}</h2>${b.body}`;
+const QUICK_TEMPLATE = QA_BLOCKS.filter((b) => !b.extra).map(qaBlockHtml).join('') + '<p><br></p>';
 function newNote({ quick = false } = {}) {
   saveSoon.flush();
   const id = newId('notes');
@@ -3397,30 +3411,82 @@ function newQuickFor(n) {
   setReading(false);
   renderList(); renderSidebar();
 }
-const QA_KEYS = [['alarm', /grav|alarma|inestab|criterio|riesgo|signos de/], ['tests', /prueba|explor|diagnost|ecg|analit|imagen/],
-  ['treat', /tratam|farmac|manejo|dosis|actuaci|medidas/], ['dest', /destin|deriv|ingres|alta|seguim|observaci/], ['susp', /sospech|clinic|reconoc|defin|cuando|sintom/]];
+const QA_KEYS = [['key', /^(clave|perla|resumen|lo esencial|en una linea|en 1 linea|imprescind|idea)/], ['algo', /algoritm|esquema|flujo|diagrama|pasos|secuencia|abordaje/],
+  ['forget', /no olvid|errores|error frecuente|trampa|ojo|evitar|cuidado/],
+  ['alarm', /grav|alarma|inestab|criterio|riesgo|signos de|red flag|bandera/], ['tests', /prueba|explor|diagnost|ecg|analit|imagen|complementar/],
+  ['treat', /tratam|farmac|manejo|dosis|actuaci|medidas/], ['dest', /destin|deriv|ingres|alta|seguim|observaci|criterios de ingreso/], ['susp', /sospech|clinic|reconoc|defin|cuando|sintom/]];
 const qaKey = (t) => (QA_KEYS.find(([, re]) => re.test(norm(t))) || ['gen'])[0];
 /** Solo vista: en lectura colorea cada bloque (título H2 + lo que sigue) y oculta los vacíos. Nunca se guarda (editor.getContent quita las clases qa-*) */
 function undecorateQuick() {
   for (const x of $$('#content [class*="qa-"]')) for (const c of [...x.classList]) if (c.startsWith('qa-')) x.classList.remove(c);
+  const nav = $('#qa-nav');
+  if (nav) { nav.replaceChildren(); nav.classList.add('hidden'); }
+}
+/** Índice de chips de la ficha de ataque (solo lectura): un chip por bloque con contenido; tocar = ir a él */
+function quickNav(blocks) {
+  const nav = $('#qa-nav');
+  if (!nav) return;
+  const full = blocks.filter((b) => !b.empty);
+  nav.classList.toggle('hidden', full.length < 2);
+  nav.replaceChildren(...full.map((b) => {
+    const t = b.h.textContent.trim();
+    const known = QA_BLOCKS.find((x) => norm(t) === norm(x.name));
+    const label = known ? known.short : t.replace(/:.*/, '').slice(0, 22);
+    return el('button', { type: 'button', class: `qa-chip qa-${b.k}`, onclick: () => {
+      const sc = $('#ed-scroll');
+      const top = b.h.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - nav.offsetHeight - 10;
+      sc.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      b.h.classList.add('flash'); setTimeout(() => b.h.classList.remove('flash'), 1200);
+    } }, el('span', { class: 'qa-dot' }), label || '·');
+  }));
 }
 function decorateQuick() {
   undecorateQuick();
   const n = store.notes.get(S.noteId);
   if (!n?.quick || !S.reading || n.trashed) return;
   let cur = null;
+  const blocks = [];
+  // Un bloque está vacío si no tiene texto, imagen ni una tabla con algo escrito (la tabla vacía de la plantilla no cuenta)
+  const hasStuff = (e) => !!(e.querySelector?.('img') || (e.tagName === 'IMG') ||
+    (e.matches?.('table') ? [...e.querySelectorAll('td')].some((td) => td.textContent.trim()) : e.textContent.trim()));
   const flush = () => {
     if (!cur) return;
-    const empty = !cur.body.some((e) => e.textContent.trim() || e.querySelector?.('img,table'));
-    for (const e of [cur.h, ...cur.body]) e.classList.add(`qa-${cur.k}`, empty ? 'qa-empty' : 'qa-in');
+    cur.empty = !cur.body.some(hasStuff);
+    for (const e of [cur.h, ...cur.body]) e.classList.add(`qa-${cur.k}`, cur.empty ? 'qa-empty' : 'qa-in');
     (cur.body.length ? cur.body[cur.body.length - 1] : cur.h).classList.add('qa-last');
+    if (cur.body[0]) cur.body[0].classList.add('qa-first');
+    for (const e of cur.body) {
+      if (!hasStuff(e)) e.classList.add('qa-blank'); // párrafos o listas vacíos sueltos
+      if (e.tagName === 'TABLE') for (const tr of e.querySelectorAll('tr')) if (tr.querySelector('td') && !tr.textContent.trim()) tr.classList.add('qa-blank');
+    }
+    blocks.push(cur);
     cur = null;
   };
   for (const e of $('#content').children) {
     if (e.tagName === 'H2' || e.tagName === 'H1') { flush(); e.classList.add('qa-h'); cur = { h: e, k: qaKey(e.textContent), body: [] }; }
     else if (cur && !e.classList.contains('note-toc')) { e.classList.add('qa-b'); cur.body.push(e); }
+    else if (!cur && !e.classList.contains('note-toc')) e.classList.add(hasStuff(e) ? 'qa-pre' : 'qa-blank');
   }
   flush();
+  quickNav(blocks);
+}
+/** ＋ → «Bloque de la ficha»: inserta un bloque (título + contenido) detrás de la sección donde está el cursor */
+function quickInsertItems(b) {
+  const n = store.notes.get(S.noteId);
+  if (!n?.quick) return [];
+  return ['-', { icon: 'zap', label: 'Bloque de la ficha de ataque…', run: () => {
+    const have = new Set($$('#content > h2, #content > h1').map((h) => qaKey(h.textContent)));
+    menu(b, [
+      ...QA_BLOCKS.map((x) => ({ icon: have.has(x.k) ? 'check' : 'plus', label: `${x.name} · ${x.hint}`, onClick: () => editor.insertSection(qaBlockHtml(x)) })),
+      '-',
+      { icon: 'list-plus', label: 'Añadir al final los que faltan', onClick: () => {
+        const miss = QA_BLOCKS.filter((x) => !x.extra && !have.has(x.k));
+        if (!miss.length) { toast('Ya tiene todos los bloques'); return; }
+        $('#content').append(...[...new DOMParser().parseFromString(miss.map(qaBlockHtml).join(''), 'text/html').body.childNodes]);
+        onEditorChange(); toast(`Añadidos: ${miss.map((x) => x.short).join(', ')}`);
+      } }
+    ]);
+  } }];
 }
 function renderQuick(n, reading) {
   $('#editor-wrap').classList.toggle('quick', !!n.quick);

@@ -347,7 +347,8 @@ export function createEditor(opts) {
         '-',
         { icon: 'calendar-clock', label: 'Fecha', run: () => insertDate(false) },
         { icon: 'calendar-clock', label: 'Fecha y hora', run: () => insertDate(true) },
-        { icon: 'minus', label: 'Línea separadora', run: () => { restoreRange(); exec('insertHorizontalRule'); changed(); } }
+        { icon: 'minus', label: 'Línea separadora', run: () => { restoreRange(); exec('insertHorizontalRule'); changed(); } },
+        ...(opts.insertExtra?.(b) || []) // v2.17.0: p. ej. «Bloque de la ficha de ataque» en las actuaciones rápidas
       ]);
       return;
     }
@@ -1520,6 +1521,35 @@ export function createEditor(opts) {
       changed();
     },
     hasTocBlock() { return !!content.querySelector('.note-toc'); },
+    /** v2.17.0: inserta una sección entera (título H2 + contenido, HTML fijo de la app) detrás de la sección donde está el cursor
+     *  (antes del siguiente H1/H2) y deja el cursor en su primer párrafo. */
+    insertSection(html) {
+      if (readOnly) return;
+      restoreRange();
+      let top = selNode();
+      while (top && top !== content && top.parentElement !== content) top = top.parentElement;
+      const t = document.createElement('template');
+      t.innerHTML = html;
+      const nodes = [...t.content.childNodes];
+      let ref = null;
+      if (top && top !== content) {
+        ref = top.nextElementSibling;
+        while (ref && !/^H[12]$/.test(ref.tagName)) ref = ref.nextElementSibling;
+        if (!top.textContent.trim() && !top.querySelector('img,table,hr,.note-toc') && !/^H/.test(top.tagName)) { ref = top.nextElementSibling; top.remove(); }
+      }
+      for (const n of nodes) content.insertBefore(n, ref);
+      const first = nodes.find((n) => n.nodeType === 1 && !/^H/.test(n.tagName));
+      const target = first?.querySelector('li,td,th') || first;
+      ensureTrailingParagraph();
+      if (target) {
+        content.focus({ preventScroll: true });
+        const r = document.createRange();
+        r.selectNodeContents(target); r.collapse(true);
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        (nodes[0].scrollIntoView ? nodes[0] : target).scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      changed();
+    },
     /** Añade el índice al principio o lo quita (opcional). Funciona también en lectura; quien llama guarda. */
     toggleTocBlock() {
       const had = $$('.note-toc', content);
