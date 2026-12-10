@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.5.2"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.5.3"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4313,24 +4313,19 @@ input[type=search] { box-shadow: var(--lift); }
 #scales .sc-viewseg { margin: 0 12px 8px; padding: 3px; }
 #scales .sc-viewseg button { padding: 6px; font-size: 13.5px; }
 
-/* v2.5.2 · Inicio compacto en el móvil: icono + una línea por tarjeta */
+/* v2.5.3 · Inicio intermedio en el móvil: icono + nombre + una línea de descripción */
 @media (max-width: 999px) {
-  #home .hm-block { margin-top: 14px; }
-  #home .hm-title { font-size: 15px; margin: 0 0 8px; }
-  #home .hm-grid, #home .hm-grid.g-texts { gap: 8px; }
-  #home .hm-card, #home .g-texts .hm-card, #home .g-consult .hm-card, #home .g-follow .hm-card {
-    flex-direction: row; align-items: center; gap: 9px; padding: 10px 12px; min-height: 0; border-radius: 13px; }
-  #home .hm-ico, #home .g-texts .hm-ico, #home .g-consult .hm-ico, #home .g-follow .hm-ico { width: auto; height: auto; font-size: 20px; }
+  #home .hm-block { margin-top: 18px; }
+  #home .hm-title { font-size: 16px; margin: 0 0 10px; }
+  #home .hm-grid, #home .hm-grid.g-texts { gap: 10px; }
+  #home .g-consult .hm-card, #home .g-follow .hm-card {
+    flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 15px; }
+  #home .g-consult .hm-ico, #home .g-follow .hm-ico { width: auto; height: auto; font-size: 24px; }
   #home .hm-txt { min-width: 0; display: flex; flex-direction: column; }
-  #home .hm-name, #home .g-texts .hm-name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #home .hm-sub { display: none; }
-  #home .hm-sub.warn { display: block; font-size: 12px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #home .g-texts .hm-card { padding: 10px; gap: 7px; }
-  #home .g-texts .hm-name { font-size: 14px; }
+  #home .hm-name { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #home .hm-sub { display: block; font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #home .g-texts .hm-card { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 15px; }
+  #home .g-texts .hm-ico { font-size: 24px; }
+  #home .g-texts .hm-name { font-size: 15px; }
   #home .g-texts .nm-full { display: none; } #home .g-texts .nm-short { display: inline; }
-}
-@media (max-width: 999px) {
-  #home .g-texts .hm-card { padding: 10px 8px; gap: 6px; justify-content: center; }
-  #home .g-texts .hm-ico { font-size: 18px; }
-  #home .g-texts .hm-name { font-size: 13.5px; letter-spacing: -.1px; }
 }
