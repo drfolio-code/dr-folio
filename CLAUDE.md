@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.15.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.16.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -876,3 +876,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - La estructura sale de `NOTE_AREAS` en notefolders.js (sin DOM; pruebas en `tools/tests/notefolders.test.mjs`): **25 áreas y 130 grupos**, cada grupo con ejemplos de temas (`ej`) y nombres equivalentes (`alias`) para reconocer carpetas que ya existen con otro nombre («Emergencias» = «Urgencias y emergencias», «Shock» = «Shock y sepsis», «ORL»…): no se crean repetidas y se dice «ya existe como «…»».
 - Criterio: Área › Grupo › Tema (los temas los crea Adrián); enfermedad → su aparato; enfoque de un síntoma → «Síntomas y diagnóstico diferencial»; primeros minutos → «Urgencias y emergencias»; el sitio (AP, Urgencias, 061, montaña) en etiquetas. Áreas nuevas respecto a v2.7.0: Síntomas (antes «Diagnóstico diferencial» vacío), Prevención y salud comunitaria, Gestión y trámites, Residencia y formación; Toxicología y medio ambiente incluye rescate en montaña.
 - Ventana (`suggestNoteFolders` en app.js): reglas en 4 líneas, buscador **«¿Dónde va?»** (`whereGoes`: «fibrilación auricular» → Cardiovascular › Arritmias; tocar abre el área y resalta el grupo), áreas plegables con su nº de grupos (existentes/total), grupos con sus ejemplos debajo, «Marcar todas las áreas · Marcar todo · Desmarcar · Abrir / cerrar todas» y «Se crearán N carpetas».
+
+### Carpetas sugeridas completas, con temas (v2.16.0, `notefolders.js`)
+- **29 áreas · 187 grupos · 591 temas** pensados para MFyC + urgencias/061 + rescate en montaña. Cada grupo: `g(nombre, temas[], alias?)`; los `temas` son el tercer nivel (Área › Grupo › Tema). Sin cajones de sastre (ningún grupo se llama «otros»; la prueba lo comprueba).
+- Áreas nuevas o separadas respecto a v2.15.0: **Reumatología** (fuera de Locomotor, que pasa a «Locomotor y traumatología» por zonas: columna, hombro, codo-mano, cadera, rodilla, tobillo-pie), **Alergia**, **Cuidados paliativos** (fuera de Geriatría), **Toxicología** (solo intoxicaciones) y **Montaña, rescate y medio natural** (frío, calor, altitud, avalanchas, rayo/ahogamiento, mordeduras, trauma en montaña, rescate y evacuación, botiquín y expediciones). Grupos partidos: HTA, Dislipemia, Enfermedad arterial/venosa, Hígado / Vías biliares, Abdomen agudo / Proctología, Ansiedad / Depresión / Psicofármacos, Urgencias en diabetes, Urgencias oncológicas, etc. Los nombres antiguos están en `alias` (no se duplican carpetas creadas con v2.7.0 o v2.15.0).
+- Regla escrita en la ventana: la enfermedad va en su aparato **con su manejo urgente**; el enfoque de un síntoma en «Síntomas…»; RCP, vía aérea, shock, trauma grave y 061 en «Urgencias y emergencias»; frío, altura y rescate en «Montaña».
+- Ventana: los temas salen debajo de cada grupo; casilla **«Crear también los temas»** (tercer nivel, por defecto no). Un grupo que ya existe se puede marcar para añadirle los temas que le falten. «¿Dónde va?» (`whereGoes`) busca también en los temas y lleva al grupo («hipotermia» → Montaña › Frío › Hipotermia).

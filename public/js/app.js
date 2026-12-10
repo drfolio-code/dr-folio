@@ -21,7 +21,7 @@ import { snippetFileIds, htmlOf as snipHtml } from './snipbody.js';
 import { GROUPS, MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesInOrder, hiddenModules, setModuleOrder, setModuleHidden, resetModules } from './modules.js';
 import { initViewport, initTitles, fitTitle, screenInfo, zoomable } from './viewport.js';
 import { initUpdates, checkForUpdate } from './update.js';
-import { NOTE_AREAS, sameName, whereGoes } from './notefolders.js';
+import { NOTE_AREAS, sameName, whereGoes, normName } from './notefolders.js';
 import { openPdfViewer } from './pdfviewer.js';
 import { initBackup, openBackup, backupReminder, backupPublicReason, exportJson, progress, lastBackupAt } from './backup.js';
 import {
@@ -3442,9 +3442,15 @@ async function suggestNoteFolders() {
   for (const A of NOTE_AREAS) {
     const af = findIn(null, A);
     const ab = el('input', { type: 'checkbox', checked: false, disabled: !!af, 'aria-label': A.area });
-    const gbs = A.groups.map((g) => { const gf = af ? findIn(af.id, g) : null; return { ...g, gf, box: el('input', { type: 'checkbox', checked: false, disabled: !!gf }) }; });
+    const gbs = A.groups.map((g) => {
+      const gf = af ? findIn(af.id, g) : null;
+      const have = new Set(gf ? kids(gf.id).map((f) => normName(f.name)) : []);
+      return { ...g, gf, missing: (g.temas || []).filter((t) => !have.has(normName(t))), box: el('input', { type: 'checkbox', checked: false, disabled: !!gf }) };
+    });
     ab.addEventListener('change', () => { if (!ab.checked) for (const g of gbs) if (!g.gf) g.box.checked = false; count(); });
     for (const g of gbs) g.box.addEventListener('change', () => { if (g.box.checked && !af) ab.checked = true; count(); });
+    // Grupo que ya existe: la casilla sirve para añadirle los temas que le falten
+    for (const g of gbs) if (g.gf && g.missing.length) g.box.disabled = false;
     const have = gbs.filter((g) => g.gf).length;
     const det = el('details', { class: 'nsf-area' },
       el('summary', {},
@@ -3455,15 +3461,20 @@ async function suggestNoteFolders() {
       el('div', { class: 'nsf-groups' }, ...gbs.map((g) => {
         g.row = el('label', { class: 'check nsf-g' }, g.box, el('span', {}, g.name,
           g.gf ? el('small', { class: 'muted' }, g.gf.name !== g.name ? ` · ya existe como «${g.gf.name}»` : ' · ya existe') : null,
-          g.ej ? el('small', { class: 'nsf-ej' }, g.ej) : null));
+          g.temas?.length ? el('small', { class: 'nsf-ej' }, g.temas.join(' · ')) : null));
         return g.row;
       })));
     rows.push({ A, af, ab, gbs, det });
   }
   const total = el('span', { class: 'muted small' });
+  const withTemas = el('input', { type: 'checkbox', checked: false });
+  withTemas.addEventListener('change', () => { list.classList.toggle('nsf-temas-on', withTemas.checked); count(); });
   const count = () => {
     let n = 0;
-    for (const r of rows) { if (r.ab.checked && !r.af) n++; n += r.gbs.filter((g) => g.box.checked && !g.gf).length; }
+    for (const r of rows) {
+      if (r.ab.checked && !r.af) n++;
+      for (const g of r.gbs) if (g.box.checked) { if (!g.gf) n++; if (withTemas.checked) n += g.missing.length; }
+    }
     total.textContent = n ? `Se crearán ${n} carpeta${n > 1 ? 's' : ''}` : 'Marca las que quieras crear';
   };
   count();
@@ -3482,23 +3493,23 @@ async function suggestNoteFolders() {
       const target = g ? g.row : r.det;
       if (g) g.row.classList.add('nsf-hit');
       target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    } }, icon('folder'), h.group ? `${h.area} › ${h.group}` : h.area)));
+    } }, icon('folder'), [h.area, h.group, h.tema].filter(Boolean).join(' › '))));
   };
   q.addEventListener('input', debounce(findWhere, 150));
   const list = el('div', { class: 'nsf-list' }, ...rows.map((r) => r.det));
   const res = await modal({ title: 'Carpetas sugeridas para apuntes', cls: 'dsheet nsf-modal',
     body: [
       el('ul', { class: 'nsf-rules small' },
-        el('li', {}, el('b', {}, 'Área › Grupo › Tema'), ': como mucho 3 niveles. Los temas los creas tú al escribir.'),
-        el('li', {}, 'Una enfermedad va en su aparato; cómo enfocar un síntoma, en «Síntomas y diagnóstico diferencial»; lo de los primeros minutos, en «Urgencias y emergencias».'),
-        el('li', {}, 'Dónde lo usas (AP, Urgencias, 061, montaña) va en ', el('b', {}, 'etiquetas'), ', no en carpetas.'),
-        el('li', {}, 'Crea solo lo que vayas a llenar: una carpeta con un solo apunte no hace falta.')),
+        el('li', {}, el('b', {}, 'Área › Grupo › Tema'), ': como mucho 3 niveles. Debajo de cada grupo van sus temas: créalos ya como carpetas o úsalos de guía.'),
+        el('li', {}, 'Una enfermedad va en su aparato con su manejo urgente (el SCA, en Cardiovascular). Cómo enfocar un síntoma, en «Síntomas y diagnóstico diferencial». RCP, vía aérea, shock, trauma grave y 061, en «Urgencias y emergencias». Frío, altura y rescate, en «Montaña».'),
+        el('li', {}, 'Dónde lo usas (AP, Urgencias, 061, montaña) va además en ', el('b', {}, 'etiquetas'), '.')),
       q, where,
       el('div', { class: 'nsf-btns' },
         el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { if (!r.af) r.ab.checked = true; }); count(); } }, 'Marcar todas las áreas'),
         el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { if (!r.af) r.ab.checked = true; r.gbs.forEach((g) => { if (!g.gf) g.box.checked = true; }); }); count(); } }, 'Marcar todo'),
         el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { r.ab.checked = false; r.gbs.forEach((g) => { g.box.checked = false; }); }); count(); } }, 'Desmarcar'),
         el('button', { class: 'btn sm', type: 'button', onclick: () => { const open = !rows.every((r) => r.det.open); rows.forEach((r) => { r.det.open = open; }); } }, 'Abrir / cerrar todas')),
+      el('label', { class: 'check nsf-temas' }, withTemas, el('span', {}, el('b', {}, 'Crear también los temas'), ' de los grupos marcados (tercer nivel)')),
       total, list],
     actions: [{ label: 'Cancelar' }, { label: 'Crear', primary: true, value: 'ok' }] });
   if (res !== 'ok') return;
@@ -3513,7 +3524,11 @@ async function suggestNoteFolders() {
     let aid = r.af?.id || null;
     if (!aid && r.ab.checked) aid = mk(r.A.area, null);
     if (!aid) continue;
-    for (const g of r.gbs) if (g.box.checked && !g.gf) mk(g.name, aid);
+    for (const g of r.gbs) {
+      if (!g.box.checked) continue;
+      const gid = g.gf?.id || mk(g.name, aid);
+      if (withTemas.checked) for (const t of g.missing) mk(t, gid);
+    }
   }
   if (n) { toast(`${n} carpeta${n > 1 ? 's' : ''} creada${n > 1 ? 's' : ''}`, 'ok'); renderList(); renderSidebar(); }
 }

@@ -1,196 +1,267 @@
-// v2.15.0 · Carpetas sugeridas para Apuntes (sin DOM; pruebas en tools/tests/notefolders.test.mjs)
+// v2.16.0 · Carpetas sugeridas para Apuntes (sin DOM; pruebas en tools/tests/notefolders.test.mjs)
 //
-// Criterio (acordado con Adrián en v2.7.0 y revisado aquí):
-// - Tres niveles como mucho: Área › Grupo › Tema. Las áreas y los grupos se sugieren; los temas los crea él.
-// - Una enfermedad va en su aparato. Un síntoma (cómo enfocarlo, diagnóstico diferencial) va en «Síntomas y
-//   diagnóstico diferencial». Lo que hay que hacer en los primeros minutos va en «Urgencias y emergencias».
-// - El sitio donde se usa (AP, Urgencias, 061, rural, montaña) va en etiquetas, nunca en carpetas.
-// - Áreas pensadas para un residente de MFyC (programa de la especialidad: áreas clínicas, atención a grupos
-//   de población, familia y comunidad, gestión y formación), con urgencias, 061, medio rural y montaña.
+// Pensadas para Adrián: médico de familia (AP), con urgencias, 061 y medicina de rescate en montaña.
+// Tres niveles como mucho: Área › Grupo › Tema. Las áreas y los grupos son el armazón; los temas son la lista
+// de apuntes que irán saliendo (se pueden crear ya como carpetas o dejarlos como guía).
 //
-// Formato: { area, alias: [nombres antiguos o equivalentes], groups: [{ name, ej: 'ejemplos de temas', alias }] }
-// `alias` sirve para reconocer carpetas que ya existen con otro nombre (no se crean repetidas).
+// Dónde va cada cosa:
+// - Una enfermedad va en su aparato, con su manejo urgente incluido (el SCA va en Cardiovascular).
+// - Cómo enfocar un síntoma o una alteración analítica → «Síntomas y diagnóstico diferencial».
+// - Lo transversal de los primeros minutos (RCP, vía aérea, shock, trauma grave, 061) → «Urgencias y emergencias».
+// - Lo propio del medio (frío, altura, avalanchas, rescate) → «Montaña, rescate y medio natural».
+// - El sitio donde se usa (AP, Urgencias, 061, montaña) va además en etiquetas.
+// - Sin cajones de sastre: ningún grupo se llama «otros».
+//
+// Formato: { area, alias?, groups: [{ name, temas: [...], alias? }] }. `alias` = nombres antiguos o equivalentes
+// para reconocer carpetas que ya existen (no se crean repetidas).
+
+const g = (name, temas = [], alias) => ({ name, temas, ...(alias ? { alias } : {}) });
 
 export const NOTE_AREAS = [
   { area: 'Urgencias y emergencias', alias: ['Emergencias', 'Urgencias'], groups: [
-    { name: 'Soporte vital', ej: 'RCP básica y avanzada, cuidados posparada' },
-    { name: 'Vía aérea y ventilación', ej: 'Secuencia rápida, dispositivos supraglóticos, VMNI', alias: ['Vía aérea'] },
-    { name: 'Shock y sepsis', ej: 'Tipos de shock, sepsis, fluidos y vasoactivos', alias: ['Shock'] },
-    { name: 'Politrauma', ej: 'ABCDE, TCE grave, hemorragia masiva' },
-    { name: 'Analgesia y sedación', ej: 'Sedoanalgesia para procedimientos, dolor agudo' },
-    { name: 'Atención prehospitalaria y 061', ej: 'Triaje, transporte sanitario, incidentes con múltiples víctimas' }
+    g('Soporte vital', ['RCP básica y DEA', 'Soporte vital avanzado', 'Soporte vital pediátrico y neonatal', 'Cuidados posparada', 'Decisiones y ética en RCP']),
+    g('Vía aérea y ventilación', ['Manejo básico de la vía aérea', 'Secuencia rápida de intubación', 'Vía aérea difícil', 'Oxigenoterapia', 'Ventilación no invasiva', 'Ventilación mecánica básica'], ['Vía aérea']),
+    g('Shock y sepsis', ['Shock: valoración y tipos', 'Sepsis y shock séptico', 'Fluidoterapia', 'Fármacos vasoactivos'], ['Shock']),
+    g('Trauma grave', ['Valoración primaria ABCDE', 'Traumatismo craneoencefálico', 'Trauma torácico', 'Trauma abdominal', 'Trauma pélvico y de extremidades', 'Lesión medular', 'Hemorragia masiva', 'Gran quemado'], ['Politrauma', 'Trauma']),
+    g('Analgesia y sedación', ['Analgesia en urgencias', 'Sedoanalgesia para procedimientos', 'Bloqueos nerviosos']),
+    g('Atención prehospitalaria y 061', ['Triaje', 'Seguridad en la escena', 'Transporte sanitario', 'Transporte interhospitalario', 'Regulación y coordinación', 'Incidentes con múltiples víctimas'], ['061', 'Prehospitalaria'])
   ] },
   { area: 'Síntomas y diagnóstico diferencial', alias: ['Diagnóstico diferencial', 'Síntomas'], groups: [
-    { name: 'Dolor', ej: 'Dolor torácico, abdominal, lumbar' },
-    { name: 'Síntomas cardiorrespiratorios', ej: 'Disnea, síncope, palpitaciones, edemas, tos crónica' },
-    { name: 'Síntomas neurológicos', ej: 'Cefalea, mareo, bajo nivel de conciencia, pérdida de fuerza' },
-    { name: 'Síntomas generales', ej: 'Fiebre sin foco, astenia, pérdida de peso, adenopatías, prurito' },
-    { name: 'Alteraciones analíticas', ej: 'Anemia, hipertransaminasemia, hiperpotasemia, elevación de PCR' }
+    g('Dolor', ['Dolor torácico', 'Dolor abdominal', 'Dolor lumbar', 'Dolor articular', 'Dolor crónico']),
+    g('Síntomas cardiorrespiratorios', ['Disnea', 'Síncope', 'Palpitaciones', 'Edemas', 'Tos crónica', 'Hemoptisis']),
+    g('Síntomas neurológicos', ['Cefalea', 'Mareo', 'Alteración del nivel de conciencia', 'Pérdida de fuerza', 'Parestesias', 'Temblor']),
+    g('Síntomas digestivos', ['Náuseas y vómitos', 'Disfagia', 'Diarrea', 'Estreñimiento', 'Ictericia', 'Rectorragia']),
+    g('Síntomas generales', ['Fiebre sin foco', 'Astenia', 'Pérdida de peso', 'Adenopatías', 'Prurito', 'Sudoración nocturna']),
+    g('Alteraciones analíticas', ['Anemia', 'Hipertransaminasemia', 'Alteraciones del sodio y el potasio', 'Elevación de PCR y VSG', 'Proteinuria y hematuria', 'Leucocitosis y leucopenia'])
   ] },
   { area: 'Cardiovascular', groups: [
-    { name: 'Riesgo cardiovascular', ej: 'HTA, dislipemia, SCORE2, tabaco', alias: ['HTA', 'Factores de riesgo'] },
-    { name: 'Cardiopatía isquémica', ej: 'SCA, angina estable, seguimiento tras infarto' },
-    { name: 'Insuficiencia cardiaca' },
-    { name: 'Arritmias', ej: 'Fibrilación auricular, TSV, bradiarritmias' },
-    { name: 'Válvulas, miocardio y pericardio', ej: 'Valvulopatías, pericarditis, endocarditis' },
-    { name: 'Enfermedad vascular', ej: 'TVP, arteriopatía periférica, aneurisma de aorta, varices' },
-    { name: 'Anticoagulación y antiagregación', ej: 'Inicio, cambios, puente, sangrado' }
+    g('Riesgo cardiovascular', ['Cálculo del riesgo (SCORE2)', 'Prevención secundaria', 'Ejercicio y dieta en el riesgo CV'], ['Factores de riesgo']),
+    g('Hipertensión arterial', ['Diagnóstico, AMPA y MAPA', 'Tratamiento', 'HTA resistente', 'Urgencia y emergencia hipertensiva'], ['HTA']),
+    g('Dislipemia', ['Objetivos de LDL', 'Estatinas y otros hipolipemiantes', 'Hipertrigliceridemia']),
+    g('Cardiopatía isquémica', ['SCA con elevación del ST', 'SCA sin elevación del ST', 'Angina estable', 'Seguimiento tras un infarto']),
+    g('Insuficiencia cardiaca', ['Insuficiencia cardiaca crónica', 'Descompensación y edema agudo de pulmón', 'Tratamiento que cambia el pronóstico']),
+    g('Arritmias', ['Fibrilación y flutter auricular', 'Taquicardias supraventriculares', 'Taquicardias ventriculares', 'Bradiarritmias y bloqueos', 'Marcapasos y DAI', 'QT largo']),
+    g('Válvulas, miocardio y pericardio', ['Estenosis aórtica', 'Insuficiencia mitral', 'Prótesis valvulares', 'Endocarditis', 'Pericarditis y taponamiento', 'Miocarditis y miocardiopatías']),
+    g('Enfermedad arterial', ['Arteriopatía periférica', 'Isquemia arterial aguda', 'Aneurisma de aorta', 'Síndrome aórtico agudo'], ['Enfermedad vascular']),
+    g('Enfermedad venosa', ['Trombosis venosa profunda', 'Trombosis venosa superficial', 'Insuficiencia venosa y varices']),
+    g('Anticoagulación y antiagregación', ['Anticoagulantes de acción directa', 'Acenocumarol e INR', 'Terapia puente y cirugía', 'Sangrado en el anticoagulado', 'Antiagregación'])
   ] },
   { area: 'Respiratorio', groups: [
-    { name: 'Asma' }, { name: 'EPOC' },
-    { name: 'Infecciones respiratorias', ej: 'Neumonía, gripe, COVID, bronquitis' },
-    { name: 'Tromboembolismo pulmonar' },
-    { name: 'Pleura, nódulo y otros', ej: 'Derrame, neumotórax, nódulo pulmonar, EPID, apnea del sueño' }
+    g('Asma', ['Diagnóstico', 'Tratamiento de mantenimiento', 'Crisis asmática', 'Inhaladores y técnica']),
+    g('EPOC', ['Diagnóstico y clasificación', 'Tratamiento en fase estable', 'Agudización', 'Oxigenoterapia domiciliaria']),
+    g('Infecciones respiratorias', ['Catarro y gripe', 'COVID-19', 'Bronquitis aguda', 'Neumonía', 'Tos ferina']),
+    g('Tromboembolismo pulmonar', ['Sospecha y diagnóstico', 'Tratamiento']),
+    g('Pleura', ['Derrame pleural', 'Neumotórax']),
+    g('Nódulo y cáncer de pulmón', ['Nódulo pulmonar', 'Cáncer de pulmón']),
+    g('Enfermedades intersticiales y bronquiectasias', ['Enfermedad pulmonar intersticial', 'Bronquiectasias', 'Sarcoidosis']),
+    g('Sueño e insuficiencia respiratoria', ['Apnea obstructiva del sueño', 'Insuficiencia respiratoria crónica'])
   ] },
   { area: 'Digestivo', groups: [
-    { name: 'Esófago y estómago', ej: 'ERGE, dispepsia, Helicobacter' },
-    { name: 'Intestino', ej: 'Diarrea, estreñimiento, colon irritable, EII' },
-    { name: 'Hígado, vías biliares y páncreas', ej: 'Cirrosis, cólico biliar, pancreatitis', alias: ['Hígado y vías biliares'] },
-    { name: 'Hemorragia digestiva' },
-    { name: 'Abdomen agudo y proctología', ej: 'Apendicitis, obstrucción, hemorroides, fisura' }
+    g('Esófago y estómago', ['Reflujo gastroesofágico', 'Dispepsia', 'Helicobacter pylori', 'Úlcera péptica']),
+    g('Intestino', ['Gastroenteritis aguda', 'Colon irritable', 'Enfermedad inflamatoria intestinal', 'Celiaquía', 'Diverticulitis']),
+    g('Hígado', ['Hepatitis víricas', 'Hígado graso', 'Cirrosis y sus complicaciones', 'Hepatopatía alcohólica'], ['Hígado, vías biliares y páncreas', 'Hígado y vías biliares']),
+    g('Vías biliares y páncreas', ['Cólico biliar y colecistitis', 'Colangitis', 'Pancreatitis aguda']),
+    g('Hemorragia digestiva', ['Hemorragia digestiva alta', 'Hemorragia digestiva baja']),
+    g('Abdomen agudo', ['Apendicitis', 'Obstrucción intestinal', 'Isquemia mesentérica', 'Hernias complicadas'], ['Abdomen agudo y proctología']),
+    g('Proctología', ['Hemorroides', 'Fisura anal', 'Absceso y fístula perianal', 'Sinus pilonidal'])
   ] },
   { area: 'Neurología', groups: [
-    { name: 'Ictus y AIT', alias: ['Ictus'] },
-    { name: 'Cefaleas' },
-    { name: 'Epilepsia y crisis', alias: ['Epilepsia'] },
-    { name: 'Vértigo y mareo', alias: ['Vértigo'] },
-    { name: 'Demencias y deterioro cognitivo', alias: ['Demencias'] },
-    { name: 'Parkinson y movimientos anormales', ej: 'Parkinson, temblor esencial' },
-    { name: 'Nervio periférico y músculo', ej: 'Polineuropatía, Guillain-Barré, parálisis facial' }
+    g('Ictus y AIT', ['Código ictus', 'Ataque isquémico transitorio', 'Hemorragia cerebral', 'Hemorragia subaracnoidea', 'Prevención secundaria'], ['Ictus']),
+    g('Cefaleas', ['Migraña', 'Cefalea tensional', 'Cefalea en racimos', 'Signos de alarma']),
+    g('Epilepsia y crisis', ['Primera crisis', 'Estatus epiléptico', 'Fármacos antiepilépticos'], ['Epilepsia']),
+    g('Vértigo y mareo', ['VPPB y maniobras', 'Neuritis vestibular', 'Vértigo central'], ['Vértigo']),
+    g('Demencias y deterioro cognitivo', ['Deterioro cognitivo leve', 'Enfermedad de Alzheimer', 'Síntomas conductuales de la demencia'], ['Demencias']),
+    g('Parkinson y movimientos anormales', ['Enfermedad de Parkinson', 'Temblor esencial']),
+    g('Nervio periférico y músculo', ['Parálisis facial', 'Polineuropatías', 'Síndrome de Guillain-Barré', 'Túnel carpiano y otros atrapamientos', 'Miastenia']),
+    g('Infecciones y desmielinizantes', ['Meningitis', 'Encefalitis', 'Esclerosis múltiple'])
   ] },
   { area: 'Nefrourología', alias: ['Nefrología', 'Urología'], groups: [
-    { name: 'Enfermedad renal y fracaso renal', ej: 'ERC, fracaso renal agudo, ajuste de fármacos', alias: ['Insuficiencia renal'] },
-    { name: 'Iones y ácido-base', ej: 'Sodio, potasio, gasometría', alias: ['Iones'] },
-    { name: 'Infecciones urinarias' },
-    { name: 'Litiasis y cólico renal', alias: ['Litiasis'] },
-    { name: 'Próstata y síntomas urinarios', ej: 'HBP, STUI, PSA, incontinencia', alias: ['Próstata'] },
-    { name: 'Urgencias urológicas', ej: 'Retención urinaria, escroto agudo, hematuria' }
+    g('Enfermedad renal crónica', ['Estadios y seguimiento', 'Ajuste de fármacos', 'Cuándo derivar'], ['Enfermedad renal y fracaso renal', 'Insuficiencia renal']),
+    g('Fracaso renal agudo'),
+    g('Iones y ácido-base', ['Hiponatremia', 'Hipernatremia', 'Hipopotasemia', 'Hiperpotasemia', 'Gasometría'], ['Iones']),
+    g('Infecciones urinarias', ['Cistitis', 'Pielonefritis', 'ITU en el varón y prostatitis', 'Bacteriuria asintomática', 'ITU en el portador de sonda']),
+    g('Litiasis y cólico renal', [], ['Litiasis']),
+    g('Próstata y vejiga', ['Hiperplasia benigna de próstata', 'PSA y cáncer de próstata', 'Incontinencia urinaria', 'Vejiga hiperactiva'], ['Próstata y síntomas urinarios', 'Próstata']),
+    g('Urgencias urológicas', ['Retención urinaria', 'Escroto agudo', 'Hematuria', 'Priapismo']),
+    g('Salud sexual masculina', ['Disfunción eréctil', 'Eyaculación precoz'])
   ] },
   { area: 'Endocrino y metabolismo', alias: ['Endocrino'], groups: [
-    { name: 'Diabetes', ej: 'Tratamiento, insulinas, complicaciones agudas' },
-    { name: 'Tiroides' },
-    { name: 'Obesidad y nutrición', alias: ['Dislipemia y obesidad'] },
-    { name: 'Osteoporosis y metabolismo óseo', ej: 'Osteoporosis, calcio, vitamina D' },
-    { name: 'Suprarrenal e hipófisis', ej: 'Insuficiencia suprarrenal, corticoides' }
+    g('Diabetes', ['Diagnóstico y objetivos', 'Antidiabéticos no insulínicos', 'Insulinización', 'Complicaciones crónicas', 'Pie diabético']),
+    g('Urgencias en diabetes', ['Hipoglucemia', 'Cetoacidosis', 'Estado hiperosmolar', 'Diabetes y enfermedad intercurrente']),
+    g('Tiroides', ['Hipotiroidismo', 'Hipertiroidismo', 'Nódulo tiroideo', 'Tiroides y embarazo']),
+    g('Obesidad y nutrición', ['Obesidad', 'Desnutrición', 'Suplementos y nutrición enteral'], ['Dislipemia y obesidad']),
+    g('Metabolismo óseo y calcio', ['Osteoporosis', 'Hipercalcemia e hipocalcemia', 'Vitamina D'], ['Osteoporosis y metabolismo óseo']),
+    g('Suprarrenal e hipófisis', ['Insuficiencia suprarrenal', 'Tratamiento y retirada de corticoides', 'Incidentaloma suprarrenal'])
   ] },
   { area: 'Infecciosas', alias: ['Enfermedades infecciosas'], groups: [
-    { name: 'Uso de antibióticos', ej: 'Elección empírica, alergia a betalactámicos, duración' },
-    { name: 'Piel y partes blandas', ej: 'Celulitis, abscesos, herpes zóster' },
-    { name: 'ITS y VIH', alias: ['ITS'] },
-    { name: 'Viajero e infecciones importadas', ej: 'Consejo al viajero, fiebre al regreso' },
-    { name: 'Tuberculosis y otras', ej: 'TBC, zoonosis, parasitosis' }
+    g('Uso de antibióticos', ['Antibioterapia empírica', 'Alergia a betalactámicos', 'Duración de los tratamientos'], ['Antibióticos']),
+    g('Piel y partes blandas', ['Celulitis y erisipela', 'Abscesos', 'Herpes zóster', 'Mordeduras infectadas']),
+    g('Infecciones de transmisión sexual', ['Uretritis y cervicitis', 'Sífilis', 'Herpes genital', 'Profilaxis postexposición'], ['ITS', 'ITS y VIH']),
+    g('VIH', ['Diagnóstico', 'Paciente con VIH en AP', 'Profilaxis preexposición']),
+    g('Tuberculosis', ['Infección tuberculosa latente', 'Enfermedad tuberculosa', 'Estudio de contactos'], ['Tuberculosis y otras']),
+    g('Viajero e infecciones importadas', ['Consejo al viajero', 'Fiebre al regreso', 'Paludismo']),
+    g('Zoonosis y parásitos', ['Fiebre botonosa y rickettsiosis', 'Enfermedad de Lyme', 'Brucelosis', 'Parasitosis intestinales'])
   ] },
   { area: 'Hematología y oncología', alias: ['Hematología', 'Oncología'], groups: [
-    { name: 'Anemias' },
-    { name: 'Coagulación y plaquetas', ej: 'Trombopenia, alteraciones de la coagulación', alias: ['Coagulación'] },
-    { name: 'Hemopatías', ej: 'Leucemias, linfomas, gammapatías' },
-    { name: 'Oncología en AP', ej: 'Sospecha y derivación, efectos del tratamiento, urgencias oncológicas' }
+    g('Anemias', ['Anemia ferropénica', 'Déficit de B12 y fólico', 'Anemia de trastornos crónicos', 'Hemólisis']),
+    g('Hemostasia y plaquetas', ['Trombopenia', 'Alteraciones de la coagulación', 'Hemofilia y von Willebrand'], ['Coagulación y plaquetas', 'Coagulación']),
+    g('Hemopatías', ['Leucemias', 'Linfomas', 'Gammapatías monoclonales', 'Poliglobulia y trombocitosis']),
+    g('Transfusión', ['Hemoderivados e indicaciones', 'Reacciones transfusionales']),
+    g('Oncología en AP', ['Sospecha y vías rápidas', 'Seguimiento del superviviente', 'Efectos adversos del tratamiento'], ['Oncología']),
+    g('Urgencias oncológicas', ['Neutropenia febril', 'Compresión medular', 'Síndrome de vena cava superior', 'Hipercalcemia tumoral'])
   ] },
-  { area: 'Locomotor y reumatología', alias: ['Locomotor y trauma', 'Locomotor', 'Traumatología'], groups: [
-    { name: 'Columna', ej: 'Lumbalgia, cervicalgia, ciática' },
-    { name: 'Hombro y miembro superior', ej: 'Hombro doloroso, codo, muñeca y mano' },
-    { name: 'Cadera y miembro inferior', ej: 'Cadera, rodilla, tobillo y pie', alias: ['Rodilla y miembro inferior'] },
-    { name: 'Fracturas y luxaciones', ej: 'Fracturas frecuentes, criterios de derivación' },
-    { name: 'Partes blandas y deporte', ej: 'Tendinopatías, esguinces, roturas musculares' },
-    { name: 'Reumatología', ej: 'Artrosis, gota, artritis, polimialgia' }
+  { area: 'Locomotor y traumatología', alias: ['Locomotor y reumatología', 'Locomotor y trauma', 'Locomotor', 'Traumatología'], groups: [
+    g('Columna', ['Lumbalgia', 'Ciática', 'Cervicalgia', 'Dorsalgia', 'Fractura vertebral']),
+    g('Hombro', ['Hombro doloroso', 'Luxación de hombro', 'Fractura de clavícula y húmero'], ['Hombro y miembro superior']),
+    g('Codo, muñeca y mano', ['Epicondilitis', 'Fracturas de muñeca', 'Lesiones de la mano y los dedos', 'Dedo en resorte y De Quervain']),
+    g('Cadera y pelvis', ['Coxalgia', 'Fractura de cadera'], ['Cadera y miembro inferior', 'Rodilla y miembro inferior']),
+    g('Rodilla', ['Gonalgia', 'Lesiones de menisco y ligamentos', 'Derrame articular']),
+    g('Tobillo y pie', ['Esguince de tobillo', 'Fascitis plantar', 'Metatarsalgia', 'Fracturas de tobillo y pie']),
+    g('Fracturas y luxaciones', ['Principios de tratamiento', 'Criterios de derivación', 'Síndrome compartimental']),
+    g('Lesiones deportivas', ['Roturas musculares', 'Tendinopatías', 'Vuelta a la actividad'], ['Partes blandas y deporte'])
+  ] },
+  { area: 'Reumatología', groups: [
+    g('Artrosis'),
+    g('Artritis', ['Monoartritis aguda', 'Gota y pseudogota', 'Artritis reumatoide', 'Espondiloartritis']),
+    g('Polimialgia y vasculitis', ['Polimialgia reumática', 'Arteritis de células gigantes', 'Otras vasculitis']),
+    g('Enfermedades del tejido conectivo', ['Lupus', 'Síndrome de Sjögren', 'Esclerodermia']),
+    g('Fibromialgia y dolor crónico')
   ] },
   { area: 'Dermatología', groups: [
-    { name: 'Eccemas y dermatitis', ej: 'Dermatitis atópica, de contacto, seborreica, psoriasis' },
-    { name: 'Infecciones de la piel', ej: 'Micosis, verrugas, impétigo, escabiosis' },
-    { name: 'Lesiones pigmentadas y tumores', ej: 'Nevus, melanoma, carcinomas, queratosis' },
-    { name: 'Acné, rosácea, pelo y uñas' },
-    { name: 'Urticaria y reacciones a fármacos' },
-    { name: 'Heridas, quemaduras y úlceras', ej: 'Úlceras por presión y vasculares, quemaduras' }
+    g('Eccemas y dermatitis', ['Dermatitis atópica', 'Dermatitis de contacto', 'Dermatitis seborreica']),
+    g('Psoriasis y lesiones descamativas', ['Psoriasis', 'Pitiriasis rosada', 'Liquen plano']),
+    g('Infecciones de la piel', ['Micosis superficiales', 'Verrugas y moluscos', 'Impétigo', 'Escabiosis y pediculosis']),
+    g('Lesiones pigmentadas y tumores', ['Nevus y dermatoscopia', 'Melanoma', 'Carcinoma basocelular y epidermoide', 'Queratosis actínicas y seborreicas']),
+    g('Acné y rosácea'),
+    g('Pelo y uñas', ['Alopecias', 'Onicomicosis', 'Uña encarnada']),
+    g('Urticaria y reacciones a fármacos', ['Urticaria aguda y crónica', 'Toxicodermias graves']),
+    g('Heridas, úlceras y quemaduras', ['Úlceras por presión', 'Úlceras vasculares', 'Quemaduras', 'Cura en ambiente húmedo'])
+  ] },
+  { area: 'Alergia', alias: ['Alergología', 'Alergia e inmunología'], groups: [
+    g('Anafilaxia', ['Tratamiento', 'Autoinyector de adrenalina']),
+    g('Alergia a fármacos', ['Alergia a antibióticos', 'Alergia a AINE']),
+    g('Alergia alimentaria y a himenópteros'),
+    g('Rinitis y conjuntivitis alérgica'),
+    g('Angioedema', ['Angioedema por IECA', 'Angioedema hereditario'])
   ] },
   { area: 'Otorrinolaringología', alias: ['ORL'], groups: [
-    { name: 'Oído', ej: 'Otitis, tapón, hipoacusia súbita, acúfenos' },
-    { name: 'Nariz y senos', ej: 'Epistaxis, rinitis, sinusitis' },
-    { name: 'Faringe, laringe y cuello', ej: 'Faringoamigdalitis, disfonía, masas cervicales' },
-    { name: 'Boca y dientes', ej: 'Aftas, infección dental' }
+    g('Oído', ['Otitis externa', 'Otitis media', 'Tapón de cerumen', 'Hipoacusia súbita', 'Acúfenos']),
+    g('Nariz y senos', ['Epistaxis', 'Rinitis', 'Sinusitis', 'Cuerpo extraño nasal']),
+    g('Faringe y laringe', ['Faringoamigdalitis', 'Absceso periamigdalino', 'Disfonía'], ['Faringe, laringe y cuello']),
+    g('Cuello y glándulas salivales', ['Masas cervicales', 'Parotiditis y sialolitiasis']),
+    g('Boca y dientes', ['Aftas y lesiones orales', 'Infección odontógena', 'Traumatismo dental'])
   ] },
   { area: 'Oftalmología', groups: [
-    { name: 'Ojo rojo', ej: 'Conjuntivitis, queratitis, uveítis, glaucoma agudo' },
-    { name: 'Pérdida de visión', ej: 'Súbita y progresiva' },
-    { name: 'Traumatismos y cuerpos extraños' },
-    { name: 'Párpados y vía lagrimal', ej: 'Orzuelo, chalazión, blefaritis' }
+    g('Ojo rojo', ['Conjuntivitis', 'Queratitis', 'Uveítis', 'Glaucoma agudo', 'Hiposfagma']),
+    g('Pérdida de visión', ['Pérdida de visión súbita', 'Pérdida de visión progresiva', 'Retinopatía diabética']),
+    g('Traumatismos y cuerpos extraños', ['Cuerpo extraño corneal', 'Erosión corneal', 'Causticación', 'Traumatismo ocular']),
+    g('Párpados y vía lagrimal', ['Orzuelo y chalazión', 'Blefaritis', 'Dacriocistitis'])
   ] },
   { area: 'Salud de la mujer', alias: ['Ginecología y obstetricia', 'Ginecología'], groups: [
-    { name: 'Embarazo y puerperio', ej: 'Control, fármacos, urgencias obstétricas, lactancia', alias: ['Embarazo'] },
-    { name: 'Anticoncepción', ej: 'Métodos, anticoncepción de urgencia' },
-    { name: 'Menopausia' },
-    { name: 'Patología ginecológica', ej: 'Sangrado anómalo, vulvovaginitis, dolor pélvico' },
-    { name: 'Mama' }
+    g('Embarazo', ['Control del embarazo', 'Fármacos en el embarazo', 'Urgencias obstétricas', 'Parto extrahospitalario']),
+    g('Puerperio y lactancia', ['Problemas del puerperio', 'Lactancia materna'], ['Embarazo y puerperio']),
+    g('Anticoncepción', ['Métodos hormonales', 'DIU e implante', 'Anticoncepción de urgencia']),
+    g('Menopausia'),
+    g('Patología ginecológica', ['Sangrado uterino anómalo', 'Vulvovaginitis', 'Dolor pélvico', 'Amenorrea']),
+    g('Mama', ['Nódulo mamario', 'Mastalgia', 'Mastitis'])
   ] },
   { area: 'Pediatría', groups: [
-    { name: 'Niño sano', ej: 'Revisiones, desarrollo, alimentación, vacunas infantiles' },
-    { name: 'Fiebre e infecciones', ej: 'Fiebre sin foco, OMA, faringitis, ITU', alias: ['Fiebre'] },
-    { name: 'Respiratorio', ej: 'Bronquiolitis, laringitis, crisis asmática' },
-    { name: 'Digestivo', ej: 'Gastroenteritis y deshidratación, dolor abdominal' },
-    { name: 'Urgencias pediátricas', ej: 'RCP pediátrica, convulsión febril, intoxicaciones' },
-    { name: 'Piel, ortopedia y otros', ej: 'Exantemas, cojera, adolescencia' }
+    g('Niño sano', ['Revisiones del niño sano', 'Desarrollo psicomotor', 'Alimentación', 'Calendario vacunal infantil']),
+    g('Recién nacido y lactante', ['Ictericia neonatal', 'Cólico y llanto del lactante', 'Problemas del cordón y la piel']),
+    g('Fiebre e infecciones', ['Fiebre sin foco', 'Otitis media aguda', 'Faringoamigdalitis', 'Infección urinaria', 'Exantemas'], ['Fiebre']),
+    g('Respiratorio', ['Bronquiolitis', 'Laringitis', 'Asma y sibilancias', 'Neumonía']),
+    g('Digestivo', ['Gastroenteritis y deshidratación', 'Dolor abdominal', 'Estreñimiento', 'Reflujo']),
+    g('Urgencias pediátricas', ['RCP pediátrica', 'Convulsión febril', 'Intoxicaciones', 'Traumatismo craneal', 'Sospecha de maltrato']),
+    g('Ortopedia infantil', ['Cojera', 'Pronación dolorosa', 'Pie plano y alteraciones de la marcha']),
+    g('Adolescencia', ['Entrevista al adolescente', 'Salud sexual', 'Consumo de tóxicos'])
   ] },
   { area: 'Salud mental', groups: [
-    { name: 'Ansiedad y depresión' },
-    { name: 'Psicosis y trastorno bipolar' },
-    { name: 'Urgencias psiquiátricas', ej: 'Agitación, riesgo suicida, ingreso involuntario' },
-    { name: 'Adicciones', ej: 'Alcohol, tabaco, otras drogas, deshabituación' },
-    { name: 'Sueño', ej: 'Insomnio, uso de hipnóticos' },
-    { name: 'Conducta alimentaria y otros' }
+    g('Ansiedad', ['Trastorno de ansiedad generalizada', 'Crisis de pánico', 'Fobias']),
+    g('Depresión', ['Diagnóstico y tratamiento', 'Depresión resistente']),
+    g('Psicosis y trastorno bipolar', ['Primer episodio psicótico', 'Esquizofrenia', 'Trastorno bipolar']),
+    g('Urgencias psiquiátricas', ['Agitación', 'Riesgo suicida', 'Ingreso involuntario']),
+    g('Adicciones', ['Alcohol', 'Tabaco', 'Cannabis', 'Opioides', 'Benzodiacepinas']),
+    g('Sueño', ['Insomnio', 'Uso de hipnóticos']),
+    g('Trastornos de la conducta alimentaria'),
+    g('Psicofármacos', ['Antidepresivos', 'Benzodiacepinas', 'Antipsicóticos', 'Eutimizantes']),
+    g('Duelo y crisis vitales')
   ] },
-  { area: 'Geriatría y paliativos', groups: [
-    { name: 'Valoración geriátrica y fragilidad', alias: ['Fragilidad'] },
-    { name: 'Síndromes geriátricos', ej: 'Caídas, delirium, incontinencia, inmovilidad' },
-    { name: 'Polimedicación y deprescripción' },
-    { name: 'Cuidados paliativos', ej: 'Control de síntomas, sedación paliativa, últimos días', alias: ['Paliativos'] },
-    { name: 'Atención domiciliaria' }
+  { area: 'Geriatría', alias: ['Geriatría y paliativos'], groups: [
+    g('Valoración geriátrica y fragilidad', ['Valoración integral', 'Fragilidad'], ['Fragilidad']),
+    g('Síndromes geriátricos', ['Caídas', 'Delirium', 'Incontinencia', 'Inmovilidad', 'Disfagia']),
+    g('Polimedicación y deprescripción'),
+    g('Atención domiciliaria y residencias')
+  ] },
+  { area: 'Cuidados paliativos', alias: ['Paliativos'], groups: [
+    g('Control de síntomas', ['Dolor', 'Disnea', 'Náuseas y vómitos', 'Estreñimiento', 'Delirium']),
+    g('Vía subcutánea e infusores'),
+    g('Sedación paliativa'),
+    g('Últimos días y duelo', ['Situación de últimos días', 'Comunicación de malas noticias', 'Duelo'])
   ] },
   { area: 'Prevención y salud comunitaria', alias: ['Prevención'], groups: [
-    { name: 'Cribados', ej: 'PAPPS: cáncer colorrectal, cérvix, mama, riesgo CV' },
-    { name: 'Vacunas del adulto', alias: ['Vacunas'] },
-    { name: 'Estilos de vida', ej: 'Ejercicio, alimentación, consejo breve' },
-    { name: 'Atención familiar y comunitaria', ej: 'Entrevista clínica, genograma, recursos de la zona' },
-    { name: 'Violencia y maltrato', ej: 'Violencia de género, maltrato infantil y al mayor' }
+    g('Cribados', ['Cáncer colorrectal', 'Cáncer de cérvix', 'Cáncer de mama', 'Otros cribados del PAPPS']),
+    g('Vacunas del adulto', ['Calendario del adulto', 'Grupos de riesgo', 'Vacunas del viajero'], ['Vacunas']),
+    g('Estilos de vida', ['Actividad física', 'Alimentación', 'Consejo breve', 'Alcohol de riesgo']),
+    g('Atención familiar', ['Entrevista clínica', 'Genograma', 'Ciclo vital familiar'], ['Atención familiar y comunitaria']),
+    g('Salud comunitaria', ['Recursos de la zona', 'Actividades comunitarias']),
+    g('Violencia y maltrato', ['Violencia de género', 'Maltrato infantil', 'Maltrato a la persona mayor']),
+    g('Salud laboral')
   ] },
-  { area: 'Toxicología y medio ambiente', alias: ['Toxicología y agentes físicos', 'Toxicología'], groups: [
-    { name: 'Intoxicaciones', ej: 'Fármacos, alcohol, drogas, monóxido de carbono, antídotos' },
-    { name: 'Mordeduras y picaduras', ej: 'Víbora, himenópteros, garrapatas, perro' },
-    { name: 'Calor, frío y altura', ej: 'Golpe de calor, hipotermia, congelaciones, mal de altura' },
-    { name: 'Ahogamiento, electricidad y rayo' },
-    { name: 'Rescate en montaña', ej: 'Valoración en el medio, inmovilización, evacuación' }
+  { area: 'Toxicología', alias: ['Toxicología y medio ambiente', 'Toxicología y agentes físicos'], groups: [
+    g('Manejo general del intoxicado', ['Valoración inicial', 'Descontaminación', 'Antídotos']),
+    g('Intoxicación por fármacos', ['Paracetamol', 'Benzodiacepinas', 'Antidepresivos', 'Digoxina']),
+    g('Alcohol y drogas de abuso', ['Intoxicación etílica', 'Abstinencia alcohólica', 'Estimulantes', 'Opioides']),
+    g('Gases y humo', ['Monóxido de carbono', 'Inhalación de humo y cianuro']),
+    g('Productos domésticos e industriales', ['Cáusticos', 'Hidrocarburos', 'Pesticidas']),
+    g('Setas y plantas')
+  ] },
+  { area: 'Montaña, rescate y medio natural', alias: ['Montaña', 'Rescate', 'Medicina de montaña', 'Rescate en montaña'], groups: [
+    g('Frío', ['Hipotermia', 'Congelaciones', 'Lesiones por frío no congelante']),
+    g('Calor', ['Golpe de calor', 'Agotamiento por calor', 'Hiponatremia del ejercicio'], ['Calor, frío y altura']),
+    g('Altitud', ['Mal agudo de montaña', 'Edema cerebral de altura', 'Edema pulmonar de altura', 'Prevención y aclimatación']),
+    g('Avalanchas'),
+    g('Rayo, ahogamiento y electricidad', [], ['Ahogamiento, electricidad y rayo']),
+    g('Mordeduras y picaduras', ['Víboras', 'Himenópteros', 'Garrapatas', 'Arañas y escorpiones', 'Perros y otros mamíferos']),
+    g('Trauma en montaña', ['Valoración en el medio', 'Inmovilización improvisada', 'Analgesia en el medio', 'Hemorragia y torniquete']),
+    g('Rescate y evacuación', ['Organización del rescate', 'Rescate con helicóptero', 'Triaje en montaña', 'Comunicaciones'], ['Rescate en montaña']),
+    g('Botiquín y expediciones', ['Botiquín de montaña', 'Consejo al montañero', 'Patología de expedición'])
   ] },
   { area: 'Pruebas complementarias', alias: ['Pruebas e imagen', 'Pruebas'], groups: [
-    { name: 'ECG' },
-    { name: 'Radiología', ej: 'Radiografía de tórax, abdomen, huesos; TC' },
-    { name: 'Ecografía clínica', ej: 'POCUS, eFAST', alias: ['Ecografía'] },
-    { name: 'Analítica', ej: 'Interpretación, valores de referencia, gasometría' },
-    { name: 'Otras pruebas', ej: 'Espirometría, MAPA, índice tobillo-brazo, retinografía' }
+    g('ECG', ['Lectura sistemática', 'Isquemia', 'Arritmias', 'Trastornos de la conducción']),
+    g('Radiología', ['Radiografía de tórax', 'Radiografía de abdomen', 'Radiología osteoarticular', 'TC craneal']),
+    g('Ecografía clínica', ['Ecografía a pie de cama (POCUS)', 'eFAST', 'Ecografía en AP'], ['Ecografía']),
+    g('Analítica', ['Interpretación general', 'Gasometría', 'Orina y sedimento']),
+    g('Pruebas funcionales', ['Espirometría', 'AMPA y MAPA', 'Índice tobillo-brazo', 'Holter', 'Retinografía'], ['Otras pruebas'])
   ] },
   { area: 'Técnicas y procedimientos', alias: ['Técnicas'], groups: [
-    { name: 'Heridas y suturas' },
-    { name: 'Cirugía menor', ej: 'Lesiones cutáneas, uña encarnada, abscesos' },
-    { name: 'Infiltraciones' },
-    { name: 'Vendajes e inmovilizaciones' },
-    { name: 'Sondas, vías y drenajes', ej: 'Sondaje vesical y nasogástrico, vía intraósea, paracentesis' }
+    g('Heridas y suturas', ['Valoración de la herida', 'Técnicas de sutura', 'Pegamento y tiras', 'Profilaxis antitetánica']),
+    g('Cirugía menor', ['Extirpación de lesiones cutáneas', 'Uña encarnada', 'Drenaje de abscesos']),
+    g('Infiltraciones', ['Hombro', 'Rodilla', 'Codo y mano', 'Pie']),
+    g('Vendajes e inmovilizaciones', ['Férulas', 'Vendajes funcionales']),
+    g('Sondajes', ['Sondaje vesical', 'Sondaje nasogástrico'], ['Sondas, vías y drenajes']),
+    g('Accesos vasculares', ['Vía periférica', 'Vía intraósea']),
+    g('Punciones', ['Paracentesis', 'Toracocentesis', 'Artrocentesis', 'Punción lumbar'])
   ] },
   { area: 'Farmacología', groups: [
-    { name: 'Situaciones especiales', ej: 'Embarazo, lactancia, insuficiencia renal o hepática, anciano' },
-    { name: 'Interacciones y efectos adversos' },
-    { name: 'Dolor y opioides', ej: 'Escalera analgésica, rotación de opioides, equivalencias' },
-    { name: 'Equivalencias y conversiones', ej: 'Corticoides, benzodiacepinas, insulinas' }
+    g('Situaciones especiales', ['Embarazo', 'Lactancia', 'Insuficiencia renal', 'Insuficiencia hepática', 'Anciano']),
+    g('Interacciones y efectos adversos'),
+    g('Dolor y opioides', ['Escalera analgésica', 'Rotación de opioides', 'Dolor neuropático']),
+    g('Corticoides', ['Equivalencias', 'Pautas de descenso']),
+    g('Equivalencias y conversiones', ['Benzodiacepinas', 'Insulinas', 'Opioides'])
   ] },
   { area: 'Gestión y trámites', alias: ['Gestión', 'Burocracia'], groups: [
-    { name: 'Incapacidad temporal', ej: 'Bajas, duración orientativa, mutuas' },
-    { name: 'Documentos médico-legales', ej: 'Parte de lesiones, certificado de defunción, informes' },
-    { name: 'Receta y visados' },
-    { name: 'Bioética y derechos del paciente', ej: 'Consentimiento, voluntades anticipadas, eutanasia, confidencialidad' },
-    { name: 'Organización del centro', ej: 'Circuitos, agendas, derivaciones' }
+    g('Incapacidad temporal', ['Bajas y altas', 'Duración orientativa', 'Mutuas e inspección']),
+    g('Documentos médico-legales', ['Parte de lesiones', 'Certificado de defunción', 'Informes y certificados']),
+    g('Receta y visados'),
+    g('Bioética y derechos del paciente', ['Consentimiento informado', 'Voluntades anticipadas', 'Eutanasia', 'Confidencialidad', 'Menor maduro']),
+    g('Organización del centro', ['Circuitos y derivaciones', 'Agenda y demanda'])
   ] },
   { area: 'Residencia y formación', alias: ['Residencia', 'Formación', 'Docencia'], groups: [
-    { name: 'Guardias', ej: 'Organización, a quién llamar, circuitos del hospital' },
-    { name: 'Rotaciones' },
-    { name: 'Investigación y MBE', ej: 'Búsqueda bibliográfica, lectura crítica, estadística' },
-    { name: 'Sesiones, cursos y congresos' },
-    { name: 'Libro del residente y evaluación' }
+    g('Guardias', ['Organización de la guardia', 'A quién llamar', 'Circuitos del hospital']),
+    g('Rotaciones'),
+    g('Investigación y MBE', ['Búsqueda bibliográfica', 'Lectura crítica', 'Estadística', 'Proyectos de investigación']),
+    g('Sesiones, cursos y congresos'),
+    g('Libro del residente y evaluación')
   ] }
 ];
 
@@ -199,29 +270,31 @@ export const normName = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]
 export const sameName = (folderName, item) => [item.area || item.name, ...(item.alias || [])].some((n) => normName(n) === normName(folderName));
 
 /**
- * «¿Dónde va?»: áreas y grupos que encajan con lo escrito (en el nombre o en los ejemplos).
- * Devuelve [{area, group|null, score}] ordenado (el nombre pesa más que los ejemplos).
+ * «¿Dónde va?»: áreas, grupos y temas que encajan con lo escrito.
+ * Devuelve [{area, group|null, tema|null, score}] ordenado (cuanto más concreto y más exacto, antes).
  */
 export function whereGoes(query, areas = NOTE_AREAS) {
   const words = normName(query).split(' ').filter((w) => w.length >= 2);
   if (!words.length) return [];
   const out = [];
-  const scoreOf = (name, ej, alias) => {
-    const n = normName([name, ...(alias || [])].join(' ')), e = normName(ej || '');
+  const scoreOf = (...names) => {
+    const n = normName(names.flat().filter(Boolean).join(' '));
     let s = 0;
     for (const w of words) {
-      if (n.includes(w)) s += 3;
-      else if (e.includes(w)) s += 2;
-      else return 0;
+      if (new RegExp(`(^| )${w}`).test(n)) s += 3; else if (n.includes(w)) s += 2; else return 0;
     }
     return s;
   };
   for (const a of areas) {
-    const sa = scoreOf(a.area, '', a.alias);
-    if (sa) out.push({ area: a.area, group: null, score: sa });
+    const sa = scoreOf(a.area, a.alias || []);
+    if (sa) out.push({ area: a.area, group: null, tema: null, score: sa });
     for (const g of a.groups) {
-      const sg = scoreOf(g.name, g.ej, g.alias);
-      if (sg) out.push({ area: a.area, group: g.name, score: sg + 0.5 });
+      const sg = scoreOf(g.name, g.alias || []);
+      if (sg) out.push({ area: a.area, group: g.name, tema: null, score: sg + 0.5 });
+      for (const t of g.temas || []) {
+        const st = scoreOf(t);
+        if (st) out.push({ area: a.area, group: g.name, tema: t, score: st + 1 });
+      }
     }
   }
   return out.sort((x, y) => y.score - x.score);
