@@ -13,6 +13,7 @@ import { mountDocs, clearDocs, editDoc } from './docui.js';
 import { cleanFolder, cleanTags, subGroups, tagCounts, hasTag, distinct, sheetMatches, sheetFileIds } from './docs.js';
 import { folderView, newFolder, moveDocs, pickFolder as pickTreeFolder } from './docexplorer.js';
 import { formatBytes } from './util.js';
+import { bodyHash } from './snipbody.js';
 
 let ctx = {};
 let editor = null;
@@ -127,10 +128,9 @@ function build() {
     el('div', { class: 'dk-toolbar' }, search,
       el('div', { class: 'kt-actions' },
         el('button', { class: 'icon-btn', type: 'button', title: 'Nueva carpeta', 'aria-label': 'Nueva carpeta', onclick: async () => { const p = await newFolder(sheetCfg()); if (p) { V.path = p; drawSheets(); } } }, icon('folder-plus')),
-        el('button', { class: 'btn sm primary', type: 'button', title: 'Nueva hoja', 'aria-label': 'Nueva hoja', onclick: (e) => newMenu(e.currentTarget) }, icon('plus'), el('span', { class: 'dk-btn-t' }, ' Hoja')),
+        el('button', { class: 'btn sm primary', type: 'button', title: 'Subir PDF', 'aria-label': 'Subir PDF', onclick: () => uploadPdfSheet() }, icon('plus'), el('span', { class: 'dk-btn-t' }, ' PDF')),
         el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Más opciones', onclick: (e) => menu(e.currentTarget, [
-          { icon: 'file-plus', label: 'Nueva hoja de texto', onClick: () => createSheet({ folder: V.path }) },
-          { icon: 'file-up', label: 'Subir PDF listo para imprimir…', onClick: () => uploadPdfSheet() },
+          { icon: 'file-up', label: 'Subir PDF…', onClick: () => uploadPdfSheet() },
           { icon: 'folder-plus', label: 'Nueva carpeta…', onClick: async () => { const p = await newFolder(sheetCfg()); if (p) { V.path = p; drawSheets(); } } },
           { icon: 'copy', label: 'Copiar la lista de títulos', onClick: () => ctx.copy(sheets().map((d) => d.title || 'Sin título').sort().join('\n')) }]) }, icon('ellipsis')))),
     el('div', { class: 'kt-scroll dk-scroll' }, el('div', { class: 'kt-inner dk-inner' }, el('div', { class: 'dk-filters', id: 'pi-filters' }), el('div', { class: 'dk-list', id: 'pi-list' }))));
@@ -154,10 +154,9 @@ function drawSheets() {
   if (!all.length) {
     box.replaceChildren(el('div', { class: 'kt-empty' }, el('p', { class: 'big' }, icon('file-heart')),
       el('p', {}, 'Hojas y consejos para dar al paciente: recomendaciones al alta, dietas, ejercicios, cuidados…'),
-      el('p', { class: 'muted small' }, 'Escríbela aquí (con campos a rellenar como en los prerredactados: {nombre del fármaco}, {días:3|5|7}) o sube el PDF ya maquetado, listo para imprimir. Sin datos del paciente.'),
+      el('p', { class: 'muted small' }, 'Sube el PDF ya maquetado, listo para imprimir (máx. 10 MB). Ordénalos en carpetas. Sin datos del paciente.'),
       el('div', { class: 'dk-chips', style: { justifyContent: 'center' } },
-        el('button', { class: 'btn primary', type: 'button', onclick: () => createSheet() }, icon('file-plus'), ' Hoja de texto'),
-        el('button', { class: 'btn', type: 'button', onclick: () => uploadPdfSheet() }, icon('file-up'), ' Subir PDF'))));
+        el('button', { class: 'btn primary', type: 'button', onclick: () => uploadPdfSheet() }, icon('file-up'), ' Subir PDF'))));
     return;
   }
   const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
@@ -181,7 +180,7 @@ export function sheetRow(d, { onOpen = null, showFolder = false } = {}) {
     el('button', { class: 'dk-open', type: 'button', onclick: () => (onOpen || ctx.open)(d.id) },
       el('span', { class: 'dk-ico pi' }, icon('file-heart')),
       el('span', { class: 'dk-main' },
-        el('span', { class: 'dk-title' }, el('span', {}, d.title || 'Sin título')),
+        el('span', { class: 'dk-title' }, el('span', {}, d.title || 'Sin título'), el('span', { class: 'pi-oldtxt', title: 'Hoja de texto antigua: ⋯ → «Pasar a Prerredactados»' }, 'texto')),
         prev ? el('span', { class: 'dk-meta pi-prev' }, prev) : null,
         meta ? el('span', { class: 'dk-meta' }, meta) : null,
         (d.tags || []).length ? el('span', { class: 'dk-tagline' }, ...d.tags.map((t) => el('span', { class: 'dk-tag' }, t))) : null)),
@@ -195,16 +194,25 @@ function rowMenu(d, anchor) {
     { icon: 'printer', label: 'Imprimir', onClick: () => printSheet(d.id) },
     { icon: 'maximize-2', label: 'Mostrar al paciente', onClick: () => showSheet(d.id) },
     '-',
+    { icon: 'clipboard-list', label: 'Pasar a Prerredactados', onClick: () => toSnippet(d.id) },
     { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(sheetCfg(), [d]) },
-    { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicate(d.id) },
     { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteSheet(d.id) }
   ]);
 }
-function newMenu(anchor) {
-  menu(anchor, [
-    { icon: 'file-plus', label: 'Hoja de texto (con campos a rellenar)', onClick: () => createSheet({ folder: V.path }) },
-    { icon: 'file-up', label: 'Subir PDF listo para imprimir…', onClick: () => uploadPdfSheet() }
-  ]);
+/** v2.6.1: las hojas son solo PDF; las de texto que quedan pasan a Prerredactados (mismo editor y campos) */
+async function toSnippet(id) {
+  if (id === V.id) flushPatInfo();
+  const d = store.patientInfo.get(id);
+  if (!d) return;
+  if (!await confirm('Pasar a Prerredactados', `«${d.title || 'Sin título'}» se convierte en un prerredactado (con su formato y campos) y sale de Info paciente.`, { okLabel: 'Pasar' })) return;
+  if (V.id === id) { V.dirty = false; ctx.close(); }
+  const sid = newId('snippets');
+  const now = Date.now();
+  const body = d.body || '';
+  put('snippets', sid, { title: d.title || 'Sin título', body, html: d.html || '', bh: bodyHash(body), category: '', folderId: null, favorite: false, tags: [], order: now, uses: 0, lastUsedAt: null, createdAt: now, updatedAt: now });
+  const copy = { ...d }; delete copy.id;
+  remove('patientInfo', id);
+  undoToast('Ahora está en Prerredactados', () => { put('patientInfo', id, copy); remove('snippets', sid); }, 8000);
 }
 
 // ---------- Hojas en PDF (v2.6.0) ----------
@@ -364,25 +372,8 @@ function saveNow() {
 }
 
 // ---------- Crear, duplicar, eliminar ----------
-export function createSheet({ folder = '' } = {}) {
-  const id = newId('patientInfo');
-  const now = Date.now();
-  const data = { title: '', html: '', body: '', folder: cleanFolder(folder || V.path), tags: V.tags.length ? cleanTags(V.tags) : [], uses: 0, lastUsedAt: 0, createdAt: now, updatedAt: now };
-  store.patientInfo.set(id, { id, ...data });
-  put('patientInfo', id, data);
-  V.focusNew = id;
-  ctx.open(id);
-}
-function duplicate(id) {
-  const d = store.patientInfo.get(id);
-  if (!d) return;
-  const nid = newId('patientInfo');
-  const now = Date.now();
-  const data = { title: `${d.title || 'Sin título'} (copia)`, html: d.html || '', body: d.body || '', folder: d.folder || '', tags: [...(d.tags || [])], uses: 0, lastUsedAt: 0, createdAt: now, updatedAt: now };
-  store.patientInfo.set(nid, { id: nid, ...data });
-  put('patientInfo', nid, data);
-  toast('Hoja duplicada', 'ok');
-}
+/** ＋ Crear → «Hoja para el paciente» (v2.6.1: solo PDF) */
+export function createSheet() { uploadPdfSheet(); }
 async function deleteSheet(id) {
   const d = store.patientInfo.get(id);
   if (!d) return;
@@ -500,7 +491,7 @@ function sheetMenu(anchor) {
     { icon: 'maximize-2', label: 'Mostrar al paciente', onClick: () => showSheet(d.id) },
     '-',
     { icon: 'folder', label: 'Carpeta…', onClick: () => pickFolder(d.id) },
-    { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicate(d.id) },
+    { icon: 'clipboard-list', label: 'Pasar a Prerredactados', onClick: () => toSnippet(d.id) },
     { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteSheet(d.id) }
   ]);
 }

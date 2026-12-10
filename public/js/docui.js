@@ -58,7 +58,7 @@ export function mountDocs(box, type, opts = {}) {
       oninput: debounce((e) => { x.q = e.target.value; draw(type); }, 120) });
     const actions = el('div', { class: 'kt-actions' },
       T.folders ? el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Nueva carpeta', title: 'Nueva carpeta', onclick: async () => { const p = await newFolder(folderCfg(type)); if (p) { x.path = p; draw(type); } } }, icon('folder-plus')) : null,
-      el('button', { class: 'btn sm primary', type: 'button', 'aria-label': `Nuevo ${T.one}`, title: `Nuevo ${T.one}`, onclick: () => editDoc(type, null, T.folders ? { folder: x.path } : {}) }, icon('plus'), el('span', { class: 'dk-btn-t' }, ` ${T.One}`)),
+      el('button', { class: 'btn sm primary', type: 'button', 'aria-label': `Nuevo ${T.one}`, title: `Nuevo ${T.one}`, onclick: () => editDoc(type, null, T.folders ? { folder: x.path } : {}) }, icon('plus'), el('span', { class: 'dk-btn-t' }, T.folders ? ' PDF' : ` ${T.One}`)),
       el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Más opciones de ${T.name}`, onclick: (e) => sectionMenu(type, e.currentTarget) }, icon('ellipsis')));
     box.replaceChildren(
       opts.head === false ? el('div', { class: 'dk-toolbar' }, search, actions)
@@ -176,8 +176,8 @@ function group(type, ico, title, subs, { current = false, archived = false, flat
 function emptyState(type) {
   const T = DOC_TYPES[type];
   const txt = {
-    protocols: ['Guarda los protocolos de cada sitio: un PDF pequeño (hasta 10 MB) o el enlace (Drive, intranet…).', 'Agrúpalos por lugar (los mismos que en Teléfonos) y por carpeta, como «Urgencias › Cardio».'],
-    consents: ['Guarda los consentimientos informados: PDF o enlace, por lugar y especialidad.', 'Sin datos de pacientes: solo el documento en blanco.'],
+    protocols: ['Sube los protocolos en PDF (hasta 10 MB), listos para consultar e imprimir.', 'Ordénalos en carpetas y por lugar (los mismos que en Teléfonos). Si alguno pesa mucho, pon su enlace.'],
+    consents: ['Sube los consentimientos informados en PDF, listos para imprimir y firmar.', 'Ordénalos en carpetas. Sin datos de pacientes: solo el documento en blanco.'],
     library: ['Guías, libros, artículos y webs: pega el enlace (Drive incluido) o sube un PDF.', 'Los PDF se pueden guardar en este móvil para leerlos sin conexión.']
   }[type];
   return el('div', { class: 'kt-empty' }, el('p', { class: 'big' }, icon(T.icon)), ...txt.map((t, i) => el('p', { class: i ? 'muted small' : '' }, t)),
@@ -312,9 +312,13 @@ export async function editDoc(type, id, preset = {}) {
   const drawFile = () => fileBox.replaceChildren(file
     ? el('div', { class: 'dk-file-on' }, icon('file-text'), el('span', {}, `${file.name || 'PDF'}${file.size ? ` · ${formatBytes(file.size)}` : ''}`),
       el('button', { class: 'btn sm', type: 'button', onclick: () => { file = null; blob = null; drawFile(); } }, icon('x'), ' Quitar'))
-    : el('button', { class: 'btn sm', type: 'button', onclick: () => picker.click() }, icon('paperclip'), ' Adjuntar PDF (máx. 10 MB)'), picker);
+    : el('button', { class: `btn sm ${T.folders ? 'primary' : ''}`, type: 'button', onclick: () => picker.click() }, icon(T.folders ? 'file-up' : 'paperclip'), T.folders ? ' Elegir PDF (máx. 10 MB)' : ' Adjuntar PDF (máx. 10 MB)'), picker);
   drawFile();
-  fields.push(row('Enlace', url, 'Para Drive: «Compartir» → «Copiar enlace» y pégalo aquí.'), el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'PDF en la app'), fileBox));
+  if (T.folders) { // v2.6.1: protocolos y consentimientos son PDF; el enlace solo si el PDF es muy grande o está en la intranet
+    fields.splice(1, 0, el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'PDF'), fileBox));
+    fields.push(el('details', { class: 'dk-linkopt', open: !!d.url }, el('summary', {}, 'Enlace en lugar de PDF (opcional)'),
+      row('', url, 'Solo si el PDF pasa de 10 MB o está en la intranet o en Drive («Compartir» → «Copiar enlace»).')));
+  } else fields.push(row('Enlace', url, 'Para Drive: «Compartir» → «Copiar enlace» y pégalo aquí.'), el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'PDF en la app'), fileBox));
   const note = el('textarea', { rows: 2, maxlength: 1000, placeholder: 'p. ej. versión del servicio, quién lo actualiza (opcional)', 'aria-label': 'Nota' }, d.note);
   const star = el('input', { type: 'checkbox', checked: isStarred(d, type) });
   fields.push(row('Nota', note), el('label', { class: 'check' }, star, el('span', {}, T.star === 'favorite' ? 'Favorito (sale arriba)' : 'Fijado (sale arriba)')));

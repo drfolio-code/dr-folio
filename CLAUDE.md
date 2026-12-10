@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.6.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.6.1).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -825,3 +825,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Imprimir** siempre a la vista en el visor de PDF (`.pdfv-printbtn`, `printNow`): con ratón, el diálogo de imprimir; en el móvil abre la hoja de compartir (aviso «elige «Imprimir»»); sin compartir, otra pestaña. `openPdfViewer({autoPrint})` / `openViewer({print})`; ⋯ de un protocolo o consentimiento con PDF → «Imprimir» (`ctx.print`).
 - **Espacio** (Ajustes): «X de 1 GB (N %) · Y libres», barra ámbar ≥ 75 % y roja ≥ 90 %, y reparto (`usageParts` en store.js: PDF de documentos, archivos de apuntes, Vademécum, chat, otros, texto). `usageBytes` cuenta también lugares, teléfonos, documentos, hojas y ajustes. En Inicio, aviso en la línea de «Hoy» a partir del 80 % (abre Ajustes).
 - Probado con Firebase simulado + Playwright en 390×844 y 1366×860: raíz, entrar, crear subcarpeta, mover, renombrar (cambia las rutas de dentro), eliminar (sube los documentos), consentimientos antiguos como carpetas, subir PDF como hoja, visor con Imprimir, Ajustes con el reparto; sin errores.
+- **v2.6.1, solo PDF** (decisión de Adrián: para texto ya están Prerredactados y Apuntes): en Hojas y consejos el botón principal es «＋ PDF» (abre directamente el selector de archivo; ＋ Crear → «Hoja para el paciente» también, `createSheet` = `uploadPdfSheet`); ya no se crean hojas de texto (`createTextSheet`/`duplicate` eliminados). Las de texto que ya existían siguen abriéndose (con la marca «texto», `.pi-oldtxt`) y su ⋯ tiene **«Pasar a Prerredactados»** (`toSnippet`: crea el prerredactado con el mismo `html`/`body`/`bh`, en la raíz, y quita la hoja; «Deshacer» 8 s). Protocolos y Consentimientos: botón «＋ PDF»; en el editor el PDF va justo debajo del título («Elegir PDF», botón principal) y el enlace queda plegado en «Enlace en lugar de PDF (opcional)» (`.dk-linkopt`, abierto si ya tenía enlace). Biblioteca sin cambios.

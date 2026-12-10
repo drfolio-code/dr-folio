@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.6.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.6.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4375,3 +4375,8 @@ input[type=search] { box-shadow: var(--lift); }
 .usage-row { display: flex; justify-content: space-between; gap: 12px; }
 .usage-row > span:last-child { white-space: nowrap; }
 .modal.pdf .pdfv-printbtn span { display: inline !important; }
+/* v2.6.1 · solo PDF */
+.pi-oldtxt { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; vertical-align: middle; }
+.dk-linkopt { margin-top: 4px; }
+.dk-linkopt > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; padding: 6px 0; }
+.dk-linkopt[open] > summary { margin-bottom: 4px; }
