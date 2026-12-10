@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const USED = [
   'eye', 'eye-off', 'folder-tree', 'sparkles', 'inbox', 'zap', 'chevron-left', 'camera', 'scaling',
   'scan-face', 'circle-check', 'circle',
-  'lock-open', 'key-round', 'id-card', 'cake',
+  'lock-open', 'key-round', 'unlink', 'id-card', 'cake',
   // Módulos y navegación
   'house', 'search', 'plus', 'settings', 'log-out', 'panel-left', 'notebook-text', 'clipboard-list', 'pill', 'message-circle',
   // Vistas, carpetas y etiquetas

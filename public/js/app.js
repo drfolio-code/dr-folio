@@ -89,7 +89,7 @@ const TREES = {
     root: 'notes', folder: 'folder', views: ['all', 'quick', 'pinned', 'recent', 'tag', 'trash'],
     rootHash: '#/notas', rootName: 'Apuntes', rootIcon: 'notebook-text',
     one: 'apunte', many: 'apuntes',
-    items: () => liveNotes(),
+    items: () => liveNotes().filter((n) => !isAttachedQuick(n)),
     newItem: () => newNote(),
     matches: (n, words) => words.every((w) => searchable(n).includes(w)),
     sortItems: (list) => sortNotes(list),
@@ -103,10 +103,10 @@ const TREES = {
     shortcuts: () => {
       const live = liveNotes();
       // v2.7.0: «Todos A-Z» (todos los temas con barra de letras) y «Actuación rápida»
-      return [['arrow-down-a-z', 'Todos A-Z', live.length, 'all'], ['zap', 'Actuación rápida', live.filter((n) => n.quick).length, 'quick'],
+      return [['arrow-down-a-z', 'Todos A-Z', live.length, 'all'], ['zap', 'Hojas de ataque', live.filter((n) => n.quick).length, 'quick'],
         ['pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'], ['clock', 'Recientes', null, 'recent']];
     },
-    extraActions: (folderId) => [el('button', { class: 'btn qa-new', type: 'button', onclick: () => newNote({ quick: true }) }, icon('zap'), ' Actuación rápida')],
+    extraActions: (folderId) => [el('button', { class: 'btn qa-new', type: 'button', onclick: () => newNote({ quick: true }) }, icon('zap'), ' Hoja de ataque')],
     menuExtra: (folderId) => (folderId ? [] : [{ icon: 'folder-tree', label: 'Carpetas sugeridas (áreas y grupos)…', onClick: () => suggestNoteFolders() }]),
     txt: {
       Many: 'Apuntes', newBtn: '＋ Apunte', newOne: 'Nuevo apunte', newHere: 'Nuevo apunte aquí', folderHint: 'Nombre (p. ej. Urgencias)',
@@ -1496,7 +1496,7 @@ function createMenu(anchor) {
   });
   menu(anchor, [
     { icon: 'notebook-text', label: `Apunte${inF(nf)}`, onClick: () => newNote() },
-    { icon: 'zap', label: `Actuación rápida${inF(nf)}`, onClick: () => newNote({ quick: true }) },
+    { icon: 'zap', label: `Hoja de ataque${inF(nf)}`, onClick: () => newNote({ quick: true }) },
     { icon: 'clipboard-list', label: `Prerredactado${inF(sf)}`, onClick: () => (sec === 'snippets' ? newSnippetHere() : setView({ type: 'snippets', id: null }).then(() => newSnippet())) },
     { icon: 'pill', label: `Fármaco${inF(df)}`, onClick: () => (sec === 'drugs' ? newDrugHere() : setView({ type: 'drugs', id: null }).then(() => newDrug())) },
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
@@ -1518,9 +1518,17 @@ function createMenu(anchor) {
 const byUpdated = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 const SEARCH_SOURCES = [
   {
+    // v2.18.0: las hojas de ataque, aparte y primero (por nombre o por dónde están: «bradicardia», «arritmias»…)
+    id: 'quick', name: 'Hojas de ataque', icon: 'zap', all: 'Ver todas las hojas',
+    loaded: () => store.loaded.notes,
+    run: (words) => liveNotes().filter((n) => n.quick && words.every((w) => norm(`${n.title || ''} ${quickWhere(n)}`).includes(w) || searchable(n).includes(w)))
+      .sort((a, b) => (words.every((w) => norm(b.title || '').includes(w)) - words.every((w) => norm(a.title || '').includes(w))) || (a.title || '').localeCompare(b.title || '', 'es')),
+    card: (n, q) => noteCard(n, { search: q, sort: 'updated', showPath: true })
+  },
+  {
     id: 'notes', name: 'Apuntes', icon: 'notebook-text', all: 'Ver todos los apuntes',
     loaded: () => store.loaded.notes,
-    run: (words) => liveNotes().filter((n) => words.every((w) => searchable(n).includes(w))).sort((a, b) => (!!b.quick - !!a.quick) || byUpdated(a, b)),
+    run: (words) => liveNotes().filter((n) => !n.quick && words.every((w) => searchable(n).includes(w))).sort(byUpdated),
     card: (n, q) => noteCard(n, { search: q, sort: 'updated' })
   },
   {
@@ -1785,7 +1793,7 @@ function renderSidebar() {
   if (sec === 'notes') {
     body.push(el('nav', { class: 'side-nav' },
       navItem('arrow-down-a-z', 'Todos los temas (A-Z)', live.length, 'all'),
-      navItem('zap', 'Actuación rápida', live.filter((n) => n.quick).length, 'quick'),
+      navItem('zap', 'Hojas de ataque', live.filter((n) => n.quick).length, 'quick'),
       navItem('pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'),
       navItem('clock', 'Recientes', null, 'recent'),
       navItem('trash-2', 'Papelera', [...store.notes.values()].filter((n) => n.trashed).length, 'trash')));
@@ -2070,6 +2078,8 @@ function moveNoteTo(id, folderId) {
   if (!n || n.trashed || (n.folderId || null) === (folderId || null)) return;
   n.folderId = folderId || null; // reflejo inmediato
   patch('notes', id, { folderId: folderId || null, updatedAt: Date.now() });
+  const aq = attachedQuick(n); // v2.18.0: su hoja de ataque va con él
+  if (aq) { aq.folderId = folderId || null; patch('notes', aq.id, { folderId: folderId || null, updatedAt: Date.now() }); }
   toast(`Apunte movido a ${folderId ? `«${store.folders.get(folderId)?.name || 'carpeta'}»` : '«Apuntes» (sin carpeta)'}`, 'ok');
   renderList(); renderSidebar();
   if (S.noteId === id) renderNoteChrome();
@@ -2272,6 +2282,7 @@ function notesForView() {
   if (v.type === 'trash') list = [...store.notes.values()].filter((n) => n.trashed);
   else {
     list = liveNotes();
+    if (v.type !== 'quick') list = list.filter((n) => !isAttachedQuick(n)); // v2.18.0: la hoja unida va con su apunte
     if (v.type === 'pinned') list = list.filter((n) => n.pinned);
     else if (v.type === 'quick') list = list.filter((n) => n.quick);
     else if (v.type === 'recent') list = list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 50);
@@ -2282,7 +2293,7 @@ function notesForView() {
   const q = norm(S.search.trim());
   if (q) {
     const words = q.split(/\s+/);
-    list = list.filter((n) => { const s = searchable(n); return words.every((w) => s.includes(w)); });
+    list = list.filter((n) => { const s = searchable(n) + (n.quick ? ` ${norm(quickWhere(n))}` : ''); return words.every((w) => s.includes(w)); });
   }
   if (v.type === 'recent') return list;
   const cmp = {
@@ -2299,7 +2310,7 @@ function viewTitle() {
   if (v.type === 'notes') return 'Apuntes';
   if (v.type === 'recent') return 'Recientes';
   if (v.type === 'pinned') return 'Fijados';
-  if (v.type === 'quick') return 'Actuación rápida';
+  if (v.type === 'quick') return 'Hojas de ataque';
   if (v.type === 'trash') return 'Papelera';
   if (v.type === 'snippets') return 'Prerredactados';
   if (v.type === 'sall') return 'Todos los prerredactados';
@@ -2379,13 +2390,13 @@ function renderList() {
   if (!notes.length) {
     box.replaceChildren(el('div', { class: 'list-empty' },
       S.search ? 'No hay apuntes que coincidan.' : v.type === 'trash' ? 'La papelera está vacía.'
-        : v.type === 'quick' ? 'Aún no tienes ninguna actuación rápida: un esquema de una pantalla (gravedad, pruebas, tratamiento y destino) para las patologías clave.' : 'Aún no hay apuntes aquí.',
+        : v.type === 'quick' ? 'Aún no tienes ninguna hoja de ataque: el resumen de un tema en una pantalla (claves, algoritmo, alarma, tratamiento y destino).' : 'Aún no hay apuntes aquí.',
       v.type === 'quick' && !S.search ? el('p', {}, el('button', { class: 'btn primary qa-new', type: 'button', onclick: () => newNote({ quick: true }) }, icon('zap'), ' Crear la primera')) : null));
     return;
   }
   if (v.type === 'trash') { box.replaceChildren(lazyBlock('trash-list', notes, (n) => noteCard(n))); return; }
   const fx = el('div', { class: `fx ${S.layout === 'grid' ? 'grid' : ''}` }, v.type === 'tag' ? tagBar(TREES.notes) : null);
-  if (v.type === 'quick' && !S.search) fx.append(el('div', { class: 'fx-hint' }, 'Esquemas para consultar en un vistazo: gravedad, pruebas, tratamiento y destino. Créalas en la carpeta de su tema.'));
+  if (v.type === 'quick' && !S.search) fx.append(el('div', { class: 'fx-hint' }, 'Resúmenes de un vistazo (claves, algoritmo, alarma, tratamiento, destino). Búscalas por nombre o por carpeta. Créalas desde el ⋯ de un apunte para que vayan unidas a él, o sueltas en la carpeta del tema.'));
   if (v.type === 'all' && !S.search.trim()) fx.append(...notesAZ(notes)); else fx.append(notesBlock(notes));
   box.replaceChildren(fx);
 }
@@ -2750,8 +2761,8 @@ function renderExplorerSearch(wrap, folderId, words, totals, T) {
   else wrap.append(el('div', { class: 'fx-hint' }, T.txt.noMatch));
 }
 
-function notesBlock(notes) {
-  return lazyBlock('fx-notes', notes, (n) => noteCard(n));
+function notesBlock(notes, { showPath = false } = {}) {
+  return lazyBlock('fx-notes', notes, (n) => noteCard(n, { showPath: showPath || (n.quick && S.view.type === 'quick') }));
 }
 
 function snippetsBlock(list, { showPath = false } = {}) {
@@ -2827,12 +2838,14 @@ function noteCard(n, { search = S.search, sort = S.sort, showPath = false } = {}
       class: `note-card ${n.id === S.noteId ? 'active' : ''} ${n.quick ? 'quick' : ''}`, type: 'button',
       onclick: () => { if (!longPressed(card)) openNote(n.id, { push: true }); }
     },
-      el('div', { class: 't' }, n.quick ? el('span', { class: 'qa-ico', title: 'Actuación rápida' }, icon('zap')) : null,
+      el('div', { class: 't' }, n.quick ? el('span', { class: 'qa-ico', title: 'Hoja de ataque' }, icon('zap')) : null,
         n.pinned && !n.trashed ? icon('pin', 'pin-mark') : null, el('span', {}, n.title || 'Sin título')),
-      n.quick ? el('div', { class: 'qa-kind' }, 'Actuación rápida', showPath && path.length ? ` · ${path.map((f) => f.name).join(' › ')}` : '') : el('div', { class: 's' }, snippetNode(n, search)),
+      n.quick ? el('div', { class: 'qa-kind' }, quickHost(n) ? `Hoja de ataque · ${(showPath ? quickWhere(n) : quickHost(n).title) || ''}` : 'Hoja de ataque', !quickHost(n) && showPath && path.length ? ` · ${path.map((f) => f.name).join(' › ')}` : '')
+        : el('div', { class: 's' }, snippetNode(n, search)),
       el('div', { class: 'm' },
         el('span', {}, shortDate(n.trashed ? n.trashedAt : (sort === 'created' ? n.createdAt : n.updatedAt))),
-        path.length ? el('span', { class: 'f' }, `· ${showPath && !n.quick ? path.map((f) => f.name).join(' › ') : path[path.length - 1].name}`) : null,
+        path.length && !(n.quick && (quickHost(n) || showPath)) ? el('span', { class: 'f' }, `· ${showPath && !n.quick ? path.map((f) => f.name).join(' › ') : path[path.length - 1].name}`) : null,
+        !n.quick && attachedQuick(n) ? el('span', { class: 'qa-has', title: 'Tiene hoja de ataque' }, icon('zap'), ' Hoja') : null,
         (n.tags || []).slice(0, 3).map((t) => store.tags.get(t)).filter(Boolean).map((t) => el('span', { class: 'mini-tag' }, t.name)),
         refsCountOf(n) ? el('span', { class: 'refs-n' }, '· ', icon('book-marked'), ` ${refsCountOf(n)}`) : null));
   // En el móvil se mantiene pulsado para el menú; en ordenador/tablet se arrastra a una carpeta (y clic derecho = menú)
@@ -2943,13 +2956,12 @@ function usedRow() {
 // v2.17.0: ficha de ataque para verla de un vistazo: bloques con icono y color, índice de chips y algoritmo en pasos
 const QA_BLOCKS = [
   { k: 'key', name: 'Claves', short: 'Claves', body: '<ul><li><br></li></ul>', hint: 'Lo esencial en 2-4 líneas' },
-  { k: 'algo', name: 'Algoritmo', short: 'Algoritmo', body: '<ol><li><br></li></ol>', hint: 'Imagen del algoritmo o pasos numerados' },
+  { k: 'algo', name: 'Algoritmo', short: 'Algoritmo', body: '<p><br></p>', hint: 'Pega la imagen del algoritmo' },
   { k: 'alarm', name: 'Gravedad: criterios de alarma', short: 'Alarma', body: '<ul><li><br></li></ul>', hint: 'Signos de gravedad' },
-  { k: 'tests', name: 'Pruebas', short: 'Pruebas', body: '<ul><li><br></li></ul>', hint: 'Qué pedir' },
-  { k: 'treat', name: 'Tratamiento: fármacos y dosis', short: 'Tratamiento', hint: 'Tabla fármaco · dosis y vía · notas',
-    body: '<table><tbody><tr><th>Fármaco</th><th>Dosis y vía</th><th>Notas</th></tr><tr><td><br></td><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table>' },
+  { k: 'treat', name: 'Tratamiento', short: 'Tratamiento', body: '<ul><li><br></li></ul>', hint: 'Una línea por fármaco: «AAS 300 mg VO masticado»' },
   { k: 'dest', name: 'Destino', short: 'Destino', body: '<ul><li><br></li></ul>', hint: 'Alta, observación, derivación, ingreso' },
-  { k: 'forget', name: 'No olvidar', short: 'No olvidar', body: '<ul><li><br></li></ul>', hint: 'Errores frecuentes, trampas' },
+  { k: 'tests', name: 'Pruebas', short: 'Pruebas', body: '<ul><li><br></li></ul>', hint: 'Qué pedir', extra: true },
+  { k: 'forget', name: 'No olvidar', short: 'No olvidar', body: '<ul><li><br></li></ul>', hint: 'Errores frecuentes, trampas', extra: true },
   { k: 'susp', name: 'Sospecha', short: 'Sospecha', body: '<ul><li><br></li></ul>', hint: 'Cuándo pensar en ello', extra: true }
 ];
 const qaBlockHtml = (b) => `<h2>${b.name}</h2>${b.body}`;
@@ -2983,8 +2995,11 @@ function newNote({ quick = false } = {}) {
   renderList(); renderSidebar();
 }
 
-function openNote(id, { push = false, focusTitle = false, fromHash = false, read = false } = {}) {
-  const n = store.notes.get(id);
+function openNote(id, { push = false, focusTitle = false, fromHash = false, read = false, full = false } = {}) {
+  const n0 = store.notes.get(id);
+  // v2.18.0: un apunte con hoja de ataque unida se abre en la hoja (pestaña «Apunte completo» para verlo entero)
+  if (n0 && !full && !read && !focusTitle && !fromHash && !n0.quick && !n0.trashed) { const q = attachedQuick(n0); if (q) { openNote(q.id, { push, full: true }); return; } }
+  const n = n0;
   if (!n) {
     // Puede que aún no hayan llegado los datos: lo intentamos al cargar
     if (!store.loaded.notes) { setTimeout(() => openNote(id, { push, focusTitle, fromHash }), 300); return; }
@@ -3349,7 +3364,7 @@ function openLinkTarget(kind, id, anchor) {
     const n = store.notes.get(id);
     const path = n.folderId ? folderPath(n.folderId).map((f) => f.name).join(' › ') : '';
     peekPopover(anchor, n.title || 'Sin título', (close) => [
-      lpKind(n.quick ? 'zap' : 'notebook-text', n.quick ? 'Actuación rápida' : 'Apunte', path),
+      lpKind(n.quick ? 'zap' : 'notebook-text', n.quick ? 'Hoja de ataque' : 'Apunte', path),
       lpText(n.preview),
       el('div', { class: 'dp-foot' }, lpBtn('Abrir apunte', 'notebook-text', () => { close(); saveSoon.flush(); flushSnippet(); flushPatInfo(); openNote(id, { push: true, read: true }); }, true))
     ], { cls: 'link-pop' });
@@ -3394,18 +3409,63 @@ function pickNoteForLink(title = 'Enlazar un apunte') {
 
 // ---------- v2.7.0: Actuación rápida ----------
 const qaTitle = (t) => norm(String(t || '')).replace(/^(actuacion rapida|hoja de ataque)\s*[:·-]\s*/, '').trim();
-/** Su pareja: la actuación rápida de un apunte (o el apunte completo de una actuación rápida), por el mismo título; mejor en la misma carpeta */
+/** v2.18.0: la hoja de ataque puede ir unida a un apunte (campo quickOf de la hoja = id del apunte) */
+const liveNote = (id) => { const x = id && store.notes.get(id); return x && !x.trashed ? x : null; };
+const quickHost = (q) => (q?.quick ? liveNote(q.quickOf) : null); // el apunte al que está unida
+const attachedQuick = (n) => (n && !n.quick ? liveNotes().find((q) => q.quick && q.quickOf === n.id) || null : null);
+const isAttachedQuick = (n) => !!quickHost(n);
+/** Su pareja: la hoja unida (o el apunte al que está unida); si no hay unión, por el mismo título (mejor en la misma carpeta) */
 function quickPair(n) {
+  if (n.quick) { const h = quickHost(n); if (h) return h; }
+  else { const q = attachedQuick(n); if (q) return q; }
   const k = qaTitle(n.title);
   if (!k) return null;
-  const c = liveNotes().filter((x) => x.id !== n.id && !!x.quick !== !!n.quick && qaTitle(x.title) === k);
+  const c = liveNotes().filter((x) => x.id !== n.id && !!x.quick !== !!n.quick && qaTitle(x.title) === k && (x.quick ? !quickHost(x) : !attachedQuick(x)) && !(n.quick && n.quickOf));
   return c.find((x) => (x.folderId || null) === (n.folderId || null)) || c[0] || null;
+}
+/** Dónde está una hoja: «Cardiología › Arritmias › Bradicardias» (carpeta + apunte al que está unida) */
+function quickWhere(q) {
+  const h = quickHost(q);
+  const fid = h ? h.folderId : q.folderId;
+  const parts = (fid ? folderPath(fid) : []).map((f) => f.name);
+  if (h) parts.push(h.title || 'Sin título');
+  return parts.join(' › ');
+}
+async function attachQuick(q, hostId) {
+  const h = liveNote(hostId);
+  if (!q || !h) return;
+  const prev = attachedQuick(h);
+  if (prev && prev.id !== q.id) patch('notes', prev.id, { quickOf: null, updatedAt: Date.now() }); // un apunte, una hoja
+  patch('notes', q.id, { quickOf: h.id, folderId: h.folderId || null, updatedAt: Date.now() });
+  q.quickOf = h.id; q.folderId = h.folderId || null;
+  toast(`Hoja unida a «${h.title || 'Sin título'}»`, 'ok');
+  renderNoteChrome(); renderList(); renderSidebar();
+}
+function detachQuick(q) {
+  if (!q) return;
+  patch('notes', q.id, { quickOf: null, updatedAt: Date.now() });
+  q.quickOf = null;
+  toast('Hoja separada: queda suelta en su carpeta', 'ok');
+  renderNoteChrome(); renderList(); renderSidebar();
+}
+async function pickHostFor(q) {
+  const items = liveNotes().filter((n) => !n.quick && !attachedQuick(n)).sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'))
+    .map((n) => ({ id: n.id, label: n.title || 'Sin título', sub: (n.folderId ? folderPath(n.folderId) : []).map((f) => f.name).join(' › ') || 'Sin carpeta' }));
+  const id = await picker('Unir la hoja a un apunte', items, { placeholder: 'Buscar apunte…', query: qaTitle(q.title) });
+  if (id) attachQuick(q, id);
+}
+async function pickQuickFor(n) {
+  const items = liveNotes().filter((q) => q.quick && !quickHost(q)).sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'))
+    .map((q) => ({ id: q.id, label: q.title || 'Sin título', sub: quickWhere(q) || 'Sin carpeta' }));
+  if (!items.length) { toast('No hay hojas de ataque sueltas para unir'); return; }
+  const id = await picker('Unir una hoja de ataque', items, { placeholder: 'Buscar hoja…', query: qaTitle(n.title) });
+  if (id) attachQuick(store.notes.get(id), n.id);
 }
 function newQuickFor(n) {
   saveSoon.flush();
   const id = newId('notes');
   const now = Date.now();
-  writeNote(id, { title: n.title || '', folderId: n.folderId || null, tags: [...(n.tags || [])], pinned: false, quick: true, trashed: false, trashedAt: null, createdAt: now, updatedAt: now },
+  writeNote(id, { title: n.title || '', folderId: n.folderId || null, tags: [...(n.tags || [])], pinned: false, quick: true, quickOf: n.id, trashed: false, trashedAt: null, createdAt: now, updatedAt: now },
     { html: QUICK_TEMPLATE, text: '', refs: [] });
   openNote(id, { push: true });
   setReading(false);
@@ -3490,12 +3550,21 @@ function quickInsertItems(b) {
 }
 function renderQuick(n, reading) {
   $('#editor-wrap').classList.toggle('quick', !!n.quick);
-  $('#ed-quick').classList.toggle('hidden', !n.quick);
   const pair = n.trashed ? null : quickPair(n);
+  const linked = pair && (n.quick ? quickHost(n) : attachedQuick(n)); // unidos de verdad (no solo por el título)
+  $('#ed-quick').classList.toggle('hidden', !n.quick || !!linked);
   const box = $('#ed-quicklink');
   box.classList.toggle('hidden', !pair);
-  box.replaceChildren(...(pair ? [el('button', { class: `btn sm ${pair.quick ? 'qa-new' : ''}`, type: 'button', onclick: () => openNote(pair.id, { push: true }) },
-    icon(pair.quick ? 'zap' : 'notebook-text'), pair.quick ? ' Ver actuación rápida' : ' Ver apunte completo')] : []));
+  box.classList.toggle('qa-tabs', !!linked);
+  if (!pair) box.replaceChildren();
+  else if (linked) {
+    // v2.18.0: pestañas «Hoja de ataque | Apunte completo» (se cambia sin añadir pasos al «atrás»)
+    const q = n.quick ? n : pair, h = n.quick ? pair : n;
+    const tab = (x, ic, label) => el('button', { type: 'button', class: `qa-tab ${x.id === n.id ? 'on' : ''} ${x.quick ? 'is-quick' : ''}`, 'aria-pressed': String(x.id === n.id),
+      onclick: () => { if (x.id !== n.id) openNote(x.id, { full: true }); } }, icon(ic), label);
+    box.replaceChildren(tab(q, 'zap', 'Hoja de ataque'), tab(h, 'notebook-text', 'Apunte completo'));
+  } else box.replaceChildren(el('button', { class: `btn sm ${pair.quick ? 'qa-new' : ''}`, type: 'button', onclick: () => openNote(pair.id, { push: true, full: true }) },
+    icon(pair.quick ? 'zap' : 'notebook-text'), pair.quick ? ' Ver hoja de ataque' : ' Ver apunte completo'));
   if (reading) decorateQuick(); else undecorateQuick();
 }
 
@@ -3616,8 +3685,13 @@ function noteMenu(anchor) {
     S.reading ? { icon: 'pencil', label: 'Editar', onClick: () => setReading(false) } : { icon: 'book-open', label: 'Modo lectura', onClick: () => setReading(true) },
     '-',
     { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveNote(n.id) },
-    { icon: 'zap', label: n.quick ? 'Pasar a apunte normal' : 'Convertir en actuación rápida', onClick: () => { patch('notes', n.id, { quick: !n.quick, updatedAt: Date.now() }); renderNoteChrome(); renderList(); renderSidebar(); } },
-    !n.quick && !quickPair(n) ? { icon: 'zap', label: 'Crear su actuación rápida', onClick: () => newQuickFor(n) } : null,
+    // v2.18.0: hoja de ataque unida al apunte
+    !n.quick && !attachedQuick(n) ? { icon: 'zap', label: 'Crear su hoja de ataque', onClick: () => newQuickFor(n) } : null,
+    !n.quick && !attachedQuick(n) ? { icon: 'link', label: 'Unir una hoja de ataque…', onClick: () => pickQuickFor(n) } : null,
+    !n.quick && attachedQuick(n) ? { icon: 'unlink', label: 'Separar su hoja de ataque', onClick: () => detachQuick(attachedQuick(n)) } : null,
+    n.quick && !quickHost(n) ? { icon: 'link', label: 'Unir a un apunte…', onClick: () => pickHostFor(n) } : null,
+    n.quick && quickHost(n) ? { icon: 'unlink', label: `Separar de «${quickHost(n).title || 'Sin título'}»`, onClick: () => detachQuick(n) } : null,
+    { icon: 'zap', label: n.quick ? 'Pasar a apunte normal' : 'Convertir en hoja de ataque', onClick: () => { patch('notes', n.id, { quick: !n.quick, ...(n.quick ? { quickOf: null } : {}), updatedAt: Date.now() }); renderNoteChrome(); renderList(); renderSidebar(); } },
     { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicateNote(n.id) },
     { icon: 'printer', label: 'Imprimir / guardar PDF', onClick: () => { saveSoon.flush(); window.print(); } },
     '-',

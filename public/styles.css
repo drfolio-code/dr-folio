@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.17.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.18.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4486,18 +4486,7 @@ input[type=search] { box-shadow: var(--lift); }
 /* Claves: letra un poco mayor y en negrita suave, para leerlas de un vistazo */
 #editor-wrap.quick.reading #content > .qa-b.qa-key { font-size: 1.06em; font-weight: 600; color: var(--qf); }
 /* Imágenes (algoritmos): a todo el ancho de la tarjeta, con fondo blanco y borde fino */
-#editor-wrap.quick.reading #content > .qa-b img { display: block; max-width: 100%; margin: 6px auto; border-radius: 10px; background: #fff; border: 1px solid var(--border); }
-#editor-wrap.quick.reading #content > .qa-b img[data-size] { max-width: 100%; }
-/* Algoritmo en pasos: cada punto de una lista numerada es una caja y entre una y otra una flecha */
-#editor-wrap.quick.reading #content > ol.qa-b.qa-algo { list-style: none; padding: 8px 16px 12px 18px; counter-reset: qastep; }
-#editor-wrap.quick.reading #content > ol.qa-b.qa-algo > li { position: relative; counter-increment: qastep; margin: 0 0 22px; padding: 9px 12px 9px 42px;
-  background: var(--panel); border: 1.5px solid var(--qc); border-radius: 12px; }
-#editor-wrap.quick.reading #content > ol.qa-b.qa-algo > li::before { content: counter(qastep); position: absolute; left: 10px; top: 8px; width: 22px; height: 22px;
-  border-radius: 50%; background: var(--qc); color: #fff; font: 700 12px/22px system-ui, sans-serif; text-align: center; }
-#editor-wrap.quick.reading #content > ol.qa-b.qa-algo > li:not(:last-child)::after { content: ''; position: absolute; left: 50%; bottom: -19px; width: 12px; height: 14px;
-  transform: translateX(-50%); background: var(--qc); clip-path: polygon(35% 0, 65% 0, 65% 50%, 100% 50%, 50% 100%, 0 50%, 35% 50%); }
-#editor-wrap.quick.reading #content > ol.qa-b.qa-algo > li:last-child { margin-bottom: 0; }
-#editor-wrap.quick.reading #content > ol.qa-b.qa-algo > li ul, #editor-wrap.quick.reading #content > ol.qa-b.qa-algo > li ol { margin: 4px 0 0; padding-left: 20px; font-weight: 400; }
+#editor-wrap.quick.reading #content > .qa-b img, #editor-wrap.quick.reading #content > .qa-b img[data-size] { display: block; width: 100%; max-width: 100%; height: auto; margin: 4px 0; border-radius: 10px; background: #fff; border: 1px solid var(--border); cursor: zoom-in; }
 /* Tablas (fármacos y dosis): compactas, cabecera del color del bloque, primera columna en negrita; se deslizan de lado si no caben */
 #editor-wrap.quick.reading #content > table.qa-b { display: block; overflow-x: auto; width: 100%; border-collapse: separate; border-spacing: 0; padding: 6px 16px 10px 18px; }
 #editor-wrap.quick.reading #content > table.qa-b td, #editor-wrap.quick.reading #content > table.qa-b th { border: 0; border-bottom: 1px solid color-mix(in srgb, var(--qc) 22%, transparent);
@@ -4512,7 +4501,7 @@ input[type=search] { box-shadow: var(--lift); }
 #editor-wrap.quick.reading #content > table.qa-b td, #editor-wrap.quick.reading #content > table.qa-b th { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 #editor-wrap.quick.reading #content > table.qa-b th, #editor-wrap.quick.reading #content > table.qa-b td:first-child { white-space: nowrap; }
 #editor-wrap.quick.reading #content > table.qa-b tr.qa-blank { display: none; }
-@media (prefers-color-scheme: dark) { #editor-wrap.quick.reading #content > table.qa-b th, #editor-wrap.quick.reading #content > ol.qa-b.qa-algo > li::before { color: #10161a; } }
+@media (prefers-color-scheme: dark) { #editor-wrap.quick.reading #content > table.qa-b th { color: #10161a; } }
 /* Índice de chips: fijo arriba al bajar */
 .qa-nav { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px 6px; padding: 8px 4px;
   background: color-mix(in srgb, var(--panel) 90%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
@@ -4675,3 +4664,29 @@ input[type=search] { box-shadow: var(--lift); }
 /* v2.16.0 · temas en las carpetas sugeridas */
 .nsf-modal .nsf-temas { display: flex; flex-direction: row; align-items: center; gap: 10px; justify-content: flex-start; margin: 2px 0 8px; padding: 8px 10px; border: 1.5px dashed var(--border); border-radius: 10px; }
 .nsf-list.nsf-temas-on .nsf-ej { color: var(--text); }
+
+/* v2.18.0: hoja de ataque más compacta y flexible */
+#editor-wrap.quick.reading #content > .qa-in { padding: 2px 14px 2px 14px; }
+#editor-wrap.quick.reading #content > .qa-h.qa-in { margin-top: 10px; padding-top: 8px; padding-bottom: 3px; font-size: .74em; }
+#editor-wrap.quick.reading #content > .qa-last { padding-bottom: 9px; }
+#editor-wrap.quick.reading #content > ul.qa-b, #editor-wrap.quick.reading #content > ol.qa-b { padding-left: 32px; margin: 0; }
+#editor-wrap.quick.reading #content > .qa-b li { margin: 1px 0; line-height: 1.4; }
+#editor-wrap.quick.reading #content > p.qa-b { margin: 0; }
+/* Tratamiento: una línea por fármaco, sin viñetas; el nombre (en negrita o reconocido del Vademécum) destaca */
+#editor-wrap.quick.reading #content > ul.qa-b.qa-treat { list-style: none; padding: 2px 14px 10px 14px; }
+#editor-wrap.quick.reading #content > ul.qa-b.qa-treat > li { margin: 0; padding: 6px 2px; border-bottom: 1px solid color-mix(in srgb, var(--qc) 18%, transparent); }
+#editor-wrap.quick.reading #content > ul.qa-b.qa-treat > li:last-child { border-bottom: 0; }
+#editor-wrap.quick.reading #content > .qa-treat :is(b, strong, .drug-auto, .drug-link) { color: var(--qf); font-weight: 750; }
+#editor-wrap.quick.reading #content > ul.qa-b.qa-treat > li > ul { list-style: disc; padding-left: 20px; margin: 2px 0 0; font-size: .94em; }
+/* Pestañas «Hoja de ataque | Apunte completo» */
+.ed-quicklink.qa-tabs { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 8px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+.qa-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; border: 0; background: none; color: var(--muted); font-weight: 650; font-size: 13.5px; cursor: pointer; }
+.qa-tab .i { width: 15px; height: 15px; }
+.qa-tab.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.qa-tab.on.is-quick { background: var(--qa); color: #fff; }
+@media (prefers-color-scheme: dark) { .qa-tab.on.is-quick { color: #1c1300; } }
+.note-card .qa-has { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: 999px; background: var(--qa-soft); color: var(--qa-ink); font-size: 11.5px; font-weight: 650; }
+.note-card .qa-has .i { width: 12px; height: 12px; color: var(--qa); }
+#editor-wrap.quick.reading #content > .qa-b.qa-key { font-size: 1em; font-weight: 600; }
+#editor-wrap.quick.reading #content > .qa-b img, #editor-wrap.quick.reading #content > .qa-b img[data-size] { width: auto; max-height: 72vh; margin: 4px auto; }
+@media (max-width: 639px) { #editor-wrap.quick.reading #content > .qa-b img, #editor-wrap.quick.reading #content > .qa-b img[data-size] { width: 100%; max-height: none; } }
