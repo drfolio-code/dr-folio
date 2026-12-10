@@ -17,12 +17,45 @@ export const libKind = (k) => LIB_KINDS.find((x) => x.id === k) || LIB_KINDS[0];
 
 /** Cada colección: cómo se agrupa y qué campos tiene */
 export const DOC_TYPES = {
-  protocols: { col: 'protocols', name: 'Protocolos', one: 'protocolo', One: 'Protocolo', icon: 'file-text', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'protocols' },
-  consents: { col: 'consents', name: 'Consentimientos', one: 'consentimiento', One: 'Consentimiento', icon: 'signature', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'consents' },
+  protocols: { col: 'protocols', name: 'Protocolos', one: 'protocolo', One: 'Protocolo', icon: 'file-text', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'protocols', defUse: 'consult' },
+  consents: { col: 'consents', name: 'Consentimientos', one: 'consentimiento', One: 'Consentimiento', icon: 'signature', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'consents', defUse: 'sign' },
   // v2.6.2: las hojas para el paciente usan la misma lista (solo PDF); las de texto antiguas se pintan aparte (patinfoui.js)
-  sheets: { col: 'patientInfo', name: 'Hojas y consejos', one: 'hoja', One: 'Hoja', icon: 'file-heart', byPlace: false, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'sheets' },
+  sheets: { col: 'patientInfo', name: 'Hojas y consejos', one: 'hoja', One: 'Hoja', icon: 'file-heart', byPlace: true, placeOptional: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'sheets', defUse: 'print', langs: true },
   library: { col: 'library', name: 'Biblioteca', one: 'documento', One: 'Documento', icon: 'library-big', byPlace: false, sub: 'specialty', subName: 'Especialidad', star: 'favorite', offline: true }
 };
+
+/** v2.6.3 · Uso del documento (lo que se consulta, lo que se da al paciente, lo que se firma) */
+export const USES = [
+  { id: 'consult', name: 'Consulta', icon: 'book-open-text' },
+  { id: 'print', name: 'Para imprimir', icon: 'printer' },
+  { id: 'sign', name: 'Para firmar', icon: 'signature' }
+];
+export const useOf = (d, type) => USES.find((u) => u.id === d?.use) || USES.find((u) => u.id === DOC_TYPES[type]?.defUse) || USES[0];
+/** Hojas para el paciente: idioma y para quién */
+export const LANGS = [
+  { id: 'es', name: 'Español' }, { id: 'en', name: 'Inglés' }, { id: 'fr', name: 'Francés' }, { id: 'ar', name: 'Árabe' },
+  { id: 'ro', name: 'Rumano' }, { id: 'zh', name: 'Chino' }, { id: 'pt', name: 'Portugués' }, { id: 'ur', name: 'Urdu' },
+  { id: 'bg', name: 'Búlgaro' }, { id: 'uk', name: 'Ucraniano' }, { id: 'other', name: 'Otro' }
+];
+export const langName = (id) => LANGS.find((l) => l.id === id)?.name || 'Español';
+export const AUDIENCES = [{ id: '', name: 'Todos' }, { id: 'adult', name: 'Adultos' }, { id: 'ped', name: 'Pediatría' }];
+/** Carpetas sugeridas para empezar (por especialidad); cada tipo, además, algunas propias */
+export const SUGGESTED_FOLDERS = {
+  common: ['Cardiología', 'Respiratorio', 'Digestivo', 'Neurología', 'Nefrología y urología', 'Endocrino y metabolismo', 'Infecciosas', 'Pediatría',
+    'Ginecología y obstetricia', 'Traumatología y reumatología', 'Dermatología', 'ORL y oftalmología', 'Salud mental', 'Geriatría y paliativos'],
+  protocols: ['Urgencias y emergencias', 'Soporte vital', 'Procedimientos', 'Organización y circuitos'],
+  consents: ['Procedimientos', 'Cirugía menor', 'Pruebas diagnósticas', 'Sedación y anestesia'],
+  sheets: ['Recomendaciones al alta', 'Dietas', 'Ejercicios', 'Cuidados', 'Prevención y vacunas']
+};
+/** Del nombre del archivo, la carpeta y las etiquetas que encajan («sca_pediatria.pdf» → Cardiología › SCA, pediatría) */
+export function suggestFrom(fileName, paths = [], tagNames = []) {
+  const txt = ` ${norm(String(fileName || '').replace(/\.pdf$/i, '').replace(/[_\-.]+/g, ' '))} `;
+  const has = (name) => { const k = norm(name).trim(); return k.length >= 3 && txt.includes(` ${k} `) || (k.length >= 5 && txt.includes(k)); };
+  let folder = '';
+  for (const p of paths) { const last = p.split(' › ').slice(-1)[0]; if (has(last) && p.split(' › ').length > folder.split(' › ').filter(Boolean).length) folder = p; }
+  const tags = tagNames.filter(has);
+  return { folder, tags };
+}
 
 /** «Urgencias > Cardio / Arritmias» → «Urgencias › Cardio › Arritmias» */
 export function cleanFolder(f = '') {
@@ -59,6 +92,8 @@ export function cleanDoc(d = {}, type = 'protocols') {
     note: typeof d.note === 'string' ? d.note.trim().slice(0, 1000) : ''
   };
   if (!x.fileId) { x.fileName = ''; x.fileSize = 0; }
+  if (T.defUse) x.use = USES.some((u) => u.id === d.use) ? d.use : T.defUse;
+  if (T.langs) { x.lang = LANGS.some((l) => l.id === d.lang) ? d.lang : 'es'; x.audience = AUDIENCES.some((a) => a.id === d.audience) ? d.audience : ''; }
   if (T.byPlace) x.placeId = typeof d.placeId === 'string' && (d.placeId === '' || ID_RE.test(d.placeId)) ? d.placeId : '';
   if (type !== 'library') x.folder = cleanFolder(d.folder);
   if (type !== 'protocols' && type !== 'sheets') x.specialty = s(d.specialty, 60);
@@ -77,7 +112,8 @@ export const isStarred = (d, type) => !!d[DOC_TYPES[type]?.star || 'pinned'];
 
 /** Texto en el que se busca (sin tildes ni mayúsculas) */
 export function docText(d, extra = '') {
-  return norm([d.title, d.folder, d.specialty, d.society, d.note, d.body, d.year || '', d.fileName, domainOf(d.url), ...(d.tags || []), d.kind ? libKind(d.kind).name : '', extra].join(' '));
+  return norm([d.title, d.folder, d.specialty, d.society, d.note, d.body, d.use ? USES.find((u) => u.id === d.use)?.name : '', d.lang && d.lang !== 'es' ? langName(d.lang) : '',
+    d.audience === 'ped' ? 'pediatria' : d.audience === 'adult' ? 'adultos' : '', d.year || '', d.fileName, domainOf(d.url), ...(d.tags || []), d.kind ? libKind(d.kind).name : '', extra].join(' '));
 }
 export const docMatches = (d, words, extra = '') => { const t = docText(d, extra); return words.every((w) => t.includes(w)); };
 
@@ -120,18 +156,10 @@ export const canKeepOffline = (d) => !!(d.fileId || d.url);
 /** Limpia una hoja (sin el HTML: lo sanea quien llama con sanitize() de editor.js) */
 export function cleanSheet(d = {}) {
   return {
-    title: s(d.title, 200),
+    ...cleanDoc(d, 'sheets'), // v2.6.3: lugar, carpeta, etiquetas, uso, idioma, para quién, año, PDF, fijado…
     body: typeof d.body === 'string' ? d.body.slice(0, 400000) : '',
-    folder: cleanFolder(d.folder),
-    tags: cleanTags(d.tags),
     uses: Number(d.uses) > 0 ? Math.round(Number(d.uses)) : 0,
-    lastUsedAt: Number(d.lastUsedAt) > 0 ? Number(d.lastUsedAt) : 0,
-    // v2.6.0: una hoja puede ser un PDF listo para imprimir (en vez de texto)
-    fileId: typeof d.fileId === 'string' && ID_RE.test(d.fileId) ? d.fileId : '',
-    fileName: typeof d.fileId === 'string' && ID_RE.test(d.fileId) ? s(d.fileName, 200) : '',
-    fileSize: typeof d.fileId === 'string' && ID_RE.test(d.fileId) && Number(d.fileSize) > 0 ? Math.round(Number(d.fileSize)) : 0,
-    // v2.6.2: mismos datos que protocolos y consentimientos
-    pinned: d.pinned === true, year: cleanYear(d.year), url: cleanUrl(d.url), note: typeof d.note === 'string' ? d.note.trim().slice(0, 1000) : ''
+    lastUsedAt: Number(d.lastUsedAt) > 0 ? Number(d.lastUsedAt) : 0
   };
 }
 export const sheetMatches = (d, words) => { const t = norm([d.title, d.folder, d.body, d.fileName, ...(d.tags || [])].join(' ')); return words.every((w) => t.includes(w)); };

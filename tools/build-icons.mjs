@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const USED = [
-  'eye', 'eye-off',
+  'eye', 'eye-off', 'folder-tree', 'sparkles', 'inbox',
   'scan-face', 'circle-check', 'circle',
   'lock-open', 'key-round', 'id-card', 'cake',
   // Módulos y navegación

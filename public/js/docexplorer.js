@@ -147,7 +147,34 @@ export function folderView(cfg) {
       el('span', { class: 'dx-fmain' }, el('span', { class: 'dx-fname' }, k.name),
         el('span', { class: 'dx-fmeta' }, [k.count ? `${k.count} documento${k.count > 1 ? 's' : ''}` : 'Vacía', k.subs ? `${k.subs} carpeta${k.subs > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')))),
     el('button', { type: 'button', class: 'icon-btn dx-fmore', 'aria-label': `Opciones de la carpeta ${k.name}`, onclick: (e) => folderMenu(cfg, k.path, e.currentTarget) }, icon('ellipsis'))))));
-  if (here.length) out.push(el('section', { class: 'dk-group dx-docs' }, ...here.map(cfg.row)));
+  if (here.length) out.push(el('section', { class: 'dk-group dx-docs' },
+    !cfg.path && kids.length ? el('h3', { class: 'dk-gh dx-unsorted' }, icon('inbox'), el('span', {}, 'Sin clasificar'), el('small', { class: 'muted' }, ` · ${here.length} · ⋯ → «Mover a carpeta»`)) : null,
+    ...here.map(cfg.row)));
   if (!kids.length && !here.length) out.push(el('div', { class: 'list-empty' }, cfg.path ? 'Carpeta vacía. Añade aquí un documento o una subcarpeta.' : (cfg.emptyText || 'Nada por aquí.')));
   return out.filter(Boolean);
+}
+
+/**
+ * v2.6.3 · Elegir la carpeta ahí mismo (sin otra ventana): ruta pulsable arriba, subcarpetas en chips y «＋ Subcarpeta».
+ * Devuelve { node, get value() }.
+ */
+export function folderChooser(cfg, init = '') {
+  let path = cleanFolder(init);
+  const node = el('div', { class: 'dx-chooser' });
+  const draw = () => {
+    const paths = cfg.docs.map(cfg.folderOf);
+    const kids = childrenOf(path, paths, savedFolders(cfg.kind));
+    const ps = partsOf(path);
+    const trail = el('div', { class: 'dx-ch-trail' },
+      el('button', { type: 'button', class: `dx-ch-crumb ${ps.length ? '' : 'cur'}`, onclick: () => { path = ''; draw(); } }, icon('house'), ' ', cfg.rootLabel),
+      ...ps.flatMap((p, i) => [el('span', { class: 'dx-sep' }, '›'),
+        el('button', { type: 'button', class: `dx-ch-crumb ${i === ps.length - 1 ? 'cur' : ''}`, onclick: () => { path = ps.slice(0, i + 1).join(SEP); draw(); } }, p)]));
+    const chips = el('div', { class: 'dx-ch-kids' },
+      ...kids.map((k) => el('button', { type: 'button', class: 'chip dk-chip dx-ch-kid', onclick: () => { path = k.path; draw(); } }, icon('folder'), ` ${k.name}`, k.subs ? el('small', {}, ' ›') : null)),
+      el('button', { type: 'button', class: 'chip dk-chip dx-ch-new', onclick: async () => { const p = await newFolder(cfg, path); if (p) { path = p; draw(); } } }, icon('folder-plus'), path ? ' Subcarpeta' : ' Carpeta nueva'));
+    node.replaceChildren(trail, chips,
+      el('div', { class: 'dx-ch-here' }, icon('folder-input'), ' Se guarda en: ', el('b', {}, path ? path : `${cfg.rootLabel} (sin carpeta)`)));
+  };
+  draw();
+  return { node, get value() { return path; }, set value(p) { path = cleanFolder(p); draw(); } };
 }

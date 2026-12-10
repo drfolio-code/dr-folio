@@ -9,9 +9,10 @@ import { GENERAL, sortPlaces, placeKind } from './phones.js';
 import { editPlace, managePlaces } from './phoneui.js';
 import {
   DOC_TYPES, LIB_KINDS, libKind, cleanDoc, isOld, yearsOld, isStarred, docMatches, sortDocs, subGroups,
-  tagCounts, hasTag, distinct, docLine, cleanFolder, folderOfDoc
+  tagCounts, hasTag, distinct, docLine, cleanFolder, cleanTags, folderOfDoc, USES, useOf, LANGS, langName, AUDIENCES, SUGGESTED_FOLDERS, suggestFrom
 } from './docs.js';
-import { folderView, newFolder, moveDocs, pickFolder } from './docexplorer.js';
+import { folderView, newFolder, moveDocs, pickFolder, folderChooser, savedFolders } from './docexplorer.js';
+import { allPaths } from './docfolders.js';
 import { nameOf } from './docfolders.js';
 import { domainOf } from './drugres.js';
 
@@ -27,9 +28,9 @@ export const docFileIds = () => Object.values(DOC_TYPES).flatMap((T) => [...stor
 
 // Estado por tipo (solo en memoria; «Volver al inicio» lo borra)
 const V = {};
-const st = (type) => (V[type] ||= { q: '', place: 'all', kind: 'all', spec: '', tags: [], path: '', box: null, opts: {} });
+const st = (type) => (V[type] ||= { q: '', place: 'all', kind: 'all', spec: '', tags: [], path: '', use: 'all', lang: 'all', aud: 'all', box: null, opts: {} });
 export function clearDocs(type) {
-  const x = st(type); x.q = ''; x.place = 'all'; x.kind = 'all'; x.spec = ''; x.tags = []; x.path = '';
+  const x = st(type); x.q = ''; x.place = 'all'; x.kind = 'all'; x.spec = ''; x.tags = []; x.path = ''; x.use = 'all'; x.lang = 'all'; x.aud = 'all';
   const i = x.box?.querySelector('.dk-search'); if (i) i.value = '';
 }
 /** Explorador de carpetas (v2.6.0): Protocolos, Consentimientos y Hojas (v2.6.2) */
@@ -78,6 +79,7 @@ function sectionMenu(type, anchor) {
   menu(anchor, [
     T.folders ? { icon: 'file-up', label: 'Añadir PDF…', onClick: () => addPdfs(type) } : { icon: 'plus', label: `Nuevo ${T.one}`, onClick: () => editDoc(type, null) },
     T.folders ? { icon: 'link', label: 'Añadir con un enlace (sin PDF)…', onClick: () => editDoc(type, null, { folder: st(type).path, linkOnly: true }) } : null,
+    T.folders ? { icon: 'folder-tree', label: 'Carpetas sugeridas…', onClick: () => suggestFolders(type) } : null,
     T.folders ? { icon: 'folder-plus', label: 'Nueva carpeta…', onClick: async () => { const p = await newFolder(folderCfg(type)); if (p) { st(type).path = p; draw(type); } } } : null,
     T.byPlace ? { icon: 'map-pin', label: 'Lugares…', onClick: () => managePlaces() } : null,
     T.offline && ctx.offline ? { icon: 'hard-drive', label: 'Guardados en este móvil…', onClick: () => ctx.offline.manage() } : null,
@@ -97,7 +99,8 @@ function drawFilters(type, docs) {
   if (T.byPlace) {
     const used = new Set(docs.map((d) => (store.places.has(d.placeId) ? d.placeId : '')));
     const places = sortPlaces([...store.places.values()].filter((p) => !p.archived || used.has(p.id))).filter((p) => used.has(p.id) || p.current);
-    if (places.length || used.has('')) {
+    if (T.placeOptional && ![...used].some(Boolean)) { /* hojas: todas «General» → sin filtro de lugar */ }
+    else if (places.length || used.has('')) {
       const opts = [{ id: 'all', name: 'Todos' }, ...places.map((p) => ({ id: p.id, name: p.name, cur: p.current })), ...(used.has('') && places.length ? [{ id: '', name: GENERAL.name }] : [])];
       if (opts.length > 2) rows.push(el('div', { class: 'dk-chips', role: 'group', 'aria-label': 'Lugar' }, ...opts.map((o) => chip(o.cur ? [icon('map-pin'), ` ${o.name}`] : o.name, x.place === o.id, () => { x.place = o.id; draw(type); }))));
     }
@@ -105,6 +108,22 @@ function drawFilters(type, docs) {
     const n = (k) => docs.filter((d) => d.kind === k).length;
     rows.push(el('div', { class: 'dk-chips', role: 'group', 'aria-label': 'Tipo' }, chip('Todos', x.kind === 'all', () => { x.kind = 'all'; draw(type); }),
       ...LIB_KINDS.filter((k) => n(k.id)).map((k) => chip([icon(k.icon), ` ${k.many} `, el('small', {}, String(n(k.id)))], x.kind === k.id, () => { x.kind = x.kind === k.id ? 'all' : k.id; draw(type); }))));
+  }
+  if (T.defUse) {
+    const n = (u) => docs.filter((d) => useOf(d, type).id === u).length;
+    const us = USES.filter((u) => n(u.id));
+    if (us.length > 1) rows.push(el('div', { class: 'dk-chips', role: 'group', 'aria-label': 'Uso' }, chip('Todo', x.use === 'all', () => { x.use = 'all'; draw(type); }),
+      ...us.map((u) => chip([icon(u.icon), ` ${u.name} `, el('small', {}, String(n(u.id)))], x.use === u.id, () => { x.use = x.use === u.id ? 'all' : u.id; draw(type); }))));
+  }
+  if (T.langs) {
+    const auds = AUDIENCES.filter((a) => a.id && docs.some((d) => d.audience === a.id));
+    const langs = [...new Set(docs.map((d) => d.lang || 'es'))];
+    const kids = [];
+    if (auds.length) kids.push(chip('Todos', x.aud === 'all', () => { x.aud = 'all'; draw(type); }),
+      ...auds.map((a) => chip(a.name, x.aud === a.id, () => { x.aud = x.aud === a.id ? 'all' : a.id; draw(type); })));
+    if (langs.length > 1) kids.push(el('select', { class: 'dk-spec', 'aria-label': 'Idioma', onchange: (e) => { x.lang = e.target.value; draw(type); } },
+      el('option', { value: 'all' }, 'Todos los idiomas'), ...LANGS.filter((l) => langs.includes(l.id)).map((l) => el('option', { value: l.id, selected: x.lang === l.id }, l.name))));
+    if (kids.length) rows.push(el('div', { class: 'dk-chips', role: 'group', 'aria-label': 'Para quién e idioma' }, ...kids));
   }
   if (T.sub === 'specialty') {
     const specs = distinct(docs, 'specialty');
@@ -137,7 +156,10 @@ function draw(type) {
     && (!T.byPlace || x.place === 'all' || (store.places.has(d.placeId) ? d.placeId : '') === x.place)
     && (T.byPlace || x.kind === 'all' || d.kind === x.kind)
     && (!x.spec || norm(d.specialty || '') === norm(x.spec))
-    && x.tags.every((t) => hasTag(d, t)));
+    && x.tags.every((t) => hasTag(d, t))
+    && (!T.defUse || x.use === 'all' || useOf(d, type).id === x.use)
+    && (!T.langs || x.lang === 'all' || (d.lang || 'es') === x.lang)
+    && (!T.langs || x.aud === 'all' || (d.audience || '') === x.aud));
   // v2.6.0: sin buscar ni etiquetas, Protocolos y Consentimientos se ven por carpetas
   if (T.folders && !words.length && !x.tags.length) {
     const starred = shown.filter((d) => isStarred(d, type));
@@ -198,6 +220,10 @@ export function docRow(type, d, { showWhere = false, place = false, folder = fal
   const old = isOld(d);
   const off = T.offline && ctx.offline?.has(d.id);
   const where = showWhere || place ? (T.byPlace ? placeName(d.placeId) : libKind(d.kind).name) : '';
+  const u = T.defUse ? useOf(d, type) : null;
+  const badges = [u && u.id !== T.defUse ? el('span', { class: 'dk-badge' }, icon(u.icon), ` ${u.name}`) : null,
+    T.langs && d.lang && d.lang !== 'es' ? el('span', { class: 'dk-badge' }, langName(d.lang)) : null,
+    T.langs && d.audience ? el('span', { class: 'dk-badge' }, AUDIENCES.find((a) => a.id === d.audience)?.name || '') : null].filter(Boolean);
   const meta = [where, showWhere || folder ? (T.folders ? folderOfDoc(d) : (d.folder || d.specialty)) : '', type === 'library' ? d.society : '', d.year || '', d.fileId ? `PDF${d.fileSize ? ` · ${formatBytes(d.fileSize)}` : ''}` : '', d.url ? domainOf(d.url) : ''].filter(Boolean).join(' · ');
   return el('div', { class: `dk-row ${old ? 'old' : ''}`, 'data-id': d.id },
     el('button', { class: 'dk-open', type: 'button', onclick: () => openDoc(type, d), title: d.fileId || off ? 'Abrir PDF' : d.url ? 'Abrir enlace' : 'Ver' },
@@ -205,6 +231,7 @@ export function docRow(type, d, { showWhere = false, place = false, folder = fal
       el('span', { class: 'dk-main' },
         el('span', { class: 'dk-title' }, isStarred(d, type) ? icon(T.star === 'favorite' ? 'star' : 'pin', 'dk-star') : null, el('span', {}, d.title || 'Sin título')),
         meta ? el('span', { class: 'dk-meta' }, meta, off ? el('span', { class: 'dk-off' }, ' · ', icon('hard-drive'), ' en este móvil') : null) : null,
+        badges.length ? el('span', { class: 'dk-badges' }, ...badges) : null,
         old ? el('span', { class: 'dk-old' }, icon('triangle-alert'), ` Revisa si hay versión nueva (${yearsOld(d)} años)`) : null,
         (d.tags || []).length ? el('span', { class: 'dk-tagline' }, ...d.tags.map((t) => el('span', { class: 'dk-tag' }, t))) : null)),
     d.fileId && ctx.print ? el('button', { class: 'icon-btn dk-more dk-print', type: 'button', title: 'Imprimir', 'aria-label': `Imprimir ${d.title}`, onclick: () => { ctx.onOpen?.(type, d); ctx.print(d.fileId, d.fileName || d.title); } }, icon('printer')) : null,
@@ -272,9 +299,87 @@ async function replacePdf(type, d) {
   toast(d.fileId ? 'PDF sustituido' : 'PDF añadido', 'ok');
 }
 
+// ---------- Clasificar (v2.6.3): la misma pantalla en los tres, con lo importante primero en cada uno ----------
+const LAST = (type) => `drfolio.docLast.${type}`;
+const lastOf = (type) => { try { return JSON.parse(localStorage.getItem(LAST(type)) || '{}') || {}; } catch { return {}; } };
+const chipBtn = (label, on, onclick, extra = {}) => el('button', { type: 'button', class: `chip dk-chip ${on ? 'on' : ''}`, 'aria-pressed': String(!!on), onclick, ...extra }, label);
+/** Una fila con su título */
+const fRow = (label, ...kids) => el('div', { class: 'rf dk-cf' }, el('span', { class: 'rf-l' }, label), ...kids);
+
+/** Lugar en chips: General + los lugares (los de Teléfonos) + «＋ Lugar» */
+function placePicker(init) {
+  let val = store.places.has(init) ? init : '';
+  const box = el('div', { class: 'dk-chips dk-wrap' });
+  const draw = () => box.replaceChildren(
+    chipBtn([icon('globe'), ' General'], val === '', () => { val = ''; draw(); }),
+    ...sortPlaces([...store.places.values()].filter((p) => !p.archived || p.id === val)).map((p) =>
+      chipBtn([icon(placeKind(p.kind).icon), ` ${p.name}`], val === p.id, () => { val = p.id; draw(); })),
+    chipBtn([icon('plus'), ' Lugar'], false, async () => { const id = await editPlace(null); if (id) { val = id; draw(); } }));
+  draw();
+  return { node: box, get value() { return val; } };
+}
+/** Etiquetas: las usadas en chips para marcar + escribir una nueva */
+function tagPicker(type, init = []) {
+  let sel = [...init];
+  const used = tagCounts(all(type)).map((t) => t.name);
+  const extra = sel.filter((t) => !used.some((u) => norm(u) === norm(t)));
+  const box = el('div', { class: 'dk-chips dk-wrap' });
+  const inp = el('input', { type: 'text', maxlength: 40, placeholder: 'Nueva etiqueta (p. ej. sedación)', 'aria-label': 'Nueva etiqueta', 'data-own-enter': '1' });
+  const on = (t) => sel.some((x) => norm(x) === norm(t));
+  const draw = () => box.replaceChildren(...[...used, ...extra].map((t) => chipBtn([on(t) ? icon('check') : null, ` ${t}`], on(t), () => { sel = on(t) ? sel.filter((x) => norm(x) !== norm(t)) : [...sel, t]; draw(); })));
+  const add = () => { const v = inp.value.replace(/[,;]/g, ' ').trim(); if (!v) return; if (!on(v)) { sel.push(v); if (![...used, ...extra].some((u) => norm(u) === norm(v))) extra.push(v); } inp.value = ''; draw(); };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  draw();
+  const node = el('div', {}, box, el('div', { class: 'dk-tagadd' }, inp, el('button', { type: 'button', class: 'btn sm', onclick: add }, icon('plus'), ' Añadir')));
+  return { node, get value() { add(); return cleanTags(sel); }, set value(v) { sel = [...v]; for (const t of v) if (![...used, ...extra].some((u) => norm(u) === norm(t))) extra.push(t); draw(); } };
+}
+/** Elegir uno entre varios en chips */
+function segPick(options, init) {
+  let val = init;
+  const box = el('div', { class: 'dk-chips dk-wrap' });
+  const draw = () => box.replaceChildren(...options.map((o) => chipBtn([o.icon ? icon(o.icon) : null, ` ${o.name}`], val === o.id, () => { val = o.id; draw(); })));
+  draw();
+  return { node: box, get value() { return val; } };
+}
+
 /**
- * v2.6.2 · Añadir PDF, igual en Protocolos, Consentimientos y Hojas: 1) elegir uno o varios PDF; 2) revisar sus
- * nombres y la carpeta (la abierta) —y el lugar en protocolos y consentimientos—; 3) Guardar.
+ * Campos de clasificación según el tipo. init = el documento (o lo propuesto).
+ * Protocolos y consentimientos: Lugar · Carpeta · Etiquetas · Uso · Año (· Fijar). Hojas: Carpeta · Para quién · Idioma · Etiquetas · Uso, y en «Más datos» Lugar, Año y Fijar.
+ */
+function classForm(type, init = {}) {
+  const T = DOC_TYPES[type];
+  const sheets = type === 'sheets';
+  const place = placePicker(init.placeId || '');
+  const folder = folderChooser(folderCfg(type), init.folder || '');
+  const tags = tagPicker(type, init.tags || []);
+  const use = segPick(USES, useOf(init, type).id);
+  const year = el('input', { type: 'text', inputmode: 'numeric', value: init.year || '', maxlength: 4, placeholder: `p. ej. ${new Date().getFullYear()}`, 'aria-label': 'Año', class: 'dk-year' });
+  const yearHint = el('small', { class: 'dk-old-hint' });
+  const checkYear = () => { const y = Number(year.value); const n = y > 1949 ? new Date().getFullYear() - y : 0; yearHint.textContent = n > 4 ? `Tiene ${n} años: saldrá el aviso «Revisa si hay versión nueva».` : ''; };
+  year.addEventListener('input', checkYear); checkYear();
+  const pinned = el('input', { type: 'checkbox', checked: !!init.pinned });
+  const pinRow = el('label', { class: 'check' }, pinned, el('span', {}, 'Fijar arriba (los que más usas)'));
+  const lang = sheets ? el('select', { 'aria-label': 'Idioma' }, ...LANGS.map((l) => el('option', { value: l.id, selected: l.id === (init.lang || 'es') }, l.name))) : null;
+  const aud = sheets ? segPick(AUDIENCES, init.audience || '') : null;
+  const note = el('textarea', { rows: 2, maxlength: 1000, placeholder: 'p. ej. quién lo actualiza, dónde está el original (opcional)', 'aria-label': 'Nota' }, init.note || '');
+  const yearRow = fRow('Año o versión', year, yearHint);
+  const nodes = sheets
+    ? [fRow('Carpeta (tema)', folder.node), fRow('Para quién', aud.node), fRow('Idioma', lang), fRow('Etiquetas', tags.node), fRow('Uso', use.node),
+      el('details', { class: 'dk-more-f' }, el('summary', {}, 'Más datos: lugar, año, fijar, nota'),
+        fRow('Lugar', place.node, el('small', { class: 'muted' }, 'Solo si es de un centro concreto; si no, General.')), yearRow, pinRow, fRow('Nota', note))]
+    : [fRow('Lugar', place.node), fRow('Carpeta', folder.node), fRow('Etiquetas', tags.node), fRow('Uso', use.node), yearRow,
+      type === 'protocols' ? pinRow : null,
+      el('details', { class: 'dk-more-f' }, el('summary', {}, type === 'protocols' ? 'Más datos: nota' : 'Más datos: fijar, nota'), type === 'protocols' ? null : pinRow, fRow('Nota', note))];
+  return {
+    nodes: nodes.filter(Boolean), folder, tags,
+    value: () => ({ placeId: place.value, folder: folder.value, tags: tags.value, use: use.value, year: year.value, pinned: pinned.checked, note: note.value,
+      ...(sheets ? { lang: lang.value, audience: aud.value } : {}) })
+  };
+}
+
+/**
+ * Añadir PDF (los mismos pasos en Protocolos, Consentimientos y Hojas): 1) elegir uno o varios PDF; 2) nombre y
+ * clasificación en una sola pantalla (con lo último usado y lo que sugiere el nombre del archivo); 3) Guardar.
  */
 export async function addPdfs(type, { folder = null } = {}) {
   const T = DOC_TYPES[type];
@@ -286,29 +391,29 @@ export async function addPdfs(type, { folder = null } = {}) {
   const ok = files.filter((f) => pdfOk(f) && f.size <= MAX_PDF);
   if (bad.length || big.length) toast([bad.length ? `${bad.length} no son PDF` : '', big.length ? `${big.length} pasan de 10 MB (mejor un enlace)` : ''].filter(Boolean).join(' · '), 'error', 6000);
   if (!ok.length) return;
-  let path = cleanFolder(folder ?? x.path);
+  const last = lastOf(type);
+  const cur = [...store.places.values()].find((p) => p.current && !p.archived);
+  const paths = [...allPaths(all(type).map(folderOfDoc), savedFolders(T.folders))];
+  const sug = suggestFrom(ok.map((f) => f.name).join(' '), paths, tagCounts(all(type)).map((t) => t.name));
+  const init = {
+    placeId: x.place !== 'all' ? x.place : (last.placeId ?? (type === 'sheets' ? '' : cur?.id || '')),
+    folder: folder ?? (x.path || sug.folder || last.folder || ''),
+    tags: [...new Set([...x.tags, ...sug.tags])],
+    use: x.use && x.use !== 'all' ? x.use : (last.use || T.defUse),
+    lang: last.lang || 'es', audience: x.aud && x.aud !== 'all' ? x.aud : (last.audience || ''), year: ''
+  };
   const names = ok.map((f) => el('input', { type: 'text', maxlength: 200, value: titleOf(f.name), 'aria-label': `Nombre de ${f.name}` }));
   const list = el('div', { class: 'dk-addlist' }, ...ok.map((f, i) => el('div', { class: 'dk-additem' },
     el('span', { class: 'dk-ico pdf' }, icon('file-text')),
     el('span', { class: 'dk-addmain' }, names[i], el('small', { class: 'muted' }, `${f.name} · ${formatBytes(f.size)}`)))));
-  const fb = el('button', { type: 'button', class: 'btn sm dx-fieldbtn' });
-  const drawFb = () => fb.replaceChildren(icon('folder'), el('span', {}, ` ${path || 'Sin carpeta'}`));
-  fb.addEventListener('click', async () => { const p = await pickFolder(folderCfg(type), { title: 'Carpeta', current: path }); if (p != null) { path = p; drawFb(); } });
-  drawFb();
-  const body = [list, el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Carpeta'), fb)];
-  let placeSel = null;
-  if (T.byPlace) {
-    const cur = [...store.places.values()].find((p) => p.current && !p.archived);
-    const def = x.place !== 'all' ? x.place : (cur?.id || '');
-    placeSel = el('select', { 'aria-label': 'Lugar' }, el('option', { value: '' }, GENERAL.name),
-      ...sortPlaces([...store.places.values()].filter((p) => !p.archived)).map((p) => el('option', { value: p.id }, p.name)));
-    placeSel.value = store.places.has(def) ? def : '';
-    body.push(el('label', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Lugar'), placeSel));
-  }
-  body.push(el('p', { class: 'muted small' }, 'El año, las etiquetas o una nota se añaden después desde ⋯ → «Más datos».'));
-  const res = await modal({ title: ok.length > 1 ? `Añadir ${ok.length} PDF` : 'Añadir PDF', cls: 'dsheet dk-add', body,
+  const form = classForm(type, init);
+  const hint = sug.folder || sug.tags.length ? el('p', { class: 'dk-sughint' }, icon('sparkles'), ` Propuesto por el nombre del archivo: ${[sug.folder, ...sug.tags].filter(Boolean).join(' · ')}`) : null;
+  const res = await modal({ title: ok.length > 1 ? `Añadir ${ok.length} PDF a ${T.name}` : `Añadir PDF a ${T.name}`, cls: 'dsheet dk-add', autofocus: false,
+    body: [fRow(ok.length > 1 ? 'Nombres' : 'Nombre', list), hint, ...form.nodes, ok.length > 1 ? el('p', { class: 'muted small' }, 'La clasificación se aplica a todos; luego puedes cambiar cada uno.') : null],
     actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
   if (res !== 'ok') return;
+  const v = form.value();
+  localStorage.setItem(LAST(type), JSON.stringify({ placeId: v.placeId, folder: v.folder, use: v.use, lang: v.lang, audience: v.audience }));
   toast(ok.length > 1 ? `Subiendo ${ok.length} PDF…` : 'Subiendo el PDF…');
   let n = 0;
   for (let i = 0; i < ok.length; i++) {
@@ -317,11 +422,68 @@ export async function addPdfs(type, { folder = null } = {}) {
     let fileId;
     try { fileId = await saveFile(f, { docId: id, name: f.name, kind: 'file' }); } catch (e) { toast(`${f.name}: ${e.message || e}`, 'error', 6000); continue; }
     const now = Date.now();
-    const data = cleanDoc({ title: names[i].value || titleOf(f.name), folder: path, placeId: placeSel ? placeSel.value : undefined, fileId, fileName: f.name, fileSize: f.size }, type);
+    const data = cleanDoc({ ...v, title: names[i].value || titleOf(f.name), fileId, fileName: f.name, fileSize: f.size }, type);
     put(T.col, id, { ...data, ...(type === 'sheets' ? { html: '', body: '', uses: 0, lastUsedAt: 0 } : {}), createdAt: now, updatedAt: now });
     n++;
   }
-  if (n) { x.path = path; toast(n > 1 ? `${n} PDF añadidos` : 'PDF añadido', 'ok'); draw(type); }
+  if (n) { x.path = v.folder; toast(n > 1 ? `${n} PDF añadidos` : 'PDF añadido', 'ok'); draw(type); }
+}
+
+/** Editar un documento de Protocolos, Consentimientos u Hojas: nombre, PDF, la misma clasificación y el enlace */
+async function editClassified(type, id, preset = {}) {
+  const T = DOC_TYPES[type];
+  const old = id ? store[T.col].get(id) : null;
+  const init = old ? { ...old, folder: folderOfDoc(old) } : { ...preset, placeId: st(type).place !== 'all' ? st(type).place : (type === 'sheets' ? '' : [...store.places.values()].find((p) => p.current && !p.archived)?.id || ''), use: T.defUse };
+  const title = el('input', { type: 'text', value: init.title || '', maxlength: 200, placeholder: 'Nombre', 'aria-label': 'Nombre' });
+  let file = old?.fileId ? { id: old.fileId, name: old.fileName, size: old.fileSize } : null;
+  let blob = null;
+  const fileBox = el('div', { class: 'dk-file' });
+  const drawFile = () => fileBox.replaceChildren(file
+    ? el('div', { class: 'dk-file-on' }, icon('file-text'), el('span', {}, `${file.name || 'PDF'}${file.size ? ` · ${formatBytes(file.size)}` : ''}`),
+      el('button', { class: 'btn sm', type: 'button', onclick: async () => { const [f] = await choosePdfs(false); if (!f) return; if (!pdfOk(f) || f.size > MAX_PDF) { toast('Solo PDF de hasta 10 MB', 'error'); return; } blob = f; file = { id: '', name: f.name, size: f.size }; drawFile(); } }, icon('file-up'), ' Cambiar'))
+    : el('button', { class: 'btn sm primary', type: 'button', onclick: async () => { const [f] = await choosePdfs(false); if (!f) return; if (!pdfOk(f) || f.size > MAX_PDF) { toast('Solo PDF de hasta 10 MB', 'error'); return; } blob = f; file = { id: '', name: f.name, size: f.size }; if (!title.value.trim()) title.value = titleOf(f.name); drawFile(); } }, icon('file-up'), ' Elegir PDF (máx. 10 MB)'));
+  drawFile();
+  const url = el('input', { type: 'url', inputmode: 'url', value: init.url || '', maxlength: 1000, placeholder: 'https://… (Drive, intranet, web)', 'aria-label': 'Enlace' });
+  const form = classForm(type, init);
+  const res = await modal({ title: old ? `Editar ${T.one}` : `Nuevo ${T.one} con enlace`, cls: 'dsheet dk-add', autofocus: !old,
+    body: [fRow('Nombre', title), fRow('PDF', fileBox), ...form.nodes,
+      el('details', { class: 'dk-linkopt', open: !!init.url || !!preset.linkOnly }, el('summary', {}, 'Enlace en lugar de PDF (opcional)'),
+        fRow('', url, el('small', { class: 'muted' }, 'Solo si el PDF pasa de 10 MB o está en la intranet o en Drive («Compartir» → «Copiar enlace»).')))],
+    actions: [...(old ? [{ label: 'Eliminar', danger: true, value: 'del' }] : []), { label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok', onClick: () => {
+      if (!title.value.trim()) { toast('Escribe un nombre', 'error'); title.focus(); return false; }
+      if (url.value.trim() && !cleanDoc({ url: url.value }, type).url) { toast('El enlace debe empezar por https:// o http://', 'error'); return false; }
+      if (!file && !blob && !url.value.trim()) { toast('Elige un PDF o pon un enlace', 'error'); return false; }
+      return true;
+    } }] });
+  if (res === 'del') { deleteDoc(type, old); return null; }
+  if (res !== 'ok') return null;
+  const nid = old?.id || newId(T.col);
+  let fileId = file?.id || '';
+  if (blob) { try { fileId = await saveFile(blob, { docId: nid, name: file.name, kind: 'file' }); } catch (e) { toast(e.message || String(e), 'error'); return null; } }
+  const now = Date.now();
+  const data = cleanDoc({ ...form.value(), title: title.value, url: url.value, fileId, fileName: file?.name || '', fileSize: file?.size || 0 }, type);
+  put(T.col, nid, { ...data, ...(type === 'consents' ? { specialty: '' } : {}), updatedAt: now, ...(old ? {} : { createdAt: now, ...(type === 'sheets' ? { html: '', body: '', uses: 0, lastUsedAt: 0 } : {}) }) });
+  if (old?.fileId && old.fileId !== fileId) setTimeout(() => ctx.dropFiles?.([old.fileId]), 1500);
+  toast(old ? 'Guardado' : `${T.One} añadido`, 'ok');
+  return nid;
+}
+
+/** Carpetas sugeridas para empezar (por especialidad + las propias de cada tipo) */
+async function suggestFolders(type) {
+  const T = DOC_TYPES[type];
+  const have = allPaths(all(type).map(folderOfDoc), savedFolders(T.folders));
+  const list = [...SUGGESTED_FOLDERS[type] || [], ...SUGGESTED_FOLDERS.common];
+  const boxes = list.map((n) => el('input', { type: 'checkbox', checked: false, disabled: have.has(n) }));
+  const res = await modal({ title: 'Carpetas sugeridas', cls: 'dsheet',
+    body: [el('p', { class: 'muted small' }, 'Marca las que quieras crear. Luego puedes renombrarlas, moverlas o crear subcarpetas.'),
+      el('div', { class: 'dk-sugf' }, ...list.map((n, i) => el('label', { class: 'check' }, boxes[i], el('span', {}, n, have.has(n) ? el('small', { class: 'muted' }, ' · ya existe') : null)))),
+      el('button', { type: 'button', class: 'btn sm', onclick: () => boxes.forEach((b) => { if (!b.disabled) b.checked = true; }) }, 'Marcar todas')],
+    actions: [{ label: 'Cancelar' }, { label: 'Crear', primary: true, value: 'ok' }] });
+  if (res !== 'ok') return;
+  const add = list.filter((n, i) => boxes[i].checked && !have.has(n));
+  if (!add.length) return;
+  put('settings', 'docFolders', { [T.folders]: [...savedFolders(T.folders), ...add], updatedAt: Date.now() });
+  toast(`${add.length} carpeta${add.length > 1 ? 's' : ''} creada${add.length > 1 ? 's' : ''}`, 'ok');
 }
 
 async function deleteDoc(type, d) {
@@ -337,6 +499,7 @@ async function deleteDoc(type, d) {
 
 // ---------- Editor ----------
 export async function editDoc(type, id, preset = {}) {
+  if (DOC_TYPES[type].folders) return editClassified(type, id, preset);
   const T = DOC_TYPES[type];
   const old = id ? store[T.col].get(id) : null;
   const cur = [...store.places.values()].find((p) => p.current && !p.archived);

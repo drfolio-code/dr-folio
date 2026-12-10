@@ -20,7 +20,7 @@ t('año y etiquetas', () => {
 });
 t('limpia un protocolo y una entrada de la Biblioteca', () => {
   const p = cleanDoc({ title: ' Dolor torácico ', url: 'javascript:alert(1)', fileId: 'bad id!', fileName: 'x.pdf', folder: 'Urg>Cardio', pinned: 'si', kind: 'x' }, 'protocols');
-  assert.deepEqual(p, { title: 'Dolor torácico', tags: [], year: 0, url: '', fileId: '', fileName: '', fileSize: 0, note: '', placeId: '', folder: 'Urg › Cardio', pinned: false });
+  assert.deepEqual(p, { title: 'Dolor torácico', tags: [], year: 0, url: '', fileId: '', fileName: '', fileSize: 0, note: '', use: 'consult', placeId: '', folder: 'Urg › Cardio', pinned: false });
   const l = cleanDoc({ title: 'Guía FA', url: 'drive.google.com/file/d/1', kind: 'libro', favorite: true, society: 'ESC', specialty: 'Cardio' }, 'library');
   assert.equal(l.url, 'https://drive.google.com/file/d/1');
   assert.equal(l.kind, 'libro'); assert.equal(l.favorite, true); assert.equal(l.pinned, undefined); assert.equal(l.placeId, undefined);
@@ -52,3 +52,16 @@ t('buscar, ordenar y agrupar', () => {
   assert.equal(canKeepOffline({ fileId: 'f1' }), true);
 });
 console.log(`${n} pruebas OK`);
+// v2.6.3
+import { suggestFrom, useOf, cleanSheet } from '../../public/js/docs.js';
+{
+  const s = suggestFrom('sca_pediatria-2024.pdf', ['Cardiología', 'Cardiología › SCA', 'Pediatría'], ['pediatría', 'alta']);
+  assert.equal(s.folder, 'Cardiología › SCA'); assert.deepEqual(s.tags, ['pediatría']);
+  assert.equal(suggestFrom('documento.pdf', ['Cardiología'], ['alta']).folder, '');
+  assert.equal(cleanDoc({ title: 'x' }, 'consents').use, 'sign');
+  assert.equal(useOf({}, 'protocols').id, 'consult');
+  const h = cleanSheet({ title: 'Dieta', lang: 'ar', audience: 'ped', placeId: '', use: 'print', body: 'a' });
+  assert.equal(h.lang, 'ar'); assert.equal(h.audience, 'ped'); assert.equal(h.use, 'print'); assert.equal(h.body, 'a');
+  assert.equal(cleanSheet({ lang: 'xx' }).lang, 'es');
+  console.log('✓ v2.6.3: uso, idioma, sugerencias');
+}
