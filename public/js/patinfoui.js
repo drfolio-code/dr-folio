@@ -11,10 +11,13 @@ import { fillTemplate, parseFields, copyText } from './snippets.js';
 import { bump } from './usage.js';
 import { mountDocs, clearDocs, editDoc } from './docui.js';
 import { cleanFolder, cleanTags, subGroups, tagCounts, hasTag, distinct, sheetMatches, sheetFileIds } from './docs.js';
+import { folderView, newFolder, moveDocs, pickFolder as pickTreeFolder } from './docexplorer.js';
+import { formatBytes } from './util.js';
 
 let ctx = {};
 let editor = null;
-const V = { tab: 'sheets', q: '', tags: [], id: null, reading: true, dirty: false, built: false };
+const V = { tab: 'sheets', q: '', tags: [], path: '', id: null, reading: true, dirty: false, built: false };
+const MAX_PDF = 10 * 1024 * 1024;
 
 export const patInfoLoaded = () => !!store.loaded.patientInfo;
 const sheets = () => [...store.patientInfo.values()];
@@ -59,6 +62,14 @@ export function initPatInfo(c) {
   title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editor.focus(); } });
 }
 
+/** Carpetas de las hojas (v2.6.0, docexplorer.js) */
+const sheetCfg = () => ({
+  kind: 'sheets', col: 'patientInfo', docs: sheets(), folderOf: (d) => cleanFolder(d.folder), rootLabel: 'Hojas',
+  folderPatch: (path) => ({ folder: path }), path: V.path,
+  onPath: (p) => { V.path = p; drawSheets(); document.querySelector('#pi-sheets .dk-scroll')?.scrollTo?.(0, 0); }
+});
+const isPdf = (d) => !!d?.fileId;
+
 // ---------- Mostrar ----------
 /** La sección está a la vista: lista (id = null) u hoja abierta */
 export function patInfoShown(id) {
@@ -69,6 +80,8 @@ export function patInfoShown(id) {
       if (!patInfoLoaded()) { setTimeout(() => patInfoShown(id), 300); return; }
       toast('La hoja ya no existe', 'error'); ctx.close(); return;
     }
+    const sd = id ? store.patientInfo.get(id) : null;
+    if (isPdf(sd)) { openPdfSheet(sd); ctx.close(); return; }
     V.id = id || null;
     if (V.id) openForm(V.focusNew === V.id);
   }
@@ -82,7 +95,7 @@ export function patInfoHidden() {
   if (V.id) { flushPatInfo(); V.id = null; editor?.hideFloating(); }
 }
 export function clearPatInfo() {
-  V.q = ''; V.tags = []; V.tab = 'sheets';
+  V.q = ''; V.tags = []; V.tab = 'sheets'; V.path = '';
   const i = document.getElementById('pi-search'); if (i) i.value = '';
   clearDocs('consents');
 }
@@ -108,14 +121,17 @@ function build() {
     tabs,
     el('div', { id: 'pi-sheets', class: 'pi-pane' }),
     el('div', { id: 'pi-consents', class: 'pi-pane hidden' }));
-  const search = el('input', { type: 'search', id: 'pi-search', class: 'dk-search', placeholder: 'Buscar hojas y consejos', 'aria-label': 'Buscar hojas', autocomplete: 'off', enterkeyhint: 'search',
+  const search = el('input', { type: 'search', id: 'pi-search', class: 'dk-search', placeholder: 'Buscar hojas', 'aria-label': 'Buscar hojas', autocomplete: 'off', enterkeyhint: 'search',
     oninput: debounce((e) => { V.q = e.target.value; drawSheets(); }, 120) });
   $('#pi-sheets').append(
     el('div', { class: 'dk-toolbar' }, search,
       el('div', { class: 'kt-actions' },
-        el('button', { class: 'btn sm primary', type: 'button', title: 'Nueva hoja', 'aria-label': 'Nueva hoja', onclick: () => createSheet() }, icon('plus'), el('span', { class: 'dk-btn-t' }, ' Hoja')),
+        el('button', { class: 'icon-btn', type: 'button', title: 'Nueva carpeta', 'aria-label': 'Nueva carpeta', onclick: async () => { const p = await newFolder(sheetCfg()); if (p) { V.path = p; drawSheets(); } } }, icon('folder-plus')),
+        el('button', { class: 'btn sm primary', type: 'button', title: 'Nueva hoja', 'aria-label': 'Nueva hoja', onclick: (e) => newMenu(e.currentTarget) }, icon('plus'), el('span', { class: 'dk-btn-t' }, ' Hoja')),
         el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Más opciones', onclick: (e) => menu(e.currentTarget, [
-          { icon: 'plus', label: 'Nueva hoja', onClick: () => createSheet() },
+          { icon: 'file-plus', label: 'Nueva hoja de texto', onClick: () => createSheet({ folder: V.path }) },
+          { icon: 'file-up', label: 'Subir PDF listo para imprimir…', onClick: () => uploadPdfSheet() },
+          { icon: 'folder-plus', label: 'Nueva carpeta…', onClick: async () => { const p = await newFolder(sheetCfg()); if (p) { V.path = p; drawSheets(); } } },
           { icon: 'copy', label: 'Copiar la lista de títulos', onClick: () => ctx.copy(sheets().map((d) => d.title || 'Sin título').sort().join('\n')) }]) }, icon('ellipsis')))),
     el('div', { class: 'kt-scroll dk-scroll' }, el('div', { class: 'kt-inner dk-inner' }, el('div', { class: 'dk-filters', id: 'pi-filters' }), el('div', { class: 'dk-list', id: 'pi-list' }))));
 }
@@ -138,11 +154,14 @@ function drawSheets() {
   if (!all.length) {
     box.replaceChildren(el('div', { class: 'kt-empty' }, el('p', { class: 'big' }, icon('file-heart')),
       el('p', {}, 'Hojas y consejos para dar al paciente: recomendaciones al alta, dietas, ejercicios, cuidados…'),
-      el('p', { class: 'muted small' }, 'Con campos a rellenar como en los prerredactados: {nombre del fármaco}, {días:3|5|7}. Copiar, compartir, imprimir o enseñarla en grande. Sin datos del paciente.'),
-      el('button', { class: 'btn primary', type: 'button', onclick: () => createSheet() }, icon('plus'), ' Nueva hoja')));
+      el('p', { class: 'muted small' }, 'Escríbela aquí (con campos a rellenar como en los prerredactados: {nombre del fármaco}, {días:3|5|7}) o sube el PDF ya maquetado, listo para imprimir. Sin datos del paciente.'),
+      el('div', { class: 'dk-chips', style: { justifyContent: 'center' } },
+        el('button', { class: 'btn primary', type: 'button', onclick: () => createSheet() }, icon('file-plus'), ' Hoja de texto'),
+        el('button', { class: 'btn', type: 'button', onclick: () => uploadPdfSheet() }, icon('file-up'), ' Subir PDF'))));
     return;
   }
   const words = norm(V.q.trim()).split(/\s+/).filter(Boolean);
+  if (!words.length && !V.tags.length) { box.replaceChildren(...folderView({ ...sheetCfg(), row: (d) => sheetRow(d) })); return; }
   const shown = all.filter((d) => (!words.length || sheetMatches(d, words)) && V.tags.every((t) => hasTag(d, t)));
   if (!shown.length) { box.replaceChildren(el('div', { class: 'list-empty' }, 'Ninguna hoja coincide.')); return; }
   const groups = subGroups(shown, 'protocols');
@@ -154,6 +173,7 @@ function drawSheets() {
 
 /** Fila de una hoja (lista y Buscar) */
 export function sheetRow(d, { onOpen = null, showFolder = false } = {}) {
+  if (isPdf(d)) return pdfRow(d, { showFolder });
   const nf = parseFields(d.body).size;
   const meta = [showFolder ? d.folder : '', nf ? `${nf} campo${nf > 1 ? 's' : ''}` : '', d.uses ? `usada ${d.uses} ${d.uses > 1 ? 'veces' : 'vez'}` : ''].filter(Boolean).join(' · ');
   const prev = (d.body || '').replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -175,10 +195,79 @@ function rowMenu(d, anchor) {
     { icon: 'printer', label: 'Imprimir', onClick: () => printSheet(d.id) },
     { icon: 'maximize-2', label: 'Mostrar al paciente', onClick: () => showSheet(d.id) },
     '-',
-    { icon: 'folder', label: 'Carpeta…', onClick: () => pickFolder(d.id) },
+    { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(sheetCfg(), [d]) },
     { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicate(d.id) },
     { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteSheet(d.id) }
   ]);
+}
+function newMenu(anchor) {
+  menu(anchor, [
+    { icon: 'file-plus', label: 'Hoja de texto (con campos a rellenar)', onClick: () => createSheet({ folder: V.path }) },
+    { icon: 'file-up', label: 'Subir PDF listo para imprimir…', onClick: () => uploadPdfSheet() }
+  ]);
+}
+
+// ---------- Hojas en PDF (v2.6.0) ----------
+function pdfRow(d, { showFolder = false } = {}) {
+  const meta = [showFolder ? d.folder : '', `PDF${d.fileSize ? ` · ${formatBytes(d.fileSize)}` : ''}`, d.uses ? `usada ${d.uses} ${d.uses > 1 ? 'veces' : 'vez'}` : ''].filter(Boolean).join(' · ');
+  return el('div', { class: 'dk-row pi-row', 'data-id': d.id },
+    el('button', { class: 'dk-open', type: 'button', title: 'Abrir PDF', onclick: () => openPdfSheet(d) },
+      el('span', { class: 'dk-ico pdf' }, icon('file-text')),
+      el('span', { class: 'dk-main' },
+        el('span', { class: 'dk-title' }, el('span', {}, d.title || 'Sin título')),
+        el('span', { class: 'dk-meta' }, meta),
+        (d.tags || []).length ? el('span', { class: 'dk-tagline' }, ...d.tags.map((t) => el('span', { class: 'dk-tag' }, t))) : null)),
+    el('button', { class: 'icon-btn dk-more pi-qcopy', type: 'button', title: 'Imprimir', 'aria-label': `Imprimir ${d.title}`, onclick: () => openPdfSheet(d, { print: true }) }, icon('printer')),
+    el('button', { class: 'icon-btn dk-more', type: 'button', 'aria-label': `Opciones de ${d.title}`, onclick: (e) => pdfMenu(d, e.currentTarget) }, icon('ellipsis')));
+}
+function openPdfSheet(d, { print = false } = {}) {
+  used(d)();
+  ctx.openFile(d.fileId, d.fileName || `${d.title || 'Hoja'}.pdf`, { print });
+}
+function pdfMenu(d, anchor) {
+  menu(anchor, [
+    { icon: 'file-text', label: 'Abrir', onClick: () => openPdfSheet(d) },
+    { icon: 'printer', label: 'Imprimir', onClick: () => openPdfSheet(d, { print: true }) },
+    '-',
+    { icon: 'pencil', label: 'Cambiar el nombre…', onClick: () => renamePdf(d) },
+    { icon: 'tag', label: 'Etiqueta…', onClick: () => addTag(d.id) },
+    { icon: 'file-up', label: 'Sustituir el PDF…', onClick: () => uploadPdfSheet(d) },
+    { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(sheetCfg(), [d]) },
+    { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteSheet(d.id) }
+  ]);
+}
+async function renamePdf(d) {
+  const inp = el('input', { type: 'text', maxlength: 200, value: d.title || '', 'aria-label': 'Nombre' });
+  const res = await modal({ title: 'Nombre de la hoja', cls: 'dsheet', body: [inp], actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
+  if (res !== 'ok' || !inp.value.trim()) return;
+  patch('patientInfo', d.id, { title: inp.value.trim().slice(0, 200), updatedAt: Date.now() });
+}
+/** Subir un PDF como hoja (nueva o sustituyendo el de `old`) */
+function uploadPdfSheet(old = null) {
+  const picker = el('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
+  picker.addEventListener('change', async () => {
+    const f = picker.files[0]; picker.remove();
+    if (!f) return;
+    if (f.type && f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { toast('Solo PDF', 'error'); return; }
+    if (f.size > MAX_PDF) { toast(`El PDF ocupa ${formatBytes(f.size)}: el máximo es 10 MB`, 'error', 5000); return; }
+    const id = old?.id || newId('patientInfo');
+    toast('Subiendo el PDF…');
+    let fileId;
+    try { fileId = await ctx.saveFile(f, { docId: id, name: f.name, kind: 'file' }); } catch (e) { toast(e.message || String(e), 'error'); return; }
+    const now = Date.now();
+    if (old) {
+      patch('patientInfo', id, { fileId, fileName: f.name, fileSize: f.size, updatedAt: now });
+      if (old.fileId && old.fileId !== fileId) setTimeout(() => ctx.dropFiles([old.fileId]), 1500);
+      toast('PDF sustituido', 'ok');
+      return;
+    }
+    const title = f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Hoja';
+    put('patientInfo', id, { title, html: '', body: '', folder: cleanFolder(V.path), tags: V.tags.length ? cleanTags(V.tags) : [], uses: 0, lastUsedAt: 0,
+      fileId, fileName: f.name, fileSize: f.size, createdAt: now, updatedAt: now });
+    toast('Hoja en PDF añadida', 'ok');
+  });
+  document.body.append(picker);
+  picker.click();
 }
 
 // ---------- Hoja abierta ----------
@@ -249,11 +338,9 @@ function setTags(id, tags) {
 async function pickFolder(id = V.id) {
   const d = store.patientInfo.get(id);
   if (!d) return;
-  const inp = el('input', { type: 'text', maxlength: 300, value: d.folder || '', list: 'pi-fold-list', placeholder: 'p. ej. Respiratorio › Asma (vacío = sin carpeta)' });
-  const res = await modal({ title: 'Carpeta', cls: 'dsheet', body: [inp, el('datalist', { id: 'pi-fold-list' }, ...distinct(sheets(), 'folder').map((v) => el('option', { value: v }))),
-    el('small', { class: 'muted' }, 'Subcarpetas con «›» o «>».')], actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: 'ok' }] });
-  if (res !== 'ok') return;
-  d.folder = cleanFolder(inp.value);
+  const p = await pickTreeFolder(sheetCfg(), { title: 'Carpeta', current: cleanFolder(d.folder) });
+  if (p == null) return;
+  d.folder = p;
   patch('patientInfo', id, { folder: d.folder, updatedAt: Date.now() });
   if (V.id === id) renderChrome(d);
   toast('Guardado', 'ok');
@@ -280,7 +367,7 @@ function saveNow() {
 export function createSheet({ folder = '' } = {}) {
   const id = newId('patientInfo');
   const now = Date.now();
-  const data = { title: '', html: '', body: '', folder: cleanFolder(folder), tags: V.tags.length ? cleanTags(V.tags) : [], uses: 0, lastUsedAt: 0, createdAt: now, updatedAt: now };
+  const data = { title: '', html: '', body: '', folder: cleanFolder(folder || V.path), tags: V.tags.length ? cleanTags(V.tags) : [], uses: 0, lastUsedAt: 0, createdAt: now, updatedAt: now };
   store.patientInfo.set(id, { id, ...data });
   put('patientInfo', id, data);
   V.focusNew = id;

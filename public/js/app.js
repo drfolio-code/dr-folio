@@ -3,7 +3,7 @@ import { OWNER_UID, APP_VERSION, LIMITS } from './config.js';
 import { onAuth, login, logout, resetPassword, initDb, getMode, authError, auth } from './db.js';
 import {
   store, startSync, stopSync, put, patch, remove, newId, setWriteErrorHandler, hasPending,
-  childFolders, folderPath, descendantIds, flatFolders, liveNotes, tagByName, usageBytes
+  childFolders, folderPath, descendantIds, flatFolders, liveNotes, tagByName, usageBytes, usageParts
 } from './store.js';
 import { compressImage, saveFile, fileUrl, fileBlob, deleteFile, revokeAll } from './files.js';
 import { createEditor, escapeHtml } from './editor.js';
@@ -244,6 +244,7 @@ initPhones({ copy: (text, btn) => copyOut(text, btn), openFile: (fileId, name) =
 // v1.79.0: Protocolos (y, más adelante, Consentimientos y Biblioteca)
 initDocs({
   openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }), copy: (text, btn) => copyOut(text, btn),
+  print: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf', print: true }),
   dropFiles: (ids) => dropUnusedFiles(ids),
   // v1.81.0: Biblioteca → «Guardar en este móvil» (PDF solo en el dispositivo, IndexedDB)
   offline: { has: offline.has, can: offline.can, keep: offline.keep, drop: offline.drop, open: offline.open,
@@ -258,6 +259,7 @@ initPatInfo({
   pickNote: () => pickNoteForLink(), uploadImages: (files, owner) => uploadImages(files, owner), resolveImage: fileUrl,
   noteExists: (id) => store.notes.has(id) && !store.notes.get(id).trashed, pickSnippet: pickSnippetText,
   dropFiles: (ids) => dropUnusedFiles(ids),
+  openFile: (fileId, name, o = {}) => openViewer({ fileId, name, mime: 'application/pdf', ...o }), saveFile: (blob, o) => saveFile(blob, o),
   drugLinkOpts: {
     pickDrug, onDrugLink: (id, anchor) => drugPopover(id, anchor, { onOpen: (did) => openDrugInVademecum(did) }),
     drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed, drugIndex: () => detectIndex()
@@ -530,6 +532,7 @@ function onData(name, changed) {
   if (name === 'protocols' || name === 'places') { docsChanged('protocols'); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'contacts' || name === 'places' || name === 'settings') { phonesChanged(); if (S.view.type === 'search') renderFindSoon(); }
   if (name === 'settings') checkUnlockRequests(); // v1.68.0: «Aprobar desde el móvil»
+  if (name === 'settings' && changed?.has?.('docFolders')) { docsChanged('protocols'); docsChanged('consents'); patInfoChanged(); } // v2.6.0: carpetas vacías
   if (name === 'patients' || name === 'patientEntries' || name === 'settings') { patientsChanged(); renderNavSoon(); if (S.view.type === 'search') renderFindSoon(); }
   if (S.view.type === 'search' && ['notes', 'snippets', 'folders', 'snippetFolders', 'tags', 'drugs', 'drugFolders'].includes(name)) renderFindSoon();
   if (['notes', 'snippets'].includes(name)) renderNavSoon();
@@ -2821,8 +2824,12 @@ function homeToday() {
   if (pc.today) parts.push(`${pc.today} paciente${pc.today > 1 ? 's' : ''} hoy`);
   if (ks.expired) parts.push(`${ks.expired} caducado${ks.expired > 1 ? 's' : ''}`);
   if (ks.d30) parts.push(`${ks.d30} caduca${ks.d30 > 1 ? 'n' : ''} en < 30 días`);
+  const full = Math.round((usageBytes() / LIMITS.quotaBytes) * 100); // v2.6.0: aviso de espacio a partir del 80 %
+  if (full >= 80) parts.push(`espacio ${full} % lleno`);
   if (!parts.length) return null;
-  const bad = pc.late || ks.expired;
+  const bad = pc.late || ks.expired || full >= 90;
+  if (parts.length === 1 && full >= 80) return el('button', { class: `hm-today ${bad ? 'bad' : 'warn'}`, type: 'button', onclick: () => openSettings() },
+    icon('circle-alert'), el('span', { class: 'hm-today-t' }, `Espacio ${full} % lleno: mira en Ajustes qué ocupa más`), icon('chevron-right', 'hm-go'));
   // Al tocar: lo más urgente (pacientes atrasados › caducados › pacientes de hoy › caducan pronto)
   const go = () => (pc.late ? openPatientList('late') : ks.expired ? openKits('avisos') : pc.today ? openPatientList('today') : openKits('avisos'));
   return el('button', { class: `hm-today ${bad ? 'bad' : 'warn'}`, type: 'button', onclick: go },
@@ -3471,7 +3478,7 @@ async function addAttachment(f) {
 }
 
 // ---------- Visor ----------
-async function openViewer({ fileId, src, name, kind, mime, full = false }) {
+async function openViewer({ fileId, src, name, kind, mime, full = false, print = false }) {
   let url = src;
   try {
     if (!url) { toast('Abriendo…'); url = await fileUrl(fileId); }
@@ -3487,7 +3494,7 @@ async function openViewer({ fileId, src, name, kind, mime, full = false }) {
     download(fileName, blob);
     return false;
   };
-  if (isPdf) { openPdfViewer({ url, name: name || meta?.name || 'PDF' }); return; }
+  if (isPdf) { openPdfViewer({ url, name: name || meta?.name || 'PDF', autoPrint: print }); return; }
   const body = isImg
     ? el('div', { class: 'viewer-img' }, el('img', { src: url, alt: name || '' }))
     : el('p', {}, 'Este tipo de archivo no se puede previsualizar. Descárgalo para abrirlo.');
@@ -3619,8 +3626,12 @@ function openSettings() {
           el('option', { value: 'off', selected: !wakeLockWanted() }, 'No'))),
       el('div', {},
         el('div', { class: 'settings-row', style: { borderBottom: 0 } }, el('span', {}, 'Espacio usado'),
-          el('span', {}, `${formatBytes(used)} de 1 GB · ${live} apuntes · ${store.snippets.size} prerredactados · ${liveDrugs().length} fármacos · ${store.files.size} archivos${[...store.files.values()].some((f) => f.chatId) ? ` (${[...store.files.values()].filter((f) => f.chatId).length} del chat)` : ''}`)),
-        el('div', { class: 'meter' }, el('div', { style: { width: `${pct.toFixed(1)}%` } }))),
+          el('span', {}, el('b', {}, `${formatBytes(used)} de 1 GB`), ` (${pct < 1 ? pct.toFixed(1) : Math.round(pct)} %) · ${formatBytes(Math.max(0, LIMITS.quotaBytes - used))} libres`)),
+        el('div', { class: `meter ${pct >= 90 ? 'bad' : pct >= 75 ? 'warn' : ''}` }, el('div', { style: { width: `${Math.max(pct, 0.5).toFixed(1)}%` } })),
+        // v2.6.0: en qué se va el espacio
+        (() => { const u = usageParts(); const rows = [['PDF de documentos (protocolos, consentimientos, hojas, biblioteca, teléfonos)', u.docs], ['Imágenes y archivos de apuntes y prerredactados', u.notes], ['Imágenes y PDF del Vademécum', u.drugs], ['Archivos del chat', u.chat], ['Otros archivos', u.other], ['Texto (apuntes, fármacos, listas…)', u.text]].filter(([, b]) => b > 0);
+          return el('div', { class: 'usage-parts' }, ...rows.map(([l, b]) => el('div', { class: 'usage-row' }, el('span', {}, l), el('span', { class: 'muted' }, formatBytes(b)))),
+            el('p', { class: 'muted small' }, `${live} apuntes · ${store.snippets.size} prerredactados · ${liveDrugs().length} fármacos · ${store.files.size} archivos. Para guías y libros grandes, mejor un enlace a Drive: no ocupa espacio aquí.`)); })()),
       el('div', { class: 'settings-row' }, el('span', {}, 'Copia de seguridad',
         publicMode ? [el('br'), el('span', { class: 'muted small' }, backupPublicReason)] : null),
         publicMode ? el('span', { class: 'muted' }, '🔒 No disponible')

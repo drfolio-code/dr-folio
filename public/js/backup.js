@@ -513,7 +513,16 @@ async function exportZip() {
     // Hojas para el paciente (v1.80.0): una página con todas, por carpeta (las imágenes no se incluyen)
     const sheets = [...store.patientInfo.values()];
     if (sheets.length) {
-      root.file('Info paciente/Hojas para el paciente.html', sheetsPageHtml(sheets));
+      const spdf = new Map(); // v2.6.0: hojas en PDF
+      const usedS = new Set();
+      for (const d of sheets.filter((x) => x.fileId)) {
+        try {
+          const name = uniqueIn(usedS, 'Info paciente/PDF', `${safeName(d.title, 'Hoja')}.pdf`);
+          root.file(`Info paciente/PDF/${name}`, await fileBlob(d.fileId), { binary: true, compression: 'STORE' });
+          spdf.set(d.id, `PDF/${name}`);
+        } catch { /* sin conexión */ }
+      }
+      root.file('Info paciente/Hojas para el paciente.html', sheetsPageHtml(sheets, spdf));
       docPaths.unshift(['Hojas para el paciente', 'Info paciente/Hojas para el paciente.html', sheets.length]);
     }
     root.file('index.html', indexPage(notes, ctx, snipPaths, drugPaths, chatMsgs?.length || 0, kitPaths, pats.length, contacts.length, docPaths));
@@ -616,12 +625,13 @@ function phonesPageHtml(contacts, places, pdfs = new Map()) {
   return page('Teléfonos', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">Teléfonos</h1><div class="meta">${contacts.length} teléfonos</div>${groups}`);
 }
 
-function sheetsPageHtml(sheets) {
+function sheetsPageHtml(sheets, pdfs = new Map()) {
   const e = escapeHtml;
   const list = sheets.sort((a, b) => `${a.folder || ''} ${a.title || ''}`.localeCompare(`${b.folder || ''} ${b.title || ''}`, 'es'));
   const toc = `<ul>${list.map((d, i) => `<li><a href="#h${i}">${e(d.title || 'Sin título')}</a>${d.folder ? ` <span class="muted">· ${e(d.folder)}</span>` : ''}</li>`).join('')}</ul>`;
   const body = list.map((d, i) => {
     const html = sanitize(d.html || '').replace(/<img[^>]*>/g, '<p class="muted">[imagen]</p>');
+    if (d.fileId) return `<h2 id="h${i}">${e(d.title || 'Sin título')}</h2><div class="meta">${e([d.folder, (d.tags || []).join(', ')].filter(Boolean).join(' · '))}</div>${pdfs.has(d.id) ? `<p><a href="${encodeURI(pdfs.get(d.id))}">📄 Abrir el PDF</a></p>` : '<p class="muted">[PDF no incluido]</p>'}`;
     return `<h2 id="h${i}">${e(d.title || 'Sin título')}</h2><div class="meta">${e([d.folder, (d.tags || []).join(', ')].filter(Boolean).join(' · '))}</div>${html || `<p>${e(d.body || '')}</p>`}`;
   }).join('<hr>');
   return page('Hojas para el paciente', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">Hojas para el paciente</h1><div class="meta">${list.length} hojas</div>${toc}${body}`);

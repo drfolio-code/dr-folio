@@ -49,7 +49,7 @@ function findAll(str, q) {
  * url: blob: del PDF. name: nombre que se ve y con el que se comparte o descarga.
  * onOpenTab / onDownload (opcionales): si no se pasan, se abre o se descarga el propio PDF.
  */
-export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
+export async function openPdfViewer({ url, name, onOpenTab, onDownload, autoPrint = false }) {
   const title = name || 'PDF';
   const fileName = /\.pdf$/i.test(title) ? title : `${title}.pdf`;
   let blob = null;              // el PDF (para compartir/descargar con su nombre)
@@ -73,6 +73,14 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
     const fr = el('iframe', { class: 'pdfv-print', src: url, title: 'Imprimir' });
     fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { doOpenTab(); } setTimeout(() => fr.remove(), 60000); };
     document.body.append(fr);
+  };
+  // v2.6.0: «Imprimir» siempre a la vista. Con ratón, el diálogo de imprimir del navegador; en el móvil (iPhone,
+  // Android) un PDF no se puede imprimir desde la web: se abre la hoja de compartir, que tiene «Imprimir».
+  const fine = matchMedia('(pointer: fine)').matches;
+  const printNow = async () => {
+    if (fine) { doPrint(); return; }
+    if (canShareFiles) { toast('En la lista que se abre, elige «Imprimir»'); await doShare(); return; }
+    toast('Se abre el PDF: imprímelo desde ahí'); doOpenTab();
   };
 
   // ---------- Interfaz ----------
@@ -102,7 +110,6 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
 
   const moreMenu = (e) => menu(e.currentTarget, [
     canShareFiles ? { icon: 'download', label: 'Descargar', onClick: doDownload } : null,
-    matchMedia('(pointer: fine)').matches ? { icon: 'printer', label: 'Imprimir', onClick: doPrint } : null,
     '-',
     { icon: 'search', label: 'Buscar en el PDF', onClick: () => toggleFind(true) }
   ]);
@@ -116,9 +123,10 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
       x.classList.add('pdfv-close');
       head.prepend(x);  // ✕ a la izquierda, como «atrás»
       head.append(
+        el('button', { class: 'btn sm primary pdfv-act pdfv-printbtn', type: 'button', title: 'Imprimir', onclick: printNow }, icon('printer'), el('span', {}, 'Imprimir')),
         canShareFiles
-          ? el('button', { class: 'btn sm primary pdfv-act', type: 'button', title: 'Compartir: enviar, guardar en Archivos, imprimir…', onclick: doShare }, icon('share-2'), el('span', {}, 'Compartir'))
-          : el('button', { class: 'btn sm primary pdfv-act', type: 'button', title: 'Descargar', onclick: doDownload }, icon('download'), el('span', {}, 'Descargar')),
+          ? el('button', { class: 'btn sm pdfv-act', type: 'button', title: 'Compartir: enviar, guardar en Archivos…', 'aria-label': 'Compartir', onclick: doShare }, icon('share-2'), el('span', { class: 'pdfv-lbl' }, 'Compartir'))
+          : el('button', { class: 'btn sm pdfv-act', type: 'button', title: 'Descargar', 'aria-label': 'Descargar', onclick: doDownload }, icon('download'), el('span', { class: 'pdfv-lbl' }, 'Descargar')),
         // v2.0.0: abrir en otra pestaña, a la vista junto a Compartir (ya no está en ⋯)
         el('button', { class: 'icon-btn pdfv-tab', type: 'button', title: 'Abrir en otra pestaña', 'aria-label': 'Abrir en otra pestaña', onclick: doOpenTab }, icon('external-link')),
         el('button', { class: 'icon-btn pdfv-more', type: 'button', title: 'Más opciones', 'aria-label': 'Más opciones', onclick: moreMenu }, icon('ellipsis')));
@@ -171,6 +179,7 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload }) {
   if (closed) { destroyDoc(); return; }
   msg.remove();
   scroller.classList.add('ready');
+  if (autoPrint) { if (fine) setTimeout(doPrint, 300); else toast('Pulsa «Imprimir» arriba'); }
 
   const n = doc.numPages;
   pageTotal.textContent = `/ ${n}`;

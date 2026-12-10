@@ -9,8 +9,10 @@ import { GENERAL, sortPlaces, placeKind } from './phones.js';
 import { editPlace, managePlaces } from './phoneui.js';
 import {
   DOC_TYPES, LIB_KINDS, libKind, cleanDoc, isOld, yearsOld, isStarred, docMatches, sortDocs, subGroups,
-  tagCounts, hasTag, distinct, docLine, cleanFolder
+  tagCounts, hasTag, distinct, docLine, cleanFolder, folderOfDoc
 } from './docs.js';
+import { folderView, newFolder, moveDocs, pickFolder } from './docexplorer.js';
+import { nameOf } from './docfolders.js';
 import { domainOf } from './drugres.js';
 
 const MAX_PDF = 10 * 1024 * 1024;
@@ -25,10 +27,20 @@ export const docFileIds = () => Object.values(DOC_TYPES).flatMap((T) => [...stor
 
 // Estado por tipo (solo en memoria; «Volver al inicio» lo borra)
 const V = {};
-const st = (type) => (V[type] ||= { q: '', place: 'all', kind: 'all', spec: '', tags: [], box: null, opts: {} });
+const st = (type) => (V[type] ||= { q: '', place: 'all', kind: 'all', spec: '', tags: [], path: '', box: null, opts: {} });
 export function clearDocs(type) {
-  const x = st(type); x.q = ''; x.place = 'all'; x.kind = 'all'; x.spec = ''; x.tags = [];
+  const x = st(type); x.q = ''; x.place = 'all'; x.kind = 'all'; x.spec = ''; x.tags = []; x.path = '';
   const i = x.box?.querySelector('.dk-search'); if (i) i.value = '';
+}
+/** Explorador de carpetas (v2.6.0): solo Protocolos y Consentimientos */
+function folderCfg(type) {
+  const T = DOC_TYPES[type];
+  const x = st(type);
+  return {
+    kind: T.folders, col: T.col, docs: all(type), folderOf: folderOfDoc, rootLabel: T.name,
+    folderPatch: (path) => (type === 'consents' ? { folder: path, specialty: '' } : { folder: path }),
+    path: x.path, onPath: (p) => { x.path = p; draw(type); x.box?.querySelector('.dk-scroll')?.scrollTo?.(0, 0); }
+  };
 }
 export function docsChanged(type) { const x = st(type); if (x.box?.isConnected) draw(type); }
 
@@ -45,7 +57,8 @@ export function mountDocs(box, type, opts = {}) {
     const search = el('input', { type: 'search', class: 'dk-search', placeholder: `Buscar ${T.name.toLowerCase()}`, 'aria-label': `Buscar en ${T.name}`, autocomplete: 'off', enterkeyhint: 'search', value: x.q,
       oninput: debounce((e) => { x.q = e.target.value; draw(type); }, 120) });
     const actions = el('div', { class: 'kt-actions' },
-      el('button', { class: 'btn sm primary', type: 'button', 'aria-label': `Nuevo ${T.one}`, title: `Nuevo ${T.one}`, onclick: () => editDoc(type, null) }, icon('plus'), el('span', { class: 'dk-btn-t' }, ` ${T.One}`)),
+      T.folders ? el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Nueva carpeta', title: 'Nueva carpeta', onclick: async () => { const p = await newFolder(folderCfg(type)); if (p) { x.path = p; draw(type); } } }, icon('folder-plus')) : null,
+      el('button', { class: 'btn sm primary', type: 'button', 'aria-label': `Nuevo ${T.one}`, title: `Nuevo ${T.one}`, onclick: () => editDoc(type, null, T.folders ? { folder: x.path } : {}) }, icon('plus'), el('span', { class: 'dk-btn-t' }, ` ${T.One}`)),
       el('button', { class: 'icon-btn', type: 'button', 'aria-label': `Más opciones de ${T.name}`, onclick: (e) => sectionMenu(type, e.currentTarget) }, icon('ellipsis')));
     box.replaceChildren(
       opts.head === false ? el('div', { class: 'dk-toolbar' }, search, actions)
@@ -61,7 +74,8 @@ export function mountDocs(box, type, opts = {}) {
 function sectionMenu(type, anchor) {
   const T = DOC_TYPES[type];
   menu(anchor, [
-    { icon: 'plus', label: `Nuevo ${T.one}`, onClick: () => editDoc(type, null) },
+    { icon: 'plus', label: `Nuevo ${T.one}`, onClick: () => editDoc(type, null, T.folders ? { folder: st(type).path } : {}) },
+    T.folders ? { icon: 'folder-plus', label: 'Nueva carpeta…', onClick: async () => { const p = await newFolder(folderCfg(type)); if (p) { st(type).path = p; draw(type); } } } : null,
     T.byPlace ? { icon: 'map-pin', label: 'Lugares…', onClick: () => managePlaces() } : null,
     T.offline && ctx.offline ? { icon: 'hard-drive', label: 'Guardados en este móvil…', onClick: () => ctx.offline.manage() } : null,
     { icon: 'copy', label: 'Copiar la lista (títulos y enlaces)', onClick: () => ctx.copy(sortDocs(all(type), type).map(docLine).join('\n')) }
@@ -121,6 +135,16 @@ function draw(type) {
     && (T.byPlace || x.kind === 'all' || d.kind === x.kind)
     && (!x.spec || norm(d.specialty || '') === norm(x.spec))
     && x.tags.every((t) => hasTag(d, t)));
+  // v2.6.0: sin buscar ni etiquetas, Protocolos y Consentimientos se ven por carpetas
+  if (T.folders && !words.length && !x.tags.length) {
+    const starred = shown.filter((d) => isStarred(d, type));
+    const multiPlace = T.byPlace && x.place === 'all' && new Set(shown.map((d) => (store.places.has(d.placeId) ? d.placeId : ''))).size > 1;
+    list.replaceChildren(...folderView({ ...folderCfg(type), shown,
+      row: (d) => docRow(type, d, { place: multiPlace }),
+      top: starred.length ? [group(type, icon('pin'), 'Fijados', [{ key: '', items: sortDocs(starred, type) }], { flat: true, where: true })] : null,
+      emptyText: x.place === 'all' ? `Aún no hay ${T.name.toLowerCase()}.` : `Ningún ${T.one} en este lugar.` }));
+    return;
+  }
   if (!shown.length) { list.replaceChildren(el('div', { class: 'list-empty' }, `Ningún ${T.one} coincide.`)); return; }
   const out = [];
   const starred = shown.filter((d) => isStarred(d, type));
@@ -143,11 +167,11 @@ function draw(type) {
   }
   list.replaceChildren(...out);
 }
-function group(type, ico, title, subs, { current = false, archived = false, flat = false } = {}) {
+function group(type, ico, title, subs, { current = false, archived = false, flat = false, where = false } = {}) {
   const multi = !flat && (subs.length > 1 || (subs[0] && subs[0].key));
   return el('section', { class: `dk-group ${archived ? 'arch' : ''}` },
     el('h3', { class: 'dk-gh' }, ico, el('span', {}, title), current ? el('span', { class: 'ph-cur' }, 'Actual') : null, archived ? el('span', { class: 'muted small' }, '· archivado') : null),
-    ...subs.flatMap((sg) => [multi ? el('div', { class: 'dk-sub' }, icon(DOC_TYPES[type].sub === 'folder' ? 'folder' : 'tag'), ` ${sg.label || 'Sin clasificar'}`) : null, ...sg.items.map((d) => docRow(type, d))]));
+    ...subs.flatMap((sg) => [multi ? el('div', { class: 'dk-sub' }, icon(DOC_TYPES[type].sub === 'folder' ? 'folder' : 'tag'), ` ${sg.label || 'Sin clasificar'}`) : null, ...sg.items.map((d) => docRow(type, d, { folder: where }))]));
 }
 function emptyState(type) {
   const T = DOC_TYPES[type];
@@ -161,12 +185,12 @@ function emptyState(type) {
 }
 
 /** Fila de un documento (también la usa Buscar) */
-export function docRow(type, d, { showWhere = false } = {}) {
+export function docRow(type, d, { showWhere = false, place = false, folder = false } = {}) {
   const T = DOC_TYPES[type];
   const old = isOld(d);
   const off = T.offline && ctx.offline?.has(d.id);
-  const where = showWhere ? (T.byPlace ? placeName(d.placeId) : libKind(d.kind).name) : '';
-  const meta = [where, showWhere ? (d.folder || d.specialty) : '', type === 'library' ? d.society : '', d.year || '', d.fileId ? `PDF${d.fileSize ? ` · ${formatBytes(d.fileSize)}` : ''}` : '', d.url ? domainOf(d.url) : ''].filter(Boolean).join(' · ');
+  const where = showWhere || place ? (T.byPlace ? placeName(d.placeId) : libKind(d.kind).name) : '';
+  const meta = [where, showWhere || folder ? (T.folders ? folderOfDoc(d) : (d.folder || d.specialty)) : '', type === 'library' ? d.society : '', d.year || '', d.fileId ? `PDF${d.fileSize ? ` · ${formatBytes(d.fileSize)}` : ''}` : '', d.url ? domainOf(d.url) : ''].filter(Boolean).join(' · ');
   return el('div', { class: `dk-row ${old ? 'old' : ''}`, 'data-id': d.id },
     el('button', { class: 'dk-open', type: 'button', onclick: () => openDoc(type, d), title: d.fileId || off ? 'Abrir PDF' : d.url ? 'Abrir enlace' : 'Ver' },
       el('span', { class: `dk-ico ${d.fileId ? 'pdf' : 'lnk'}` }, icon(d.fileId ? 'file-text' : d.url ? 'link' : 'file')),
@@ -193,7 +217,8 @@ function docMenu(type, d, anchor) {
     d.url ? { icon: 'external-link', label: 'Abrir enlace', onClick: () => window.open(d.url, '_blank', 'noopener') } : null,
     d.url ? { icon: 'copy', label: 'Copiar enlace', onClick: () => ctx.copy(d.url) } : null,
     ctx.share && (d.fileId || d.url) ? { icon: 'share-2', label: 'Compartir…', onClick: () => ctx.share(d) } : null,
-    ctx.print && d.fileId ? { icon: 'printer', label: 'Imprimir', onClick: () => ctx.print(d) } : null,
+    ctx.print && d.fileId ? { icon: 'printer', label: 'Imprimir', onClick: () => ctx.print(d.fileId, d.fileName || d.title) } : null,
+    T.folders ? { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDocs(folderCfg(type), [d]) } : null,
     off && off.has(d.id) ? { icon: 'trash-2', label: 'Quitar de este móvil', onClick: () => off.drop(d.id) } : null,
     off && !off.has(d.id) && off.can(d) ? { icon: 'hard-drive-download', label: 'Guardar en este móvil', onClick: () => off.keep(d) } : null,
     { icon: T.star === 'favorite' ? (star ? 'star-off' : 'star') : (star ? 'pin-off' : 'pin'), label: T.star === 'favorite' ? (star ? 'Quitar de favoritos' : 'Favorito') : (star ? 'Desfijar' : 'Fijar arriba'),
@@ -243,7 +268,16 @@ export async function editDoc(type, id, preset = {}) {
     society = el('input', { type: 'text', value: d.society, maxlength: 100, list: 'dk-soc', placeholder: 'p. ej. ESC, semFYC, NICE (opcional)', 'aria-label': 'Sociedad o autor' });
     fields.push(row('Tipo', kind), row('Sociedad o autor', society), dl('dk-soc', distinct(docs, 'society')));
   }
-  if (T.sub === 'folder') {
+  if (T.folders) {
+    // v2.6.0: la carpeta se elige del árbol (o se crea una nueva)
+    let path = old ? folderOfDoc(old) : cleanFolder(preset.folder || '');
+    folder = { get value() { return path; } };
+    const fb = el('button', { type: 'button', class: 'btn sm dx-fieldbtn' });
+    const drawFb = () => fb.replaceChildren(icon('folder'), el('span', {}, ` ${path || 'Sin carpeta'}`));
+    fb.addEventListener('click', async () => { const p = await pickFolder(folderCfg(type), { title: 'Carpeta', current: path }); if (p != null) { path = p; drawFb(); } });
+    drawFb();
+    fields.push(el('div', { class: 'rf' }, el('span', { class: 'rf-l' }, 'Carpeta'), fb));
+  } else if (T.sub === 'folder') {
     folder = el('input', { type: 'text', value: d.folder, maxlength: 300, list: 'dk-fold', placeholder: 'p. ej. Urgencias › Cardio (opcional)', 'aria-label': 'Carpeta' });
     fields.push(row('Carpeta', folder, 'Subcarpetas con «›» o «>».'), dl('dk-fold', distinct(docs, 'folder')));
   } else {
@@ -306,7 +340,7 @@ export async function editDoc(type, id, preset = {}) {
   const now = Date.now();
   const data = cleanDoc({
     title: title.value, placeId: placeSel ? (placeSel.value === '__new' ? '' : placeSel.value) : undefined, folder: folder ? cleanFolder(folder.value) : undefined,
-    specialty: spec?.value, kind: kind?.value, society: society?.value, year: year.value, tags: tags.value, url: url.value,
+    specialty: type === 'consents' ? '' : spec?.value, kind: kind?.value, society: society?.value, year: year.value, tags: tags.value, url: url.value,
     fileId, fileName: file?.name || '', fileSize: file?.size || 0, note: note.value, [T.star]: star.checked
   }, type);
   put(T.col, nid, { ...data, updatedAt: now, ...(old ? {} : { createdAt: now }) });

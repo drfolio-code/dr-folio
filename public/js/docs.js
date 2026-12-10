@@ -17,8 +17,8 @@ export const libKind = (k) => LIB_KINDS.find((x) => x.id === k) || LIB_KINDS[0];
 
 /** Cada colección: cómo se agrupa y qué campos tiene */
 export const DOC_TYPES = {
-  protocols: { col: 'protocols', name: 'Protocolos', one: 'protocolo', One: 'Protocolo', icon: 'file-text', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned' },
-  consents: { col: 'consents', name: 'Consentimientos', one: 'consentimiento', One: 'Consentimiento', icon: 'signature', byPlace: true, sub: 'specialty', subName: 'Especialidad', star: 'pinned' },
+  protocols: { col: 'protocols', name: 'Protocolos', one: 'protocolo', One: 'Protocolo', icon: 'file-text', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'protocols' },
+  consents: { col: 'consents', name: 'Consentimientos', one: 'consentimiento', One: 'Consentimiento', icon: 'signature', byPlace: true, sub: 'folder', subName: 'Carpeta', star: 'pinned', folders: 'consents' },
   library: { col: 'library', name: 'Biblioteca', one: 'documento', One: 'Documento', icon: 'library-big', byPlace: false, sub: 'specialty', subName: 'Especialidad', star: 'favorite', offline: true }
 };
 
@@ -27,6 +27,8 @@ export function cleanFolder(f = '') {
   return String(f || '').split(/\s*(?:›|>|\/|»)\s*/).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 6).map((x) => x.slice(0, 60)).join(' › ');
 }
 export const folderParts = (f) => (cleanFolder(f) ? cleanFolder(f).split(' › ') : []);
+/** Carpeta de un documento (v2.6.0: los consentimientos antiguos solo tenían especialidad: cuenta como carpeta) */
+export const folderOfDoc = (d) => cleanFolder(d?.folder || d?.specialty || '');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const s = (v, n) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, n) : '');
@@ -56,7 +58,7 @@ export function cleanDoc(d = {}, type = 'protocols') {
   };
   if (!x.fileId) { x.fileName = ''; x.fileSize = 0; }
   if (T.byPlace) x.placeId = typeof d.placeId === 'string' && (d.placeId === '' || ID_RE.test(d.placeId)) ? d.placeId : '';
-  if (type === 'protocols') x.folder = cleanFolder(d.folder);
+  if (type !== 'library') x.folder = cleanFolder(d.folder);
   if (type !== 'protocols') x.specialty = s(d.specialty, 60);
   if (type === 'library') {
     x.kind = LIB_KINDS.some((k) => k.id === d.kind) ? d.kind : 'guia';
@@ -84,7 +86,7 @@ export const sortDocs = (list, type) => [...list].sort((a, b) => (isStarred(b, t
 export function subGroups(items, type) {
   const key = DOC_TYPES[type]?.sub || 'folder';
   const m = new Map();
-  for (const d of items) { const k = (key === 'folder' ? cleanFolder(d.folder) : d[key]) || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(d); }
+  for (const d of items) { const k = (key === 'folder' ? folderOfDoc(d) : d[key]) || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(d); }
   return [...m.entries()].sort(([a], [b]) => (!a ? -1 : !b ? 1 : a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true })))
     .map(([k, list]) => ({ key: k, label: k, items: sortDocs(list, type) }));
 }
@@ -99,7 +101,7 @@ export const hasTag = (d, tag) => (d.tags || []).some((t) => norm(t) === norm(ta
 /** Valores distintos de un campo (carpetas, especialidades, sociedades) para sugerir */
 export function distinct(docs, field) {
   const m = new Map();
-  for (const d of docs) { const v = field === 'folder' ? cleanFolder(d.folder) : d[field]; if (v && !m.has(norm(v))) m.set(norm(v), v); }
+  for (const d of docs) { const v = field === 'folder' ? folderOfDoc(d) : d[field]; if (v && !m.has(norm(v))) m.set(norm(v), v); }
   return [...m.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
 }
 /** Línea para copiar: «Título (2021) — https://…» */
@@ -121,9 +123,13 @@ export function cleanSheet(d = {}) {
     folder: cleanFolder(d.folder),
     tags: cleanTags(d.tags),
     uses: Number(d.uses) > 0 ? Math.round(Number(d.uses)) : 0,
-    lastUsedAt: Number(d.lastUsedAt) > 0 ? Number(d.lastUsedAt) : 0
+    lastUsedAt: Number(d.lastUsedAt) > 0 ? Number(d.lastUsedAt) : 0,
+    // v2.6.0: una hoja puede ser un PDF listo para imprimir (en vez de texto)
+    fileId: typeof d.fileId === 'string' && ID_RE.test(d.fileId) ? d.fileId : '',
+    fileName: typeof d.fileId === 'string' && ID_RE.test(d.fileId) ? s(d.fileName, 200) : '',
+    fileSize: typeof d.fileId === 'string' && ID_RE.test(d.fileId) && Number(d.fileSize) > 0 ? Math.round(Number(d.fileSize)) : 0
   };
 }
-export const sheetMatches = (d, words) => { const t = norm([d.title, d.folder, d.body, ...(d.tags || [])].join(' ')); return words.every((w) => t.includes(w)); };
+export const sheetMatches = (d, words) => { const t = norm([d.title, d.folder, d.body, d.fileName, ...(d.tags || [])].join(' ')); return words.every((w) => t.includes(w)); };
 /** Ids de las imágenes de una hoja (data-file en el HTML) */
-export const sheetFileIds = (d) => [...String(d.html || '').matchAll(/data-file="([A-Za-z0-9_-]{1,128})"/g)].map((m) => m[1]);
+export const sheetFileIds = (d) => [...String(d.html || '').matchAll(/data-file="([A-Za-z0-9_-]{1,128})"/g)].map((m) => m[1]).concat(d.fileId ? [d.fileId] : []);

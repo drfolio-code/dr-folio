@@ -166,5 +166,19 @@ export function usageBytes() {
   for (const p of store.patients.values()) b += 200 + JSON.stringify(p).length;
   for (const e of store.patientEntries.values()) b += 200 + JSON.stringify(e).length;
   for (const s of store.snippets.values()) b += 300 + (s.body?.length || 0) + (s.html?.length || 0) + (s.title?.length || 0);
+  for (const c of ['places', 'contacts', 'protocols', 'consents', 'library', 'patientInfo', 'settings', 'drugTags']) // v2.6.0
+    for (const x of store[c]?.values?.() || []) b += 200 + JSON.stringify(x).length;
   return b;
+}
+/** Reparto aproximado del espacio (v2.6.0): archivos por tipo + texto */
+export function usageParts() {
+  const out = { docs: 0, notes: 0, drugs: 0, chat: 0, other: 0 };
+  for (const f of store.files.values()) {
+    const n = Math.ceil((f.size || 0) * 1.37) + 300;
+    if (f.docId || f.placeId) out.docs += n; else if (f.chatId) out.chat += n; else if (f.drugId || f.drugFolderId) out.drugs += n;
+    else if (f.noteId || f.snippetId) out.notes += n; else out.other += n;
+  }
+  const filesB = Object.values(out).reduce((a, x) => a + x, 0);
+  out.text = Math.max(0, usageBytes() - filesB);
+  return out;
 }
