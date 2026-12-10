@@ -13,8 +13,10 @@ import {
   initSnippets, newSnippet, openSnippet, closeSnippet, currentSnippet, flushSnippet, onSnippetsChange, pickSnippetText,
   snippetCard, snippetItemMenu, snippetMatches, snippetsForView, sortSnippets, allSnippets, moveSnippetTo,
   snipSort, setSnipSort, SNIP_SORTS, migrateCategories, copyText,
-  onSnippetEditorChange, onSnippetSectionCopy, snippetImageOwner, isSnippetReading
+  onSnippetEditorChange, onSnippetSectionCopy, snippetImageOwner, isSnippetReading, copySnippet, snipPathText
 } from './snippets.js';
+import { SCALES, scaleById } from './scales.js';
+import { DOC_TYPES } from './docs.js';
 import { snippetFileIds } from './snipbody.js';
 import { GROUPS, MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesInOrder, hiddenModules, setModuleOrder, setModuleHidden, resetModules } from './modules.js';
 import { initViewport, initTitles, fitTitle, screenInfo, zoomable } from './viewport.js';
@@ -33,7 +35,7 @@ import { initPatients, patientsShown, clearPatients, patientsChanged, patientHom
 import { initPhones, openPhones, phonesChanged, clearPhones, phoneSearch, phoneCard, createContact, phonesLoaded } from './phoneui.js';
 import { placeFileIds } from './phones.js';
 import * as offline from './offline.js';
-import { initDocs, mountDocs, docsChanged, clearDocs, docSearch, docCard, editDoc, addPdfs, docsLoaded, docFileIds } from './docui.js';
+import { initDocs, mountDocs, docsChanged, clearDocs, docSearch, docCard, editDoc, addPdfs, docsLoaded, docFileIds, openDoc } from './docui.js';
 import { initPatInfo, patInfoShown, patInfoHidden, clearPatInfo, patInfoChanged, setPatInfoTab, flushPatInfo, piEditing, piReading, piFileIds, patInfoSearch, patInfoCard, createSheet, createConsent, patInfoLoaded, currentSheet, sheetRow, sheetUsed } from './patinfoui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitAlerts, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
@@ -266,6 +268,7 @@ initPatInfo({
   noteExists: (id) => store.notes.has(id) && !store.notes.get(id).trashed, pickSnippet: pickSnippetText,
   dropFiles: (ids) => dropUnusedFiles(ids),
   openFile: (fileId, name, o = {}) => openViewer({ fileId, name, mime: 'application/pdf', ...o }), saveFile: (blob, o) => saveFile(blob, o),
+  linkOpts: { pickLink: pickLinkTarget, onLink: openLinkTarget, linkExists: linkTargetExists },
   drugLinkOpts: {
     pickDrug, onDrugLink: (id, anchor) => drugPopover(id, anchor, { onOpen: (did) => openDrugInVademecum(did) }),
     drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed, drugIndex: () => detectIndex()
@@ -352,6 +355,7 @@ function startApp(user) {
   });
 
   const drugLinkOpts = {
+    pickLink: pickLinkTarget, onLink: openLinkTarget, linkExists: linkTargetExists, // v2.10.0: «Enlazar» a escala, apunte, prerredactado, documento
     pickDrug,
     onDrugLink: (id, anchor) => drugPopover(id, anchor, { onOpen: (did) => openDrugInVademecum(did) }),
     drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed,
@@ -429,7 +433,8 @@ function startApp(user) {
     noteExists: (id) => store.notes.has(id) && !store.notes.get(id).trashed,
     onDropFiles: () => toast('En «Mis notas» solo se pueden añadir imágenes', 'error'),
     pickSnippet: pickSnippetText,
-    onCopy: (text, btn) => copyOut(text, btn)
+    onCopy: (text, btn) => copyOut(text, btn),
+    pickLink: pickLinkTarget, onLink: openLinkTarget, linkExists: linkTargetExists
   });
 
   // Deshacer / rehacer en la cabecera (como Evernote); mousedown sin quitar la selección del texto
@@ -1307,9 +1312,14 @@ function useWeightInVademecum(v) {
  * Abre Escalas (sección de primer nivel, como el chat): «atrás» vuelve a Inicio (o a Buscar, si se abrió desde allí).
  * Con id, la escala se abre encima de la lista: «atrás» vuelve a la lista.
  */
-async function openScales(id = null) {
-  saveSoon.flush(); flushSnippet(); flushDrug();
+async function openScales(id = null, { over = false } = {}) {
+  saveSoon.flush(); flushSnippet(); flushDrug(); flushPatInfo();
   closeDrawer();
+  if (over && id && S.view.type !== 'scales') { // v2.10.0: desde un enlace de un apunte o prerredactado: «atrás» vuelve a él
+    history.pushState({ d: (history.state?.d || 0) + 1, lv: 1, nt: 1 }, '', `#/escalas/${id}`);
+    applyHash();
+    return;
+  }
   if (S.view.type !== 'scales') {
     // v1.63.0: también desde un paciente (enlace de una entrada de evolución): «atrás» vuelve al paciente
     const fromSearch = (S.view.type === 'search' || (S.view.type === 'patients' && !!S.view.id)) && !S.noteId && !currentSnippet() && !currentDrug();
@@ -1346,10 +1356,15 @@ async function openDocSection(type) {
 
 // ---------- Info paciente (#/info, #/info/ID; v1.80.0, patinfoui.js) ----------
 /** Como el Maletín: con id, la hoja se abre encima de la lista y «atrás» vuelve a ella; desde Buscar o Inicio, directamente */
-async function openPatInfo(id = null, { tab = null } = {}) {
+async function openPatInfo(id = null, { tab = null, over = false } = {}) {
   saveSoon.flush(); flushSnippet(); flushDrug(); flushPatInfo();
   closeDrawer();
   if (tab) setPatInfoTab(tab);
+  if (over && id && S.view.type !== 'patinfo') {
+    history.pushState({ d: (history.state?.d || 0) + 1, lv: 1, nt: 1 }, '', `${PI_HASH}/${id}`);
+    applyHash();
+    return;
+  }
   if (S.view.type !== 'patinfo' || S.noteId || currentSnippet() || currentDrug()) {
     const fromSearch = (S.view.type === 'search' || S.view.type === 'home') && !S.noteId && !currentSnippet() && !currentDrug();
     if (!fromSearch) await backTo(-1);
@@ -3216,6 +3231,78 @@ function renderBacklinks() {
   $('#backlink-list').replaceChildren(...back.map((n) => el('button', {
     class: 'chip', type: 'button', onclick: () => openNote(n.id, { push: true })
   }, `↩ ${n.title || 'Sin título'}`)));
+}
+
+// ---------- v2.10.0: enlaces internos desde apuntes, prerredactados y hojas ----------
+const DOC_LINK_TYPES = ['protocols', 'consents', 'sheets', 'library'];
+const docOfLink = (ref) => {
+  const [type, id] = String(ref || '').split('~');
+  const T = DOC_TYPES[type];
+  const d = T && store[T.col]?.get(id);
+  return d ? { type, d } : null;
+};
+function pickLinkTarget(kind, query = '') {
+  const pick = (title, items, placeholder) => picker(title, items, { placeholder, query, emptyText: 'Sin resultados' });
+  if (kind === 'note') {
+    const items = liveNotes().filter((n) => n.id !== S.noteId).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .map((n) => ({ id: n.id, label: n.title || 'Sin título', sub: n.folderId ? folderPath(n.folderId).map((f) => f.name).join(' › ') : '' }));
+    return pick('Enlazar un apunte', items, 'Buscar apunte…').then((id) => (id ? { id, title: store.notes.get(id)?.title } : null));
+  }
+  if (kind === 'scale') {
+    const items = SCALES.map((x) => ({ id: x.id, label: x.name, sub: [x.short && x.short !== x.name ? x.short : '', ...(x.aka || []).slice(0, 3)].filter(Boolean).join(' · ') }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es'));
+    return pick('Enlazar una escala o calculadora', items, 'Buscar escala…').then((id) => (id ? { id, title: scaleById(id)?.name } : null));
+  }
+  if (kind === 'snip') {
+    const items = allSnippets().filter((x) => x.id !== currentSnippet()).sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'))
+      .map((x) => ({ id: x.id, label: x.title || 'Sin título', sub: snipPathText(x.folderId) }));
+    return pick('Enlazar un prerredactado', items, 'Buscar prerredactado…').then((id) => (id ? { id, title: store.snippets.get(id)?.title } : null));
+  }
+  if (kind === 'doc') {
+    const items = [];
+    for (const type of DOC_LINK_TYPES) {
+      const T = DOC_TYPES[type];
+      for (const d of store[T.col]?.values() || []) {
+        items.push({ id: `${type}~${d.id}`, label: d.title || 'Sin título', sub: [T.One, d.folder || d.specialty || ''].filter(Boolean).join(' · ') });
+      }
+    }
+    items.sort((a, b) => a.label.localeCompare(b.label, 'es'));
+    return pick('Enlazar un protocolo o documento', items, 'Buscar protocolo, hoja, guía…').then((id) => (id ? { id, title: docOfLink(id)?.d.title } : null));
+  }
+  return Promise.resolve(null);
+}
+function linkTargetExists(kind, id) {
+  if (kind === 'scale') return !!scaleById(id);
+  if (kind === 'snip') return store.snippets.has(id);
+  if (kind === 'doc') return !!docOfLink(id);
+  if (kind === 'note') return store.notes.has(id) && !store.notes.get(id).trashed;
+  return true;
+}
+function openLinkTarget(kind, id, anchor) {
+  if (!linkTargetExists(kind, id)) { toast('Ya no existe', 'error'); return; }
+  if (kind === 'scale') { openScales(id, { over: true }); return; }
+  if (kind === 'note') { saveSoon.flush(); flushSnippet(); flushPatInfo(); openNote(id, { push: true }); return; }
+  if (kind === 'snip') { snippetPeek(id, anchor); return; }
+  if (kind === 'doc') {
+    const { type, d } = docOfLink(id);
+    if (type === 'sheets' && !d.fileId && !d.url) { openPatInfo(d.id, { over: true }); return; }
+    openDoc(type, d);
+  }
+}
+/** Vista previa de un prerredactado enlazado: texto y «Copiar» directo (los campos se piden al copiar) */
+function snippetPeek(id) { // eslint-disable-line no-unused-vars
+  const s = store.snippets.get(id);
+  const txt = (s.body || '').trim();
+  const pre = el('div', { class: 'snip-peek-text' }, txt ? (txt.length > 1200 ? `${txt.slice(0, 1200)}…` : txt) : 'Sin contenido');
+  const path = snipPathText(s.folderId);
+  modal({
+    title: s.title || 'Sin título', cls: 'dsheet snip-peek',
+    body: [path ? el('div', { class: 'snip-peek-path' }, icon('folder'), ' ', path) : null, pre].filter(Boolean),
+    actions: [
+      { label: 'Abrir', onClick: () => { saveSoon.flush(); flushPatInfo(); setTimeout(() => openSnippet(id, { push: true, read: true }), 0); } },
+      { label: 'Copiar', primary: true, onClick: () => { copySnippet(id); } }
+    ]
+  });
 }
 
 function pickNoteForLink(title = 'Enlazar un apunte') {

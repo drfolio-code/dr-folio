@@ -11,8 +11,17 @@ import { icon } from './icons.js';
 const ALLOWED_TAGS = ['p', 'div', 'br', 'span', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'mark', 'sub', 'sup',
   'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr', 'a', 'img',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption'];
-const ALLOWED_ATTR = ['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'data-file', 'data-note', 'data-drug', 'data-checked', 'data-toc', 'data-collapsed', 'data-size', 'class', 'style'];
-const ALLOWED_CLASSES = new Set(['checklist', 'note-link', 'drug-link', 'note-toc', 'keep-ws', 'nocopy']);
+const ALLOWED_ATTR = ['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'data-file', 'data-note', 'data-drug', 'data-scale', 'data-snip', 'data-doc', 'data-checked', 'data-toc', 'data-collapsed', 'data-size', 'class', 'style'];
+const ALLOWED_CLASSES = new Set(['checklist', 'note-link', 'drug-link', 'scale-link', 'snip-link', 'doc-link', 'note-toc', 'keep-ws', 'nocopy']);
+// v2.10.0: enlaces internos (un solo «Enlazar» para todos). doc = «tipo~id» (con «:» DOMPurify lo toma por un protocolo y lo quita) (protocols, consents, sheets, library)
+export const LINK_KINDS = {
+  drug: { attr: 'drug', cls: 'drug-link', href: (id) => `#farmaco/${id}`, icon: 'pill', label: 'Fármaco', open: 'Ver fármaco' },
+  scale: { attr: 'scale', cls: 'scale-link', href: (id) => `#/escalas/${id}`, icon: 'gauge', label: 'Escala o calculadora', open: 'Abrir escala' },
+  note: { attr: 'note', cls: 'note-link', href: (id) => `#nota/${id}`, icon: 'notebook-text', label: 'Apunte', open: 'Abrir apunte' },
+  snip: { attr: 'snip', cls: 'snip-link', href: (id) => `#/snippets/s/${id}`, icon: 'clipboard-list', label: 'Prerredactado', open: 'Ver prerredactado' },
+  doc: { attr: 'doc', cls: 'doc-link', href: (id) => `#doc/${id}`, icon: 'file-text', label: 'Protocolo o documento', open: 'Abrir documento' }
+};
+const linkKindOf = (a) => Object.keys(LINK_KINDS).find((k) => a?.dataset?.[k]) || null;
 let pasteMode = false;
 const coarse = () => matchMedia('(pointer: coarse)').matches;
 const IMG_SIZES = [['s', 'Pequeña'], ['m', 'Mediana'], ['', 'Grande (todo el ancho)']];
@@ -69,7 +78,7 @@ DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
     if (!data.attrValue) data.keepAttr = false;
   } else if (name === 'href') {
     const v = (data.attrValue || '').trim();
-    if (!/^(https?:|mailto:|tel:|#nota\/|#farmaco\/)/i.test(v)) data.keepAttr = false;
+    if (!/^(https?:|mailto:|tel:|#nota\/|#farmaco\/|#\/escalas\/|#\/snippets\/s\/|#doc\/)/i.test(v)) data.keepAttr = false;
   } else if (name === 'src') {
     const v = (data.attrValue || '').trim();
     const ok = /^https:/i.test(v) || /^blob:/i.test(v) || (pasteMode && /^data:image\//i.test(v));
@@ -217,7 +226,14 @@ export function toolbarHtml({ fields = false } = {}) {
     XSEP,
     B(`data-cmd="subscript" ${X}`, ico('subscript'), 'Subíndice'), B(`data-cmd="superscript" ${X}`, ico('superscript'), 'Superíndice'),
     B(`data-act="clear" ${X}`, ico('remove-formatting'), 'Quitar formato'),
-    fields ? B(`data-act="nocopy" ${X}`, ico('eye-off'), 'Nota (no se copia)') : ''
+    fields ? B(`data-act="nocopy" ${X}`, ico('eye-off'), 'Nota (no se copia)') : '',
+    // v2.10.0: fila de la selección (móvil): sustituye a la barra mientras hay texto seleccionado
+    `<span class="tb-sel" role="group" aria-label="Texto seleccionado">${[
+      fields ? `<button type="button" data-act="nocopy" class="tb-sel-nc">${ico('eye-off')}<span>No copiar</span></button>` : '',
+      `<button type="button" data-act="linkto">${ico('link')}<span>Enlazar</span></button>`,
+      `<button type="button" data-cmd="bold" title="Negrita" aria-label="Negrita">${ico('bold')}</button>`,
+      `<button type="button" data-act="highlight" title="Resaltar" aria-label="Resaltar">${ico('highlighter')}</button>`
+    ].join('')}</span>`
   ].join('');
 }
 
@@ -323,9 +339,7 @@ export function createEditor(opts) {
         { icon: 'image', label: 'Imagen (galería o archivos)', run: () => runAct('image', b) },
         coarse() ? { icon: 'camera', label: 'Hacer una foto', run: () => runAct('camera', b) } : null,
         { icon: 'table', label: 'Tabla', run: () => runAct('table', b) },
-        { icon: 'link', label: 'Enlace web', run: () => runAct('link', b) },
-        { icon: 'notebook-text', label: 'Enlace a un apunte', run: () => runAct('notelink', b) },
-        opts.pickDrug ? { icon: 'pill', label: 'Fármaco', run: () => runAct('druglink', b) } : null,
+        { icon: 'link', label: 'Enlace a…', run: () => linkMenu(b) },
         { icon: 'table-of-contents', label: 'Índice', run: () => runAct('tocblock', b) },
         { icon: 'clipboard-list', label: 'Prerredactado', run: () => runAct('snippet', b) },
         opts.fields ? { icon: 'braces', label: 'Campo a rellenar {…}', run: () => runAct('field', b) } : null,
@@ -338,6 +352,7 @@ export function createEditor(opts) {
       return;
     }
     if (act === 'nocopy') { toggleNoCopy(); return; }
+    if (act === 'linkto') { linkMenu(b); return; }
     if (act === 'style') {
       const cur = closestInContent('h1,h2,h3,blockquote,pre')?.tagName.toLowerCase() || 'p';
       barMenu(b, STYLES.map(([tag, label, icn]) => ({ icon: tag === cur ? 'check' : icn, label, run: () => { restoreRange(); exec('formatBlock', `<${tag}>`); changed(); } })));
@@ -518,6 +533,7 @@ export function createEditor(opts) {
   }
   document.addEventListener('selectionchange', () => {
     if (document.activeElement === content) { updateToolbar(); saveRange(); selCheck(); }
+    else if (toolbar.classList.contains('sel-mode') && !toolbar.contains(document.activeElement)) setSelMode(false);
   });
 
   // ---------- Listas de tareas ----------
@@ -675,30 +691,69 @@ export function createEditor(opts) {
     const attrs = `href="#farmaco/${escapeAttr(target.id)}" data-drug="${escapeAttr(target.id)}" class="drug-link"`;
     if (selText) exec('insertHTML', `<a ${attrs}>${escapeHtml(selText)}</a>`);
     else exec('insertHTML', `<a ${attrs}>${escapeHtml(target.name || 'Fármaco')}</a>&nbsp;`);
+    $$('a.drug-link[style]', content).forEach((x) => x.removeAttribute('style'));
     changed();
   }
-  // Al seleccionar una palabra (editando): botón «Enlazar a fármaco» bajo la selección
+  // ---------- v2.10.0: «Enlazar» único (fármaco, escala, apunte, prerredactado, documento, web) ----------
+  const linkKinds = () => ['drug', 'scale', 'note', 'snip', 'doc'].filter((k) =>
+    (k === 'drug' ? !!opts.pickDrug : k === 'note' ? !!(opts.pickLink || opts.pickNote) : !!opts.pickLink));
+  /** Menú «Enlazar a…». Con texto seleccionado, ese texto pasa a ser el enlace y el buscador empieza por él */
+  function linkMenu(anchor, range = savedRange) {
+    const r = range && !range.collapsed && inContent(range.commonAncestorContainer) ? range.cloneRange() : null;
+    menu(anchor, [
+      ...linkKinds().map((k) => ({ icon: LINK_KINDS[k].icon, label: LINK_KINDS[k].label, onClick: () => insertKindLink(k, r) })),
+      { icon: 'globe', label: 'Página web', onClick: () => { if (r) savedRange = r; insertLink(); } }
+    ]);
+  }
+  async function insertKindLink(kind, r = null) {
+    if (kind === 'drug') { await insertDrugLink(r || savedRange); return; }
+    const selText = r ? r.toString().replace(/\s+/g, ' ').trim() : '';
+    const q = selText.slice(0, 60);
+    const target = opts.pickLink ? await opts.pickLink(kind, q) : kind === 'note' ? await opts.pickNote() : null;
+    if (!target) return;
+    if (r) savedRange = r;
+    restoreRange();
+    const K = LINK_KINDS[kind];
+    const attrs = `href="${escapeAttr(K.href(target.id))}" data-${K.attr}="${escapeAttr(target.id)}" class="${K.cls}"`;
+    if (selText) exec('insertHTML', `<a ${attrs}>${escapeHtml(selText)}</a>`);
+    else exec('insertHTML', `<a ${attrs}>${escapeHtml(target.title || K.label)}</a>&nbsp;`);
+    $$(`a.${K.cls}[style]`, content).forEach((x) => x.removeAttribute('style')); // Chrome copia el estilo de alrededor
+    changed();
+  }
+
+  // Al seleccionar texto (editando): móvil → fila de la selección en la barra de abajo (no tapa el menú Copiar/Pegar
+  // del sistema); ordenador → burbuja encima de la selección
+  const mobileBar = () => matchMedia('(max-width: 639px), (max-height: 520px) and (orientation: landscape) and (max-width: 1099px)').matches;
   let selBubble = null;
-  const selCheck = (() => { let t; return () => { clearTimeout(t); t = setTimeout(checkSelBubble, 280); }; })();
+  const selCheck = (() => { let t; return () => { clearTimeout(t); t = setTimeout(checkSelBubble, 200); }; })();
+  function setSelMode(on) {
+    if (toolbar.classList.contains('sel-mode') === on) return;
+    toolbar.classList.toggle('sel-mode', on);
+  }
   function checkSelBubble() {
-    if ((!opts.pickDrug && !opts.fields) || readOnly) return;
+    if (readOnly) { setSelMode(false); return; }
     const s = window.getSelection();
     const r = s.rangeCount ? s.getRangeAt(0) : null;
     const txt = r && !r.collapsed && inContent(r.commonAncestorContainer) ? r.toString().trim() : '';
-    const inLink = r && (r.startContainer.parentElement?.closest('a') || r.endContainer.parentElement?.closest('a'));
-    const drugOk = opts.pickDrug && txt && txt.length >= 3 && txt.length <= 60 && !/\n/.test(txt) && !inLink;
-    const noteOk = opts.fields && txt;
-    if (!drugOk && !noteOk) {
+    if (!txt) {
+      setSelMode(false);
       if (selBubble) { selBubble = null; hideBubble(); }
+      return;
+    }
+    const on = inNoCopy(r);
+    if (mobileBar()) {
+      if (selBubble) { selBubble = null; hideBubble(); }
+      const nc = toolbar.querySelector('.tb-sel-nc');
+      if (nc) { nc.querySelector('span').textContent = on ? 'Sí copiar' : 'No copiar'; nc.querySelector('use')?.setAttribute('href', on ? '#i-eye' : '#i-eye-off'); }
+      setSelMode(true);
       return;
     }
     selBubble = r.cloneRange();
     const rng = selBubble;
-    const on = inNoCopy(rng);
     showBubble({ getBoundingClientRect: () => rng.getBoundingClientRect() }, [
-      noteOk ? { label: on ? 'Sí copiar' : 'No copiar', icon: on ? 'eye' : 'eye-off', onClick: () => toggleNoCopy(rng) } : null,
-      drugOk ? { label: 'Enlazar a fármaco', icon: 'pill', onClick: () => insertDrugLink(rng) } : null
-    ].filter(Boolean));
+      opts.fields ? { label: on ? 'Sí copiar' : 'No copiar', icon: on ? 'eye' : 'eye-off', onClick: () => toggleNoCopy(rng) } : null,
+      { label: 'Enlazar', icon: 'link', keep: true, onClick: (btn) => linkMenu(btn, rng) }
+    ].filter(Boolean), { above: true });
     bubble.classList.add('sel-bubble');
   }
 
@@ -772,17 +827,18 @@ export function createEditor(opts) {
   }
 
   // ---------- Burbuja (enlaces e imágenes) ----------
-  function showBubble(target, buttons) {
+  function showBubble(target, buttons, { above = false } = {}) {
     bubble.classList.remove('sel-bubble');
     bubble.replaceChildren(...buttons.map((b) => el('button', {
       type: 'button', class: b.danger ? 'danger' : '',
       onmousedown: (e) => e.preventDefault(),
-      onclick: () => { selBubble = null; hideBubble(); b.onClick(); }
+      onclick: (e) => { const btn = e.currentTarget; if (b.keep) { b.onClick(btn); return; } selBubble = null; hideBubble(); b.onClick(btn); }
     }, b.icon ? icon(b.icon) : null, b.icon ? ' ' : '', b.label)));
     bubble.classList.remove('hidden');
     const r = target.getBoundingClientRect();
     const br = editorBox.getBoundingClientRect();
-    bubble.style.top = `${r.bottom - br.top + 6}px`;
+    const up = above && r.top - br.top > bubble.offsetHeight + 12;
+    bubble.style.top = `${up ? r.top - br.top - bubble.offsetHeight - 8 : r.bottom - br.top + 6}px`;
     bubble.style.left = `${Math.max(8, Math.min(r.left - br.left, br.width - bubble.offsetWidth - 8))}px`;
   }
   function hideBubble() {
@@ -854,7 +910,15 @@ export function createEditor(opts) {
       e.preventDefault();
       const noteId = a.dataset.note;
       const drugId = a.dataset.drug;
-      if (drugId) {
+      const kind = linkKindOf(a);
+      if (kind === 'scale' || kind === 'snip' || kind === 'doc') { // v2.10.0
+        const id = a.dataset[kind];
+        if (readOnly || e.metaKey || e.ctrlKey) { opts.onLink?.(kind, id, a); return; }
+        showBubble(a, [
+          { label: LINK_KINDS[kind].open, icon: LINK_KINDS[kind].icon, onClick: () => opts.onLink?.(kind, id, a) },
+          { label: 'Quitar enlace', onClick: () => { unwrap(a); changed(); } }
+        ]);
+      } else if (drugId) {
         if (readOnly || e.metaKey || e.ctrlKey || !opts.onDrugLink) { opts.onDrugLink?.(drugId, a); return; }
         showBubble(a, [
           { label: 'Ver fármaco', icon: 'pill', onClick: () => opts.onDrugLink(drugId, a) },
@@ -1284,6 +1348,7 @@ export function createEditor(opts) {
     markLinks() {
       for (const a of $$('a[data-note]', content)) a.classList.toggle('broken', !opts.noteExists(a.dataset.note));
       if (opts.drugExists) for (const a of $$('a[data-drug]', content)) a.classList.toggle('broken', !opts.drugExists(a.dataset.drug));
+      if (opts.linkExists) for (const a of $$('a[data-scale], a[data-snip], a[data-doc]', content)) { const k = linkKindOf(a); a.classList.toggle('broken', !opts.linkExists(k, a.dataset[k])); }
     },
     getContent() {
       const clone = content.cloneNode(true);
@@ -1340,7 +1405,7 @@ export function createEditor(opts) {
     setReadOnly(v) {
       readOnly = v;
       content.contentEditable = v ? 'false' : 'true';
-      if (v) { tableTools.classList.add('hidden'); hideBubble(); }
+      if (v) { tableTools.classList.add('hidden'); hideBubble(); setSelMode(false); }
       refreshTocBlocks();
       updateCopyButtons();
       markFields();

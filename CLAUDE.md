@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.9.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.10.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -845,3 +845,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Nunca se copian: `nodesToPlain` (util.js) las salta (también `li.nocopy` y en celdas) → `body`, «Copiar», 📋 de sección y campos `{…}` de dentro no se piden. `sourceOf`/`stripNotes` y `richForClipboard` las quitan de «Copiar con formato» e «Insertar en un apunte». Un título-nota (o una sección toda de notas) no lleva 📋.
 - Se buscan: campo `nb` en `snippets` (texto de las notas, al guardar; saneado en `fixDoc`), usado en `snippetMatches`.
 - Aspecto: gris, cursiva, fondo amarillo suave; en bloque con raya y «Nota · no se copia». ⋯ del prerredactado → «Ver qué se copia» (`#snip-wrap.show-copy`: lo que se copia en verde, notas apagadas; en memoria, se quita al abrir otro).
+
+### «Enlazar» único y fila de la selección (v2.10.0, editor.js + app.js)
+- **Selección en el móvil** (misma media query que la barra abajo, `mobileBar()`): en vez de la burbuja, la barra de formato pasa a `.toolbar.sel-mode` y solo enseña `.tb-sel` (No copiar —si `fields`— · Enlazar · Negrita · Resaltar); así no choca con el menú Copiar/Pegar del sistema. Se quita al deshacer la selección, salir del editor o pasar a lectura. **Ordenador**: burbuja **encima** de la selección (`showBubble(…, {above: true})`) con No copiar · Enlazar.
+- **«Enlazar»** (`linkMenu`, también ＋ → «Enlace a…», que sustituye a «Enlace web», «Enlace a un apunte» y «Fármaco»): Fármaco · Escala o calculadora · Apunte · Prerredactado · Protocolo o documento · Página web. Con texto seleccionado, el buscador empieza por él y ese texto pasa a ser el enlace (`insertKindLink`). `LINK_KINDS` (exportado): `a.scale-link[data-scale]` (`#/escalas/ID`), `a.snip-link[data-snip]` (`#/snippets/s/ID`), `a.doc-link[data-doc="tipo~id"]` (`#doc/…`; tipo = protocols|consents|sheets|library; «~» porque DOMPurify quita valores con «:»), además de `note-link`/`drug-link`. Se quita el `style` que Chrome copia al insertar.
+- **Opciones del editor** (notas, prerredactados, «Mis notas» del Vademécum e Info paciente vía `ctx.linkOpts`): `pickLink(kind, query)` (`pickLinkTarget`), `onLink(kind, id, a)` (`openLinkTarget`), `linkExists` (`linkTargetExists`, marca `.broken`). Al tocar leyendo: escala → `openScales(id, {over: true})` (solo apila la escala: «atrás» vuelve al apunte); prerredactado → `snippetPeek` (hoja con el texto, «Copiar» —pide los campos— y «Abrir»); documento → `openDoc` (PDF en el visor, enlace en otra pestaña; hoja de texto antigua → `openPatInfo(id, {over: true})`); apunte → `openNote`. Editando, tocar el enlace → burbuja «Abrir…» / «Quitar enlace».
+- **Aspecto**: todos los enlaces internos con subrayado de puntos y un icono pequeño detrás (máscara CSS `--li-*`: pastilla, medidor, libreta, portapapeles, documento); `note-link` deja de ser una píldora con «↪».
+- Pendiente (entrega 2): escalas reconocidas solas al leer y «Aparece en…» en escalas y apuntes.

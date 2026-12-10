@@ -42,7 +42,8 @@ export function initPatInfo(c) {
     onDropFiles: () => toast('En las hojas solo se pueden añadir imágenes', 'error'),
     pickSnippet: ctx.pickSnippet,
     onCopy: (text, btn) => copySheet({ text, btn }),
-    ...ctx.drugLinkOpts
+    ...ctx.drugLinkOpts,
+    ...(ctx.linkOpts || {})
   });
   for (const k of ['undo', 'redo']) {
     const b = $(`#pi-${k}`);
