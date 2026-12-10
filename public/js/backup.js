@@ -742,6 +742,7 @@ function fixDoc(c, d) {
     x.title = typeof x.title === 'string' ? x.title : '';
     x.body = typeof x.body === 'string' ? x.body : '';
     if ('html' in x) x.html = sanitize(typeof x.html === 'string' ? x.html : ''); // la huella `bh` dice si sigue al día
+    if ('nb' in x) x.nb = typeof x.nb === 'string' ? x.nb : ''; // v2.9.0: texto de las notas que no se copian (para buscar)
     if ('tags' in x) x.tags = Array.isArray(x.tags) ? x.tags.filter((t) => typeof t === 'string') : []; // v1.58.0: las mismas etiquetas que las notas
   }
   if (c === 'drugs') {

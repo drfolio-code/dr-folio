@@ -12,7 +12,7 @@ const ALLOWED_TAGS = ['p', 'div', 'br', 'span', 'b', 'strong', 'i', 'em', 'u', '
   'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr', 'a', 'img',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption'];
 const ALLOWED_ATTR = ['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'data-file', 'data-note', 'data-drug', 'data-checked', 'data-toc', 'data-collapsed', 'data-size', 'class', 'style'];
-const ALLOWED_CLASSES = new Set(['checklist', 'note-link', 'drug-link', 'note-toc', 'keep-ws']);
+const ALLOWED_CLASSES = new Set(['checklist', 'note-link', 'drug-link', 'note-toc', 'keep-ws', 'nocopy']);
 let pasteMode = false;
 const coarse = () => matchMedia('(pointer: coarse)').matches;
 const IMG_SIZES = [['s', 'Pequeña'], ['m', 'Mediana'], ['', 'Grande (todo el ancho)']];
@@ -194,7 +194,6 @@ export function caseText(t, mode, before = '') {
 }
 
 export function toolbarHtml({ fields = false } = {}) {
-  void fields;
   const X = 'class="tb-x"';
   const XSEP = '<span class="sep tb-x"></span><span class="tb-br" aria-hidden="true"></span>';
   return [
@@ -217,7 +216,8 @@ export function toolbarHtml({ fields = false } = {}) {
     B(`data-act="align" ${X}`, ico('align-left'), 'Alinear'), B(`data-act="quote" ${X}`, ico('quote'), 'Cita'),
     XSEP,
     B(`data-cmd="subscript" ${X}`, ico('subscript'), 'Subíndice'), B(`data-cmd="superscript" ${X}`, ico('superscript'), 'Superíndice'),
-    B(`data-act="clear" ${X}`, ico('remove-formatting'), 'Quitar formato')
+    B(`data-act="clear" ${X}`, ico('remove-formatting'), 'Quitar formato'),
+    fields ? B(`data-act="nocopy" ${X}`, ico('eye-off'), 'Nota (no se copia)') : ''
   ].join('');
 }
 
@@ -329,6 +329,7 @@ export function createEditor(opts) {
         { icon: 'table-of-contents', label: 'Índice', run: () => runAct('tocblock', b) },
         { icon: 'clipboard-list', label: 'Prerredactado', run: () => runAct('snippet', b) },
         opts.fields ? { icon: 'braces', label: 'Campo a rellenar {…}', run: () => runAct('field', b) } : null,
+        opts.fields ? { icon: 'eye-off', label: inNoCopy() ? 'Quitar nota (sí se copia)' : 'Nota (no se copia)', run: () => runAct('nocopy', b) } : null,
         '-',
         { icon: 'calendar-clock', label: 'Fecha', run: () => insertDate(false) },
         { icon: 'calendar-clock', label: 'Fecha y hora', run: () => insertDate(true) },
@@ -336,6 +337,7 @@ export function createEditor(opts) {
       ]);
       return;
     }
+    if (act === 'nocopy') { toggleNoCopy(); return; }
     if (act === 'style') {
       const cur = closestInContent('h1,h2,h3,blockquote,pre')?.tagName.toLowerCase() || 'p';
       barMenu(b, STYLES.map(([tag, label, icn]) => ({ icon: tag === cur ? 'check' : icn, label, run: () => { restoreRange(); exec('formatBlock', `<${tag}>`); changed(); } })));
@@ -679,19 +681,73 @@ export function createEditor(opts) {
   let selBubble = null;
   const selCheck = (() => { let t; return () => { clearTimeout(t); t = setTimeout(checkSelBubble, 280); }; })();
   function checkSelBubble() {
-    if (!opts.pickDrug || readOnly) return;
+    if ((!opts.pickDrug && !opts.fields) || readOnly) return;
     const s = window.getSelection();
     const r = s.rangeCount ? s.getRangeAt(0) : null;
     const txt = r && !r.collapsed && inContent(r.commonAncestorContainer) ? r.toString().trim() : '';
     const inLink = r && (r.startContainer.parentElement?.closest('a') || r.endContainer.parentElement?.closest('a'));
-    if (!txt || txt.length < 3 || txt.length > 60 || /\n/.test(txt) || inLink) {
+    const drugOk = opts.pickDrug && txt && txt.length >= 3 && txt.length <= 60 && !/\n/.test(txt) && !inLink;
+    const noteOk = opts.fields && txt;
+    if (!drugOk && !noteOk) {
       if (selBubble) { selBubble = null; hideBubble(); }
       return;
     }
     selBubble = r.cloneRange();
     const rng = selBubble;
-    showBubble({ getBoundingClientRect: () => rng.getBoundingClientRect() }, [{ label: 'Enlazar a fármaco', icon: 'pill', onClick: () => insertDrugLink(rng) }]);
+    const on = inNoCopy(rng);
+    showBubble({ getBoundingClientRect: () => rng.getBoundingClientRect() }, [
+      noteOk ? { label: on ? 'Sí copiar' : 'No copiar', icon: on ? 'eye' : 'eye-off', onClick: () => toggleNoCopy(rng) } : null,
+      drugOk ? { label: 'Enlazar a fármaco', icon: 'pill', onClick: () => insertDrugLink(rng) } : null
+    ].filter(Boolean));
     bubble.classList.add('sel-bubble');
+  }
+
+  // ---------- v2.9.0: «Nota (no se copia)» en prerredactados ----------
+  const topOf = (n) => { while (n && n.parentNode !== content) n = n.parentNode; return n; };
+  const elOf = (n) => (n?.nodeType === 1 ? n : n?.parentElement);
+  function inNoCopy(r = null) {
+    const rng = r || (window.getSelection().rangeCount ? window.getSelection().getRangeAt(0) : null);
+    const n = rng && elOf(rng.startContainer);
+    return !!(n && inContent(n) && n.closest('.nocopy'));
+  }
+  /** Marca o desmarca: selección dentro de un párrafo = ese trozo; cursor = el párrafo (o la sección si es un título); varios párrafos = todos */
+  function toggleNoCopy(r0 = null) {
+    if (readOnly) return;
+    let r = r0;
+    if (!r) { restoreRange(); const s = window.getSelection(); r = s.rangeCount ? s.getRangeAt(0) : null; }
+    if (!r || !inContent(r.commonAncestorContainer)) { toast('Pon el cursor en el texto que no quieres copiar'); return; }
+    const sp = elOf(r.startContainer)?.closest('span.nocopy');
+    if (sp && inContent(sp)) { // quitar la marca de un trozo
+      const p = sp.parentNode; sp.replaceWith(...sp.childNodes); p.normalize(); changed(); toast('Se copiará'); return;
+    }
+    const blk = elOf(r.startContainer)?.closest('.nocopy');
+    let a = topOf(r.startContainer); let b = topOf(r.endContainer);
+    if (a && a.nodeType !== 1) { const p = el('p'); a.replaceWith(p); p.append(a); a = p; if (b === p.firstChild) b = p; }
+    if (!a) return;
+    const partial = !r.collapsed && a === b && !/^(H[1-3]|TABLE|UL|OL|PRE|HR)$/.test(a.tagName) && !blk
+      && r.toString().trim() && r.toString().trim() !== a.textContent.trim();
+    if (partial) {
+      const span = document.createElement('span');
+      span.className = 'nocopy';
+      span.append(r.extractContents());
+      span.querySelectorAll('span.nocopy').forEach((x) => x.replaceWith(...x.childNodes));
+      r.insertNode(span);
+      const s = window.getSelection(); s.removeAllRanges();
+      changed(); toast('No se copiará'); return;
+    }
+    let blocks = [];
+    for (let n = a; n; n = n.nextElementSibling) { blocks.push(n); if (n === b) break; }
+    if (blocks.length === 1 && /^H[1-3]$/.test(a.tagName)) blocks = [a, ...sectionNodes(a)];
+    blocks = blocks.filter((n) => n.nodeType === 1 && !n.matches('.note-toc'));
+    if (!blocks.length) return;
+    const on = !blocks.every((n) => n.classList.contains('nocopy'));
+    for (const n of blocks) {
+      n.classList.toggle('nocopy', on);
+      if (!n.classList.length) n.removeAttribute('class');
+      if (on) n.querySelectorAll('span.nocopy').forEach((x) => x.replaceWith(...x.childNodes));
+    }
+    changed();
+    toast(on ? (blocks.length > 1 ? `No se copiarán (${blocks.length} párrafos)` : 'No se copiará') : 'Se copiará');
   }
 
   async function insertSnippet() {
@@ -1140,7 +1196,8 @@ export function createEditor(opts) {
     $$('.sec-copy', content).forEach((b) => b.remove());
     if (!readOnly) return;
     for (const h of $$(':scope > h1, :scope > h2, :scope > h3', content)) {
-      if (!hText(h) || !sectionNodes(h).length) continue;
+      if (!hText(h) || !sectionNodes(h).length || h.classList.contains('nocopy')) continue;
+      if (sectionNodes(h).every((n) => n.classList?.contains('nocopy'))) continue; // v2.9.0: todo es nota
       // Sin texto dentro (el icono va por CSS) para no ensuciar el índice
       h.append(el('button', { type: 'button', class: 'sec-copy', contenteditable: 'false', title: 'Copiar sección', 'aria-label': 'Copiar sección' }));
     }

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.8.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.9.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4480,3 +4480,15 @@ input[type=search] { box-shadow: var(--lift); }
 .viewer-cap.hidden { display: none; }
 .modal.img-full .viewer-foot { color: #bbb; padding: 8px 14px; }
 .modal.img-full .viewer-cap { color: #fff; }
+
+/* ---------- v2.9.0 · Notas que no se copian (prerredactados) ---------- */
+.content .nocopy { color: var(--muted); font-style: italic; background: color-mix(in srgb, #f5c542 16%, transparent); }
+.content span.nocopy { border-radius: 4px; padding: 0 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.content > .nocopy { border-left: 3px solid color-mix(in srgb, #d4a017 70%, transparent); padding: 6px 10px; border-radius: 0 8px 8px 0; margin-block: 6px; }
+.content > .nocopy + .nocopy { margin-top: -6px; border-top-left-radius: 0; border-top-right-radius: 0; }
+.content > .nocopy:not(.nocopy + .nocopy)::before { content: "Nota · no se copia"; display: block; font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #a37a00; margin-bottom: 2px; }
+@media (prefers-color-scheme: dark) { .content > .nocopy:not(.nocopy + .nocopy)::before { color: #e8c35a; } }
+.content > :is(h1, h2, h3).nocopy::before { font-size: 11px; }
+/* «Ver qué se copia»: lo que se copia en verde, las notas apagadas */
+#snip-wrap.show-copy .content > :not(.nocopy):not(.note-toc) { background: color-mix(in srgb, #22a35a 11%, transparent); box-shadow: inset 3px 0 0 #22a35a; padding-left: 10px; border-radius: 0 6px 6px 0; }
+#snip-wrap.show-copy .content .nocopy { opacity: .45; }

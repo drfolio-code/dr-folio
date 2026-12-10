@@ -82,7 +82,7 @@ async function richForClipboard(html) {
   const tpl = document.createElement('template');
   tpl.innerHTML = html;
   const c = tpl.content;
-  c.querySelectorAll('.note-toc,.sec-copy').forEach((n) => n.remove());
+  c.querySelectorAll('.note-toc,.sec-copy,.nocopy').forEach((n) => n.remove());
   c.querySelectorAll('a.note-link,a.drug-link').forEach((a) => a.replaceWith(...a.childNodes)); // enlaces internos: solo el texto
   c.querySelectorAll('table').forEach((t) => t.setAttribute('style', 'border-collapse:collapse'));
   c.querySelectorAll('td,th').forEach((x) => x.setAttribute('style', `${x.getAttribute('style') || ''};border:1px solid #999;padding:4px 8px;vertical-align:top`));
@@ -102,7 +102,7 @@ export function copyRich(html, text) {
     const box = el('div', { contenteditable: 'true', style: { position: 'fixed', top: '-2000px', left: '0', opacity: '0', whiteSpace: 'normal' } });
     const tpl = document.createElement('template');
     tpl.innerHTML = html;
-    tpl.content.querySelectorAll('.note-toc,.sec-copy,img[data-file]').forEach((n) => n.remove());
+    tpl.content.querySelectorAll('.note-toc,.sec-copy,.nocopy,img[data-file]').forEach((n) => n.remove());
     box.append(tpl.content);
     document.body.append(box);
     const r = document.createRange(); r.selectNodeContents(box);
@@ -125,7 +125,20 @@ export function copyRich(html, text) {
 }
 
 /** Texto plano y HTML del prerredactado (el abierto se guarda antes) */
-function sourceOf(s) { return { text: s.body || '', html: htmlOf(s) }; }
+function sourceOf(s) { return { text: s.body || '', html: stripNotes(htmlOf(s)) }; }
+/** v2.9.0: quita las notas «no se copia» de un HTML (copiar con formato, insertar en un apunte) */
+export function stripNotes(html) {
+  if (!html || !html.includes('nocopy')) return html;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  tpl.content.querySelectorAll('.nocopy').forEach((n) => n.remove());
+  return tpl.innerHTML;
+}
+/** Texto de las notas (solo para buscar) */
+function notesText(root) {
+  return [...root.querySelectorAll('.nocopy')].filter((n) => !n.parentElement?.closest('.nocopy')).map((n) => n.textContent.trim()).filter(Boolean).join('\n');
+}
+let showCopy = false; // «Ver qué se copia» (solo vista, en memoria)
 
 /**
  * Prepara el resultado final. Sin campos: lo devuelve tal cual. Con campos: muestra un formulario.
@@ -240,7 +253,7 @@ export function snippetsForView(type) {
 /** Busca en título y texto (sin tildes ni mayúsculas) */
 export function snippetMatches(s, words) {
   const tagNames = (s.tags || []).map((id) => store.tags.get(id)?.name || '').join(' ');
-  const t = norm(`${s.title || ''}\n${tagNames}\n${s.body || ''}`);
+  const t = norm(`${s.title || ''}\n${tagNames}\n${s.body || ''}\n${s.nb || ''}`);
   return words.every((w) => t.includes(w));
 }
 
@@ -346,6 +359,7 @@ export function snippetItemMenu(anchor, s, { inList = true } = {}) {
     { icon: 'copy', label: 'Copiar sin formato', onClick: () => { saveSoon.flush(); copySnippet(s.id); } },
     { icon: 'clipboard-list', label: 'Copiar con formato (Word, correo)', onClick: () => { saveSoon.flush(); copySnippet(s.id, { rich: true }); } },
     !inList && curId === s.id ? { icon: 'list', label: editor.hasTocBlock() ? 'Quitar índice' : 'Añadir índice', onClick: toggleToc } : null,
+    !inList && curId === s.id && /nocopy/.test(htmlOf(s) + editor.getContent()) ? { icon: showCopy ? 'eye-off' : 'eye', label: showCopy ? 'Ocultar qué se copia' : 'Ver qué se copia', onClick: () => { showCopy = !showCopy; $('#snip-wrap').classList.toggle('show-copy', showCopy); } } : null,
     !inList && curId === s.id ? (reading
       ? { icon: 'pencil', label: 'Editar', onClick: () => setReading(false) }
       : { icon: 'book-open', label: 'Modo lectura', onClick: () => setReading(true) }) : null,
@@ -506,7 +520,7 @@ export function openSnippet(id, { push = false, focusTitle = false, fromHash = f
     return;
   }
   const same = curId === id;
-  if (!same) { saveSoon.flush(); if (!focusTitle) bump('s', id); }
+  if (!same) { saveSoon.flush(); if (!focusTitle) bump('s', id); showCopy = false; $('#snip-wrap')?.classList.remove('show-copy'); }
   curId = id;
   dirty = false;
   // Los nuevos (focusTitle) se abren en edición; el resto, según Ajustes (como las notas; por defecto, lectura)
@@ -604,7 +618,8 @@ function saveNow() {
   const body = editor.allText(); // texto plano «para pegar»: tablas con tabuladores, listas con guiones
   if (html.length + body.length > 800000) { toast('Prerredactado demasiado largo (máx. ~800 KB de texto)', 'error'); return; }
   dirty = false;
-  const data = { title: $('#snip-title').value.trim(), html, body, bh: bodyHash(body), updatedAt: Date.now() };
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  const data = { title: $('#snip-title').value.trim(), html, body, bh: bodyHash(body), nb: notesText(tpl.content), updatedAt: Date.now() };
   Object.assign(s, data);
   patch('snippets', s.id, data);
   $('#snip-status').textContent = navigator.onLine ? 'Guardado ✓' : 'Guardado en el dispositivo';

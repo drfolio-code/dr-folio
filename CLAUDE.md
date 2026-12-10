@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.8.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.9.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -839,3 +839,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Editando, tocar una imagen** → burbuja: Ver · Tamaño (Pequeña / Mediana / Grande = `data-size` s | m | sin atributo, en `ALLOWED_ATTR`) · Pie de foto (se guarda en `alt`) · Mover (subir/bajar un bloque, `moveImage`; si iba dentro de un párrafo con texto sale a su propio bloque) · Borrar (quita también el párrafo si queda vacío). Prerredactados: entran medianas (`imageSize: 'm'` en `snipEditor`).
 - **Leyendo**: el pie de foto se ve debajo (`span.img-cap`, `markCaptions` en `updateCopyButtons`, solo vista: lo quitan `getContent`/`getText` y `nodesToPlain` lo salta). Tocar una imagen abre el visor con **todas las de la nota** (`openGallery` → `opts.onImage(fileId, src, {items, index})` → `openViewer({gallery})`: flechas, deslizar a los lados sin zoom, teclas ←/→, «2 / 5» y pie de foto; Descargar/Abrir usan la imagen que se ve).
 - **Prerredactados**: «Copiar», «📋» de cada título (sección) y rellenar campos copian solo texto (`nodesToPlain` salta `img` y `.img-cap`): las imágenes intercaladas **nunca se copian** (comprobado). En lectura llevan un borde discontinuo fino para distinguirlas. «Copiar con formato» e «Insertar en un apunte» sí las llevan (como antes).
+
+### Notas que no se copian en prerredactados (v2.9.0, editor.js + snippets.js)
+- Clase `nocopy` (en `ALLOWED_CLASSES`): `span.nocopy` (un trozo) o en un bloque de primer nivel (párrafo, lista, tabla, título). Se marca editando con `toggleNoCopy` (solo editores con `fields`: prerredactados e Info paciente): seleccionar texto → burbuja «No copiar / Sí copiar»; ＋ → «Nota (no se copia)» o botón ojo tachado en «Más» (`data-act="nocopy"`): con el cursor = ese párrafo; en un título = toda su sección; varios párrafos seleccionados = todos; si ya es nota, la quita.
+- Nunca se copian: `nodesToPlain` (util.js) las salta (también `li.nocopy` y en celdas) → `body`, «Copiar», 📋 de sección y campos `{…}` de dentro no se piden. `sourceOf`/`stripNotes` y `richForClipboard` las quitan de «Copiar con formato» e «Insertar en un apunte». Un título-nota (o una sección toda de notas) no lleva 📋.
+- Se buscan: campo `nb` en `snippets` (texto de las notas, al guardar; saneado en `fixDoc`), usado en `snippetMatches`.
+- Aspecto: gris, cursiva, fondo amarillo suave; en bloque con raya y «Nota · no se copia». ⋯ del prerredactado → «Ver qué se copia» (`#snip-wrap.show-copy`: lo que se copia en verde, notas apagadas; en memoria, se quita al abrir otro).
