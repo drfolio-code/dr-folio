@@ -532,6 +532,7 @@ export function createEditor(opts) {
     updateTableTools();
   }
   document.addEventListener('selectionchange', () => {
+    if (readOnly && opts.fields) { readSelCheck(); return; }
     if (document.activeElement === content) { updateToolbar(); saveRange(); selCheck(); }
     else if (toolbar.classList.contains('sel-mode') && !toolbar.contains(document.activeElement)) setSelMode(false);
   });
@@ -757,30 +758,145 @@ export function createEditor(opts) {
     bubble.classList.add('sel-bubble');
   }
 
+  // ---------- v2.13.0: leyendo, copiar solo lo seleccionado (sin las notas y pidiendo los campos) ----------
+  function readSel() {
+    const s = window.getSelection();
+    const r = s.rangeCount ? s.getRangeAt(0) : null;
+    if (!r || r.collapsed || !inContent(r.commonAncestorContainer)) return null;
+    return r.toString().trim() ? r : null;
+  }
+  /** Texto para pegar de la selección: como «Copiar», sin las notas «no se copia» */
+  function selText(r) {
+    if (elOf(r.commonAncestorContainer)?.closest('.nocopy')) return '';
+    const box = document.createElement('div');
+    box.append(r.cloneContents());
+    box.querySelectorAll('.sec-copy, .note-toc, .img-cap').forEach((n) => n.remove());
+    return nodesToPlain(box.childNodes).trim();
+  }
+  const readSelCheck = (() => { let t; return () => { clearTimeout(t); t = setTimeout(() => {
+    if (!readOnly) return;
+    const r = readSel();
+    if (!r) { if (bubble.classList.contains('rsel')) { bubble.classList.remove('rsel'); hideBubble(); } return; }
+    const rng = r.cloneRange();
+    showBubble({ getBoundingClientRect: () => rng.getBoundingClientRect() }, [
+      { label: 'Copiar selección', icon: 'copy', onClick: (btn) => {
+        const txt = selText(rng);
+        if (!txt) { toast('Lo seleccionado no se copia (es una nota)'); return; }
+        opts.onCopy?.(txt, btn);
+      } }
+    ]);
+    bubble.classList.add('sel-bubble', 'rsel');
+  }, 250); }; })();
+  // «Copiar» del propio teléfono o Ctrl+C leyendo: también sin las notas
+  content.addEventListener('copy', (e) => {
+    if (!readOnly || !opts.fields) return;
+    const r = readSel();
+    if (!r || !e.clipboardData) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', selText(r));
+  });
+  // Ctrl/Cmd+Z también deshace «No copiar»
+  content.addEventListener('keydown', (e) => {
+    if (readOnly || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+    const redo = e.shiftKey;
+    const top = redo ? ncHist.redo.at(-1) : ncHist.undo.at(-1);
+    if (!top || (redo ? top.before : top.after) !== content.innerHTML) return;
+    e.preventDefault();
+    if (redo) api.redo(); else api.undo();
+  });
+
   // ---------- v2.9.0: «Nota (no se copia)» en prerredactados ----------
   const topOf = (n) => { while (n && n.parentNode !== content) n = n.parentNode; return n; };
   const elOf = (n) => (n?.nodeType === 1 ? n : n?.parentElement);
+  /** Textos (no vacíos) que toca la selección */
+  function textsIn(r) {
+    const root = r.commonAncestorContainer;
+    if (root.nodeType === 3) return root.data.trim() ? [root] : [];
+    const out = [];
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      if (!t.data.trim() || !r.intersectsNode(t)) continue;
+      if (t === r.startContainer && r.startOffset >= t.length) continue;
+      if (t === r.endContainer && r.endOffset === 0) continue;
+      out.push(t);
+    }
+    return out;
+  }
+  /** v2.13.0: ¿lo seleccionado ya es nota? (todo el texto elegido, no solo donde empieza) */
   function inNoCopy(r = null) {
     const rng = r || (window.getSelection().rangeCount ? window.getSelection().getRangeAt(0) : null);
-    const n = rng && elOf(rng.startContainer);
-    return !!(n && inContent(n) && n.closest('.nocopy'));
+    if (!rng || !inContent(rng.commonAncestorContainer)) return false;
+    if (rng.collapsed) return !!elOf(rng.startContainer)?.closest('.nocopy');
+    const ts = textsIn(rng);
+    return ts.length > 0 && ts.every((t) => t.parentElement.closest('.nocopy'));
+  }
+  /** Quita la marca solo de lo seleccionado (parte los trozos que sobresalen) */
+  function unmarkRange(r) {
+    const cut = (sp, atStart) => {
+      const part = document.createRange();
+      if (atStart) { part.setStart(sp, 0); part.setEnd(r.startContainer, r.startOffset); }
+      else { part.setStart(r.endContainer, r.endOffset); part.setEnd(sp, sp.childNodes.length); }
+      const f = part.extractContents();
+      if (!f.textContent) return;
+      const n = document.createElement('span'); n.className = 'nocopy'; n.append(f);
+      if (atStart) sp.before(n); else sp.after(n);
+    };
+    const s0 = elOf(r.startContainer)?.closest('span.nocopy');
+    if (s0 && inContent(s0)) cut(s0, true);
+    const s1 = elOf(r.endContainer)?.closest('span.nocopy');
+    if (s1 && inContent(s1)) cut(s1, false);
+    $$('span.nocopy', content).filter((sp) => r.intersectsNode(sp)).forEach((sp) => sp.replaceWith(...sp.childNodes));
+    $$('span.nocopy', content).filter((sp) => !sp.textContent).forEach((sp) => sp.remove());
+    content.normalize();
   }
   /** Marca o desmarca: selección dentro de un párrafo = ese trozo; cursor = el párrafo (o la sección si es un título); varios párrafos = todos */
+  // v2.13.0: estos cambios no pasan por el «Deshacer» del navegador: se guardan aquí (antes/después)
+  const ncHist = { undo: [], redo: [] };
   function toggleNoCopy(r0 = null) {
     if (readOnly) return;
+    const before = content.innerHTML;
+    doToggleNoCopy(r0);
+    const after = content.innerHTML;
+    if (after !== before) { ncHist.undo.push({ before, after }); if (ncHist.undo.length > 30) ncHist.undo.shift(); ncHist.redo = []; }
+  }
+  function ncRestore(html) {
+    content.innerHTML = html;
+    const s = window.getSelection(); s.removeAllRanges();
+    setSelMode(false); hideBubble(); changed();
+  }
+  function doToggleNoCopy(r0 = null) {
     let r = r0;
     if (!r) { restoreRange(); const s = window.getSelection(); r = s.rangeCount ? s.getRangeAt(0) : null; }
     if (!r || !inContent(r.commonAncestorContainer)) { toast('Pon el cursor en el texto que no quieres copiar'); return; }
     const sp = elOf(r.startContainer)?.closest('span.nocopy');
-    if (sp && inContent(sp)) { // quitar la marca de un trozo
+    if (r.collapsed && sp && inContent(sp)) { // cursor en un trozo: quitar la marca de ese trozo
       const p = sp.parentNode; sp.replaceWith(...sp.childNodes); p.normalize(); changed(); toast('Se copiará'); return;
+    }
+    // Selección que ya es nota (trozos, no párrafos enteros marcados): se quita solo de lo elegido
+    if (!r.collapsed && inNoCopy(r) && !textsIn(r).some((t) => t.parentElement.closest('.nocopy:not(span)'))) {
+      unmarkRange(r);
+      window.getSelection().removeAllRanges();
+      changed(); toast('Se copiará'); return;
     }
     const blk = elOf(r.startContainer)?.closest('.nocopy');
     let a = topOf(r.startContainer); let b = topOf(r.endContainer);
     if (a && a.nodeType !== 1) { const p = el('p'); a.replaceWith(p); p.append(a); a = p; if (b === p.firstChild) b = p; }
     if (!a) return;
-    const partial = !r.collapsed && a === b && !/^(H[1-3]|TABLE|UL|OL|PRE|HR)$/.test(a.tagName) && !blk
+    const part0 = !r.collapsed && a === b && !/^(H[1-3]|TABLE|UL|OL|PRE|HR)$/.test(a.tagName)
       && r.toString().trim() && r.toString().trim() !== a.textContent.trim();
+    // v2.13.0: párrafo entero marcado y se elige solo una parte → «Sí copiar» solo para esa parte
+    if (part0 && blk === a) {
+      const off = (c, o) => { const q = document.createRange(); q.setStart(a, 0); q.setEnd(c, o); return q.toString().length; };
+      const st = off(r.startContainer, r.startOffset), en = off(r.endContainer, r.endOffset);
+      a.classList.remove('nocopy'); if (!a.classList.length) a.removeAttribute('class');
+      const sp = document.createElement('span'); sp.className = 'nocopy'; sp.append(...a.childNodes); a.append(sp);
+      const at = (n) => { const w = document.createTreeWalker(a, NodeFilter.SHOW_TEXT); let k = 0;
+        for (let t = w.nextNode(); t; t = w.nextNode()) { if (k + t.length >= n) return [t, n - k]; k += t.length; } return [a, a.childNodes.length]; };
+      const nr = document.createRange(); nr.setStart(...at(st)); nr.setEnd(...at(en));
+      unmarkRange(nr); window.getSelection().removeAllRanges();
+      changed(); toast('Se copiará'); return;
+    }
+    const partial = part0 && !blk;
     if (partial) {
       const span = document.createElement('span');
       span.className = 'nocopy';
@@ -1382,6 +1498,8 @@ export function createEditor(opts) {
     allText() { return nodesToPlain(content.childNodes); },
     undo() {
       if (readOnly) return;
+      const top = ncHist.undo.at(-1);
+      if (top && top.after === content.innerHTML) { ncHist.undo.pop(); ncHist.redo.push(top); ncRestore(top.before); return; }
       content.focus({ preventScroll: true });
       // v1.43.0: un cambio de mayúsculas sobre varios textos son varios pasos: se deshacen juntos
       const n = caseSteps && caseSteps.html === content.innerHTML ? caseSteps.n : 1;
@@ -1392,6 +1510,8 @@ export function createEditor(opts) {
     },
     redo() {
       if (readOnly) return;
+      const top = ncHist.redo.at(-1);
+      if (top && top.before === content.innerHTML) { ncHist.redo.pop(); ncHist.undo.push(top); ncRestore(top.after); return; }
       content.focus({ preventScroll: true });
       const n = caseRedo && caseRedo.html === content.innerHTML ? caseRedo.n : 1;
       for (let k = 0; k < n; k++) exec('redo');

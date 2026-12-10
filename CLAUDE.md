@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.12.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.13.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -862,3 +862,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Cabecera del visor de PDF sin solapes (v2.12.0, pdfviewer.js)
 - Cabecera: ✕ · título · Imprimir · Compartir (o Descargar) · ⋯. En el móvil (< 640 px o táctil) solo iconos y el título ocupa hasta 2 líneas con «…» (antes la etiqueta «Imprimir» forzada con `!important` lo tapaba). Con ratón y ≥ 900 px, Imprimir y Compartir con texto.
 - «Abrir en otra pestaña» pasa al ⋯ (con «Descargar» si se puede compartir). «Buscar» sale del ⋯: ya está en la píldora de abajo. Ninguna función se pierde.
+
+### «No copiar» en las dos direcciones · copiar una selección (v2.13.0, editor.js)
+- **Deshacer**: «No copiar» cambia el HTML a mano y el «Deshacer» del navegador no lo veía. Ahora `toggleNoCopy` guarda antes/después en `ncHist` (máx. 30); `undo()`/`redo()` del editor (botones de la cabecera) y Ctrl/Cmd+Z / Mayús+Ctrl+Z los aplican si el contenido sigue igual que justo después del cambio; si no, el deshacer normal.
+- **Volver a «Sí copiar»**: `inNoCopy` mira todo el texto elegido (`textsIn`), no solo dónde empieza la selección (en el móvil solía empezar justo antes del trozo marcado y salía «No copiar» otra vez). Con texto que ya es nota: `unmarkRange` quita la marca **solo de lo elegido** (parte los trozos que sobresalen). Párrafo entero marcado y se elige una parte → el párrafo pasa a trozos y solo esa parte se copia. Con el cursor (sin selección) dentro de un trozo, se quita el trozo entero; en un párrafo o título marcado, el párrafo o la sección.
+- **Copiar solo una parte leyendo** (prerredactados e Info paciente, `opts.fields`): al seleccionar texto sale «Copiar selección» debajo (`readSelCheck`): copia lo elegido como «Copiar» (tablas, listas, sin notas «no se copia») y pide los campos `{…}` que haya (`opts.onCopy`). El «Copiar» del propio teléfono o Ctrl+C leyendo también quita las notas (evento `copy`).
