@@ -82,7 +82,7 @@ let drugEditor = null; // el mismo editor, para «Mis notas» de cada fármaco (
 const TREES = {
   notes: {
     id: 'notes', col: 'folders', itemCol: 'notes', map: () => store.folders,
-    root: 'notes', folder: 'folder', views: ['all', 'pinned', 'recent', 'tag', 'trash'],
+    root: 'notes', folder: 'folder', views: ['all', 'quick', 'pinned', 'recent', 'tag', 'trash'],
     rootHash: '#/notas', rootName: 'Apuntes', rootIcon: 'notebook-text',
     one: 'apunte', many: 'apuntes',
     items: () => liveNotes(),
@@ -98,8 +98,12 @@ const TREES = {
     folderSelect: true,
     shortcuts: () => {
       const live = liveNotes();
-      return [['notebook-text', 'Todos', live.length, 'all'], ['pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'], ['clock', 'Recientes', null, 'recent']];
+      // v2.7.0: «Todos A-Z» (todos los temas con barra de letras) y «Actuación rápida»
+      return [['arrow-down-a-z', 'Todos A-Z', live.length, 'all'], ['zap', 'Actuación rápida', live.filter((n) => n.quick).length, 'quick'],
+        ['pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'], ['clock', 'Recientes', null, 'recent']];
     },
+    extraActions: (folderId) => [el('button', { class: 'btn qa-new', type: 'button', onclick: () => newNote({ quick: true }) }, icon('zap'), ' Actuación rápida')],
+    menuExtra: (folderId) => (folderId ? [] : [{ icon: 'folder-tree', label: 'Carpetas sugeridas (áreas y grupos)…', onClick: () => suggestNoteFolders() }]),
     txt: {
       Many: 'Apuntes', newBtn: '＋ Apunte', newOne: 'Nuevo apunte', newHere: 'Nuevo apunte aquí', folderHint: 'Nombre (p. ej. Urgencias)',
       loose: 'Apuntes sin carpeta', itemsHere: 'Apuntes', rootDest: 'sin carpeta',
@@ -603,6 +607,7 @@ function onCurrentNoteRemoteChange() {
       const sc = $('#ed-scroll').scrollTop;
       editor.setContent(b.html);
       S.loadedHtml = b.html;
+      decorateQuick();
       $('#ed-scroll').scrollTop = sc;
       renderToc();
     }
@@ -900,7 +905,7 @@ function parseHash(hash) {
     view = { type: 'notes', id: null };
     if (parts[1] === 'n') noteId = parts[2];
   }
-  else if (['all', 'pinned', 'recent', 'trash'].includes(parts[0])) {
+  else if (['all', 'quick', 'pinned', 'recent', 'trash'].includes(parts[0])) {
     view = { type: parts[0], id: null };
     if (parts[1] === 'n') noteId = parts[2];
   } else if (['folder', 'tag'].includes(parts[0]) && parts[1]) {
@@ -1468,6 +1473,7 @@ function createMenu(anchor) {
   });
   menu(anchor, [
     { icon: 'notebook-text', label: `Apunte${inF(nf)}`, onClick: () => newNote() },
+    { icon: 'zap', label: `Actuación rápida${inF(nf)}`, onClick: () => newNote({ quick: true }) },
     { icon: 'clipboard-list', label: `Prerredactado${inF(sf)}`, onClick: () => (sec === 'snippets' ? newSnippetHere() : setView({ type: 'snippets', id: null }).then(() => newSnippet())) },
     { icon: 'pill', label: `Fármaco${inF(df)}`, onClick: () => (sec === 'drugs' ? newDrugHere() : setView({ type: 'drugs', id: null }).then(() => newDrug())) },
     { icon: 'message-circle', label: 'Mensaje al chat', onClick: () => openChat({ compose: true }) },
@@ -1491,7 +1497,7 @@ const SEARCH_SOURCES = [
   {
     id: 'notes', name: 'Apuntes', icon: 'notebook-text', all: 'Ver todos los apuntes',
     loaded: () => store.loaded.notes,
-    run: (words) => liveNotes().filter((n) => words.every((w) => searchable(n).includes(w))).sort(byUpdated),
+    run: (words) => liveNotes().filter((n) => words.every((w) => searchable(n).includes(w))).sort((a, b) => (!!b.quick - !!a.quick) || byUpdated(a, b)),
     card: (n, q) => noteCard(n, { search: q, sort: 'updated' })
   },
   {
@@ -1755,7 +1761,8 @@ function renderSidebar() {
 
   if (sec === 'notes') {
     body.push(el('nav', { class: 'side-nav' },
-      navItem('notebook-text', 'Todos los apuntes', live.length, 'all'),
+      navItem('arrow-down-a-z', 'Todos los temas (A-Z)', live.length, 'all'),
+      navItem('zap', 'Actuación rápida', live.filter((n) => n.quick).length, 'quick'),
       navItem('pin', 'Fijados', live.filter((n) => n.pinned).length, 'pinned'),
       navItem('clock', 'Recientes', null, 'recent'),
       navItem('trash-2', 'Papelera', [...store.notes.values()].filter((n) => n.trashed).length, 'trash')));
@@ -2243,6 +2250,7 @@ function notesForView() {
   else {
     list = liveNotes();
     if (v.type === 'pinned') list = list.filter((n) => n.pinned);
+    else if (v.type === 'quick') list = list.filter((n) => n.quick);
     else if (v.type === 'recent') list = list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 50);
     else if (v.type === 'notes') list = list.filter((n) => !n.folderId);
     else if (v.type === 'folder') { const ids = descendantIds(v.id); list = list.filter((n) => ids.has(n.folderId)); }
@@ -2259,7 +2267,8 @@ function notesForView() {
     created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
     title: (a, b) => (a.title || 'Sin título').localeCompare(b.title || 'Sin título', 'es')
   }[S.sort] || ((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  return list.sort((a, b) => (v.type !== 'trash' && !!b.pinned - !!a.pinned) || cmp(a, b));
+  if (v.type === 'all' || v.type === 'quick') return list.sort((a, b) => (a.title || 'Sin título').localeCompare(b.title || 'Sin título', 'es') || (!!b.quick - !!a.quick));
+  return list.sort((a, b) => (v.type !== 'trash' && (!!b.pinned - !!a.pinned || !!b.quick - !!a.quick)) || cmp(a, b));
 }
 
 function viewTitle() {
@@ -2267,6 +2276,7 @@ function viewTitle() {
   if (v.type === 'notes') return 'Apuntes';
   if (v.type === 'recent') return 'Recientes';
   if (v.type === 'pinned') return 'Fijados';
+  if (v.type === 'quick') return 'Actuación rápida';
   if (v.type === 'trash') return 'Papelera';
   if (v.type === 'snippets') return 'Prerredactados';
   if (v.type === 'sall') return 'Todos los prerredactados';
@@ -2283,7 +2293,7 @@ function viewTitle() {
   if (v.type === 'folder') return store.folders.get(v.id)?.name || 'Carpeta';
   if (v.type === 'sfolder') return store.snippetFolders.get(v.id)?.name || 'Carpeta';
   if (v.type === 'tag' || v.type === 'stag') return `#${store.tags.get(v.id)?.name || 'etiqueta'}`;
-  return 'Todos los apuntes';
+  return 'Todos los temas (A-Z)';
 }
 
 function snippetNode(n, search = S.search) {
@@ -2325,7 +2335,7 @@ function renderList() {
   $('#btn-layout').title = S.layout === 'grid' ? 'Ver como lista' : 'Ver como cuadrícula';
   $('#btn-list-more').classList.toggle('hidden', !T || !(v.type === T.root || v.type === T.folder));
   syncSortSelect(T);
-  $('#sort').classList.toggle('hidden', ['recent', 'sused', 'srecent'].includes(v.type) || T?.id === 'drugs'); // el Vademécum va siempre A-Z
+  $('#sort').classList.toggle('hidden', ['recent', 'sused', 'srecent', 'all', 'quick'].includes(v.type) || T?.id === 'drugs'); // v2.7.0: «Todos los temas» va siempre A-Z // el Vademécum va siempre A-Z
   // v1.42.2: textos cortos y claros (sin atajos de teclado)
   $('#search').placeholder = T?.id === 'drugs' ? (v.type === 'dtrash' ? 'Buscar en la papelera' : 'Busca un fármaco o una marca')
     : T && v.type === T.folder ? `Buscar en ${T.map().get(v.id)?.name || 'esta carpeta'}`
@@ -2345,11 +2355,16 @@ function renderList() {
   const notes = notesForView();
   if (!notes.length) {
     box.replaceChildren(el('div', { class: 'list-empty' },
-      S.search ? 'No hay apuntes que coincidan.' : v.type === 'trash' ? 'La papelera está vacía.' : 'Aún no hay apuntes aquí.'));
+      S.search ? 'No hay apuntes que coincidan.' : v.type === 'trash' ? 'La papelera está vacía.'
+        : v.type === 'quick' ? 'Aún no tienes ninguna actuación rápida: un esquema de una pantalla (gravedad, pruebas, tratamiento y destino) para las patologías clave.' : 'Aún no hay apuntes aquí.',
+      v.type === 'quick' && !S.search ? el('p', {}, el('button', { class: 'btn primary qa-new', type: 'button', onclick: () => newNote({ quick: true }) }, icon('zap'), ' Crear la primera')) : null));
     return;
   }
   if (v.type === 'trash') { box.replaceChildren(lazyBlock('trash-list', notes, (n) => noteCard(n))); return; }
-  box.replaceChildren(el('div', { class: `fx ${S.layout === 'grid' ? 'grid' : ''}` }, v.type === 'tag' ? tagBar(TREES.notes) : null, notesBlock(notes)));
+  const fx = el('div', { class: `fx ${S.layout === 'grid' ? 'grid' : ''}` }, v.type === 'tag' ? tagBar(TREES.notes) : null);
+  if (v.type === 'quick' && !S.search) fx.append(el('div', { class: 'fx-hint' }, 'Esquemas para consultar en un vistazo: gravedad, pruebas, tratamiento y destino. Créalas en la carpeta de su tema.'));
+  if (v.type === 'all' && !S.search.trim()) fx.append(...notesAZ(notes)); else fx.append(notesBlock(notes));
+  box.replaceChildren(fx);
 }
 
 // ---------- Listas largas: se pintan por partes ----------
@@ -2557,6 +2572,26 @@ function drugsAZ(list) {
   return out;
 }
 
+/** v2.7.0: «Todos los temas»: apuntes en A-Z con barra de letras (como el Vademécum) */
+function notesAZ(list) {
+  const groups = new Map();
+  for (const n of list) {
+    const c = norm(n.title || '').trim()[0]?.toUpperCase() || '#';
+    const k = /[A-Z]/.test(c) ? c : '#';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(n);
+  }
+  const secs = new Map();
+  const out = [el('nav', { class: 'az-bar', 'aria-label': 'Ir a la letra' }, [...groups.keys()].map((k) =>
+    el('button', { type: 'button', onclick: () => secs.get(k)?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, k)))];
+  for (const [k, items] of groups) {
+    const h = el('div', { class: 'fx-sec az-letter' }, el('span', {}, `${k} · ${items.length}`));
+    secs.set(k, h);
+    out.push(h, el('div', { class: 'fx-notes' }, items.map((n) => noteCard(n, { showPath: true }))));
+  }
+  return out;
+}
+
 /** Ruta de navegación: Notas › Urgencias › Cardio (cada tramo vuelve a ese nivel; también se puede soltar ahí) */
 function renderCrumbs() {
   const v = S.view;
@@ -2590,7 +2625,7 @@ function sortNotes(list) {
     created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
     title: (a, b) => (a.title || 'Sin título').localeCompare(b.title || 'Sin título', 'es')
   }[S.sort] || ((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  return list.sort((a, b) => (!!b.pinned - !!a.pinned) || cmp(a, b));
+  return list.sort((a, b) => (!!b.pinned - !!a.pinned) || (!!b.quick - !!a.quick) || cmp(a, b)); // v2.7.0: las de actuación rápida, arriba
 }
 
 /** Explorador (Notas o Prerredactados): raíz o una carpeta (subcarpetas primero, luego sus elementos) */
@@ -2646,7 +2681,8 @@ function renderExplorer(box, T) {
     wrap.append(el('div', { class: 'fx-sec' }, el('span', {}, `${folderId ? 'Subcarpetas' : 'Carpetas'} · ${folders.length}`), sortSel),
       el('div', { class: 'fx-folders' }, folders.map((f) => folderItem(f, totals, {}, T))));
   } else if (!folderId) {
-    wrap.append(el('div', { class: 'fx-hint' }, T.txt.noFolders));
+    wrap.append(el('div', { class: 'fx-hint' }, T.txt.noFolders,
+      T.id === 'notes' ? el('p', {}, el('button', { class: 'btn sm', type: 'button', onclick: () => suggestNoteFolders() }, icon('folder-tree'), ' Carpetas sugeridas (áreas y grupos)')) : null));
   }
 
   if (items.length) {
@@ -2762,17 +2798,18 @@ function noteListMenu(anchor, n) {
   ]);
 }
 
-function noteCard(n, { search = S.search, sort = S.sort } = {}) {
+function noteCard(n, { search = S.search, sort = S.sort, showPath = false } = {}) {
   const path = n.folderId ? folderPath(n.folderId) : [];
   const card = el('button', {
-      class: `note-card ${n.id === S.noteId ? 'active' : ''}`, type: 'button',
+      class: `note-card ${n.id === S.noteId ? 'active' : ''} ${n.quick ? 'quick' : ''}`, type: 'button',
       onclick: () => { if (!longPressed(card)) openNote(n.id, { push: true }); }
     },
-      el('div', { class: 't' }, n.pinned && !n.trashed ? icon('pin', 'pin-mark') : null, el('span', {}, n.title || 'Sin título')),
-      el('div', { class: 's' }, snippetNode(n, search)),
+      el('div', { class: 't' }, n.quick ? el('span', { class: 'qa-ico', title: 'Actuación rápida' }, icon('zap')) : null,
+        n.pinned && !n.trashed ? icon('pin', 'pin-mark') : null, el('span', {}, n.title || 'Sin título')),
+      n.quick ? el('div', { class: 'qa-kind' }, 'Actuación rápida', showPath && path.length ? ` · ${path.map((f) => f.name).join(' › ')}` : '') : el('div', { class: 's' }, snippetNode(n, search)),
       el('div', { class: 'm' },
         el('span', {}, shortDate(n.trashed ? n.trashedAt : (sort === 'created' ? n.createdAt : n.updatedAt))),
-        path.length ? el('span', { class: 'f' }, `· ${path[path.length - 1].name}`) : null,
+        path.length ? el('span', { class: 'f' }, `· ${showPath && !n.quick ? path.map((f) => f.name).join(' › ') : path[path.length - 1].name}`) : null,
         (n.tags || []).slice(0, 3).map((t) => store.tags.get(t)).filter(Boolean).map((t) => el('span', { class: 'mini-tag' }, t.name)),
         refsCountOf(n) ? el('span', { class: 'refs-n' }, '· ', icon('book-marked'), ` ${refsCountOf(n)}`) : null));
   // En el móvil se mantiene pulsado para el menú; en ordenador/tablet se arrastra a una carpeta (y clic derecho = menú)
@@ -2879,7 +2916,9 @@ function usedRow() {
 }
 
 // ====================== Notas ======================
-function newNote() {
+// v2.7.0: «Actuación rápida»: un apunte corto con bloques fijos (se colorean al leer, según el título de cada bloque)
+const QUICK_TEMPLATE = '<h2>Sospecha</h2><p><br></p><h2>Gravedad: criterios de alarma</h2><ul><li><br></li></ul><h2>Pruebas</h2><p><br></p><h2>Tratamiento</h2><ul><li><br></li></ul><h2>Destino</h2><p><br></p>';
+function newNote({ quick = false } = {}) {
   saveSoon.flush();
   const id = newId('notes');
   const now = Date.now();
@@ -2889,10 +2928,12 @@ function newNote() {
     folderId: v.type === 'folder' ? v.id : null,
     tags: v.type === 'tag' ? [v.id] : [],
     pinned: v.type === 'pinned',
+    ...(quick || v.type === 'quick' ? { quick: true } : {}),
     trashed: false, trashedAt: null,
     createdAt: now, updatedAt: now
   };
-  writeNote(id, data, { html: '', text: '', refs: [] }); // nota ligera + contenido vacío (visible al instante)
+  const isQuick = !!data.quick;
+  writeNote(id, data, { html: isQuick ? QUICK_TEMPLATE : '', text: '', refs: [] }); // nota ligera + contenido vacío (visible al instante)
   if (v.type === 'trash' || !treeOf(v.type) || isSnipView(v.type) || isDrugView(v.type)) {
     // Desde Inicio, Buscar, Prerredactados, el Vademécum o la Papelera: la nota se crea en la raíz de Notas
     if (isSnipView(v.type)) closeSnippet({ fromHash: true });
@@ -3030,6 +3071,7 @@ function renderNoteChrome() {
 
   renderRefs();
   renderBacklinks();
+  renderQuick(n, reading);
   const words = n.words ?? deriveLight(bodyOf(n.id) || {}).words;
   setEditedMeta($('#ed-meta'), { createdAt: n.createdAt, updatedAt: n.updatedAt, extra: [`${words} palabras`] }); // v1.43.0
 }
@@ -3187,6 +3229,124 @@ function pickNoteForLink(title = 'Enlazar un apunte') {
     .then((id) => (id ? { id, title: store.notes.get(id)?.title } : null));
 }
 
+// ---------- v2.7.0: Actuación rápida ----------
+const qaTitle = (t) => norm(String(t || '')).replace(/^(actuacion rapida|hoja de ataque)\s*[:·-]\s*/, '').trim();
+/** Su pareja: la actuación rápida de un apunte (o el apunte completo de una actuación rápida), por el mismo título; mejor en la misma carpeta */
+function quickPair(n) {
+  const k = qaTitle(n.title);
+  if (!k) return null;
+  const c = liveNotes().filter((x) => x.id !== n.id && !!x.quick !== !!n.quick && qaTitle(x.title) === k);
+  return c.find((x) => (x.folderId || null) === (n.folderId || null)) || c[0] || null;
+}
+function newQuickFor(n) {
+  saveSoon.flush();
+  const id = newId('notes');
+  const now = Date.now();
+  writeNote(id, { title: n.title || '', folderId: n.folderId || null, tags: [...(n.tags || [])], pinned: false, quick: true, trashed: false, trashedAt: null, createdAt: now, updatedAt: now },
+    { html: QUICK_TEMPLATE, text: '', refs: [] });
+  openNote(id, { push: true });
+  setReading(false);
+  renderList(); renderSidebar();
+}
+const QA_KEYS = [['alarm', /grav|alarma|inestab|criterio|riesgo|signos de/], ['tests', /prueba|explor|diagnost|ecg|analit|imagen/],
+  ['treat', /tratam|farmac|manejo|dosis|actuaci|medidas/], ['dest', /destin|deriv|ingres|alta|seguim|observaci/], ['susp', /sospech|clinic|reconoc|defin|cuando|sintom/]];
+const qaKey = (t) => (QA_KEYS.find(([, re]) => re.test(norm(t))) || ['gen'])[0];
+/** Solo vista: en lectura colorea cada bloque (título H2 + lo que sigue) y oculta los vacíos. Nunca se guarda (editor.getContent quita las clases qa-*) */
+function undecorateQuick() {
+  for (const x of $$('#content [class*="qa-"]')) for (const c of [...x.classList]) if (c.startsWith('qa-')) x.classList.remove(c);
+}
+function decorateQuick() {
+  undecorateQuick();
+  const n = store.notes.get(S.noteId);
+  if (!n?.quick || !S.reading || n.trashed) return;
+  let cur = null;
+  const flush = () => {
+    if (!cur) return;
+    const empty = !cur.body.some((e) => e.textContent.trim() || e.querySelector?.('img,table'));
+    for (const e of [cur.h, ...cur.body]) e.classList.add(`qa-${cur.k}`, empty ? 'qa-empty' : 'qa-in');
+    (cur.body.length ? cur.body[cur.body.length - 1] : cur.h).classList.add('qa-last');
+    cur = null;
+  };
+  for (const e of $('#content').children) {
+    if (e.tagName === 'H2' || e.tagName === 'H1') { flush(); e.classList.add('qa-h'); cur = { h: e, k: qaKey(e.textContent), body: [] }; }
+    else if (cur && !e.classList.contains('note-toc')) { e.classList.add('qa-b'); cur.body.push(e); }
+  }
+  flush();
+}
+function renderQuick(n, reading) {
+  $('#editor-wrap').classList.toggle('quick', !!n.quick);
+  $('#ed-quick').classList.toggle('hidden', !n.quick);
+  const pair = n.trashed ? null : quickPair(n);
+  const box = $('#ed-quicklink');
+  box.classList.toggle('hidden', !pair);
+  box.replaceChildren(...(pair ? [el('button', { class: `btn sm ${pair.quick ? 'qa-new' : ''}`, type: 'button', onclick: () => openNote(pair.id, { push: true }) },
+    icon(pair.quick ? 'zap' : 'notebook-text'), pair.quick ? ' Ver actuación rápida' : ' Ver apunte completo')] : []));
+  if (reading) decorateQuick(); else undecorateQuick();
+}
+
+/** v2.7.0: carpetas sugeridas de Apuntes (áreas y grupos; los temas los creas tú) */
+const NOTE_AREAS = [
+  ['Emergencias', ['Soporte vital', 'Shock', 'Politrauma', 'Vía aérea']],
+  ['Diagnóstico diferencial', []],
+  ['Cardiovascular', ['Arritmias', 'Cardiopatía isquémica', 'Insuficiencia cardiaca', 'HTA', 'Anticoagulación y antiagregación', 'ECG']],
+  ['Respiratorio', ['Asma', 'EPOC', 'Infecciones respiratorias', 'Tromboembolismo pulmonar']],
+  ['Digestivo', ['Esófago y estómago', 'Intestino', 'Hígado y vías biliares', 'Hemorragia digestiva']],
+  ['Neurología', ['Ictus', 'Cefaleas', 'Epilepsia', 'Vértigo', 'Demencias']],
+  ['Nefrourología', ['Insuficiencia renal', 'Infecciones urinarias', 'Litiasis', 'Próstata']],
+  ['Endocrino y metabolismo', ['Diabetes', 'Tiroides', 'Dislipemia y obesidad', 'Iones']],
+  ['Infecciosas', ['Piel y partes blandas', 'ITS', 'Fiebre', 'Vacunas']],
+  ['Hematología', ['Anemias', 'Coagulación']],
+  ['Locomotor y trauma', ['Columna', 'Hombro y miembro superior', 'Rodilla y miembro inferior', 'Reumatología']],
+  ['Dermatología', []], ['ORL', []], ['Oftalmología', []],
+  ['Ginecología y obstetricia', ['Embarazo', 'Anticoncepción', 'Menopausia']],
+  ['Pediatría', ['Niño sano', 'Fiebre', 'Respiratorio', 'Digestivo']],
+  ['Salud mental', ['Ansiedad y depresión', 'Adicciones', 'Urgencias psiquiátricas']],
+  ['Geriatría y paliativos', ['Fragilidad', 'Paliativos']],
+  ['Pruebas e imagen', ['ECG', 'Radiología', 'Ecografía', 'Analítica']],
+  ['Técnicas y procedimientos', []],
+  ['Toxicología y agentes físicos', []],
+  ['Farmacología', []]
+];
+async function suggestNoteFolders() {
+  const kids = (pid) => childFolders(pid, store.folders);
+  const findIn = (pid, name) => kids(pid).find((f) => norm(f.name) === norm(name)) || null;
+  const rows = [];
+  for (const [area, groups] of NOTE_AREAS) {
+    const af = findIn(null, area);
+    const ab = el('input', { type: 'checkbox', checked: false, disabled: !!af });
+    const gbs = groups.map((g) => ({ name: g, has: !!(af && findIn(af.id, g)), box: null }));
+    for (const g of gbs) g.box = el('input', { type: 'checkbox', checked: false, disabled: g.has });
+    ab.addEventListener('change', () => { if (!ab.checked) for (const g of gbs) if (!g.has) g.box.checked = false; });
+    for (const g of gbs) g.box.addEventListener('change', () => { if (g.box.checked && !af) ab.checked = true; });
+    rows.push({ area, af, ab, gbs });
+  }
+  const list = el('div', { class: 'nsf-list' }, ...rows.map((r) => el('div', { class: 'nsf-area' },
+    el('label', { class: 'check nsf-a' }, r.ab, el('span', {}, el('b', {}, r.area), r.af ? el('small', { class: 'muted' }, ' · ya existe') : null)),
+    r.gbs.length ? el('div', { class: 'nsf-groups' }, ...r.gbs.map((g) => el('label', { class: 'check' }, g.box, el('span', {}, g.name, g.has ? el('small', { class: 'muted' }, ' · ya existe') : null)))) : null)));
+  const res = await modal({ title: 'Carpetas sugeridas', cls: 'dsheet',
+    body: [el('p', { class: 'muted small' }, 'Áreas (aparatos y bloques transversales) y, dentro, grupos. Los temas los creas tú al escribir. Máximo 3 niveles: Área › Grupo › Tema.'),
+      el('div', { class: 'nsf-btns' },
+        el('button', { class: 'btn sm', type: 'button', onclick: () => rows.forEach((r) => { if (!r.af) r.ab.checked = true; }) }, 'Marcar todas las áreas'),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => rows.forEach((r) => { if (!r.af) r.ab.checked = true; r.gbs.forEach((g) => { if (!g.has) g.box.checked = true; }); }) }, 'Marcar todo')),
+      list],
+    actions: [{ label: 'Cancelar' }, { label: 'Crear', primary: true, value: 'ok' }] });
+  if (res !== 'ok') return;
+  let n = 0, order = Date.now();
+  const mk = (name, parentId) => {
+    const id = newId('folders');
+    const data = { name, parentId, color: null, order: order++, createdAt: Date.now(), updatedAt: Date.now() };
+    store.folders.set(id, { id, ...data }); put('folders', id, data); n++;
+    return id;
+  };
+  for (const r of rows) {
+    let aid = r.af?.id || null;
+    if (!aid && r.ab.checked) aid = mk(r.area, null);
+    if (!aid) continue;
+    for (const g of r.gbs) if (g.box.checked && !g.has) mk(g.name, aid);
+  }
+  if (n) { toast(`${n} carpeta${n > 1 ? 's' : ''} creada${n > 1 ? 's' : ''}`, 'ok'); renderList(); renderSidebar(); }
+}
+
 // ---------- Menú de nota ----------
 function noteMenu(anchor) {
   const n = store.notes.get(S.noteId);
@@ -3204,6 +3364,8 @@ function noteMenu(anchor) {
     S.reading ? { icon: 'pencil', label: 'Editar', onClick: () => setReading(false) } : { icon: 'book-open', label: 'Modo lectura', onClick: () => setReading(true) },
     '-',
     { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveNote(n.id) },
+    { icon: 'zap', label: n.quick ? 'Pasar a apunte normal' : 'Convertir en actuación rápida', onClick: () => { patch('notes', n.id, { quick: !n.quick, updatedAt: Date.now() }); renderNoteChrome(); renderList(); renderSidebar(); } },
+    !n.quick && !quickPair(n) ? { icon: 'zap', label: 'Crear su actuación rápida', onClick: () => newQuickFor(n) } : null,
     { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicateNote(n.id) },
     { icon: 'printer', label: 'Imprimir / guardar PDF', onClick: () => { saveSoon.flush(); window.print(); } },
     '-',

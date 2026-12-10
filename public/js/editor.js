@@ -1172,6 +1172,7 @@ export function createEditor(opts) {
       clone.querySelectorAll('img[data-file]').forEach((i) => i.removeAttribute('src'));
       clone.querySelectorAll('.selected,.loading,.flash,.broken,.fold-hidden,.foldable').forEach((n) => n.classList.remove('selected', 'loading', 'flash', 'broken', 'fold-hidden', 'foldable'));
       clone.querySelectorAll('.note-toc').forEach((n) => { n.replaceChildren(); n.removeAttribute('contenteditable'); n.classList.remove('toc-closed'); });
+      clone.querySelectorAll('[class*="qa-"]').forEach((n) => { [...n.classList].filter((c) => c.startsWith('qa-')).forEach((c) => n.classList.remove(c)); if (!n.classList.length) n.removeAttribute('class'); }); // v2.7.0: colores de «Actuación rápida» (solo vista)
       const html = sanitize(clone.innerHTML);
       return html === '<br>' || html === '<p><br></p>' ? '' : html;
     },
