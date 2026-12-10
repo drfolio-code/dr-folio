@@ -79,21 +79,25 @@ export function mentions(text, index, id) {
 }
 
 // ---------- DOM (solo vista) ----------
-const SKIP = 'a, code, pre, .note-toc, .sec-copy, .fld, .drug-auto, button, input, textarea, svg';
-/** Quita el marcado automático (al editar, o antes de volver a marcar) */
-export function unmarkDrugMentions(root) {
-  for (const sp of [...root.querySelectorAll('span.drug-auto')]) {
+const SKIP = 'a, code, pre, .note-toc, .sec-copy, .fld, .drug-auto, .scale-auto, button, input, textarea, svg';
+/** Quita el marcado automático (al editar, o antes de volver a marcar). cls = clase del marcado */
+export function unmarkMentions(root, cls = 'drug-auto') {
+  for (const sp of [...root.querySelectorAll(`span.${cls}`)]) {
     const p = sp.parentNode;
     sp.replaceWith(...sp.childNodes);
     p?.normalize();
   }
 }
-/** Marca las menciones del índice en root (span.drug-auto[data-auto-drug]); devuelve cuántas */
-export function markDrugMentions(root, index) {
-  unmarkDrugMentions(root);
+export const unmarkDrugMentions = (root) => unmarkMentions(root, 'drug-auto');
+/**
+ * Marca las menciones del índice en root; devuelve cuántas. v2.11.0: genérico (fármacos y escalas):
+ * cls = clase del span, key = dataset (autoDrug → data-auto-drug), title(name) = texto al pasar el ratón.
+ */
+export function markMentions(root, index, { cls = 'drug-auto', key = 'autoDrug', title = (n) => `Ver ${n} (Vademécum)`, min = MIN_LETTERS } = {}) {
+  unmarkMentions(root, cls);
   if (!index || !index.map.size) return 0;
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* SHOW_TEXT */, {
-    acceptNode: (n) => (n.data.trim().length < MIN_LETTERS || n.parentElement?.closest(SKIP) ? 2 /* REJECT */ : 1 /* ACCEPT */)
+    acceptNode: (n) => (n.data.trim().length < min || n.parentElement?.closest(SKIP) ? 2 /* REJECT */ : 1 /* ACCEPT */)
   });
   const list = [];
   while (walker.nextNode()) list.push(walker.currentNode);
@@ -107,11 +111,11 @@ export function markDrugMentions(root, index) {
     for (const m of ms) {
       if (m.start > last) parts.push(doc.createTextNode(t.data.slice(last, m.start)));
       const sp = doc.createElement('span');
-      sp.className = 'drug-auto';
-      sp.dataset.autoDrug = m.id;
+      sp.className = cls;
+      sp.dataset[key] = m.id;
       sp.setAttribute('role', 'button');
       sp.setAttribute('tabindex', '0');
-      sp.title = `Ver ${m.name} (Vademécum)`;
+      sp.title = title(m.name);
       sp.textContent = t.data.slice(m.start, m.end);
       parts.push(sp);
       last = m.end;
@@ -121,4 +125,23 @@ export function markDrugMentions(root, index) {
     t.replaceWith(...parts);
   }
   return count;
+}
+/** Marca las menciones de fármacos (span.drug-auto[data-auto-drug]) */
+export const markDrugMentions = (root, index) => markMentions(root, index);
+
+/** Índice genérico para otros nombres (escalas): entries = [{ id, name, terms[] }]; min = letras mínimas */
+export function buildTermIndex(entries = [], min = 3) {
+  const map = new Map();
+  let maxWords = 1;
+  for (const e of entries) {
+    for (const raw of [e.name, ...(e.terms || [])]) {
+      const k = nameKey(raw);
+      if (!k || letters(k) + (k.match(/\d/g) || []).length < min || map.has(k)) continue;
+      const n = k.split(' ').length;
+      if (n > MAX_WORDS) continue;
+      map.set(k, { id: e.id, name: e.name });
+      if (n > maxWords) maxWords = n;
+    }
+  }
+  return { map, maxWords };
 }

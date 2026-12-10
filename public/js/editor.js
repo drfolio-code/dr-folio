@@ -4,7 +4,7 @@ import { DOMPurify } from '../vendor/libs.js';
 import { $, $$, el, htmlToText, nodesToPlain } from './util.js';
 import { modal, colorPicker, prompt, toast, menu } from './ui.js';
 import { FIELD_RE } from './snipbody.js';
-import { markDrugMentions, unmarkDrugMentions } from './druglinks.js';
+import { markDrugMentions, unmarkDrugMentions, markMentions, unmarkMentions } from './druglinks.js';
 import { icon } from './icons.js';
 
 // ---------------- Limpieza de HTML ----------------
@@ -852,6 +852,8 @@ export function createEditor(opts) {
     // v1.58.0: fármaco reconocido en el texto (solo lectura) → ventanita del fármaco
     const auto = e.target.closest('span.drug-auto');
     if (auto && inContent(auto)) { e.preventDefault(); opts.onDrugLink?.(auto.dataset.autoDrug, auto); return; }
+    const autoSc = e.target.closest('span.scale-auto');
+    if (autoSc && inContent(autoSc)) { e.preventDefault(); opts.onLink?.('scale', autoSc.dataset.autoScale, autoSc); return; }
     // Modo lectura: «📋 Copiar sección»
     const cp = e.target.closest('.sec-copy');
     if (cp && inContent(cp)) {
@@ -925,6 +927,7 @@ export function createEditor(opts) {
           { label: 'Quitar enlace', onClick: () => { unwrap(a); changed(); } }
         ]);
       } else if (noteId) {
+        if (readOnly && opts.onLink && !e.metaKey && !e.ctrlKey) { opts.onLink('note', noteId, a); return; } // v2.11.0: vista previa
         if (readOnly || e.metaKey || e.ctrlKey) { opts.onNoteLink(noteId); return; }
         showBubble(a, [
           { label: '↪ Abrir apunte', onClick: () => opts.onNoteLink(noteId) },
@@ -1293,15 +1296,24 @@ export function createEditor(opts) {
 
   // v1.58.0: fármacos mencionados en el texto (solo en lectura; nunca se guardan)
   function markDrugs() {
-    if (!opts.drugIndex) return;
-    unmarkDrugMentions(content);
-    if (!readOnly) return;
-    const ix = opts.drugIndex();
-    if (ix) markDrugMentions(content, ix);
+    if (opts.drugIndex) {
+      unmarkDrugMentions(content);
+      const ix = readOnly ? opts.drugIndex() : null;
+      if (ix) markDrugMentions(content, ix);
+    }
+    // v2.11.0: escalas reconocidas al leer (mismo ajuste que los fármacos)
+    if (opts.scaleIndex) {
+      unmarkMentions(content, 'scale-auto');
+      const ix = readOnly ? opts.scaleIndex() : null;
+      if (ix) markMentions(content, ix, { cls: 'scale-auto', key: 'autoScale', title: (n) => `Ver ${n} (Escalas)`, min: 3 });
+    }
   }
   content.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
     const sp = e.target.closest?.('span.drug-auto');
-    if (sp && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); opts.onDrugLink?.(sp.dataset.autoDrug, sp); }
+    if (sp) { e.preventDefault(); opts.onDrugLink?.(sp.dataset.autoDrug, sp); return; }
+    const sc = e.target.closest?.('span.scale-auto');
+    if (sc) { e.preventDefault(); opts.onLink?.('scale', sc.dataset.autoScale, sc); }
   });
 
   // Botón flotante «↑ Índice» para volver tras saltar a una sección
@@ -1353,7 +1365,7 @@ export function createEditor(opts) {
     getContent() {
       const clone = content.cloneNode(true);
       clone.querySelectorAll('.sec-copy, .img-cap, img.uploading').forEach((b) => b.remove());
-      clone.querySelectorAll('span.fld, span.drug-auto').forEach((sp) => sp.replaceWith(...sp.childNodes));
+      clone.querySelectorAll('span.fld, span.drug-auto, span.scale-auto').forEach((sp) => sp.replaceWith(...sp.childNodes));
       clone.querySelectorAll('img[data-file]').forEach((i) => i.removeAttribute('src'));
       clone.querySelectorAll('.selected,.loading,.flash,.broken,.fold-hidden,.foldable').forEach((n) => n.classList.remove('selected', 'loading', 'flash', 'broken', 'fold-hidden', 'foldable'));
       clone.querySelectorAll('.note-toc').forEach((n) => { n.replaceChildren(); n.removeAttribute('contenteditable'); n.classList.remove('toc-closed'); });

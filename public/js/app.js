@@ -6,7 +6,7 @@ import {
   childFolders, folderPath, descendantIds, flatFolders, liveNotes, tagByName, usageBytes, usageParts
 } from './store.js';
 import { compressImage, saveFile, fileUrl, fileBlob, deleteFile, revokeAll } from './files.js';
-import { createEditor, escapeHtml } from './editor.js';
+import { createEditor, escapeHtml, sanitize } from './editor.js';
 import { el, $, $$, debounce, norm, shortDate, longDate, setEditedMeta, formatBytes, download } from './util.js';
 import { toast, modal, prompt, confirm, menu, picker, colorPicker, modalOpen, initAutoTitles } from './ui.js';
 import {
@@ -15,9 +15,9 @@ import {
   snipSort, setSnipSort, SNIP_SORTS, migrateCategories, copyText,
   onSnippetEditorChange, onSnippetSectionCopy, snippetImageOwner, isSnippetReading, copySnippet, snipPathText
 } from './snippets.js';
-import { SCALES, scaleById } from './scales.js';
+import { SCALES, scaleById, AREAS as SCALE_AREAS } from './scales.js';
 import { DOC_TYPES } from './docs.js';
-import { snippetFileIds } from './snipbody.js';
+import { snippetFileIds, htmlOf as snipHtml } from './snipbody.js';
 import { GROUPS, MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesInOrder, hiddenModules, setModuleOrder, setModuleHidden, resetModules } from './modules.js';
 import { initViewport, initTitles, fitTitle, screenInfo, zoomable } from './viewport.js';
 import { initUpdates, checkForUpdate } from './update.js';
@@ -42,7 +42,8 @@ import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
   scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, setDrugKg, openUnify, openPresAudit,
-  drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect } from './drugs.js';
+  drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
+import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
 import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName } from './drugreorg.js';
 import { liveTags, tagFilter, setTagFilter, toggleTagFilter, tagChip, manageTags, migrateDrugTags } from './drugtags.js';
@@ -243,7 +244,9 @@ initUpdates({ onBeforeReload: () => { saveSoon.flush(); flushSnippet(); flushDru
 initScales({
   open: (id) => openScales(id), close: () => closeScale(), copy: (text, btn) => copyOut(text, btn),
   // v1.67.0: «Peso pediátrico» → el peso de la calculadora del Vademécum (pediátrico), sin guardar nada
-  useWeight: (v, src) => { if (setDrugKg(v, src)) useWeightInVademecum(v); }
+  useWeight: (v, src) => { if (setDrugKg(v, src)) useWeightInVademecum(v); },
+  appears: (id) => scaleAppears(id), // v2.11.0: «Aparece en…»
+  jump: (x) => jumpToMention({ kind: x.kind, id: x.id, scaleId: x.scaleId, name: x.name })
 });
 // v1.78.0: Teléfonos (hoja desde la cabecera de Inicio)
 initPhones({ copy: (text, btn) => copyOut(text, btn), openFile: (fileId, name) => openViewer({ fileId, name, mime: 'application/pdf' }), dropFiles: (ids) => dropUnusedFiles(ids) });
@@ -271,7 +274,7 @@ initPatInfo({
   linkOpts: { pickLink: pickLinkTarget, onLink: openLinkTarget, linkExists: linkTargetExists },
   drugLinkOpts: {
     pickDrug, onDrugLink: (id, anchor) => drugPopover(id, anchor, { onOpen: (did) => openDrugInVademecum(did) }),
-    drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed, drugIndex: () => detectIndex()
+    drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed, drugIndex: () => detectIndex(), scaleIndex: () => scaleDetect()
   }
 });
 // v1.60.0: Maletín (fármacos y material, caducidades y reposición)
@@ -359,7 +362,8 @@ function startApp(user) {
     pickDrug,
     onDrugLink: (id, anchor) => drugPopover(id, anchor, { onOpen: (did) => openDrugInVademecum(did) }),
     drugExists: (id) => store.drugs.has(id) && !store.drugs.get(id).trashed,
-    drugIndex: detectIndex
+    drugIndex: detectIndex,
+    scaleIndex: () => scaleDetect() // v2.11.0: escalas reconocidas al leer (mismo ajuste)
   };
   editor = createEditor({
     onChange: onEditorChange,
@@ -1619,12 +1623,12 @@ function openSnippetFromSearch(id, opts = {}) {
  * v1.72.0: desde «Aparece en estas notas y prerredactados» de una ficha: abre la nota o el prerredactado en lectura
  * y lleva a la mención n.º `n` del fármaco (enlace a mano o reconocido), desplegando su sección y resaltándola.
  */
-function jumpToMention({ kind, id, drugId, n = 0, name = '' }) {
+function jumpToMention({ kind, id, drugId, scaleId, n = 0, name = '' }) {
   if (kind === 'n') openNote(id, { push: true, read: true }); else openSnippetFromSearch(id, { read: true });
   const box = kind === 'n' ? '#content' : '#snip-content';
   const scroller = kind === 'n' ? '#ed-scroll' : '#snip-scroll';
   const ed = kind === 'n' ? editor : snipEditor;
-  const sel = `[data-drug="${drugId}"], [data-auto-drug="${drugId}"]`;
+  const sel = scaleId ? `[data-scale="${scaleId}"], [data-auto-scale="${scaleId}"]` : `[data-drug="${drugId}"], [data-auto-drug="${drugId}"]`;
   const t0 = Date.now();
   // Si no hay marcas (detección apagada o nombre escrito de otra forma), se busca el texto tal cual
   const byText = () => {
@@ -3227,10 +3231,12 @@ function renderToc() {
 function renderBacklinks() {
   const id = S.noteId;
   const back = liveNotes().filter((n) => n.id !== id && (n.links ? n.links.includes(id) : (n.html || '').includes(`data-note="${id}"`)));
-  $('#backlinks').classList.toggle('hidden', !back.length);
-  $('#backlink-list').replaceChildren(...back.map((n) => el('button', {
-    class: 'chip', type: 'button', onclick: () => openNote(n.id, { push: true })
-  }, `↩ ${n.title || 'Sin título'}`)));
+  // v2.11.0: también los prerredactados que lo enlazan
+  const snips = allSnippets().filter((x) => snipHtml(x).includes(`data-note="${id}"`));
+  $('#backlinks').classList.toggle('hidden', !back.length && !snips.length);
+  $('#backlink-list').replaceChildren(
+    ...back.map((n) => el('button', { class: 'bl-chip', type: 'button', onclick: () => openNote(n.id, { push: true, read: true }) }, icon(n.quick ? 'zap' : 'notebook-text'), el('span', {}, n.title || 'Sin título'))),
+    ...snips.map((x) => el('button', { class: 'bl-chip', type: 'button', onclick: () => { saveSoon.flush(); openSnippetFromSearch(x.id, { read: true }); } }, icon('clipboard-list'), el('span', {}, x.title || 'Sin título'))));
 }
 
 // ---------- v2.10.0: enlaces internos desde apuntes, prerredactados y hojas ----------
@@ -3278,33 +3284,86 @@ function linkTargetExists(kind, id) {
   if (kind === 'note') return store.notes.has(id) && !store.notes.get(id).trashed;
   return true;
 }
+const scaleDetect = () => (drugDetectOn() ? scaleIndex() : null);
+/** v2.11.0: documentos donde aparece una escala (enlazada a mano o nombrada en el texto) */
+function scaleAppears(sid) {
+  const out = [];
+  const detect = drugDetectOn();
+  const sc = scaleById(sid);
+  const linkRe = new RegExp(`data-scale="${sid.replace(/[^\w-]/g, '')}"`, 'g');
+  const count = (html, text) => {
+    const manual = (String(html || '').match(linkRe) || []).length;
+    if (!detect) return manual;
+    let t = String(text || '');
+    if (manual && html && html.includes('<')) { // el texto de los enlaces a mano no cuenta dos veces
+      const doc = new DOMParser().parseFromString(sanitize(html), 'text/html');
+      doc.querySelectorAll('a[data-scale]').forEach((x) => x.remove());
+      t = doc.body.textContent || '';
+    }
+    return manual + findScaleMentions(t).filter((m) => m.id === sid).length;
+  };
+  for (const n of liveNotes()) {
+    const b = bodyOf(n.id);
+    const c = count(b?.html || ((n.scales || []).includes(sid) ? `data-scale="${sid}"` : ''), b?.text || n.preview || '');
+    if (c) out.push({ kind: 'n', id: n.id, title: n.title || 'Sin título', count: c, quick: !!n.quick, scaleId: sid, name: sc?.name });
+  }
+  for (const x of allSnippets()) {
+    const c = count(snipHtml(x), `${x.body || ''}\n${x.nb || ''}`);
+    if (c) out.push({ kind: 's', id: x.id, title: x.title || 'Sin título', count: c, scaleId: sid, name: sc?.name });
+  }
+  return out.sort((a, b) => a.count - b.count || a.title.localeCompare(b.title, 'es'));
+}
+const lpKind = (ic, ...txt) => el('div', { class: 'lp-kind' }, icon(ic), el('span', {}, txt.filter(Boolean).join(' · ')));
+const lpText = (t, max = 320) => { t = String(t || '').trim(); return t ? el('p', { class: 'lp-text' }, t.length > max ? `${t.slice(0, max)}…` : t) : null; };
+const lpBtn = (label, ic, onclick, primary = false) => el('button', { class: `btn ${primary ? 'primary' : ''}`, type: 'button', onclick }, icon(ic), ` ${label}`);
+/** Al tocar un enlace leyendo: la misma ventanita discreta que los fármacos (v2.11.0) */
 function openLinkTarget(kind, id, anchor) {
   if (!linkTargetExists(kind, id)) { toast('Ya no existe', 'error'); return; }
-  if (kind === 'scale') { openScales(id, { over: true }); return; }
-  if (kind === 'note') { saveSoon.flush(); flushSnippet(); flushPatInfo(); openNote(id, { push: true }); return; }
-  if (kind === 'snip') { snippetPeek(id, anchor); return; }
+  if (kind === 'scale') {
+    const sc = scaleById(id);
+    const areas = (sc.areas || []).map((a) => SCALE_AREAS.find((x) => x.id === a)?.name).filter(Boolean).slice(0, 2).join(', ');
+    peekPopover(anchor, sc.name, (close) => [
+      lpKind('gauge', sc.calc ? 'Calculadora' : 'Escala', areas),
+      lpText(sc.desc),
+      el('div', { class: 'dp-foot' }, lpBtn('Abrir escala', 'gauge', () => { close(); openScales(id, { over: true }); }, true))
+    ], { cls: 'link-pop' });
+    return;
+  }
+  if (kind === 'note') {
+    const n = store.notes.get(id);
+    const path = n.folderId ? folderPath(n.folderId).map((f) => f.name).join(' › ') : '';
+    peekPopover(anchor, n.title || 'Sin título', (close) => [
+      lpKind(n.quick ? 'zap' : 'notebook-text', n.quick ? 'Actuación rápida' : 'Apunte', path),
+      lpText(n.preview),
+      el('div', { class: 'dp-foot' }, lpBtn('Abrir apunte', 'notebook-text', () => { close(); saveSoon.flush(); flushSnippet(); flushPatInfo(); openNote(id, { push: true, read: true }); }, true))
+    ], { cls: 'link-pop' });
+    return;
+  }
+  if (kind === 'snip') {
+    const x = store.snippets.get(id);
+    peekPopover(anchor, x.title || 'Sin título', (close) => [
+      lpKind('clipboard-list', 'Prerredactado', snipPathText(x.folderId)),
+      el('div', { class: 'lp-snip' }, (x.body || '').trim().slice(0, 600) || 'Sin contenido'),
+      el('div', { class: 'dp-foot' },
+        lpBtn('Abrir', 'file-text', () => { close(); saveSoon.flush(); flushPatInfo(); openSnippet(id, { push: true, read: true }); }),
+        lpBtn('Copiar', 'copy', () => { close(); copySnippet(id); }, true))
+    ], { cls: 'link-pop' });
+    return;
+  }
   if (kind === 'doc') {
     const { type, d } = docOfLink(id);
-    if (type === 'sheets' && !d.fileId && !d.url) { openPatInfo(d.id, { over: true }); return; }
-    openDoc(type, d);
+    const T = DOC_TYPES[type];
+    peekPopover(anchor, d.title || 'Sin título', (close) => [
+      lpKind(T.icon || 'file-text', T.One, d.folder || d.specialty || '', d.year ? String(d.year) : '', d.fileId ? 'PDF' : d.url ? 'Enlace' : ''),
+      lpText(d.note, 200),
+      el('div', { class: 'dp-foot' }, lpBtn(d.fileId ? 'Abrir PDF' : d.url ? 'Abrir enlace' : 'Abrir', d.fileId ? 'file-text' : 'external-link', () => {
+        close();
+        if (type === 'sheets' && !d.fileId && !d.url) { openPatInfo(d.id, { over: true }); return; }
+        openDoc(type, d);
+      }, true))
+    ], { cls: 'link-pop' });
   }
 }
-/** Vista previa de un prerredactado enlazado: texto y «Copiar» directo (los campos se piden al copiar) */
-function snippetPeek(id) { // eslint-disable-line no-unused-vars
-  const s = store.snippets.get(id);
-  const txt = (s.body || '').trim();
-  const pre = el('div', { class: 'snip-peek-text' }, txt ? (txt.length > 1200 ? `${txt.slice(0, 1200)}…` : txt) : 'Sin contenido');
-  const path = snipPathText(s.folderId);
-  modal({
-    title: s.title || 'Sin título', cls: 'dsheet snip-peek',
-    body: [path ? el('div', { class: 'snip-peek-path' }, icon('folder'), ' ', path) : null, pre].filter(Boolean),
-    actions: [
-      { label: 'Abrir', onClick: () => { saveSoon.flush(); flushPatInfo(); setTimeout(() => openSnippet(id, { push: true, read: true }), 0); } },
-      { label: 'Copiar', primary: true, onClick: () => { copySnippet(id); } }
-    ]
-  });
-}
-
 function pickNoteForLink(title = 'Enlazar un apunte') {
   const items = liveNotes()
     .filter((n) => n.id !== S.noteId)
@@ -3902,8 +3961,8 @@ function openSettings() {
         el('select', { onchange: (e) => { localStorage.setItem('drfolio.autoToc', e.target.value); if (S.noteId) renderToc(); toast('Guardado', 'ok'); } },
           el('option', { value: 'off', selected: !autoToc() }, 'No'),
           el('option', { value: 'on', selected: autoToc() }, 'Sí'))),
-      el('div', { class: 'settings-row' }, el('span', {}, 'Detectar fármacos en apuntes',
-        el('br'), el('span', { class: 'muted small' }, 'En lectura, los fármacos del Vademécum se marcan y se pueden tocar · también en prerredactados')),
+      el('div', { class: 'settings-row' }, el('span', {}, 'Detectar fármacos y escalas en apuntes',
+        el('br'), el('span', { class: 'muted small' }, 'En lectura, los fármacos del Vademécum y las escalas se marcan y se pueden tocar · también en prerredactados')),
         el('select', { 'aria-label': 'Detectar fármacos en apuntes', onchange: (e) => { setDrugDetect(e.target.value === 'on'); editor.remarkDrugs(); snipEditor.remarkDrugs(); refreshDrugBacklinks(); toast('Guardado', 'ok'); } },
           el('option', { value: 'on', selected: drugDetectOn() }, 'Sí'),
           el('option', { value: 'off', selected: !drugDetectOn() }, 'No'))),

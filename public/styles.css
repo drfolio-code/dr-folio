@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.10.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.11.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4481,14 +4481,13 @@ input[type=search] { box-shadow: var(--lift); }
 .modal.img-full .viewer-foot { color: #bbb; padding: 8px 14px; }
 .modal.img-full .viewer-cap { color: #fff; }
 
-/* ---------- v2.9.0 · Notas que no se copian (prerredactados) ---------- */
-.content .nocopy { color: var(--muted); font-style: italic; background: color-mix(in srgb, #f5c542 16%, transparent); }
-.content span.nocopy { border-radius: 4px; padding: 0 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.content > .nocopy { border-left: 3px solid color-mix(in srgb, #d4a017 70%, transparent); padding: 6px 10px; border-radius: 0 8px 8px 0; margin-block: 6px; }
-.content > .nocopy + .nocopy { margin-top: -6px; border-top-left-radius: 0; border-top-right-radius: 0; }
-.content > .nocopy:not(.nocopy + .nocopy)::before { content: "Nota · no se copia"; display: block; font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #a37a00; margin-bottom: 2px; }
-@media (prefers-color-scheme: dark) { .content > .nocopy:not(.nocopy + .nocopy)::before { color: #e8c35a; } }
-.content > :is(h1, h2, h3).nocopy::before { font-size: 11px; }
+/* ---------- v2.9.0 → v2.11.0 · Notas que no se copian (prerredactados): discretas, sin subrayado ni fondo ---------- */
+.content .nocopy { color: var(--muted); }
+.content span.nocopy { background: none; font-style: normal; }
+.content > .nocopy { border-left: 2px solid color-mix(in srgb, var(--muted) 35%, transparent); padding: 1px 0 1px 10px; margin-block: 4px; }
+.content > .nocopy + .nocopy { margin-top: -4px; }
+.content > .nocopy:not(.nocopy + .nocopy)::before { content: "No se copia"; display: block; font-size: 10.5px; font-weight: 500; letter-spacing: .02em; color: var(--muted); opacity: .75; margin-bottom: 1px; font-style: normal; }
+.content > :is(h1, h2, h3).nocopy { color: var(--muted); }
 /* «Ver qué se copia»: lo que se copia en verde, las notas apagadas */
 #snip-wrap.show-copy .content > :not(.nocopy):not(.note-toc) { background: color-mix(in srgb, #22a35a 11%, transparent); box-shadow: inset 3px 0 0 #22a35a; padding-left: 10px; border-radius: 0 6px 6px 0; }
 #snip-wrap.show-copy .content .nocopy { opacity: .45; }
@@ -4532,3 +4531,33 @@ input[type=search] { box-shadow: var(--lift); }
 .snip-peek .snip-peek-path .i { width: 14px; height: 14px; vertical-align: -2px; }
 .snip-peek .snip-peek-text { white-space: pre-wrap; font-size: 15px; line-height: 1.5; max-height: 50vh; overflow: auto;
   background: var(--panel-2); border-radius: 12px; padding: 12px 14px; }
+
+/* ---------- v2.11.0 · Enlaces discretos, ventanita común, «Aparece en…» ---------- */
+.content a:is(.drug-link, .note-link, .scale-link, .snip-link, .doc-link), .content span:is(.drug-auto, .scale-auto) {
+  color: inherit; font-weight: inherit; background: none; padding: 0; cursor: pointer; border-radius: 3px;
+  text-decoration: underline dotted color-mix(in srgb, var(--accent) 55%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.content a:is(.drug-link, .note-link, .scale-link, .snip-link, .doc-link):hover, .content span:is(.drug-auto, .scale-auto):hover,
+.content span:is(.drug-auto, .scale-auto):focus-visible { background: var(--accent-soft); outline: none; }
+.content a:is(.note-link, .scale-link, .snip-link, .doc-link, .drug-link)::after { width: .7em; height: .7em; margin-left: .15em; background: var(--muted); opacity: .55; }
+.link-pop .lp-kind { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.link-pop .lp-kind .i { width: 14px; height: 14px; flex: 0 0 auto; }
+.link-pop .lp-text { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.link-pop .lp-snip { white-space: pre-wrap; font-size: 13.5px; line-height: 1.45; max-height: 38vh; overflow: auto; background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+.link-pop .dp-foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+#backlinks h4 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 6px; }
+#backlink-list { display: flex; flex-wrap: wrap; gap: 6px; }
+#backlink-list .bl-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  border-radius: 999px; padding: 4px 10px; font-size: 13px; max-width: 100%; }
+#backlink-list .bl-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#backlink-list .bl-chip .i { width: 14px; height: 14px; color: var(--muted); flex: 0 0 auto; }
+#backlink-list .bl-chip:hover { border-color: var(--accent); }
+.sc-appears { border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin: 12px 0; background: var(--panel); }
+.sc-appears > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; list-style: none; }
+.sc-appears > summary::-webkit-details-marker { display: none; }
+.sc-appears > summary .i { width: 16px; height: 16px; color: var(--muted); }
+.sc-ap-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.sc-ap { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 7px 6px; border-radius: 8px; text-align: left; color: var(--text); font-size: 14px; }
+.sc-ap:hover { background: var(--panel-2); }
+.sc-ap .i { width: 15px; height: 15px; color: var(--muted); flex: 0 0 auto; }
+.sc-ap .sc-ap-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

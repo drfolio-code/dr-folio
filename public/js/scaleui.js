@@ -564,6 +564,16 @@ function renderDetail() {
       el('ul', {}, ...cuts.map((b) => el('li', { class: `lv-${b.level}` }, el('b', {}, b.label), b.text ? ` — ${b.text}` : '')))));
   }
   if (sc.notes?.length) blocks.push(el('div', { class: 'sc-notes' }, el('div', { class: 'sc-h2' }, 'A tener en cuenta'), el('ul', {}, ...sc.notes.map((x) => el('li', {}, x)))));
+  // v2.11.0: apuntes y prerredactados que la enlazan o la nombran
+  const ap = ctx.appears ? ctx.appears(sc.id) : [];
+  if (ap.length) {
+    const nTimes = ap.reduce((t, x) => t + x.count, 0);
+    blocks.push(el('details', { class: 'sc-appears' },
+      el('summary', {}, icon('link'), el('span', {}, `Aparece en ${ap.length} ${ap.length === 1 ? 'documento' : 'documentos'}`), el('span', { class: 'muted small' }, ` · ${nTimes} ${nTimes === 1 ? 'vez' : 'veces'}`)),
+      el('div', { class: 'sc-ap-list' }, ...ap.map((x) => el('button', { class: 'sc-ap', type: 'button', onclick: () => ctx.jump?.(x) },
+        icon(x.kind === 'n' ? (x.quick ? 'zap' : 'notebook-text') : 'clipboard-list'), el('span', { class: 'sc-ap-t' }, x.title),
+        x.count > 1 ? el('span', { class: 'muted small' }, `×${x.count}`) : null, icon('arrow-right'))))));
+  }
   const rel = (sc.links || []).map(scaleById).filter(Boolean);
   if (rel.length) {
     blocks.push(el('div', { class: 'sc-links' }, el('div', { class: 'sc-h2' }, 'Ver también'),

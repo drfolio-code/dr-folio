@@ -301,21 +301,29 @@ export function drugPopover(id, anchor, { onOpen } = {}) {
   const regs = groups.length ? el('div', { class: 'dp-regs reading-regs' }, ...groups.map((g) => el('div', { class: 'dp-ind' },
     g.title && !isGeneralInd(g.title) ? el('div', { class: 'dp-ind-t' }, g.title) : null,
     ...catOrder(g.items).map(({ r }) => regRow(r))))) : el('p', { class: 'muted small' }, 'Sin indicaciones todavía.');
-  let close = () => {};
-  const openBtn = el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); onOpen?.(d.id); } }, icon('pill'), ' Abrir ficha');
-  const body = [
+  peekPopover(anchor, name, (close) => [
     brands.length ? el('div', { class: 'dp-brands muted small' }, brands.join(' · ')) : null,
     d.reviewed === false ? el('div', { class: 'dp-review small' }, icon('triangle-alert'), ' Pendiente de revisar') : null,
     presRow, regs,
-    el('div', { class: 'dp-foot' }, openBtn)
-  ].filter(Boolean);
+    el('div', { class: 'dp-foot' }, el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); onOpen?.(d.id); } }, icon('pill'), ' Abrir ficha'))
+  ].filter(Boolean));
+}
+
+/**
+ * v2.11.0: ventanita común para todo lo enlazado (fármaco, escala, apunte, prerredactado, documento).
+ * build(close) devuelve los elementos del cuerpo. Popover junto al texto en tablet/PC; hoja desde abajo en el móvil.
+ */
+export function peekPopover(anchor, title, build, { cls = '' } = {}) {
+  closeDrugPopover();
+  let close = () => {};
+  const body = build(() => close());
   if (window.matchMedia(SHEET_MQ).matches || !anchor?.getBoundingClientRect) {
-    modal({ title: name, body: el('div', { class: 'drug-pop-body' }, ...body), actions: [], cls: 'dsheet drug-pop', autofocus: false,
+    modal({ title, body: el('div', { class: 'drug-pop-body' }, ...body), actions: [], cls: `dsheet drug-pop ${cls}`, autofocus: false,
       onOpen: (_b, c) => { close = () => c(); popClose = close; } }).then(() => { popClose = null; });
     return;
   }
-  const box = el('div', { class: 'drug-popover', role: 'dialog', 'aria-label': name },
-    el('div', { class: 'dp-head' }, el('strong', { class: 'dp-name' }, name),
+  const box = el('div', { class: `drug-popover ${cls}`, role: 'dialog', 'aria-label': title },
+    el('div', { class: 'dp-head' }, el('strong', { class: 'dp-name' }, title),
       el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Cerrar', onclick: () => close() }, icon('x'))),
     el('div', { class: 'drug-pop-body' }, ...body));
   document.body.append(box);
@@ -341,7 +349,7 @@ export function drugPopover(id, anchor, { onOpen } = {}) {
     document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', close);
   }, 0);
-  openBtn.focus({ preventScroll: true });
+  box.querySelector('.dp-foot .btn')?.focus({ preventScroll: true });
 }
 
 // ====================== Crear ======================
