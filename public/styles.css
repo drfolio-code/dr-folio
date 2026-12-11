@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.53.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.54.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5421,3 +5421,14 @@ input[type=search] { box-shadow: var(--lift); }
   background: none; color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; }
 .reg-allft:hover { border-color: var(--accent); background: var(--accent-soft); }
 .reg-allft .i { width: 17px; height: 17px; flex: none; }
+
+/* v2.54.0 · Presentaciones: las que uso, marcas plegadas */
+#drug-pres-list .pres-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+#drug-pres-list .pres-bar .chip { font-size: 13px; padding: 4px 10px; min-height: 30px; gap: 4px; }
+#drug-pres-list .pres-bar .chip .i { width: 14px; height: 14px; }
+#drug-pres-list.no-brands .pres-brands { display: none; }
+#drug-pres-list .pres-chip.used { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+#drug-pres-list .pres-chip .pc-use { color: var(--accent); display: inline-flex; margin-right: 3px; vertical-align: -2px; }
+#drug-pres-list .pres-chip .pc-use .i { width: 14px; height: 14px; }
+#drug-pres-list .pres-chip.pick { cursor: pointer; border-style: dashed; }
+#drug-pres-list .pres-chip.pick.used { border-style: solid; background: var(--accent-soft); }

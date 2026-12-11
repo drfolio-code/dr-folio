@@ -1274,15 +1274,22 @@ function renderPres() {
         x.b.length > 3 ? el('span', { class: 'pb-more' }, ` +${x.b.length - 3}`) : null) : null,
       ft ? el('span', { class: 'pc-ft', 'aria-hidden': 'true' }, icon('file-text')) : null,
       x.full.every((o) => isAutoItem(d, 'pres', o) === false) ? mineTag() : null];
-    return ft ? el('button', { type: 'button', class: `pres-chip has-ft ${x.b.length ? 'has-brands' : ''}`, title: `Ficha técnica: ${ft.name}`,
+    const used = x.full.some((o) => useSet.has(o));
+    if (used) kids.unshift(el('span', { class: 'pc-use', 'aria-label': 'La uso' }, icon('check')));
+    // v2.54.0: «Elegir las que uso» → tocar marca/desmarca
+    if (presPick) return el('button', { type: 'button', class: `pres-chip pick ${used ? 'used' : ''} ${x.b.length ? 'has-brands' : ''}`, 'aria-pressed': String(used),
+      onclick: () => togglePresUse(d, x.full, !used) }, ...kids);
+    return ft ? el('button', { type: 'button', class: `pres-chip has-ft ${used ? 'used' : ''} ${x.b.length ? 'has-brands' : ''}`, title: `Ficha técnica: ${ft.name}`,
       onclick: () => presFtSheet(d, ft, x.p + (x.sub ? ` · ${x.sub}` : '')) }, ...kids)
-      : el('span', { class: `pres-chip ${x.b.length ? 'has-brands' : ''}`, title: x.full.join('\n') }, ...kids);
+      : el('span', { class: `pres-chip ${used ? 'used' : ''} ${x.b.length ? 'has-brands' : ''}`, title: x.full.join('\n') }, ...kids);
   };
   /** v1.34.2: «Apiretal 100 mg/ml sol. oral» con la marca Apiretal → «100 mg/ml sol. oral» + Apiretal debajo; las iguales se juntan */
   // v1.39.3: las que juntan varias formas («1 g comp., comp. efervescentes, sobres») se ven separadas, cada una en su
   // forma, con las marcas de la original (salvo que tenga una forma elegida a mano)
+  const useSet = new Set((d.presUse || []).filter((p) => (d.presentations || []).includes(p)));
+  const onlyUse = rd && !presPick && useSet.size > 0 && lsGet('drfolio.presOnly') !== '0';
   const origOf = new Map(), parts = [], partInfo = [];
-  for (const p of d.presentations || []) {
+  for (const p of (d.presentations || []).filter((p) => !onlyUse || useSet.has(p))) {
     const ov = presInfoOf(d, p);
     const ps = ov.f ? [p] : presSplit(p);
     for (const x of ps) { parts.push(x); origOf.set(x, p); if (x !== p && ov.g) partInfo.push({ p: x, g: ov.g }); }
@@ -1314,7 +1321,18 @@ function renderPres() {
     // v1.47.0: las vías inyectables (IV, IM, SC…) van juntas en «Inyectable»; títulos solo si hay más de una vía o forma
     // v1.39.1: dentro de cada vía, por forma (jarabes, comprimidos, sobres…) y de menor a mayor dosis; el subtítulo
     // de la forma solo sale si en esa vía hay más de una
-    list.replaceChildren(...groups.map((g) => {
+    // v2.54.0: barra: Las que uso · Todas · Elegir · Marcas (plegadas por defecto)
+    const nAll = (d.presentations || []).length, showB = lsGet('drfolio.presBrands') === '1';
+    list.classList.toggle('no-brands', !showB && !presPick);
+    const seg = (on, txt, fn) => el('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick: fn }, txt);
+    const bar = nAll ? el('div', { class: 'pres-bar' },
+      useSet.size && !presPick ? seg(onlyUse, `Las que uso (${useSet.size})`, () => { lsSet('drfolio.presOnly', '1'); renderPres(); applyClip(); }) : null,
+      useSet.size && !presPick ? seg(!onlyUse, `Todas (${nAll})`, () => { lsSet('drfolio.presOnly', '0'); renderPres(); applyClip(); }) : null,
+      el('button', { type: 'button', class: `chip ${presPick ? 'on' : ''}`, title: 'Toca las presentaciones que usas', onclick: () => { presPick = !presPick; renderPres(); applyClip(); } },
+        icon(presPick ? 'check' : 'star'), presPick ? 'Listo' : (useSet.size ? 'Elegir' : 'Marcar las que uso')),
+      presPick ? null : seg(showB, 'Marcas', () => { lsSet('drfolio.presBrands', showB ? '0' : '1'); renderPres(); applyClip(); })) : null;
+    if (presPick) bar.append(el('span', { class: 'muted small' }, 'Toca las que usas'));
+    list.replaceChildren(bar || '', ...groups.map((g) => {
       const subs0 = presSubgroups(g.items, view);
       // v1.40.1: comprimidos y cápsulas juntos (a igual dosis se dan igual): un solo apartado, de menor a mayor dosis
       const ci = subs0.findIndex((x) => x.label === 'Comprimidos'), ki = subs0.findIndex((x) => x.label === 'Cápsulas');
@@ -1332,6 +1350,16 @@ function renderPres() {
   else $('#drug-pres-rows').replaceChildren(...form.pres.map(presRow));
   $('#drug-pres-dl').replaceChildren(...presList().map((p) => el('option', { value: p })));
 }
+let presPick = false;
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
+function togglePresUse(d, full, on) {
+  const cur = new Set((d.presUse || []).filter((p) => (d.presentations || []).includes(p)));
+  for (const o of full) { if (on) cur.add(o); else cur.delete(o); }
+  const presUse = (d.presentations || []).filter((p) => cur.has(p));
+  d.presUse = presUse; renderPres(); // al momento; se guarda abajo
+  saveFields(d.id, { presUse }, on ? 'Marcada como la que usas ✓' : 'Desmarcada ✓');
+}
 /** v1.53.0: nombre simple de una presentación: ampollas, viales y jeringas «15 mg/3 mL» + concentración «5 mg/mL» aparte
  *  (sin «1 ampolla = …»); el resto como presShort. { main, sub } */
 function presLabel(p, name = '', brands = []) {
@@ -1341,11 +1369,13 @@ function presLabel(p, name = '', brands = []) {
     const pc0 = /(\d+(?:[.,]\d+)?)\s*%/.exec(str(p)); // solo si es la concentración de esta presentación (no «con lidocaína 1%»)
     const pct = pc0 && x.unit === 'mg' && Math.abs(Number(pc0[1].replace(',', '.')) * 10 - x.perMl) < 0.01 * x.perMl + 1e-9 ? pc0 : null;
     const per = /1 mL = (.+)$/.exec(x.text)?.[1] || `${fmt(x.perMl)} ${u}`;
-    const main = x.ml === 1 ? `${fmt(x.amount)} ${u}/mL` : `${fmt(x.amount)} ${u}/${fmt(x.ml)} mL`;
-    const sub = [pct ? `${pct[1]} %` : '', x.ml === 1 ? '' : `${per}/mL`, /reconstitu/i.test(str(p)) ? 'reconstituido' : ''].filter(Boolean).join(' · ');
+    // v2.54.0: «15 mg en 3 mL · 5 mg/mL» (contenido de la ampolla y concentración)
+    const main = `${fmt(x.amount)} ${u} en ${fmt(x.ml)} mL`;
+    const sub = [pct ? `${pct[1]} %` : '', `${per}/mL`, /reconstitu/i.test(str(p)) ? 'reconstituido' : ''].filter(Boolean).join(' · ');
     return { main, sub };
   }
-  return { main: (name ? presShort(p, name, brands) : str(p)).replace(/(\d)\s*ml\b/gi, '$1 mL'), sub: '' };
+  const noVol = x && x.container !== 'frasco' && !(x.ml > 0) && /amp|vial|jer|inyect/i.test(str(p)) && !/polvo|liofil|perfus|pluma|autoiny/i.test(str(p));
+  return { main: (name ? presShort(p, name, brands) : str(p)).replace(/(\d)\s*ml\b/gi, '$1 mL'), sub: noVol ? 'volumen sin indicar' : '' };
 }
 /** Texto de una presentación sin el nombre comercial ni el principio activo delante (solo para mostrarla; v1.34.2):
  *  «Apiretal 100 mg/ml sol. oral» (marca Apiretal) → «100 mg/ml sol. oral» · «Paracetamol 650 mg comp.» → «650 mg comp.» */

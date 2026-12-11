@@ -648,12 +648,17 @@ export function presSubgroups(items, d = null) {
   for (const p of arr(items)) {
     let f = presInfoOf(d, p).f;
     if (f === 'Jeringas y plumas') f = ''; // v2.53.0: etiqueta antigua → se decide por el texto
-    const k = f ? { label: f, order: f === 'Otras' ? 99 : FORM_LABELS.indexOf(f) } : presKind(p);
+    const k0 = f ? { label: f, order: f === 'Otras' ? 99 : FORM_LABELS.indexOf(f) } : presKind(p);
+    const k = { ...k0 };
+    // v2.54.0: «1 mg/ml sol. inyectable» sin envase → con las ampollas (no con los jarabes)
+    if (!f && k.label === 'Jarabe, solución y suspensión' && /inyect|\biny\b/i.test(str(p))) { k.label = 'Ampollas'; k.order = FORM_LABELS.indexOf('Ampollas'); }
     if (!m.has(k.label)) m.set(k.label, { label: k.label, order: k.order, items: [] });
     m.get(k.label).items.push(p);
   }
   const out = [...m.values()].sort((a, b) => a.order - b.order);
-  for (const g of out) g.items = g.items.map((p, i) => ({ p, i, v: variantOf(p), a: presAmount(p) }))
+  // v2.54.0: ampollas, viales y jeringas por cantidad total (0,15 mg/0,3 ml antes que 0,5 mg/0,3 ml y que 1 mg/ml)
+  const tot = (p) => (/amp|vial|jer|pluma|autoiny|cartucho/i.test(str(p)) ? (presAmount(str(p).replace(/\/\s*\d+(?:[.,]\d+)?\s*ml/i, '')) || presAmount(p)) : presAmount(p));
+  for (const g of out) g.items = g.items.map((p, i) => ({ p, i, v: variantOf(p), a: tot(p) }))
     .sort((x, y) => x.a - y.a || x.v - y.v || x.i - y.i).map((x) => x.p); // v1.39.5: de menor a mayor dosis (a igual dosis, la normal primero)
   return out.map(({ label, items }) => ({ label, items }));
 }

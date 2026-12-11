@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.53.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.54.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1109,3 +1109,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `cimaPres` (drugsync.js) ya no junta la «sol. inyectable» con la jeringa precargada de la misma dosis (adrenalina 1 mg/ml ampolla ≠ jeringa). Excepción: «40 mg/0,4 ml sol. inyectable» (volumen ≤ 1 ml) en un fármaco con jeringas precargadas es una jeringa (heparinas): se junta con ella o pasa a «jeringa precargada». «Pluma precargada» → «autoinyector».
 - `containerOf(p)` (amp · vial · jer · pluma · cart) y `sameBox`: al casar tus presentaciones con las de CIMA y al añadir nuevas, distinto envase = distinta presentación. `sameAmt`: misma concentración pero distinta cantidad («20 mg/0,2 ml» y «40 mg/0,4 ml») = distintas.
 - `FORM_KINDS` (drugbody.js): «Jeringas y plumas» se separa en **Plumas y autoinyectores** y **Jeringas precargadas** (la etiqueta antigua guardada en `presInfo.f` se ignora y se decide por el texto). Archivo `ficha-tecnica-actualizada.json` rehecho.
+
+### Presentaciones: contenido, «las que uso», marcas plegadas (v2.54.0)
+- `presLabel`: ampollas/viales/jeringas «15 mg en 3 mL» + «5 mg/mL» en gris; inyectables sin volumen → «volumen sin indicar» (nunca se inventa). «1 mg/ml sol. inyectable» sin envase va con las **Ampollas** (`presSubgroups`), no con los jarabes.
+- Orden dentro de cada forma: ampollas, viales, jeringas y plumas por cantidad total (`tot` en `presSubgroups`); el resto de menor a mayor dosis.
+- **Las que uso**: campo `drugs.presUse [textos]` (saneado en `fixDoc`). Barra `.pres-bar` arriba de Presentaciones: «Marcar las que uso / Elegir» (`presPick`: tocar un chip marca/desmarca, `togglePresUse` → `saveFields` con «Deshacer») · «Las que uso (N)» / «Todas (N)» (`drfolio.presOnly`, por defecto las que uso si hay) · «Marcas». Chips marcados con ✓ y raya de color.
+- **Marcas plegadas** por defecto en los chips (`#drug-pres-list.no-brands`); el botón «Marcas» las enseña (`drfolio.presBrands`).
