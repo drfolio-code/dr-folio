@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.28.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.29.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -955,3 +955,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Sin índice: `paged = false` (ni portada ni índice; los marcadores siguen). Sin imágenes: no se descargan ni se ponen (`images` vacío).
 - Arreglo: sin portada, el segundo documento se dibujaba encima del primero (`if (paged || s !== sheets[0]) addPage`).
 - Pruebas locales: `qpdf.py`/`qpdf2.py` pulsan «Crear PDF» en `.pdfo-modal`; `fmt2.py` genera A6, A5 en B/N y sin índice directamente con `buildQuickPdf`.
+
+### Listas de pacientes · regla corta (v2.29.0, patui.js + patients.js)
+- **Listas propias** («Guardia 12/12», «Domicilios», «Consulta martes»): `settings/patientLists {lists: [{id, name}], updatedAt}` (orden = el de la lista; color automático por posición, `LIST_COLORS`/`listColor`) y en cada paciente `lists: [ids]` (puede estar en varias; `cleanLists`, `cleanListIds`, `inList`, `listIdsOf` en patients.js; saneado en `fixDoc`). Los nombres pasan `piiOk`.
+- Lista de pacientes: fila de chips arriba (Todos · cada lista con nº de activos · «＋ Lista»; `V.list`, se olvida con `clearPatients`). Con una lista elegida, todo (resumen, filtros, buscador) va dentro de ella y sale su cabecera: Añadir (casillas con buscador, `addToList`) · Copiar (`copyList`: listado para el pase, una línea por activo + lo próximo y los pendientes, sin identificación) · ⋯ (cambiar el nombre, mover antes/después, quitar los cerrados, eliminar la lista —los pacientes no se borran—, con «Deshacer»). «＋ Paciente» con una lista abierta lo mete en ella. Ficha: chips de sus listas (tocar = ver la lista) y «Listas» (`pickLists`, se guarda al momento); también en el editor y en ⋯ → «Listas…». El .zip pone «listas: …».
+- **Regla** en 3 líneas (`ruleNode`: Sí · Nunca · Solo en «Identificación»), en el primer uso, en ⋯ → «Qué se puede apuntar» y `RULE` corta en el aviso de `piiOk`.
+- Arreglo: la clase `.sc-ap` de «Aparece en» de Escalas (v2.11.0) chocaba con el color AP de Pacientes y descolocaba la ficha de los pacientes de AP → ahora `.sc-ap-row`.

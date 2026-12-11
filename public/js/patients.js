@@ -422,3 +422,20 @@ export function cleanLocal(r) {
   return { cia: normCIA(r?.cia), dob: validDay(r?.dob) && dobOk(r.dob) ? r.dob : '', phones };
 }
 export const localEmpty = (r) => !r || (!r.cia && !r.dob && !(r.phones || []).length);
+
+// ---------- Listas propias (v2.29.0): «Guardia 12/12», «Domicilios», «Consulta martes»… ----------
+// settings/patientLists = { lists: [{id, name}], updatedAt }; cada paciente lleva lists: [ids] (puede estar en varias)
+export const LIST_MAX = 40;
+export const LIST_COLORS = ['#0e7490', '#c2410c', '#7c3aed', '#15803d', '#be185d', '#b45309', '#1d4ed8', '#0f766e'];
+export const listColor = (lists, id) => LIST_COLORS[Math.max(0, lists.findIndex((l) => l.id === id)) % LIST_COLORS.length];
+/** Sanea la lista de listas (también al restaurar): nombres cortos, sin repetir id */
+export function cleanLists(raw) {
+  const seen = new Set();
+  return (Array.isArray(raw) ? raw : []).filter((l) => l && typeof l === 'object' && typeof l.id === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(l.id))
+    .filter((l) => !seen.has(l.id) && seen.add(l.id))
+    .map((l) => ({ id: l.id, name: String(l.name || '').trim().slice(0, 40) || 'Lista' })).slice(0, LIST_MAX);
+}
+export const listIdsOf = (p) => (Array.isArray(p?.lists) ? p.lists.filter((x) => typeof x === 'string') : []);
+export const inList = (p, id) => !id || listIdsOf(p).includes(id);
+/** Ids de listas de un paciente al guardar/restaurar: solo cadenas válidas y sin repetir */
+export const cleanListIds = (v) => [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(x)))].slice(0, LIST_MAX);

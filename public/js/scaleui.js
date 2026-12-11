@@ -570,7 +570,7 @@ function renderDetail() {
     const nTimes = ap.reduce((t, x) => t + x.count, 0);
     blocks.push(el('details', { class: 'sc-appears' },
       el('summary', {}, icon('link'), el('span', {}, `Aparece en ${ap.length} ${ap.length === 1 ? 'documento' : 'documentos'}`), el('span', { class: 'muted small' }, ` · ${nTimes} ${nTimes === 1 ? 'vez' : 'veces'}`)),
-      el('div', { class: 'sc-ap-list' }, ...ap.map((x) => el('button', { class: 'sc-ap', type: 'button', onclick: () => ctx.jump?.(x) },
+      el('div', { class: 'sc-ap-list' }, ...ap.map((x) => el('button', { class: 'sc-ap-row', type: 'button', onclick: () => ctx.jump?.(x) },
         icon(x.kind === 'n' ? (x.quick ? 'zap' : 'notebook-text') : 'clipboard-list'), el('span', { class: 'sc-ap-t' }, x.title),
         x.count > 1 ? el('span', { class: 'muted small' }, `×${x.count}`) : null, icon('arrow-right'))))));
   }

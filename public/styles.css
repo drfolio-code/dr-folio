@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.28.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.29.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4619,10 +4619,10 @@ input[type=search] { box-shadow: var(--lift); }
 .sc-appears > summary::-webkit-details-marker { display: none; }
 .sc-appears > summary .i { width: 16px; height: 16px; color: var(--muted); }
 .sc-ap-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
-.sc-ap { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 7px 6px; border-radius: 8px; text-align: left; color: var(--text); font-size: 14px; }
-.sc-ap:hover { background: var(--panel-2); }
-.sc-ap .i { width: 15px; height: 15px; color: var(--muted); flex: 0 0 auto; }
-.sc-ap .sc-ap-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-ap-row { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 7px 6px; border-radius: 8px; text-align: left; color: var(--text); font-size: 14px; }
+.sc-ap-row:hover { background: var(--panel-2); }
+.sc-ap-row .i { width: 15px; height: 15px; color: var(--muted); flex: 0 0 auto; }
+.sc-ap-row .sc-ap-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ===== v2.12.0 · Cabecera del visor de PDF: el título nunca se solapa ===== */
 .modal.pdf .modal-head h3 { flex: 1 1 auto; min-width: 0; overflow: hidden; }
@@ -4788,3 +4788,39 @@ input[type=search] { box-shadow: var(--lift); }
 .pdfo-lab span { font-size: 12.5px; color: var(--muted); }
 .pdfo-seg .wp-seg { white-space: normal; text-align: center; line-height: 1.15; font-size: 13.5px; }
 .pdfo-note { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+/* ---------- v2.29.0 · Pacientes: listas propias y regla corta ---------- */
+.pt-lists { margin: 0 0 10px; }
+.pt-lists-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; }
+.pt-lists-row::-webkit-scrollbar { display: none; }
+.pt-lists-row .find-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
+.pt-lnew { border-style: dashed !important; color: var(--muted); }
+.pt-ldot { width: 10px; height: 10px; border-radius: 50%; background: var(--lc, var(--accent)); flex: 0 0 auto; display: inline-block; }
+.pt-lhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px 8px 12px; border: 1.5px solid var(--border); border-left: 5px solid var(--lc); border-radius: 12px; background: var(--panel); }
+.pt-lhead b { font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
+.pt-empty-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.pt-lt { display: inline-flex; align-items: center; gap: 6px; }
+.pt-lt.on { border-color: var(--lc) !important; background: color-mix(in srgb, var(--lc) 14%, transparent) !important; color: var(--text) !important; }
+.pt-plists { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.pt-lt-chip, .pt-lt-add { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.pt-lt-chip { border: 1.5px solid var(--lc); background: color-mix(in srgb, var(--lc) 12%, transparent); color: var(--text); }
+.pt-lt-add { border: 1.5px dashed var(--border); background: none; color: var(--muted); }
+.pt-lt-add .i { font-size: 14px; }
+.pt-lpick { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 55vh; overflow-y: auto; }
+.pt-lpick-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.pt-lpick-row input { width: 20px; height: 20px; flex: 0 0 auto; }
+.pt-lpick-t { display: flex; flex-direction: column; min-width: 0; }
+.pt-lpick-t small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-lpick-row .pt-av { transform: scale(.8); }
+/* Regla en 3 líneas */
+.pt-rl-list { list-style: none; margin: 0; padding: 0 !important; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.pt-rl { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
+.pt-rl-ic { flex: 0 0 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; }
+.pt-rl-ic .i { font-size: 15px; stroke-width: 2.4; }
+.pt-rl.ok .pt-rl-ic { background: color-mix(in srgb, #15803d 16%, transparent); color: #15803d; }
+.pt-rl.no .pt-rl-ic { background: color-mix(in srgb, #dc2626 16%, transparent); color: #dc2626; }
+.pt-rl.lk .pt-rl-ic { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.pt-rule-box { border-left-width: 1px !important; }
+.pt-rule-box > .muted { margin: 12px 0 0; }
+.modal-body label.pt-lpick-row { flex-direction: row; align-items: center; font-weight: 500; font-size: 14px; gap: 10px; }
+.pt-lpick-row .pt-av-ini { display: none; }

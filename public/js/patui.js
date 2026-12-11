@@ -7,13 +7,14 @@ import { db } from './db.js';
 import { store, put, patch, remove, newId, ref, commitBatch } from './store.js';
 import { el, $, norm, debounce } from './util.js';
 import { icon } from './icons.js';
-import { toast, undoToast, modal, menu, confirm, picker } from './ui.js';
+import { toast, undoToast, modal, menu, confirm, picker, prompt } from './ui.js';
 import { liveDrugs } from './drugbody.js';
 import { SCALES, scaleById } from './scales.js';
 import {
   SCOPES, STATUSES, SEXES, PEND_KINDS, VITALS, FILTERS, pendKind, scopeOf, statusOf, findPII, dayKey, validDay, addDays, addMonths,
   fmtDay, relDay, openPend, dueOf, dueState, homeCounts, filterOk, sortPatients, patientMatches, oldClosed, readVitals, vitalSeries,
-  vitalText, vitalOf, fmtNum, patientLine, initialsOf, patientEmoji, ageFrom, PHONE_KINDS, normPhone, phoneKind, fmtPhone, normCIA, localEmpty
+  vitalText, vitalOf, fmtNum, patientLine, initialsOf, patientEmoji, ageFrom, PHONE_KINDS, normPhone, phoneKind, fmtPhone, normCIA, localEmpty,
+  cleanLists, listIdsOf, inList, listColor, LIST_MAX
 } from './patients.js';
 import {
   supported as cryptoOk, keyKnown, hasKey, isUnlocked, pinOk, pinReady, loadPin, createKey, unlockPass, unlockPin, setPin, forgetPin,
@@ -23,7 +24,7 @@ import {
 } from './patlocal.js';
 import { copyText } from './snippets.js';
 
-const V = { id: null, q: '', filter: 'open', flash: null, built: false };
+const V = { id: null, q: '', filter: 'open', list: null, flash: null, built: false };
 let ctx = { open: () => {}, close: () => {}, isPublic: () => false, openDrug: () => {}, drugPop: () => {}, openScale: () => {} };
 /** ctx: { open(id|null), close(), isPublic(), openDrug(id), drugPop(id, anchor), openScale(id) } */
 export function initPatients(c) {
@@ -32,7 +33,16 @@ export function initPatients(c) {
 }
 export { lock as lockPatientIds };
 
-export const RULE = 'Sin datos identificables en lo que se sincroniza (referencia, motivo, etiquetas, pendientes, evolución): las iniciales («A.M.S.») sí; nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos. El CIA/AR, la fecha de nacimiento y los teléfonos solo en «Identificación»: cifrados de extremo a extremo (solo tú puedes leerlos) y se borran al cerrar el paciente.';
+export const RULE = 'Iniciales sí («A.M.S.»). Nombre, apellidos, NHC, DNI, dirección o fotos, nunca. CIA, fecha de nacimiento y teléfonos, solo en «Identificación» (cifrada).';
+/** La regla en 3 líneas (v2.29.0) */
+export function ruleNode() {
+  const li = (ic, cls, b, t) => el('li', { class: `pt-rl ${cls}` }, el('span', { class: 'pt-rl-ic' }, icon(ic)), el('span', {}, el('b', {}, b), ' ', t));
+  return el('ul', { class: 'pt-rl-list' },
+    li('check', 'ok', 'Sí:', 'iniciales («A.M.S.»), edad, sexo, motivo y lo clínico.'),
+    li('x', 'no', 'Nunca:', 'nombre, apellidos, NHC, DNI, dirección ni fotos.'),
+    li('lock', 'lk', 'Solo en «Identificación»:', 'CIA, fecha de nacimiento y teléfonos. Va cifrada y se borra al cerrar el paciente.'));
+}
+const showRule = () => modal({ title: 'Qué se puede apuntar', cls: 'pt-rule-modal', body: [ruleNode(), el('p', { class: 'muted small' }, 'Si escribes algo que identifica, te avisa y no se guarda.')], actions: [{ label: 'Entendido', primary: true }] });
 const LOCAL_TXT = 'Cifrada de extremo a extremo: se descifra solo en tus dispositivos (Face ID, aprobación desde el móvil o código de recuperación); en Firebase y en la copia de seguridad solo hay texto ilegible';
 const LS_OK = 'drfolio.patientsOk';
 
@@ -68,7 +78,6 @@ export function piiOk(fields) {
     body: [
       el('p', { class: 'pt-pii-lead' }, icon('shield-check'), ' Esto parece un dato que identifica al paciente:'),
       el('ul', { class: 'pt-pii-list' }, ...problems.flatMap((p) => p.hits.map((h) => el('li', {}, el('b', {}, `«${h.text}»`), ` — ${h.label}`, el('span', { class: 'muted' }, ` (${p.label})`))))),
-      el('p', { class: 'muted small' }, RULE),
       el('p', { class: 'muted small' }, 'Si no es un nombre, escríbelo en minúscula o con siglas (p. ej. «HUMS», «hosp. Servet»). Las fechas antiguas, solo con el año o mes/año.')
     ],
     actions: [{ label: 'Entendido', primary: true }]
@@ -107,7 +116,7 @@ export function patientCard(p, { onOpen }) {
 
 // ---------- Estado de la sección ----------
 export function clearPatients() {
-  V.q = ''; V.filter = 'open'; V.flash = null;
+  V.q = ''; V.filter = 'open'; V.list = null; V.flash = null;
   const i = document.getElementById('pt-search');
   if (i) i.value = '';
 }
@@ -173,15 +182,8 @@ function renderRule() {
   $('#pt-inner').replaceChildren(el('div', { class: 'pt-rule' },
     el('p', { class: 'big' }, icon('shield-check')),
     el('h3', {}, 'Antes de empezar'),
-    el('p', {}, 'Aquí apuntas recordatorios de pacientes complejos y de resultados pendientes de la guardia.'),
-    el('div', { class: 'pt-rule-box' },
-      el('b', {}, 'Sin datos identificables'),
-      el('ul', {},
-        el('li', {}, 'Nunca nombre, apellidos, CIA/AR, NHC, DNI/NIE, teléfono, dirección, fecha de nacimiento ni fotos en la referencia, el motivo, los pendientes ni la evolución.'),
-        el('li', {}, 'CIA/AR, fecha de nacimiento y teléfonos, solo en «Identificación»: cifrados de extremo a extremo y borrados al cerrar el paciente.'),
-        el('li', {}, 'Como referencia, las iniciales o algo corto: «A.M.S.», «Guardia 3/12 · box 4 · NAC».'),
-        el('li', {}, 'Al paciente se le busca después en OMI-AP o en la historia clínica.'),
-        el('li', {}, 'Si escribes algo que lo parece, no se guarda y te avisa.'))),
+    el('p', {}, 'Recordatorios de pacientes: qué revisar y cuándo.'),
+    el('div', { class: 'pt-rule-box' }, ruleNode(), el('p', { class: 'muted small' }, 'Si escribes algo que identifica, te avisa y no se guarda.')),
     el('button', { class: 'btn primary', type: 'button', onclick: () => {
       localStorage.setItem(LS_OK, '1');
       put('settings', 'patients', { acceptedAt: Date.now(), updatedAt: Date.now() });
@@ -200,10 +202,11 @@ function dueBadge(p) {
 }
 function renderList() {
   setHead('Pacientes', [
-    el('button', { class: 'btn primary sm kt-add', type: 'button', onclick: () => editPatient(null) }, icon('plus'), el('span', {}, ' Paciente')),
+    el('button', { class: 'btn primary sm kt-add', type: 'button', onclick: () => editPatient(null, { preset: V.list ? { lists: [V.list] } : null }) }, icon('plus'), el('span', {}, ' Paciente')),
     el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Opciones', title: 'Opciones', onclick: (e) => listMenu(e.currentTarget) }, icon('ellipsis'))
   ]);
-  const all = allPatients();
+  if (V.list && !listById(V.list)) V.list = null;
+  const all = allPatients().filter((p) => inList(p, V.list));
   const t = today();
   const c = Object.fromEntries(FILTERS.map((f) => [f.id, all.filter((p) => filterOk(p, f.id, t)).length]));
   const chip = (f) => el('button', {
@@ -215,7 +218,9 @@ function renderList() {
     oninput: (e) => { V.q = e.target.value; renderListOnly(); }
   });
   const hc = homeCounts(all, t);
+  const anyP = store.patients.size > 0;
   $('#pt-inner').replaceChildren(...[
+    anyP ? listsBar() : null,
     all.length ? el('div', { class: 'pt-sum' },
       ...[['today', hc.today, 'Hoy', 'calendar-check', 'on-today'], ['late', hc.late, 'Atrasados', 'triangle-alert', 'on-late'], ['waiting', c.waiting, 'Pend. resultados', 'hourglass', 'on-waiting']]
         .map(([f, n, l, ic, on]) => el('button', { class: `pt-sum-b k-${f} ${n ? on : ''} ${V.filter === f ? 'sel' : ''}`, type: 'button', 'aria-label': `${l}: ${n}`, onclick: () => { V.filter = f; renderPatients(); } },
@@ -230,7 +235,15 @@ function renderList() {
 function renderListOnly() {
   const box = $('#pt-list');
   if (!box) return;
-  const all = allPatients();
+  const all = allPatients().filter((p) => inList(p, V.list));
+  if (V.list && !all.length) {
+    box.replaceChildren(el('div', { class: 'kt-empty' },
+      el('p', {}, 'Esta lista está vacía.'),
+      el('div', { class: 'pt-empty-acts' },
+        el('button', { class: 'btn primary', type: 'button', onclick: () => editPatient(null, { preset: { lists: [V.list] } }) }, icon('plus'), ' Paciente nuevo'),
+        store.patients.size ? el('button', { class: 'btn', type: 'button', onclick: () => addToList(V.list) }, icon('list-plus'), ' Añadir de los que tengo') : null)));
+    return;
+  }
   if (!all.length) {
     box.replaceChildren(el('div', { class: 'kt-empty' },
       el('p', { class: 'big' }, icon('user-round-search')),
@@ -245,6 +258,152 @@ function renderListOnly() {
   const list = sortPatients(all.filter((p) => (words.length ? true : filterOk(p, V.filter, t)) && (!words.length || patientMatches(p, words, [...entriesOf(p.id), localSearchEntry(p)]))), t);
   if (!list.length) { box.replaceChildren(el('div', { class: 'list-empty' }, words.length ? `Sin resultados para «${V.q.trim()}».` : 'Nada con este filtro.')); return; }
   box.replaceChildren(...list.map(patientRow));
+}
+
+// ---------- Listas propias (v2.29.0) ----------
+const getLists = () => cleanLists(store.settings.get('patientLists')?.lists);
+const listById = (id) => getLists().find((l) => l.id === id) || null;
+const saveLists = (lists) => put('settings', 'patientLists', { lists: cleanLists(lists), updatedAt: Date.now() });
+const activeIn = (id) => allPatients().filter((p) => p.status !== 'closed' && inList(p, id));
+const dot = (id) => el('span', { class: 'pt-ldot', style: `--lc:${listColor(getLists(), id)}` });
+/** Fila de listas arriba: Todos · cada lista (con nº de activos) · ＋ Lista; con una elegida, sus acciones */
+function listsBar() {
+  const lists = getLists();
+  const chip = (id, name, n) => el('button', {
+    class: `find-chip pt-lchip ${(V.list || null) === id ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String((V.list || null) === id),
+    onclick: () => { V.list = id; V.q = ''; renderPatients(); }
+  }, id ? dot(id) : icon('user-round-search'), el('span', {}, name), el('span', { class: 'n' }, n));
+  const cur = V.list ? listById(V.list) : null;
+  return el('div', { class: 'pt-lists' },
+    el('div', { class: 'pt-lists-row', role: 'tablist', 'aria-label': 'Listas' },
+      chip(null, 'Todos', allPatients().filter((p) => p.status !== 'closed').length),
+      ...lists.map((l) => chip(l.id, l.name, activeIn(l.id).length)),
+      el('button', { class: 'find-chip pt-lnew', type: 'button', onclick: () => newList() }, icon('plus'), el('span', {}, 'Lista'))),
+    cur ? el('div', { class: 'pt-lhead', style: `--lc:${listColor(lists, cur.id)}` },
+      el('b', {}, cur.name),
+      el('span', { class: 'spacer' }),
+      el('button', { class: 'btn sm', type: 'button', onclick: () => addToList(cur.id) }, icon('list-plus'), el('span', {}, ' Añadir')),
+      el('button', { class: 'btn sm', type: 'button', onclick: () => copyList(cur.id) }, icon('copy'), el('span', {}, ' Copiar')),
+      el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Opciones de la lista', title: 'Opciones de la lista', onclick: (e) => listOptions(e.currentTarget, cur) }, icon('ellipsis'))) : null);
+}
+async function askListName(title, value = '') {
+  const v = (await prompt(title, value, { placeholder: 'p. ej. Guardia 12/12 · Domicilios', okLabel: 'Guardar' }) || '').trim();
+  if (!v) return null;
+  if (!piiOk({ 'Nombre de la lista': v })) return null;
+  return v.slice(0, 40);
+}
+/** Crea una lista; con pid, mete ahí al paciente. → id */
+async function newList({ pid = null, open = true } = {}) {
+  const lists = getLists();
+  if (lists.length >= LIST_MAX) { toast(`Como mucho ${LIST_MAX} listas`, 'error'); return null; }
+  const name = await askListName('Nueva lista');
+  if (!name) return null;
+  const id = rid();
+  saveLists([...lists, { id, name }]);
+  if (pid) { const p = store.patients.get(pid); if (p) patch('patients', pid, { lists: [...listIdsOf(p), id] }); }
+  if (open) { V.list = id; V.q = ''; renderPatients(); }
+  return id;
+}
+function listOptions(anchor, l) {
+  const lists = getLists();
+  const i = lists.findIndex((x) => x.id === l.id);
+  const move = (d) => { const a = [...lists]; [a[i], a[i + d]] = [a[i + d], a[i]]; saveLists(a); };
+  const closedIn = allPatients().filter((p) => p.status === 'closed' && inList(p, l.id));
+  menu(anchor, [
+    { icon: 'list-plus', label: 'Añadir pacientes…', onClick: () => addToList(l.id) },
+    { icon: 'copy', label: 'Copiar el listado', onClick: () => copyList(l.id) },
+    { icon: 'pencil', label: 'Cambiar el nombre…', onClick: async () => { const n = await askListName('Nombre de la lista', l.name); if (n) saveLists(getLists().map((x) => (x.id === l.id ? { ...x, name: n } : x))); } },
+    i > 0 ? { icon: 'arrow-left', label: 'Mover antes', onClick: () => move(-1) } : null,
+    i < lists.length - 1 ? { icon: 'arrow-right', label: 'Mover después', onClick: () => move(1) } : null,
+    closedIn.length ? { icon: 'archive', label: `Quitar los cerrados (${closedIn.length})`, onClick: () => removeFromList(l.id, closedIn.map((p) => p.id)) } : null,
+    '-',
+    { icon: 'trash-2', label: 'Eliminar la lista…', danger: true, onClick: () => deleteList(l) }
+  ]);
+}
+/** Quita pacientes de una lista (con «Deshacer») */
+function removeFromList(lid, ids) {
+  const prev = ids.map((id) => [id, listIdsOf(store.patients.get(id))]);
+  setListsMany(prev.map(([id, ls]) => [id, ls.filter((x) => x !== lid)]));
+  undoToast(`${ids.length === 1 ? 'Quitado' : `Quitados ${ids.length}`} de la lista`, () => setListsMany(prev), 8000);
+}
+function setListsMany(pairs) {
+  for (let i = 0; i < pairs.length; i += 400) {
+    const b = writeBatch(db);
+    pairs.slice(i, i + 400).forEach(([id, ls]) => { if (store.patients.has(id)) b.update(ref('patients', id), { lists: ls }); });
+    commitBatch(b);
+  }
+}
+async function deleteList(l) {
+  const inIt = allPatients().filter((p) => inList(p, l.id));
+  if (!await confirm('Eliminar la lista', `Se elimina «${l.name}». ${inIt.length ? `Sus ${inIt.length} paciente${inIt.length === 1 ? '' : 's'} no se borran: siguen en «Todos».` : ''}`, { okLabel: 'Eliminar', danger: true })) return;
+  const before = getLists();
+  const prev = inIt.map((p) => [p.id, listIdsOf(p)]);
+  saveLists(before.filter((x) => x.id !== l.id));
+  setListsMany(prev.map(([id, ls]) => [id, ls.filter((x) => x !== l.id)]));
+  if (V.list === l.id) V.list = null;
+  renderPatients();
+  undoToast('Lista eliminada', () => { saveLists(before); setListsMany(prev); }, 8000);
+}
+/** Añadir pacientes que ya tengo a una lista: casillas con buscador */
+async function addToList(lid) {
+  const l = listById(lid);
+  if (!l) return;
+  const cands = sortPatients(allPatients().filter((p) => p.status !== 'closed'), today());
+  if (!cands.length) { toast('No hay pacientes activos'); return; }
+  const sel = new Set(cands.filter((p) => inList(p, lid)).map((p) => p.id));
+  const start = new Set(sel);
+  const q = el('input', { type: 'search', placeholder: 'Buscar paciente', autocomplete: 'off', 'aria-label': 'Buscar paciente' });
+  const box = el('div', { class: 'pt-lpick' });
+  const draw = () => {
+    const words = norm(q.value.trim()).split(/\s+/).filter(Boolean);
+    const shown = cands.filter((p) => !words.length || patientMatches(p, words));
+    box.replaceChildren(...(shown.length ? shown.map((p) => el('label', { class: 'pt-lpick-row' },
+      el('input', { type: 'checkbox', checked: sel.has(p.id), onchange: (e) => { if (e.target.checked) sel.add(p.id); else sel.delete(p.id); } }),
+      avatar(p),
+      el('span', { class: 'pt-lpick-t' }, el('b', {}, p.ref || 'Paciente'), p.reason ? el('small', {}, p.reason) : null))) : [el('p', { class: 'muted small' }, 'Sin resultados.')]));
+  };
+  q.addEventListener('input', draw); draw();
+  const ok = await modal({ title: `Pacientes en «${l.name}»`, cls: 'dsheet pt-lpick-modal', body: [q, box], actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: true }] });
+  if (!ok) return;
+  const changes = cands.filter((p) => sel.has(p.id) !== start.has(p.id))
+    .map((p) => [p.id, sel.has(p.id) ? [...listIdsOf(p), lid] : listIdsOf(p).filter((x) => x !== lid)]);
+  if (changes.length) { setListsMany(changes); toast('Lista guardada ✓', 'ok'); }
+}
+/** Listas de un paciente: casillas + «Nueva lista» (se guarda al momento) */
+async function pickLists(p) {
+  const draw = () => {
+    const mine = new Set(listIdsOf(store.patients.get(p.id) || p));
+    return getLists().map((l) => el('button', { class: `chip toggle pt-lt ${mine.has(l.id) ? 'on' : ''}`, type: 'button', style: `--lc:${listColor(getLists(), l.id)}`, onclick: (e) => {
+      const cur = listIdsOf(store.patients.get(p.id) || p);
+      const next = cur.includes(l.id) ? cur.filter((x) => x !== l.id) : [...cur, l.id];
+      patch('patients', p.id, { lists: next });
+      const pp = store.patients.get(p.id); if (pp) pp.lists = next;
+      e.currentTarget.classList.toggle('on', next.includes(l.id));
+    } }, dot(l.id), l.name));
+  };
+  const wrap = el('div', { class: 'pt-quick pt-lts' }, ...draw());
+  await modal({
+    title: 'Listas del paciente', cls: 'pt-lists-modal',
+    body: [getLists().length ? wrap : el('p', { class: 'muted small' }, 'Aún no tienes listas.'),
+      el('button', { class: 'btn sm', type: 'button', onclick: async () => { const id = await newList({ pid: p.id, open: false }); if (id) setTimeout(() => wrap.replaceChildren(...draw()), 120); } }, icon('plus'), ' Nueva lista')],
+    actions: [{ label: 'Listo', primary: true }]
+  });
+}
+/** Copiar el listado para el pase: una línea por paciente activo, sin identificación */
+function copyList(lid) {
+  const l = listById(lid);
+  const t = today();
+  const ps = sortPatients(activeIn(lid), t);
+  if (!ps.length) { toast('No hay pacientes activos en esta lista'); return; }
+  const lines = [`${l?.name || 'Lista'} — ${fmtDay(t, t)} (${ps.length})`];
+  ps.forEach((p, i) => {
+    const n = nextDue(p, t);
+    const op = openPend(p);
+    lines.push(`${i + 1}. ${[p.ref || 'Paciente', patientLine(p)].filter(Boolean).join(' — ')}`);
+    if (n) { const r = relDay(n.day, t); lines.push(`   ${n.st === 'late' ? `Atrasado (${r})` : r.charAt(0).toUpperCase() + r.slice(1)}: ${n.what}`); }
+    if (op.length > (n?.kind ? 1 : 0)) lines.push(`   Pendiente: ${op.map((x) => `${pendKind(x.kind).name}${x.text ? ` (${x.text})` : ''}`).join(', ')}`);
+  });
+  copyText(lines.join('\n')).then((ok) => toast(ok ? 'Listado copiado ✓' : 'No se pudo copiar', ok ? 'ok' : 'error'));
 }
 /** Avatar (v1.74.0): emoji según edad y sexo en un círculo del color del ámbito + iniciales en una etiqueta debajo */
 function avatar(p, { big = false, age = null } = {}) {
@@ -296,7 +455,7 @@ function listMenu(anchor) {
   menu(anchor, [
     { icon: 'trash-2', label: 'Borrar cerrados antiguos…', onClick: () => purgeClosed() },
     { icon: 'key-round', label: 'Identificación cifrada (Face ID, código)…', onClick: () => manageLocal() },
-    { icon: 'shield-check', label: 'Ver la regla de los datos', onClick: () => modal({ title: 'Sin datos identificables', body: el('p', {}, RULE), actions: [{ label: 'Entendido', primary: true }] }) }
+    { icon: 'shield-check', label: 'Qué se puede apuntar', onClick: () => showRule() }
   ]);
 }
 
@@ -392,6 +551,7 @@ function renderPatient(p) {
         el('button', { class: 'btn sm pt-edit-btn', type: 'button', onclick: () => editPatient(p) }, icon('pencil'), el('span', {}, ' Editar'))),
       p.reason ? el('p', { class: 'pt-reason' }, p.reason) : el('p', { class: 'muted small pt-reason-none' }, 'Sin motivo ni diagnóstico.'),
       (p.tags || []).length ? el('div', { class: 'pt-info-tags' }, ...(p.tags || []).map((g) => el('span', { class: 'pt-tag' }, icon('tag'), g))) : null,
+      patListsRow(p),
       nextBox,
       last ? el('div', { class: 'pt-lastv' }, icon('heart-pulse'), el('span', {}, el('b', {}, 'Últimas constantes: '), last)) : null,
       seg,
@@ -407,9 +567,17 @@ function renderPatient(p) {
     el('button', { class: 'btn', type: 'button', onclick: () => setStatus(p, 'closed') }, icon('archive'), el('span', {}, ' Cerrar'))
   ]);
 }
+/** Listas en la ficha: chips (tocar = abrir esa lista) + «Listas» */
+function patListsRow(p) {
+  const mine = getLists().filter((l) => listIdsOf(p).includes(l.id));
+  return el('div', { class: 'pt-plists' },
+    ...mine.map((l) => el('button', { class: 'pt-lt-chip', type: 'button', style: `--lc:${listColor(getLists(), l.id)}`, title: `Ver la lista «${l.name}»`, onclick: () => { V.list = l.id; V.filter = 'open'; ctx.close(); } }, dot(l.id), l.name)),
+    el('button', { class: 'pt-lt-add', type: 'button', onclick: () => pickLists(p) }, icon(mine.length ? 'pencil' : 'list-plus'), el('span', {}, mine.length ? 'Listas' : 'Añadir a una lista')));
+}
 function patientMenu(anchor, p) {
   menu(anchor, [
     { icon: 'pencil', label: 'Editar datos', onClick: () => editPatient(p) },
+    { icon: 'list-plus', label: 'Listas…', onClick: () => pickLists(p) },
     { icon: 'copy', label: 'Copiar resumen (sin identificación)', onClick: () => copySummary(p) },
     isUnlocked() ? { icon: 'lock', label: 'Bloquear la identificación', onClick: () => lock() } : null,
     p.status === 'closed' ? { icon: 'archive-restore', label: 'Reabrir', onClick: () => setStatus(p, 'active') } : { icon: 'archive', label: 'Cerrar (archivar)', onClick: () => setStatus(p, 'closed') },
@@ -947,7 +1115,12 @@ const tagsOf = (s) => [...new Set(String(s || '').split(/[,;]/).map((x) => x.tri
 
 export function editPatient(p, { preset = null, focusIdent = false } = {}) {
   const isNew = !p;
-  const f = { ref: '', scope: 'ap', age: '', sex: '', reason: '', tags: [], status: 'active', reviewAt: '', ...(p || {}), ...(preset || {}) };
+  const f = { ref: '', scope: 'ap', age: '', sex: '', reason: '', tags: [], status: 'active', reviewAt: '', lists: [], ...(p || {}), ...(preset || {}) };
+  const lsel = new Set(listIdsOf(f));
+  const listChips = getLists().length ? el('div', { class: 'pt-quick pt-lts' }, ...getLists().map((l) => el('button', {
+    class: `chip toggle pt-lt ${lsel.has(l.id) ? 'on' : ''}`, type: 'button', style: `--lc:${listColor(getLists(), l.id)}`,
+    onclick: (e) => { if (lsel.has(l.id)) lsel.delete(l.id); else lsel.add(l.id); e.currentTarget.classList.toggle('on', lsel.has(l.id)); }
+  }, dot(l.id), l.name))) : null;
   const refIn = el('input', { type: 'text', value: f.ref, maxlength: 80, autocomplete: 'off', placeholder: 'p. ej. A.M.S. · box 4', autocapitalize: 'characters', 'aria-label': 'Iniciales o referencia' });
   const ageIn = el('input', { type: 'number', inputmode: 'numeric', min: 0, max: 120, value: f.age ?? '', placeholder: 'p. ej. 67', class: 'pt-age', 'aria-label': 'Edad en años' });
   const ageNote = el('span', { class: 'muted small' }, 'años');
@@ -980,7 +1153,7 @@ export function editPatient(p, { preset = null, focusIdent = false } = {}) {
     const loc = ident.read();
     if (loc === false) return false;
     const now = Date.now();
-    const data = { ref: ref0.slice(0, 80), scope: f.scope, age, sex: f.sex, reason: reasonIn.value.trim().slice(0, 300), tags, reviewAt: validDay(dateIn.value) ? dateIn.value : '', updatedAt: now };
+    const data = { ref: ref0.slice(0, 80), scope: f.scope, age, sex: f.sex, reason: reasonIn.value.trim().slice(0, 300), tags, lists: getLists().map((l) => l.id).filter((id) => lsel.has(id)), reviewAt: validDay(dateIn.value) ? dateIn.value : '', updatedAt: now };
     if (isNew) {
       const id = newId('patients');
       put('patients', id, { ...data, status: f.status, pend: [], closedAt: 0, createdAt: now });
@@ -999,13 +1172,14 @@ export function editPatient(p, { preset = null, focusIdent = false } = {}) {
     body: el('div', { class: 'rform' },
       ident.node,
       el('div', { class: 'pt-ed-sec' }, icon('clipboard-list'), el('b', {}, 'Datos clínicos'), el('span', { class: 'muted small' }, 'se sincronizan sin cifrar')),
-      el('p', { class: 'pt-rule-mini' }, icon('shield-check'), el('span', {}, ' Iniciales sí («A.M.S.»); nombre, apellidos, CIA, NHC, DNI, teléfono, dirección o fecha de nacimiento no: esos van arriba, en «Identificación».')),
+      el('p', { class: 'pt-rule-mini' }, icon('shield-check'), el('span', {}, ' Iniciales sí. Nombre, NHC, DNI o dirección, nunca. CIA, nacimiento y teléfonos, arriba.')),
       row('Iniciales o referencia', refIn),
       row('Ámbito', seg(SCOPES.map((s) => [s.id, s.name]), f.scope, (v) => { f.scope = v; }, 'Ámbito')),
       el('div', { class: 'pt-two' },
         row('Edad (opcional)', el('div', { class: 'pt-age-row' }, ageIn, ageNote)),
         row('Sexo (opcional)', seg([['', '—'], ...SEXES.map((s) => [s.id, s.name])], f.sex || '', (v) => { f.sex = v; }, 'Sexo'))),
       row('Motivo o diagnóstico', reasonIn),
+      listChips ? row('Listas', listChips) : null,
       row('Etiquetas (separadas por comas)', tagsIn, tagSugg),
       row('Revisar el día (opcional)', dateIn, quick),
       isNew ? null : row('Estado', seg(STATUSES.map((s) => [s.id, s.name]), f.status, (v) => { f.status = v; }, 'Estado'))),
@@ -1252,6 +1426,6 @@ function editEntry(p, e) {
 /** ＋ Crear → «Paciente» */
 export function createPatient() {
   if (!accepted()) { ctx.open(null); return; }
-  editPatient(null);
+  editPatient(null, { preset: V.list && listById(V.list) ? { lists: [V.list] } : null });
 }
 export const patientsLoaded = () => loaded();

@@ -29,7 +29,7 @@ import { validExp, fmtExp, itemState, sortItems, groupByPlace, EXP_STATES, summa
 import { condList, condOf } from './kittemplates.js';
 import { cleanDoc, DOC_TYPES, docLine, isOld, libKind, cleanSheet } from './docs.js';
 import { cleanContact, cleanPlace, groupContacts, placeKind, fmtNum, telHref } from './phones.js';
-import { SCOPES, STATUSES, PEND_KINDS, VITALS, validDay, statusOf, pendKind, vitalText, patientLine } from './patients.js';
+import { SCOPES, STATUSES, PEND_KINDS, VITALS, validDay, statusOf, pendKind, vitalText, patientLine, cleanListIds, cleanLists } from './patients.js';
 
 export const BACKUP_FORMAT = 'drfolio-backup';
 export const BACKUP_VERSION = 1;
@@ -610,6 +610,7 @@ function chatPageHtml(msgs, ctx) {
 /** Página de los pacientes para el .zip (v1.63.0): sin datos identificables (los textos pasaron el filtro al guardarlos) */
 function patientsPageHtml(pats, entries) {
   const e = escapeHtml;
+  const ptLists = cleanLists(store.settings.get('patientLists')?.lists);
   const order = { active: 0, waiting: 1, closed: 2 };
   const rows = pats.sort((a, b) => (order[a.status] ?? 0) - (order[b.status] ?? 0) || String(a.ref || '').localeCompare(String(b.ref || ''), 'es')).map((p) => {
     const pend = (p.pend || []).map((x) => `<li>${x.done ? '✓' : '☐'} <b>${e(pendKind(x.kind).name)}</b>${x.text ? ` · ${e(x.text)}` : ''}${x.due ? ` <span class="muted">(${e(x.due)})</span>` : ''}${x.result ? ` → ${e(x.result)}` : ''}</li>`).join('');
@@ -619,7 +620,8 @@ function patientsPageHtml(pats, entries) {
       return `<li><b>${e(x.date || '')}</b>${vit ? ` · ${vit}` : ''}${x.text ? `<br>${e(x.text)}` : ''}${x.tx ? `<br><i>Tratamiento:</i> ${e(x.tx)}` : ''}`
         + `${drugs.length ? `<br><small>Fármacos: ${e(drugs.join(', '))}</small>` : ''}${(x.scales || []).length ? `<br><small>Escalas: ${e(x.scales.map((s) => `${s.id}${s.text ? `: ${s.text}` : ''}`).join(' · '))}</small>` : ''}</li>`;
     }).join('');
-    return `<h2>${e(p.ref || 'Paciente')}</h2><div class="meta">${e(patientLine(p))} · ${e(statusOf(p.status).name)}${p.reviewAt ? ` · revisar el ${e(p.reviewAt)}` : ''}${(p.tags || []).length ? ` · ${e(p.tags.join(', '))}` : ''}</div>`
+    const lsN = (p.lists || []).map((id) => ptLists.find((l) => l.id === id)?.name).filter(Boolean);
+    return `<h2>${e(p.ref || 'Paciente')}</h2><div class="meta">${e(patientLine(p))} · ${e(statusOf(p.status).name)}${lsN.length ? ` · listas: ${e(lsN.join(', '))}` : ''}${p.reviewAt ? ` · revisar el ${e(p.reviewAt)}` : ''}${(p.tags || []).length ? ` · ${e(p.tags.join(', '))}` : ''}</div>`
       + (pend ? `<h3>Pendientes</h3><ul>${pend}</ul>` : '') + (ent ? `<h3>Evolución</h3><ul>${ent}</ul>` : '');
   }).join('');
   return page('Pacientes', `<div class="crumbs"><a href="../index.html">🏠 Índice</a></div><h1 class="title">Pacientes a revisar</h1><div class="meta">${pats.length} pacientes · sin datos identificables (al paciente se le busca en OMI-AP o en la historia clínica)</div>${rows}`);
@@ -812,6 +814,7 @@ function fixDoc(c, d) {
     x.tags = Array.isArray(x.tags) ? x.tags.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim().slice(0, 30)).slice(0, 12) : [];
     x.reviewAt = validDay(x.reviewAt) ? x.reviewAt : '';
     x.closedAt = Number(x.closedAt) || 0;
+    if ('lists' in x) x.lists = cleanListIds(x.lists); // v2.29.0
     x.pend = Array.isArray(x.pend) ? x.pend.filter(isObj).slice(0, 100).map((v) => ({
       id: s(v.id, 20) || Math.random().toString(36).slice(2, 10), kind: PEND_KINDS.some((k) => k.id === v.kind) ? v.kind : 'other',
       text: s(v.text, 150), due: validDay(v.due) ? v.due : '', done: v.done === true, doneAt: Number(v.doneAt) || 0, result: s(v.result, 200), createdAt: Number(v.createdAt) || 0
