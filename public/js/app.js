@@ -17,11 +17,12 @@ import {
 } from './snippets.js';
 import { SCALES, scaleById, AREAS as SCALE_AREAS } from './scales.js';
 import { DOC_TYPES } from './docs.js';
-import { snippetFileIds, htmlOf as snipHtml } from './snipbody.js';
+import { snippetFileIds, htmlOf as snipHtml, bodyHash } from './snipbody.js';
 import { GROUPS, MODULES, NAV_HOME, NAV_SEARCH, NAV_MORE, TAB_DEFAULT, modulesInOrder, hiddenModules, setModuleOrder, setModuleHidden, resetModules } from './modules.js';
 import { initViewport, initTitles, fitTitle, screenInfo, zoomable } from './viewport.js';
 import { initUpdates, checkForUpdate } from './update.js';
 import { NOTE_AREAS, sameName, whereGoes, normName } from './notefolders.js';
+import { SNIP_AREAS, embedFolderPath } from './snipfolders.js';
 import { openImageViewer } from './imgviewer.js';
 import { openPdfViewer } from './pdfviewer.js';
 import { initBackup, openBackup, backupReminder, backupPublicReason, exportJson, progress, lastBackupAt } from './backup.js';
@@ -135,6 +136,7 @@ const TREES = {
     setSort: (m) => setSnipSort(m),
     sortOptions: SNIP_SORTS,
     folderSelect: false, // el orden se elige arriba, en «Ordenar»
+    menuExtra: (folderId) => (folderId ? [] : [{ icon: 'folder-tree', label: 'Carpetas sugeridas…', onClick: () => suggestSnipFolders() }]), // v2.20.0
     shortcuts: () => {
       const all = allSnippets();
       return [['clipboard-list', 'Todos', all.length, 'sall'], ['star', 'Favoritos', all.filter((s) => s.favorite).length, 'sfav'],
@@ -377,6 +379,8 @@ function startApp(user) {
     onImage: (fileId, src, gallery) => openViewer({ fileId, src, name: 'Imagen', kind: 'image', gallery }),
     pickNote: pickNoteForLink,
     insertExtra: (b) => quickInsertItems(b), // v2.17.0
+    onEmbed: (sel) => embedFromEditor(sel), // v2.20.0: prerredactados incrustados
+    renderEmbed: (box, o) => renderEmbed(box, o),
     uploadImages,
     resolveImage: fileUrl,
     noteExists: (id) => store.notes.has(id) && !store.notes.get(id).trashed,
@@ -466,7 +470,9 @@ function startApp(user) {
     showList: () => showList(),
     showPane,
     newFolder: (parentId) => newFolder(parentId, TREES.snippets),
-    renderTags: (sn) => renderSnipTags(sn) // v1.58.0
+    renderTags: (sn) => renderSnipTags(sn), // v1.58.0
+    renderHosts: (sn) => renderSnipHosts(sn), // v2.20.0: «Aparece en» (apuntes donde está incrustado)
+    embedHosts: (id) => embedHosts(id)
   });
 
   initDrugs({
@@ -577,6 +583,7 @@ function onData(name, changed) {
     refreshChat();
   } else if (name === 'snippets') {
     onSnippetsChange(changed);
+    if (S.noteId && S.bodyReady) editor.refreshEmbeds(); // v2.20.0
     renderSidebarSoon();
     if (isSnipView()) renderListSoon();
   } else if (name === 'snippetFolders') {
@@ -2269,10 +2276,11 @@ function searchable(n) {
   const c = searchCache.get(n.id);
   const b = bodyOf(n.id);
   const tagNames = (n.tags || []).map((t) => store.tags.get(t)?.name || '').join(' ');
-  const key = `${n.updatedAt}|${n.title}|${tagNames}|${b ? b.v || b.updatedAt || 1 : 0}`;
+  const embs = b ? embedIdsIn(b.html).map((id) => store.snippets.get(id)).filter(Boolean) : []; // v2.20.0: también el texto de sus prerredactados incrustados
+  const key = `${n.updatedAt}|${n.title}|${tagNames}|${b ? b.v || b.updatedAt || 1 : 0}|${embs.map((x) => x.updatedAt).join(',')}`;
   if (c && c.k === key) return c.s;
   const refs = b ? (b.refs || []).map((r) => `${r.cite || ''} ${r.fileName || ''}`).join(' ') : '';
-  const s = norm(`${n.title || ''}\n${tagNames}\n${b ? b.text || '' : n.preview || ''}\n${refs}`);
+  const s = norm(`${n.title || ''}\n${tagNames}\n${b ? b.text || '' : n.preview || ''}\n${embs.map((x) => `${x.title || ''} ${x.body || ''}`).join('\n')}\n${refs}`);
   searchCache.set(n.id, { k: key, s });
   return s;
 }
@@ -3596,11 +3604,12 @@ function renderQuick(n, reading) {
 
 /** v2.7.0: carpetas sugeridas de Apuntes (áreas y grupos; los temas los creas tú) */
 // v2.15.0: estructura en notefolders.js (áreas, grupos, ejemplos y nombres equivalentes)
-async function suggestNoteFolders() {
-  const kids = (pid) => childFolders(pid, store.folders);
+// v2.20.0: también para Prerredactados (SNIP_AREAS): mismas casillas, otra colección y otras reglas
+async function suggestNoteFolders({ areas = NOTE_AREAS, col = 'folders', map = () => store.folders, title = 'Carpetas sugeridas para apuntes', rules = null, temas = true, where = true } = {}) {
+  const kids = (pid) => childFolders(pid, map());
   const findIn = (pid, item) => kids(pid).find((f) => sameName(f.name, item)) || null;
   const rows = [];
-  for (const A of NOTE_AREAS) {
+  for (const A of areas) {
     const af = findIn(null, A);
     const ab = el('input', { type: 'checkbox', checked: false, disabled: !!af, 'aria-label': A.area });
     const gbs = A.groups.map((g) => {
@@ -3622,7 +3631,7 @@ async function suggestNoteFolders() {
       el('div', { class: 'nsf-groups' }, ...gbs.map((g) => {
         g.row = el('label', { class: 'check nsf-g' }, g.box, el('span', {}, g.name,
           g.gf ? el('small', { class: 'muted' }, g.gf.name !== g.name ? ` · ya existe como «${g.gf.name}»` : ' · ya existe') : null,
-          g.temas?.length ? el('small', { class: 'nsf-ej' }, g.temas.join(' · ')) : null));
+          g.temas?.length ? el('small', { class: 'nsf-ej' }, g.temas.join(' · ')) : g.ej?.length ? el('small', { class: 'nsf-ej' }, 'p. ej. ', g.ej.join(' · ')) : null));
         return g.row;
       })));
     rows.push({ A, af, ab, gbs, det });
@@ -3640,14 +3649,14 @@ async function suggestNoteFolders() {
   };
   count();
   // «¿Dónde va?»: escribe un tema y te dice en qué área y grupo encaja
-  const where = el('div', { class: 'nsf-where' });
+  const whereBox = el('div', { class: 'nsf-where' });
   const q = el('input', { type: 'search', placeholder: '¿Dónde va? p. ej. fibrilación auricular', 'aria-label': 'Buscar dónde va un tema', enterkeyhint: 'search' });
   const findWhere = () => {
-    const hits = whereGoes(q.value).slice(0, 4);
+    const hits = whereGoes(q.value, areas).slice(0, 4);
     rows.forEach((r) => r.gbs.forEach((g) => g.row.classList.remove('nsf-hit')));
-    if (!q.value.trim()) { where.replaceChildren(); return; }
-    if (!hits.length) { where.replaceChildren(el('div', { class: 'muted small' }, 'No encaja claro en ninguna: créale una carpeta propia o usa una etiqueta.')); return; }
-    where.replaceChildren(...hits.map((h) => el('button', { class: 'nsf-wb', type: 'button', onclick: () => {
+    if (!q.value.trim()) { whereBox.replaceChildren(); return; }
+    if (!hits.length) { whereBox.replaceChildren(el('div', { class: 'muted small' }, 'No encaja claro en ninguna: créale una carpeta propia o usa una etiqueta.')); return; }
+    whereBox.replaceChildren(...hits.map((h) => el('button', { class: 'nsf-wb', type: 'button', onclick: () => {
       const r = rows.find((x) => x.A.area === h.area); if (!r) return;
       r.det.open = true;
       const g = h.group && r.gbs.find((x) => x.name === h.group);
@@ -3658,27 +3667,27 @@ async function suggestNoteFolders() {
   };
   q.addEventListener('input', debounce(findWhere, 150));
   const list = el('div', { class: 'nsf-list' }, ...rows.map((r) => r.det));
-  const res = await modal({ title: 'Carpetas sugeridas para apuntes', cls: 'dsheet nsf-modal',
+  const res = await modal({ title, cls: 'dsheet nsf-modal',
     body: [
-      el('ul', { class: 'nsf-rules small' },
+      rules || el('ul', { class: 'nsf-rules small' },
         el('li', {}, el('b', {}, 'Área › Grupo › Tema'), ': como mucho 3 niveles. Debajo de cada grupo van sus temas: créalos ya como carpetas o úsalos de guía.'),
         el('li', {}, 'Una enfermedad va en su aparato con su manejo urgente (el SCA, en Cardiovascular). Cómo enfocar un síntoma, en «Síntomas y diagnóstico diferencial». RCP, vía aérea, shock, trauma grave y 061, en «Urgencias y emergencias». Frío, altura y rescate, en «Montaña».'),
         el('li', {}, 'Dónde lo usas (AP, Urgencias, 061, montaña) va además en ', el('b', {}, 'etiquetas'), '.')),
-      q, where,
+      where ? q : null, where ? whereBox : null,
       el('div', { class: 'nsf-btns' },
         el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { if (!r.af) r.ab.checked = true; }); count(); } }, 'Marcar todas las áreas'),
         el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { if (!r.af) r.ab.checked = true; r.gbs.forEach((g) => { if (!g.gf) g.box.checked = true; }); }); count(); } }, 'Marcar todo'),
         el('button', { class: 'btn sm', type: 'button', onclick: () => { rows.forEach((r) => { r.ab.checked = false; r.gbs.forEach((g) => { g.box.checked = false; }); }); count(); } }, 'Desmarcar'),
         el('button', { class: 'btn sm', type: 'button', onclick: () => { const open = !rows.every((r) => r.det.open); rows.forEach((r) => { r.det.open = open; }); } }, 'Abrir / cerrar todas')),
-      el('label', { class: 'check nsf-temas' }, withTemas, el('span', {}, el('b', {}, 'Crear también los temas'), ' de los grupos marcados (tercer nivel)')),
+      !temas ? null : el('label', { class: 'check nsf-temas' }, withTemas, el('span', {}, el('b', {}, 'Crear también los temas'), ' de los grupos marcados (tercer nivel)')),
       total, list],
     actions: [{ label: 'Cancelar' }, { label: 'Crear', primary: true, value: 'ok' }] });
   if (res !== 'ok') return;
   let n = 0, order = Date.now();
   const mk = (name, parentId) => {
-    const id = newId('folders');
+    const id = newId(col);
     const data = { name, parentId, color: null, order: order++, createdAt: Date.now(), updatedAt: Date.now() };
-    store.folders.set(id, { id, ...data }); put('folders', id, data); n++;
+    map().set(id, { id, ...data }); put(col, id, data); n++;
     return id;
   };
   for (const r of rows) {
@@ -3692,6 +3701,110 @@ async function suggestNoteFolders() {
     }
   }
   if (n) { toast(`${n} carpeta${n > 1 ? 's' : ''} creada${n > 1 ? 's' : ''}`, 'ok'); renderList(); renderSidebar(); }
+}
+
+// ---------- v2.20.0: prerredactados incrustados en apuntes ----------
+// En el apunte se guarda solo <div class="snip-embed" data-snip="ID"></div>; al mostrarlo se pinta el prerredactado
+// (renderEmbed) con «Copiar» y el lápiz. Hay una sola copia del texto: la del prerredactado.
+const EMBED_TAG_RE = /<div\b[^>]*\bsnip-embed\b[^>]*>/g;
+function embedIdsIn(html) {
+  const out = [];
+  for (const m of String(html || '').matchAll(EMBED_TAG_RE)) { const id = (m[0].match(/data-snip="([^"]+)"/) || [])[1]; if (id) out.push(id); }
+  return out;
+}
+const embedHosts = (snipId) => liveNotes().filter((n) => embedIdsIn(bodyOf(n.id)?.html).includes(snipId));
+function renderEmbed(box, { readOnly }) {
+  const id = box.dataset.snip;
+  const s = store.snippets.get(id);
+  const quit = readOnly ? null : el('button', { class: 'se-btn', type: 'button', title: 'Quitar del apunte (el prerredactado no se borra)', 'aria-label': 'Quitar del apunte',
+    onclick: (e) => { e.preventDefault(); box.remove(); onEditorChange(); } }, icon('x'));
+  if (!s) {
+    box.replaceChildren(el('div', { class: 'se-ui se-head se-missing' }, icon('circle-alert'), el('span', { class: 'se-t' }, store.loaded.snippets ? 'Prerredactado eliminado' : 'Cargando prerredactado…'), quit));
+    return;
+  }
+  const d = new DOMParser().parseFromString(sanitize(snipHtml(s)), 'text/html');
+  d.body.querySelectorAll('h1,h2,h3,h4').forEach((h) => { const p = d.createElement('p'); p.className = 'se-h'; p.append(...h.childNodes); h.replaceWith(p); });
+  d.body.querySelectorAll('.note-toc').forEach((x) => x.remove());
+  box.replaceChildren(
+    el('div', { class: 'se-ui se-head' },
+      icon('clipboard-list'),
+      el('span', { class: 'se-t' }, el('b', {}, s.title || 'Sin título'), snipPathText(s.folderId) ? el('small', {}, snipPathText(s.folderId)) : null),
+      el('button', { class: 'se-btn se-copy', type: 'button', title: 'Copiar (rellenas los campos si los hay)', onclick: (e) => { e.preventDefault(); copySnippet(id, { btn: e.currentTarget }); } }, icon('copy'), el('span', {}, 'Copiar')),
+      el('button', { class: 'se-btn', type: 'button', title: 'Abrir el prerredactado para editarlo', 'aria-label': 'Editar el prerredactado', onclick: (e) => { e.preventDefault(); saveSoon.flush(); openSnippet(id, { push: true }); } }, icon('pencil')),
+      quit),
+    el('div', { class: 'se-body' }, ...d.body.childNodes));
+}
+/** Carpetas de Prerredactados por nombre (las que falten se crean): ['Tratamientos', 'Dermatología'] → id de la última */
+function ensureSnipPath(names) {
+  let parent = null;
+  for (const nm of names) {
+    const ex = childFolders(parent, store.snippetFolders).find((f) => normName(f.name) === normName(nm));
+    if (ex) { parent = ex.id; continue; }
+    const id = newId('snippetFolders'), now = Date.now();
+    const data = { name: nm, parentId: parent, color: null, order: now, createdAt: now, updatedAt: now };
+    store.snippetFolders.set(id, { id, ...data }); put('snippetFolders', id, data);
+    parent = id;
+  }
+  return parent;
+}
+/** Editor de apuntes: lo seleccionado → prerredactado nuevo incrustado; sin selección → elegir uno que ya existe */
+async function embedFromEditor(sel) {
+  const n = store.notes.get(S.noteId);
+  if (!n) return;
+  if (!sel) {
+    const items = allSnippets().slice().sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'))
+      .map((x) => ({ id: x.id, label: x.title || 'Sin título', sub: snipPathText(x.folderId) || 'Sin carpeta' }));
+    if (!items.length) { toast('Aún no hay prerredactados: selecciona el texto del apunte para crear uno'); return; }
+    const id = await picker('Incrustar un prerredactado', items, { placeholder: 'Buscar prerredactado…' });
+    if (id) { editor.insertEmbed(id); toast('Prerredactado incrustado', 'ok'); }
+    return;
+  }
+  const notePath = (n.folderId ? folderPath(n.folderId) : []).map((f) => f.name);
+  const path = embedFolderPath(notePath);
+  let folderId; // undefined = la ruta propuesta (se crea si falta)
+  const sec = sel.section && normName(sel.section) !== normName(n.title || '') ? ` · ${sel.section}` : '';
+  const name = el('input', { type: 'text', value: `${n.title || 'Sin título'}${sec}`, maxlength: 200 });
+  const where = el('b', {});
+  const showWhere = () => { where.textContent = folderId !== undefined ? (snipPathText(folderId) || 'Prerredactados (sin carpeta)') : path.join(' › '); };
+  showWhere();
+  const change = el('button', { class: 'btn sm', type: 'button', onclick: async () => {
+    const items = [{ id: '__root', label: 'Sin carpeta', depth: 0 }, ...flatFolders(null, store.snippetFolders).map((f) => ({ id: f.id, label: f.name, depth: f.depth }))];
+    const v = await picker('¿En qué carpeta de Prerredactados?', items, { placeholder: 'Buscar carpeta…' });
+    if (!v) return;
+    folderId = v === '__root' ? null : v; showWhere();
+  } }, 'Cambiar');
+  const ok = await modal({ title: 'Convertir en prerredactado', cls: 'se-modal',
+    body: [
+      el('label', {}, 'Nombre', name),
+      el('div', { class: 'se-where' }, icon('folder'), el('span', {}, 'Se guarda en ', where), change),
+      el('div', { class: 'se-prev' }, sel.text.length > 500 ? `${sel.text.slice(0, 500)}…` : sel.text),
+      el('p', { class: 'muted small' }, 'En el apunte queda una tarjeta con el texto y «Copiar». Hay una sola copia: si cambias el prerredactado, cambia también aquí.')],
+    actions: [{ label: 'Cancelar' }, { label: 'Crear', primary: true, value: 'ok' }] });
+  if (ok !== 'ok') return;
+  const fid = folderId !== undefined ? folderId : ensureSnipPath(path);
+  const id = newId('snippets'), now = Date.now();
+  const data = { title: name.value.trim() || 'Sin título', body: sel.text, html: sel.html, bh: bodyHash(sel.text), category: '', folderId: fid, favorite: false, tags: [], order: now, uses: 0, lastUsedAt: null, createdAt: now, updatedAt: now };
+  store.snippets.set(id, { id, ...data });
+  put('snippets', id, data);
+  editor.insertEmbed(id, { range: sel.range });
+  toast(`Prerredactado creado en ${snipPathText(fid) || 'Prerredactados'}`, 'ok');
+}
+/** En un prerredactado: en qué apuntes está incrustado */
+function renderSnipHosts(sn) {
+  const box = $('#snip-hosts');
+  if (!box) return;
+  const hosts = sn ? embedHosts(sn.id) : [];
+  box.classList.toggle('hidden', !hosts.length);
+  box.replaceChildren(...(hosts.length ? [el('span', { class: 'muted small' }, icon('link'), ' Aparece en:'),
+    ...hosts.map((h) => el('button', { class: 'bl-chip', type: 'button', onclick: () => openNote(h.id, { push: true, full: true }) }, icon(h.quick ? 'zap' : 'notebook-text'), el('span', {}, h.title || 'Sin título')))] : []));
+}
+
+function suggestSnipFolders() {
+  return suggestNoteFolders({ areas: SNIP_AREAS, col: 'snippetFolders', map: () => store.snippetFolders, title: 'Carpetas sugeridas para prerredactados', temas: false, where: false,
+    rules: el('ul', { class: 'nsf-rules small' },
+      el('li', {}, el('b', {}, 'Por tipo de texto'), ': tratamientos, exploración, plantillas de visita, informes, trámites y consejos.'),
+      el('li', {}, el('b', {}, 'Tratamientos'), ' por aparato, con los mismos nombres que las áreas de Apuntes: ahí caen solos los prerredactados que conviertes desde un apunte.'),
+      el('li', {}, el('b', {}, 'Pediatría'), ' aparte. Lo que más usas, con ', el('b', {}, '⭐ Favoritos'), ' (no en una carpeta). Nombres: «Patología · variante» (Acné · Moderado).')) });
 }
 
 // ---------- Menú de nota ----------

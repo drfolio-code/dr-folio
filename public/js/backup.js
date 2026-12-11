@@ -260,6 +260,16 @@ function noteHtml(n, ctx) {
   const docu = new DOMParser().parseFromString(sanitize(n.html || ''), 'text/html');
   const body = docu.body;
   body.querySelectorAll('.sec-copy').forEach((x) => x.remove());
+  // v2.20.0: prerredactados incrustados → su texto, en un recuadro
+  body.querySelectorAll('.snip-embed').forEach((x) => {
+    const sn = store.snippets.get(x.dataset.snip);
+    const box = docu.createElement('blockquote');
+    const h = docu.createElement('p'); const b = docu.createElement('b');
+    b.textContent = sn ? `Prerredactado: ${sn.title || 'Sin título'}` : '[Prerredactado eliminado]';
+    h.append(b); box.append(h);
+    if (sn) box.append(...new DOMParser().parseFromString(sanitize(htmlOf(sn)), 'text/html').body.childNodes);
+    x.replaceWith(box);
+  });
   body.querySelectorAll('.fold-hidden, .foldable').forEach((x) => x.classList.remove('fold-hidden', 'foldable'));
   body.querySelectorAll('img[data-file]').forEach((img) => {
     const p = ctx.filePath.get(`${n.id}/${img.dataset.file}`);

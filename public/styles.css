@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.19.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.20.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4609,10 +4609,10 @@ input[type=search] { box-shadow: var(--lift); }
 .link-pop .dp-foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 #backlinks h4 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 6px; }
 #backlink-list { display: flex; flex-wrap: wrap; gap: 6px; }
-#backlink-list .bl-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+#backlink-list .bl-chip, .snip-hosts .bl-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text);
   border-radius: 999px; padding: 4px 10px; font-size: 13px; max-width: 100%; }
-#backlink-list .bl-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#backlink-list .bl-chip .i { width: 14px; height: 14px; color: var(--muted); flex: 0 0 auto; }
+#backlink-list .bl-chip span, .snip-hosts .bl-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#backlink-list .bl-chip .i, .snip-hosts .bl-chip .i { width: 14px; height: 14px; color: var(--muted); flex: 0 0 auto; }
 #backlink-list .bl-chip:hover { border-color: var(--accent); }
 .sc-appears { border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin: 12px 0; background: var(--panel); }
 .sc-appears > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; list-style: none; }
@@ -4727,3 +4727,28 @@ input[type=search] { box-shadow: var(--lift); }
 .iv-zoom { min-width: 56px; height: 34px; border: 0; background: none; color: #fff; font-weight: 650; font-size: 13.5px; cursor: pointer; border-radius: 999px; }
 .iv-zoom:hover { background: rgba(255, 255, 255, .12); }
 .modal.imgv.iv-bare .modal-head, .modal.imgv.iv-bare .iv-foot, .modal.imgv.iv-bare .iv-nav { opacity: 0; pointer-events: none; }
+
+/* v2.20.0 · Prerredactados incrustados en apuntes */
+.snip-embed { margin: 12px 0; border: 1.5px solid var(--g-texts, #2e9d5b); border-radius: 14px; background: color-mix(in srgb, var(--g-texts, #2e9d5b) 5%, var(--panel, #fff)); overflow: hidden; user-select: text; }
+.snip-embed .se-head { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border-bottom: 1px solid color-mix(in srgb, var(--g-texts, #2e9d5b) 25%, transparent); font-size: 14px; line-height: 1.25; }
+.snip-embed .se-head > .i { width: 17px; height: 17px; flex: none; color: var(--g-texts, #2e9d5b); }
+.snip-embed .se-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.snip-embed .se-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snip-embed .se-t small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snip-embed .se-btn { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 34px; min-width: 34px; justify-content: center; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel, #fff); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.snip-embed .se-btn .i { width: 16px; height: 16px; }
+.snip-embed .se-copy { background: var(--g-texts, #2e9d5b); border-color: transparent; color: #fff; font-weight: 600; }
+.snip-embed .se-body { padding: 8px 14px 10px; }
+.snip-embed .se-body > :first-child { margin-top: 0; }
+.snip-embed .se-body > :last-child { margin-bottom: 0; }
+.snip-embed .se-h { font-weight: 700; margin: 10px 0 4px; }
+.snip-embed .se-missing { color: var(--muted); border-bottom: 0; }
+.snip-embed .se-missing > .i { color: var(--muted); }
+#editor-wrap:not(.readonly) .snip-embed { cursor: default; }
+@media (max-width: 639px) { .snip-embed .se-copy span { display: none; } }
+.se-modal .se-where { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 14px; }
+.se-modal .se-where > span { flex: 1; min-width: 0; }
+.se-modal .se-prev { max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.snip-hosts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 6px; }
+.snip-hosts.hidden { display: none; }
+.snip-hosts .muted .i { width: 14px; height: 14px; vertical-align: -2px; }

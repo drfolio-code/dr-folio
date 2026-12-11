@@ -131,7 +131,7 @@ export function nodesToPlain(nodes) {
     const parts = [];
     const rec = (n) => {
       if (n.nodeType === 3) parts.push(n.data);
-      else if (n.nodeType === 1 && !n.matches('img,button,.sec-copy,.img-cap,.nocopy')) {
+      else if (n.nodeType === 1 && !n.matches('img,button,.sec-copy,.img-cap,.nocopy,.se-ui')) {
         if (n.tagName === 'BR') parts.push(' ');
         else { n.childNodes.forEach(rec); if (/^(P|DIV|LI|H[1-6])$/.test(n.tagName)) parts.push(' '); }
       }
@@ -141,7 +141,7 @@ export function nodesToPlain(nodes) {
   };
   const walk = (n, depth, pre) => {
     if (n.nodeType === 3) { write(pre ? n.data : n.data.replace(/[\s ]+/g, ' '), pre); return; }
-    if (n.nodeType !== 1 || n.matches('.note-toc,.sec-copy,.img-cap,.nocopy,img,button,script,style')) return;
+    if (n.nodeType !== 1 || n.matches('.note-toc,.sec-copy,.img-cap,.nocopy,.se-ui,img,button,script,style')) return;
     const tag = n.tagName;
     if (tag === 'BR') { if (prefix === null) out += '\n'; return; }
     if (tag === 'HR') { nl(); return; }

@@ -12,7 +12,7 @@ const ALLOWED_TAGS = ['p', 'div', 'br', 'span', 'b', 'strong', 'i', 'em', 'u', '
   'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr', 'a', 'img',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption'];
 const ALLOWED_ATTR = ['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'data-file', 'data-note', 'data-drug', 'data-scale', 'data-snip', 'data-doc', 'data-checked', 'data-toc', 'data-collapsed', 'data-size', 'class', 'style'];
-const ALLOWED_CLASSES = new Set(['checklist', 'note-link', 'drug-link', 'scale-link', 'snip-link', 'doc-link', 'note-toc', 'keep-ws', 'nocopy']);
+const ALLOWED_CLASSES = new Set(['checklist', 'note-link', 'drug-link', 'scale-link', 'snip-link', 'doc-link', 'note-toc', 'keep-ws', 'nocopy', 'snip-embed']);
 // v2.10.0: enlaces internos (un solo «Enlazar» para todos). doc = «tipo~id» (con «:» DOMPurify lo toma por un protocolo y lo quita) (protocols, consents, sheets, library)
 export const LINK_KINDS = {
   drug: { attr: 'drug', cls: 'drug-link', href: (id) => `#farmaco/${id}`, icon: 'pill', label: 'Fármaco', open: 'Ver fármaco' },
@@ -202,7 +202,7 @@ export function caseText(t, mode, before = '') {
   return t;
 }
 
-export function toolbarHtml({ fields = false } = {}) {
+export function toolbarHtml({ fields = false, embed = false } = {}) {
   const X = 'class="tb-x"';
   const XSEP = '<span class="sep tb-x"></span><span class="tb-br" aria-hidden="true"></span>';
   return [
@@ -231,6 +231,7 @@ export function toolbarHtml({ fields = false } = {}) {
     `<span class="tb-sel" role="group" aria-label="Texto seleccionado">${[
       fields ? `<button type="button" data-act="nocopy" class="tb-sel-nc">${ico('eye-off')}<span>No copiar</span></button>` : '',
       `<button type="button" data-act="linkto">${ico('link')}<span>Enlazar</span></button>`,
+      embed ? `<button type="button" data-act="toembed">${ico('clipboard-list')}<span>Prerredactado</span></button>` : '',
       `<button type="button" data-cmd="bold" title="Negrita" aria-label="Negrita">${ico('bold')}</button>`,
       `<button type="button" data-act="highlight" title="Resaltar" aria-label="Resaltar">${ico('highlighter')}</button>`
     ].join('')}</span>`
@@ -255,7 +256,7 @@ export function createEditor(opts) {
   const scroller = E.scroll || $('#ed-scroll');
   const fileInput = E.fileInput || $('#file-image');
   const sideToc = E.toc === undefined ? $('#toc') : E.toc;
-  if (!toolbar.querySelector('[data-act=insert]')) toolbar.innerHTML = toolbarHtml({ fields: !!opts.fields }); // HTML fijo, sin datos
+  if (!toolbar.querySelector('[data-act=insert]')) toolbar.innerHTML = toolbarHtml({ fields: !!opts.fields, embed: !!opts.onEmbed }); // HTML fijo, sin datos
   function setExpanded(on) {
     toolbar.classList.toggle('expanded', on);
     const m = toolbar.querySelector('[data-act=more]');
@@ -341,7 +342,8 @@ export function createEditor(opts) {
         { icon: 'table', label: 'Tabla', run: () => runAct('table', b) },
         { icon: 'link', label: 'Enlace a…', run: () => linkMenu(b) },
         { icon: 'table-of-contents', label: 'Índice', run: () => runAct('tocblock', b) },
-        { icon: 'clipboard-list', label: 'Prerredactado', run: () => runAct('snippet', b) },
+        { icon: 'clipboard-list', label: opts.onEmbed ? 'Prerredactado (pegar una copia)' : 'Prerredactado', run: () => runAct('snippet', b) },
+        opts.onEmbed ? { icon: 'clipboard-list', label: 'Prerredactado incrustado (vinculado)…', run: () => runAct('toembed', b) } : null,
         opts.fields ? { icon: 'braces', label: 'Campo a rellenar {…}', run: () => runAct('field', b) } : null,
         opts.fields ? { icon: 'eye-off', label: inNoCopy() ? 'Quitar nota (sí se copia)' : 'Nota (no se copia)', run: () => runAct('nocopy', b) } : null,
         '-',
@@ -354,6 +356,7 @@ export function createEditor(opts) {
     }
     if (act === 'nocopy') { toggleNoCopy(); return; }
     if (act === 'linkto') { linkMenu(b); return; }
+    if (act === 'toembed') { restoreRange(); const sl = getSelection(); embedFrom(sl.rangeCount ? sl.getRangeAt(0) : null); return; }
     if (act === 'style') {
       const cur = closestInContent('h1,h2,h3,blockquote,pre')?.tagName.toLowerCase() || 'p';
       barMenu(b, STYLES.map(([tag, label, icn]) => ({ icon: tag === cur ? 'check' : icn, label, run: () => { restoreRange(); exec('formatBlock', `<${tag}>`); changed(); } })));
@@ -754,9 +757,37 @@ export function createEditor(opts) {
     const rng = selBubble;
     showBubble({ getBoundingClientRect: () => rng.getBoundingClientRect() }, [
       opts.fields ? { label: on ? 'Sí copiar' : 'No copiar', icon: on ? 'eye' : 'eye-off', onClick: () => toggleNoCopy(rng) } : null,
-      { label: 'Enlazar', icon: 'link', keep: true, onClick: (btn) => linkMenu(btn, rng) }
+      { label: 'Enlazar', icon: 'link', keep: true, onClick: (btn) => linkMenu(btn, rng) },
+      opts.onEmbed ? { label: 'Prerredactado', icon: 'clipboard-list', onClick: () => embedFrom(rng) } : null
     ].filter(Boolean), { above: true });
     bubble.classList.add('sel-bubble');
+  }
+
+  // ---------- v2.20.0: prerredactados incrustados (bloque <div class="snip-embed" data-snip="ID">, se guarda vacío) ----------
+  /** Lo seleccionado se convierte en prerredactado (o, sin selección, se elige uno que ya existe): lo decide opts.onEmbed */
+  function embedFrom(r) {
+    if (readOnly || !opts.onEmbed) return;
+    if (!r || r.collapsed || !inContent(r.commonAncestorContainer) || !r.toString().trim()) { opts.onEmbed(null); return; }
+    const box = document.createElement('div');
+    box.append(r.cloneContents());
+    box.querySelectorAll('.sec-copy, .note-toc, .img-cap, .se-ui, .snip-embed').forEach((n) => n.remove());
+    box.querySelectorAll('span.drug-auto, span.scale-auto, span.fld').forEach((sp) => sp.replaceWith(...sp.childNodes));
+    const html = sanitize(box.innerHTML);
+    opts.onEmbed({ html, text: nodesToPlain(box.childNodes).trim(), range: r.cloneRange(), section: sectionTitleAt(r.startContainer) });
+  }
+  /** Título (H1–H3) de la sección donde está un nodo */
+  function sectionTitleAt(node) {
+    let top = elOf(node);
+    while (top && top !== content && top.parentElement !== content) top = top.parentElement;
+    if (!top || top === content) return '';
+    for (let e = /^H[1-3]$/.test(top.tagName) ? top : top.previousElementSibling; e; e = e.previousElementSibling) if (/^H[1-3]$/.test(e.tagName)) return hText(e);
+    return '';
+  }
+  function refreshEmbeds() {
+    const boxes = $$('.snip-embed', content);
+    if (!boxes.length) return;
+    for (const b of boxes) { b.contentEditable = 'false'; opts.renderEmbed?.(b, { readOnly }); }
+    api.resolveImages();
   }
 
   // ---------- v2.13.0: leyendo, copiar solo lo seleccionado (sin las notas y pidiendo los campos) ----------
@@ -1457,6 +1488,7 @@ export function createEditor(opts) {
       lastTocBlock = null;
       hideTocBack();
       refreshTocBlocks();
+      refreshEmbeds();
       applyFolds();
       updateCopyButtons();
       markFields();
@@ -1486,13 +1518,14 @@ export function createEditor(opts) {
       clone.querySelectorAll('img[data-file]').forEach((i) => i.removeAttribute('src'));
       clone.querySelectorAll('.selected,.loading,.flash,.broken,.fold-hidden,.foldable').forEach((n) => n.classList.remove('selected', 'loading', 'flash', 'broken', 'fold-hidden', 'foldable'));
       clone.querySelectorAll('.note-toc').forEach((n) => { n.replaceChildren(); n.removeAttribute('contenteditable'); n.classList.remove('toc-closed'); });
+      clone.querySelectorAll('.snip-embed').forEach((n) => { n.replaceChildren(); n.removeAttribute('contenteditable'); }); // v2.20.0: solo el enlace al prerredactado
       clone.querySelectorAll('[class*="qa-"]').forEach((n) => { [...n.classList].filter((c) => c.startsWith('qa-')).forEach((c) => n.classList.remove(c)); if (!n.classList.length) n.removeAttribute('class'); }); // v2.7.0: colores de «Actuación rápida» (solo vista)
       const html = sanitize(clone.innerHTML);
       return html === '<br>' || html === '<p><br></p>' ? '' : html;
     },
     getText() {
       const clone = content.cloneNode(true);
-      clone.querySelectorAll('.note-toc,.sec-copy,.img-cap').forEach((n) => n.remove());
+      clone.querySelectorAll('.note-toc,.sec-copy,.img-cap,.se-ui').forEach((n) => n.remove());
       return htmlToText(clone.innerHTML);
     },
     /** Texto plano de toda la nota (para «Copiar nota entera») */
@@ -1521,6 +1554,35 @@ export function createEditor(opts) {
       changed();
     },
     hasTocBlock() { return !!content.querySelector('.note-toc'); },
+    /** v2.20.0: vuelve a pintar los prerredactados incrustados (cambiaron) */
+    refreshEmbeds() { refreshEmbeds(); },
+    /** v2.20.0: pone un prerredactado incrustado donde está el cursor (o en lugar de `range`, lo seleccionado) */
+    insertEmbed(id, { range = null } = {}) {
+      if (readOnly) return;
+      const topOf = (n) => { while (n && n !== content && n.parentElement !== content) n = n.parentElement; return n; };
+      const empty = (e) => e && !e.matches('.snip-embed,.note-toc,hr') && !e.textContent.trim() && !e.querySelector('img,table,hr,.snip-embed,.note-toc');
+      let top, last = null;
+      if (range && inContent(range.commonAncestorContainer)) {
+        // se trabaja sobre el rango guardado (al volver del cuadro de diálogo el cursor ya no está en el editor)
+        top = topOf(range.startContainer); last = topOf(range.endContainer);
+        range.deleteContents();
+      } else { restoreRange(); top = topOf(selNode()); }
+      const box = el('div', { class: 'snip-embed', 'data-snip': id });
+      if (!top || top === content) content.append(box);
+      else {
+        // bloques que quedaron vacíos al quitar el texto seleccionado (del primero al último)
+        if (last && last !== top && last.parentElement === content) {
+          for (let n = top.nextElementSibling; n; ) { const nx = n.nextElementSibling; if (empty(n)) n.remove(); if (n === last) break; n = nx; }
+        }
+        if (empty(top)) top.replaceWith(box); else top.after(box);
+      }
+      if (empty(box.nextElementSibling) && box.nextElementSibling.nextElementSibling) box.nextElementSibling.remove();
+      try { const r = document.createRange(); r.setStartAfter(box); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); } catch { /* sin cursor */ }
+      refreshEmbeds();
+      ensureTrailingParagraph();
+      changed();
+      return box;
+    },
     /** v2.17.0: inserta una sección entera (título H2 + contenido, HTML fijo de la app) detrás de la sección donde está el cursor
      *  (antes del siguiente H1/H2) y deja el cursor en su primer párrafo. */
     insertSection(html) {
@@ -1569,6 +1631,7 @@ export function createEditor(opts) {
       content.contentEditable = v ? 'false' : 'true';
       if (v) { tableTools.classList.add('hidden'); hideBubble(); setSelMode(false); }
       refreshTocBlocks();
+      refreshEmbeds();
       updateCopyButtons();
       markFields();
       markDrugs();

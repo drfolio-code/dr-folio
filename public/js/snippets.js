@@ -615,6 +615,7 @@ function renderChrome(s) {
   fav.title = s.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos';
   renderInfo(s);
   ctx.renderTags?.(s); // v1.58.0: etiquetas (las mismas que las notas)
+  ctx.renderHosts?.(s); // v2.20.0: apuntes donde está incrustado
 }
 
 function renderInfo(s) {
@@ -677,7 +678,8 @@ function duplicateSnippet(s) {
 }
 
 async function deleteSnippet(s) {
-  if (!await confirm('Eliminar prerredactado', `¿Eliminar «${s.title || 'Sin título'}»${/data-file=/.test(s.html || '') ? ' y sus imágenes' : ''}? No se puede deshacer.`, { okLabel: 'Eliminar', danger: true })) return;
+  const hosts = ctx.embedHosts?.(s.id)?.length || 0; // v2.20.0
+  if (!await confirm('Eliminar prerredactado', `¿Eliminar «${s.title || 'Sin título'}»${/data-file=/.test(s.html || '') ? ' y sus imágenes' : ''}? No se puede deshacer.${hosts ? ` Está incrustado en ${hosts} apunte${hosts > 1 ? 's' : ''}: allí quedará «Prerredactado eliminado».` : ''}`, { okLabel: 'Eliminar', danger: true })) return;
   const open = curId === s.id;
   if (open) { dirty = false; saveSoon.cancel(); }
   ctx.purgeSnippetFiles(s.id); // imágenes que ya no usa nadie (antes de quitarlo de la memoria)
