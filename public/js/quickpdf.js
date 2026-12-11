@@ -400,85 +400,11 @@ function placePlain(doc, sheet, lay, { size, draw, newPage, getY, setY, getPage,
 }
 
 // ---------- v2.23.0: índice dentro de la hoja (enlazado) ----------
-const QA_SHORT = { key: 'Claves', algo: 'Algoritmo', alarm: 'Alarma', tests: 'Pruebas', treat: 'Tratamiento', dest: 'Destino', forget: 'No olvidar', susp: 'Sospecha' };
-const cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
-const CHIP = { h: 6.4, gap: 2, sz: 7.4, cs: 0.22, pad: 3.2 };
-/** Hojas de ataque: una fila de «botones» con los bloques (Claves · Algoritmo · Alarma…) */
-function chipLayout(blocks, measure) {
-  const rows = [[]];
-  let x = 0;
-  for (const b of blocks) {
-    const t = (QA_SHORT[b.k] && /^(clave|algoritm|grav|alarm|prueba|tratam|destin|no olvid|sospech)/i.test(norm(b.title)) ? QA_SHORT[b.k] : cut(b.title, 26)).toUpperCase();
-    const w = measure(t, 'b', CHIP.sz) + CHIP.cs * t.length + CHIP.pad * 2 + 3;
-    if (x && x + w > CW) { rows.push([]); x = 0; }
-    rows[rows.length - 1].push({ b, t, x, w });
-    x += w + CHIP.gap;
-  }
-  return { rows, h: rows.length * CHIP.h + (rows.length - 1) * CHIP.gap + 4.5 };
-}
 /** Apuntes y prerredactados: recuadro «Contenido» con las secciones (H1 y H2) y su página */
 function tocEntries(blocks) {
   let list = blocks.map((b, i) => ({ i, title: b.title, level: b.level || 2 }));
   if (list.length > 30 && list.some((e) => e.level === 1)) list = list.filter((e) => e.level === 1);
   return list.slice(0, 40);
-}
-const TOC = { pad: 4, head: 7, row: 5.5, after: 5 };
-function sheetIndexH(sheet, lay, measure) {
-  if (lay.blocks.length < 2) return 0;
-  if ((sheet.kind || 'quick') === 'quick') return chipLayout(lay.blocks, measure).h;
-  return TOC.pad * 2 + TOC.head + tocEntries(lay.blocks).length * TOC.row + TOC.after;
-}
-function drawSheetIndex(doc, sheet, lay, res, firstPage, measure) {
-  if (lay.blocks.length < 2) return;
-  doc.setPage(firstPage);
-  const y0 = res.idxY;
-  if ((sheet.kind || 'quick') === 'quick') {
-    const { rows } = chipLayout(lay.blocks, measure);
-    rows.forEach((row, ri) => {
-      const y = y0 + ri * (CHIP.h + CHIP.gap);
-      for (const c of row) {
-        const [, col] = COLORS[c.b.k] || COLORS.gen;
-        const st = res.starts[lay.blocks.indexOf(c.b)];
-        doc.setFillColor(mix(col, 0.86)); doc.roundedRect(PAGE.ml + c.x, y, c.w, CHIP.h, CHIP.h / 2, CHIP.h / 2, 'F');
-        doc.setFillColor(col); doc.circle(PAGE.ml + c.x + CHIP.pad + 0.6, y + CHIP.h / 2, 0.75, 'F');
-        doc.setFont(...F.b); doc.setFontSize(CHIP.sz); doc.setTextColor(col);
-        doc.text(c.t, PAGE.ml + c.x + CHIP.pad + 2.4, y + CHIP.h / 2 + CHIP.sz * PT * 0.36, { charSpace: CHIP.cs });
-        if (st) doc.link(PAGE.ml + c.x, y, c.w, CHIP.h, { pageNumber: st.page, top: Math.max(0, st.y - 3) });
-      }
-    });
-    return;
-  }
-  const [kc, kd] = KIND[sheet.kind] || KIND.note;
-  const list = tocEntries(lay.blocks);
-  const h = TOC.pad * 2 + TOC.head + list.length * TOC.row;
-  const showPages = res.pages > 1;
-  doc.setFillColor('#f6f7f9'); doc.roundedRect(PAGE.ml, y0, CW, h, 2.4, 2.4, 'F');
-  doc.setFillColor(kc); doc.roundedRect(PAGE.ml, y0, 1.4, h, 0.7, 0.7, 'F');
-  doc.setFont(...F.b); doc.setFontSize(7.4); doc.setTextColor(kd);
-  doc.text('CONTENIDO', PAGE.ml + 6, y0 + TOC.pad + 3.4, { charSpace: 0.7 });
-  doc.setFont(...F.r); doc.setFontSize(7.2); doc.setTextColor('#9ca3af');
-  doc.text('toca para ir', PAGE.w - PAGE.mr - 4, y0 + TOC.pad + 3.4, { align: 'right' });
-  let y = y0 + TOC.pad + TOC.head;
-  for (const e of list) {
-    const st = res.starts[e.i];
-    const x = PAGE.ml + 6 + (e.level === 1 ? 0 : 4);
-    const f = e.level === 1 ? 'sb' : 'r', sz = e.level === 1 ? 9.6 : 9.2;
-    const pn = showPages && st ? String(st.page) : '';
-    const pw = pn ? measure(pn, 'sb', 9) : 0;
-    let t = e.title;
-    const maxW = PAGE.w - PAGE.mr - 4 - x - pw - 8;
-    if (measure(t, f, sz) > maxW) { while (t.length > 3 && measure(`${t}…`, f, sz) > maxW) t = t.slice(0, -1); t += '…'; }
-    const tw = measure(t, f, sz);
-    doc.setFont(...F[f]); doc.setFontSize(sz); doc.setTextColor(e.level === 1 ? INK : '#374151');
-    doc.text(t, x, y + 3.9);
-    if (pn) {
-      doc.setDrawColor('#cfd4da'); doc.setLineWidth(0.22); doc.setLineDashPattern([0.3, 1.1], 0);
-      doc.line(x + tw + 2, y + 3.7, PAGE.w - PAGE.mr - 4 - pw - 2, y + 3.7); doc.setLineDashPattern([], 0);
-      doc.setFont(...F.sb); doc.setFontSize(9); doc.setTextColor(kd); doc.text(pn, PAGE.w - PAGE.mr - 4, y + 3.9, { align: 'right' });
-    }
-    if (st) doc.link(PAGE.ml + 2, y, CW - 4, TOC.row, { pageNumber: st.page, top: Math.max(0, st.y - 3) });
-    y += TOC.row;
-  }
 }
 /** Marcadores de las secciones (los H2 dentro de su H1) */
 function outlineSections(doc, parent, starts) {
@@ -513,7 +439,7 @@ async function prepImages(htmls, getImage) {
 
 // ---------- portada con el índice (varias hojas): una sola página arriba ----------
 const BAND = 58; // alto de la franja de color de la primera página
-function drawCover(doc, { title, scope, count, unit }) {
+function drawCover(doc, { title, scope, count, unit, line }) {
   doc.setFillColor(AMBER); doc.rect(0, 0, PAGE.w, BAND, 'F');
   doc.setFillColor(AMBER_INK); doc.rect(0, BAND, PAGE.w, 1.6, 'F');
   // círculos suaves de adorno a la derecha
@@ -521,15 +447,27 @@ function drawCover(doc, { title, scope, count, unit }) {
   doc.setFillColor(mix(AMBER, 0.2)); doc.circle(PAGE.w - 4, 46, 16, 'F');
   doc.setTextColor('#ffffff');
   doc.setFont(...F.b); doc.setFontSize(7.8); doc.text('DR.FOLIO', PAGE.ml + 2, 15, { charSpace: 1.4 });
-  doc.setFontSize(27); doc.text(doc.splitTextToSize(title, CW - 30)[0], PAGE.ml + 2, 31);
-  if (scope) { doc.setFont(...F.sb); doc.setFontSize(13); doc.text(doc.splitTextToSize(scope, CW - 30)[0], PAGE.ml + 2, 40); }
+  doc.setFontSize(27);
+  let tl = doc.splitTextToSize(title, CW - 30), sy = 40;
+  if (tl.length === 1) doc.text(tl[0], PAGE.ml + 2, 31);
+  else { // título largo: dos líneas, un poco más pequeño
+    doc.setFontSize(21); tl = doc.splitTextToSize(title, CW - 30);
+    if (tl.length > 2) { let t2 = tl[1]; while (t2.length > 3 && doc.getTextWidth(`${t2}…`) > CW - 30) t2 = t2.slice(0, -1); tl = [tl[0], `${t2}…`]; }
+    if (tl.length === 1) doc.text(tl[0], PAGE.ml + 2, 31);
+    else { doc.text(tl, PAGE.ml + 2, 24, { lineHeightFactor: 1.1 }); sy = 43; }
+  }
+  if (scope) { doc.setFont(...F.sb); doc.setFontSize(12); doc.text(doc.splitTextToSize(scope, CW - 30)[0], PAGE.ml + 2, sy); }
   doc.setFont(...F.r); doc.setFontSize(9); doc.setTextColor(mix(AMBER, 0.75));
-  doc.text(`${count} ${count === 1 ? unit[0] : unit[1]}  ·  ${fmtDate(Date.now())}`, PAGE.ml + 2, 50);
+  doc.text(line || `${count} ${count === 1 ? unit[0] : unit[1]}  ·  ${fmtDate(Date.now())}`, PAGE.ml + 2, 51.5);
 }
 const IDX = { first: BAND + 9, top: PAGE.mt + 4, head: 9, group: 10.5, row: 7.2, sec: 5.2 };
 const sameTitle = (a, b) => norm(a).trim() === norm(b).trim();
-function indexPages(groups) {
+function indexPages(groups, flat = false) {
   let pages = 1, y = IDX.first + IDX.head;
+  if (flat) { // un solo documento: solo sus secciones
+    for (const sc of groups[0].items[0].secs) { const h = sc.big ? IDX.row : IDX.sec; if (y + h > BOTTOM) { pages++; y = IDX.top; } y += h; }
+    return pages;
+  }
   for (const g of groups) {
     if (y + IDX.group + IDX.row > BOTTOM) { pages++; y = IDX.top; }
     y += IDX.group;
@@ -553,7 +491,7 @@ function leader(doc, x1, x2, y, col) {
   doc.setDrawColor(col); doc.setLineWidth(0.22); doc.setLineDashPattern([0.25, 1.2], 0);
   doc.line(x1, y, x2, y); doc.setLineDashPattern([], 0);
 }
-function drawIndex(doc, groups, firstPage, measure, mixed = false) {
+function drawIndex(doc, groups, firstPage, measure, mixed = false, flat = false) {
   let page = firstPage, y = IDX.first;
   doc.setPage(page);
   doc.setFont(...F.b); doc.setFontSize(8); doc.setTextColor(AMBER_INK);
@@ -563,6 +501,34 @@ function drawIndex(doc, groups, firstPage, measure, mixed = false) {
   y += IDX.head;
   const next = () => { page++; doc.setPage(page); y = IDX.top; };
   const R = PAGE.w - PAGE.mr;
+  if (flat) { // un solo documento: sus secciones, las principales como filas grandes
+    const R0 = PAGE.w - PAGE.mr;
+    for (const sc of groups[0].items[0].secs) {
+      const h = sc.big ? IDX.row : IDX.sec;
+      if (y + h > BOTTOM) next();
+      const pn = sc.page ? String(sc.page) : '';
+      if (sc.big) {
+        doc.setFont(...F.b); doc.setFontSize(10.6); const pw = doc.getTextWidth(pn);
+        const x0 = PAGE.ml + 6;
+        const t = fitText(sc.title, 'sb', 10.6, R0 - x0 - pw - 10, measure);
+        doc.setFillColor(sc.c || AMBER); doc.circle(PAGE.ml + 3, y + 3.5, 0.95, 'F');
+        doc.setFont(...F.sb); doc.setFontSize(10.6); doc.setTextColor('#111827'); doc.text(t, x0, y + 4.8);
+        leader(doc, x0 + measure(t, 'sb', 10.6) + 2, R0 - pw - 2, y + 4.6, '#c3c9d1');
+        doc.setFont(...F.b); doc.setFontSize(10.6); doc.setTextColor(AMBER_INK); doc.text(pn, R0, y + 4.8, { align: 'right' });
+      } else {
+        const x = PAGE.ml + 11;
+        doc.setFont(...F.r); doc.setFontSize(9); const spw = doc.getTextWidth(pn);
+        const st = fitText(sc.title, 'r', 9, R0 - x - spw - 8, measure);
+        doc.setDrawColor('#d1d5db'); doc.setLineWidth(0.25); doc.line(x - 3, y + 2.6, x - 1.4, y + 2.6);
+        doc.setTextColor('#4b5563'); doc.text(st, x, y + 3.7);
+        leader(doc, x + measure(st, 'r', 9) + 2, R0 - spw - 2, y + 3.5, '#e1e4e8');
+        doc.setTextColor('#9ca3af'); doc.text(pn, R0, y + 3.7, { align: 'right' });
+      }
+      if (sc.page) doc.link(PAGE.ml, y, CW, h, { pageNumber: sc.page, top: Math.max(0, (sc.y || 0) - 3) });
+      y += h;
+    }
+    return;
+  }
   for (const g of groups) {
     if (y + IDX.group + IDX.row > BOTTOM) next();
     // carpeta: franja suave con el nº de documentos
@@ -650,7 +616,7 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
     const plain = (s.kind || 'quick') !== 'quick';
     // letra 10 pt e imágenes a todo el ancho; una hoja de ataque, si le falta poco para caber en una página, un poco más pequeñas
     let size = 10, lay = layoutSheet(s.html, { size, measure, images, snippet, plain });
-    const reserveOf = (l) => (multi ? 0 : sheetIndexH(s, l, measure)); // con varios, el índice general lleva las secciones
+    const reserveOf = () => 0; // v2.26.0: el índice va siempre en su propia página, nunca en la primera de contenido
     if (!plain && placeSheet(doc, s, lay, { size, measure, draw: false, firstPage: 1, reserve: reserveOf(lay) }).pages > 1) {
       for (const [sz, k] of [[9.6, 0.85], [9.3, 0.72], [9, 0.6]]) {
         const l2 = layoutSheet(s.html, { size: sz, measure, images, snippet, imgK: k });
@@ -659,29 +625,36 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
     }
     s._size = size; s._lay = lay; s._reserve = reserveOf(lay);
     // índice general: las secciones de apuntes y prerredactados (las hojas de ataque, solo su título)
-    s.secs = multi && plain && lay.blocks.length >= 2 ? tocEntries(lay.blocks).filter((e) => !(e.level === 1 && sameTitle(e.title, s.title))).slice(0, 15).map((e) => ({ ...e })) : [];
+    const toc = lay.blocks.length >= 2 ? tocEntries(lay.blocks).filter((e) => !(e.level === 1 && sameTitle(e.title, s.title))) : [];
+    if (multi) s.secs = plain ? toc.slice(0, 15).map((e) => ({ ...e })) : [];
+    else s.secs = toc.map((e) => ({ ...e, big: !plain || e.level === 1 || !toc.some((x) => x.level === 1),
+      c: plain ? null : (COLORS[lay.blocks[e.i].k] || COLORS.gen)[1] }));
   }
   let page = 1;
   const meta = {}; // página → título de la hoja (pie)
   let idxFirst = 0;
-  if (multi) {
-    drawCover(doc, { title, scope, count: sheets.length, unit }); // portada e índice en la misma página
-    const ip = indexPages(groups);
+  // v2.26.0: un solo documento con ≥ 2 secciones también lleva portada + índice en una página aparte
+  const one = !multi && sheets[0] && sheets[0].secs.length >= 2 ? sheets[0] : null;
+  const paged = multi || !!one;
+  if (paged) {
+    if (one) {
+      const kl = { quick: 'Hoja de ataque', note: 'Apunte', snippet: 'Prerredactado' }[one.kind || 'quick'];
+      drawCover(doc, { title: one.title || 'Sin título', scope: one.where || '', line: `${kl}${one.updatedAt ? `  ·  Actualizada: ${fmtDate(one.updatedAt)}` : ''}` });
+    } else drawCover(doc, { title, scope, count: sheets.length, unit }); // portada e índice en la misma página
+    const ip = indexPages(groups, !!one);
     idxFirst = 1;
     meta[1] = { index: true };
     for (let i = 1; i < ip; i++) { doc.addPage(); meta[1 + i] = { index: true }; }
     page = ip;
   }
-  if (multi) doc.outline.add(null, 'Índice', { pageNumber: idxFirst });
+  if (paged) doc.outline.add(null, 'Índice', { pageNumber: idxFirst });
   const groupNodes = new Map();
-  let ownIdx = null; // un solo documento: dónde está su índice (para «↑ Contenido» en el pie)
   for (const s of sheets) {
     const { _size: size, _lay: lay } = s;
-    if (multi || page > 1) { doc.addPage(); page++; }
+    if (paged || page > 1) { doc.addPage(); page++; }
     s.page = page;
     const res = placeSheet(doc, s, lay, { size, measure, draw: true, firstPage: page, reserve: s._reserve });
     for (let p = page; p < page + res.pages; p++) meta[p] = { title: s.title, kc: (KIND[s.kind || 'quick'] || KIND.note)[0] };
-    if (s._reserve) { drawSheetIndex(doc, s, lay, res, page, measure); ownIdx = { page, y: res.idxY }; doc.setPage(page + res.pages - 1); }
     for (const sc of s.secs) { const st = res.starts[sc.i]; if (st) { sc.page = st.page; sc.y = st.y; } }
     // marcadores: (carpeta ›) documento › secciones
     let parent = null;
@@ -693,7 +666,7 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
     outlineSections(doc, parent, res.starts);
     page += res.pages - 1;
   }
-  if (multi) drawIndex(doc, groups, idxFirst, measure, kinds.size > 1);
+  if (paged) drawIndex(doc, groups, idxFirst, measure, kinds.size > 1, !!one);
 
   // pie de página: «Dr.Folio · hoja» · «Índice» (enlace) · nº de página
   const total = doc.getNumberOfPages();
@@ -708,13 +681,13 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
     doc.text(doc.splitTextToSize(left, CW - 50)[0], PAGE.ml, y);
     doc.setFont(...F.sb); doc.setTextColor(AMBER_INK); doc.text(`${p}`, PAGE.w - PAGE.mr - doc.getTextWidth(` / ${total}`) - 0.3, y, { align: 'right' });
     doc.setFont(...F.r); doc.setTextColor('#9ca3af'); doc.text(` / ${total}`, PAGE.w - PAGE.mr, y, { align: 'right' });
-    if (p > 1 || !multi) { doc.setFillColor(m.kc || AMBER); doc.rect(0, 0, PAGE.w, 1.3, 'F'); } // fina franja de color arriba
-    if ((multi && !m.index) || (!multi && ownIdx && p > ownIdx.page)) {
+    if (p > 1 || !paged) { doc.setFillColor(m.kc || AMBER); doc.rect(0, 0, PAGE.w, 1.3, 'F'); } // fina franja de color arriba
+    if (paged && !m.index) {
       doc.setFont(...F.sb); doc.setTextColor(AMBER);
-      const t = multi ? '↑ Índice' : '↑ Contenido', tw = doc.getTextWidth(t);
+      const t = '↑ Índice', tw = doc.getTextWidth(t);
       const x = PAGE.w - PAGE.mr - 22 - tw;
       doc.text(t, x, y);
-      doc.link(x - 2, y - 4, tw + 4, 6, multi ? { pageNumber: idxFirst } : { pageNumber: ownIdx.page, top: Math.max(0, ownIdx.y - 4) });
+      doc.link(x - 2, y - 4, tw + 4, 6, { pageNumber: idxFirst });
     }
   }
   return doc.output('blob');

@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.25.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.26.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -936,3 +936,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `pdfMode()`: iPhone/iPad (`IS_IOS`, también iPad que se presenta como Mac) → `'ios'`; ratón y no Android → `'tab'`; Android y demás → `'app'`. `openPdfViewer` con `'ios'` o `'tab'` llama a `openNative(url, título, autoPrint)` (`window.open` del blob: en iOS, visor del sistema con Compartir → Imprimir / Archivos; en el ordenador, pestaña nueva con el visor del navegador) y no pinta el visor propio. Si el navegador bloquea la ventana (el PDF tardó en prepararse y se perdió el toque), sale la hoja «PDF listo · Abrir PDF» (`.pdfv-ready`) para abrirlo con un toque. Con `autoPrint`, aviso de cómo imprimir. En Android sigue el visor de la app (Chrome no enseña PDF dentro).
 - Vídeos y audio (`openViewer`, `video/*` o `audio/*`) → `openNative` (reproductor del sistema). Las imágenes siguen en el visor propio (galería, pies de foto).
 - Decisión de Adrián, sin ajuste para elegir.
+
+### Índice siempre en su propia página (v2.26.0, quickpdf.js)
+- Un solo documento con ≥ 2 secciones lleva también la primera página de portada + índice (`one`, `paged`): franja de color con su título (dos líneas a 21 pt si no cabe), «Carpeta › …» y «Apunte/Hoja de ataque/Prerredactado · Actualizada: …» (`drawCover({line})`), y debajo sus secciones (`drawIndex(…, flat)`: H1 —o todas si no hay H1, y todos los bloques en hojas de ataque, con el punto de su color— en filas grandes; H2 con guion), cada una enlazada a su altura. El contenido empieza en la página 2; pie «↑ Índice» en las siguientes. Sin secciones: sin índice, el documento empieza en la página 1.
+- Fuera el índice dentro de la primera página de contenido (chips y recuadro «Contenido» de v2.23.0: `sheetIndexH`, `drawSheetIndex`, `chipLayout` eliminados); `placeSheet({reserve})` queda a 0.
+- Pruebas locales: con el visor del sistema (v2.25.0) Playwright en escritorio ya no abre el visor propio; para probar el visor de la app usar un user agent de Android.
