@@ -4,14 +4,14 @@
 //  · Todas: Vademécum → Herramientas → «Actualizar todo desde la ficha técnica» (en línea, de una en una) o importando el
 //    archivo «ficha-tecnica-actualizada.json» (tools/regupdate/build2.mjs: Chuletario + CIMA ya calculados).
 // Nunca toca lo tuyo (lo que no vino de la ficha técnica o del Chuletario), las tablas por peso, «Mis notas» ni los
-// enlaces. Las fichas cambiadas quedan «Pendiente de revisar». Sin updatedAt (no cuenta como editada). «Deshacer».
+// enlaces (v2.46.0: «Mis notas» solo si está vacía o la puso la actualización). Las fichas cambiadas quedan «Pendiente de revisar». Sin updatedAt (no cuenta como editada). «Deshacer».
 import { writeBatch } from '../vendor/libs.js';
 import { db } from './db.js';
 import { store, newId, commitBatch } from './store.js';
 import { el, download } from './util.js';
 import { toast, modal, undoToast } from './ui.js';
 import { icon } from './icons.js';
-import { writeDrug, drugKey, baseKey, profOf, presGroup, presBrandsOf } from './drugbody.js';
+import { writeDrug, drugKey, baseKey, profOf, presGroup, presBrandsOf, loadDrugBody } from './drugbody.js';
 import { addQuota, budget, buildBackup } from './backup.js';
 import { fetchCima, ftSection, ftResource, ftOf, isAutoFt, nregOf, ftDiff, ftSearchable } from './drugft.js';
 import { syncDrug, prepareFt, fetchSyncData } from './drugsync.js';
@@ -57,7 +57,7 @@ function ftResPatch(d, pre, now) {
 function makePlan(d, pre, chu, tpl, now, opts = {}) {
   const res = syncDrug(d, { pre, chu, tpl, now, ...opts });
   const extra = ftResPatch(d, pre, now);
-  return { d, pre, chu, tpl, res, extra, light: { ...res.patch, ...extra } };
+  return { d, pre, chu, tpl, res, extra, light: { ...res.patch, ...extra }, body: res.body || null };
 }
 const sumLine = (p) => {
   const i = p.res.info, parts = [];
@@ -65,6 +65,7 @@ const sumLine = (p) => {
   if (i.pres.add || i.pres.del) parts.push(`Presentaciones ${pm(i.pres.add, i.pres.del)}`);
   if (i.regs.add || i.regs.del) parts.push(`Indicaciones ${pm(i.regs.add, i.regs.del)}`);
   for (const [f, n] of Object.entries(FIELD_NAME)) { const l = i.lists[f]; if (l && (l.add || l.del)) parts.push(`${n} ${pm(l.add, l.del)}`); }
+  if (p.body) parts.push('Mis notas (Chuletario)');
   return parts.join(' · ') || 'Sin cambios en el contenido';
 };
 /** Lo que se quita: casillas «conservar como mía» */
@@ -104,15 +105,22 @@ async function apply(todo, { backup = todo.length > 1, onDone } = {}) {
       download(`drfolio-copia-antes-de-actualizar-ficha-tecnica-${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}-${p2(t.getHours())}${p2(t.getMinutes())}.json`, blob);
     } catch (e) { toast(`No se pudo hacer la copia: ${e.message || e}. No se ha cambiado nada.`, 'error', 7000); return false; }
   }
-  const undo = todo.map((p) => {
+  const undo = [];
+  for (const p of todo) {
     const b = {};
     for (const k of Object.keys(p.light)) b[k] = p.d[k] === undefined ? null : JSON.parse(JSON.stringify(p.d[k]));
-    return { id: p.d.id, light: b };
-  });
+    let body = null;
+    if (p.body) { // «Mis notas»: las de antes (si había) o ninguna
+      if (p.d.bodyAt) { try { const o = await loadDrugBody(p.d.id); if (o) body = { html: o.html || '', text: o.text || '' }; } catch { /* sin conexión */ } }
+      if (!body) b.bodyAt = 0;
+    }
+    undo.push({ id: p.d.id, light: b, body });
+  }
   const write = async (list) => {
     let batch = writeBatch(db), n = 0;
     for (const x of list) {
-      writeDrug(x.id, x.light, null, batch, { commit: false });
+      if (x.body && x.light.auto?.notesAt) x.light.auto = { ...x.light.auto, notesAt: Date.now() + 1000 }; // = bodyAt
+      writeDrug(x.id, x.light, x.body || null, batch, { commit: false });
       const cur = store.drugs.get(x.id); if (cur) Object.assign(cur, x.light);
       if (++n % 300 === 0) { commitBatch(batch); batch = writeBatch(db); }
     }
@@ -120,7 +128,7 @@ async function apply(todo, { backup = todo.length > 1, onDone } = {}) {
     addQuota(n, 0);
     return n;
   };
-  const n = await write(todo.map((p) => ({ id: p.d.id, light: p.light })));
+  const n = await write(todo.map((p) => ({ id: p.d.id, light: p.light, body: p.body })));
   onDone?.(todo.map((p) => p.d.id));
   const changed = todo.filter((p) => p.res.changed).length;
   undoToast(todo.length === 1 ? (changed ? 'Ficha actualizada con la ficha técnica ✓' : 'Ficha al día ✓') : `Actualizadas ${changed} de ${n} ficha(s)`, async () => {
@@ -160,7 +168,8 @@ export async function syncOne(d, { templateUrl, onDone, btn } = {}) {
         removedBox(p, keep), addedBox(p),
         hidden ? el('label', { class: 'sy-restore' }, el('input', { type: 'checkbox', checked: restore, onchange: (e) => { restore = e.target.checked; draw(); } }),
           ` Volver a poner lo que quitaste a mano (${hidden})`) : null,
-        el('p', { class: 'muted small' }, profOf(d) === 'ped' ? 'Pediátrico: las indicaciones (Guía de Aragón), las tablas por peso y las presentaciones no se tocan.' : 'No se tocan las tablas por peso, «Mis notas» ni los enlaces. Lo que cambies después a mano pasa a ser tuyo.'));
+        p.res.info.notes === 'mine' ? el('p', { class: 'muted small' }, 'Tus «Mis notas» no se tocan (lo del Chuletario solo se pone si están vacías).') : null,
+        el('p', { class: 'muted small' }, profOf(d) === 'ped' ? 'Pediátrico: las indicaciones (Guía de Aragón), las tablas por peso y las presentaciones no se tocan.' : 'Todo corto: para el detalle, la ficha técnica. No se tocan las tablas por peso ni los enlaces. Lo que cambies después a mano pasa a ser tuyo.'));
     };
     draw();
     const ok = await modal({ title: `Actualizar · ${d.name}`, cls: 'dsheet sy-modal', body: [body],
@@ -198,7 +207,7 @@ async function review(plans, { title, intro, onDone }) {
         el('tr', {}, el('td', {}, 'Fichas con cambios'), el('td', {}, String(nCh))),
         el('tr', {}, el('td', {}, 'Al día (solo se guarda la comprobación)'), el('td', {}, String(show.length - nCh))),
         el('tr', {}, el('td', {}, 'Con algo que se quita'), el('td', {}, String(show.filter((p) => p.res.removed.length).length))))),
-      el('p', { class: 'muted small' }, 'Lo tuyo se queda (sale como «Tuya»). Lo que venía de la plantilla y no está en la ficha técnica se quita: ábrela para conservar algo. Pediátrico: indicaciones, tablas y presentaciones no se tocan. Antes se descarga una copia de seguridad y después puedes deshacer.'),
+      el('p', { class: 'muted small' }, 'Todo corto (para el detalle, la ficha técnica). «Mis notas» lleva lo importante del Chuletario si estaba vacía. Lo tuyo se queda (sale como «Tuya»). Lo que venía de la plantilla y no está en la ficha técnica se quita: ábrela para conservar algo. Pediátrico: indicaciones, tablas y presentaciones no se tocan. Antes se descarga una copia de seguridad y después puedes deshacer.'),
       el('div', { class: 'ru-bar' },
         el('button', { class: 'btn sm', type: 'button', onclick: () => { const on = !checks.every((c) => c.checked); checks.forEach((c) => { c.checked = on; }); } }, 'Marcar / desmarcar todas')),
       el('div', { class: 'gd-list' }, ...rows)],

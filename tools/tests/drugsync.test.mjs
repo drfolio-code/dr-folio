@@ -9,8 +9,23 @@ const c48 = '<table><tr><td>Sistema</td><td>Frecuencia</td><td>Reacción</td></t
 assert.deepEqual(S.ftFrequentAE(c48), ['cefalea', 'náuseas', 'vómitos']);
 assert.deepEqual(S.ftFluids('<p>Diluir en cloruro de sodio 9 mg/ml (0,9 %) o glucosa 50 mg/ml (5 %).</p>'), ['SSF 0,9 %', 'SG 5 %']);
 assert.deepEqual(S.ftCompat('<p>Este medicamento no debe mezclarse con otros excepto con los mencionados en la sección 6.6.</p>'), ['No mezclar con otros medicamentos, salvo los indicados para su dilución.']);
-assert.equal(S.ftAntidote('<p>No existe antídoto específico.</p>'), 'Sin antídoto específico; tratamiento sintomático y de soporte.');
+assert.equal(S.ftAntidote('<p>No existe antídoto específico.</p>'), '');
+assert.equal(S.ftAntidote('<p>Puede administrarse naloxona para revertir la depresión respiratoria.</p>', 'Morfina'), 'naloxona');
 console.log('apartados OK');
+
+// ---- v2.46.0: corto
+assert.equal(S.briefDose('Adultos y adolescentes de 12 a 18 años: Un comprimido (400 mg) cada 6-8 horas. No se tomarán más de 1.200 mg (3 comprimidos) al cabo de 24 horas.'), '400 mg c/6-8 h · máx 1.200 mg/día');
+assert.equal(S.briefDose('Dosis diaria: 1.200-1.800 mg, administrados en varias dosis. Máx. 2.400 mg/día.'), '1.200-1.800 mg/día en varias tomas · máx 2.400 mg/día');
+assert.equal(S.briefDose('250 mg a 500 mg cada 8 horas durante 10 días'), '250-500 mg c/8 h · 10 días');
+assert.equal(S.briefItem('Insuficiencia renal grave (filtración glomerular inferior a 30 ml/min).'), 'Insuficiencia renal grave (FG < 30 ml/min)');
+assert.equal(S.briefItem('Hipersensibilidad al ibuprofeno, a otros AINEs o a alguno de los excipientes'), 'Hipersensibilidad al ibuprofeno u otros AINE');
+assert.equal(S.briefItem('Pacientes con deshidratación severa (causada por vómitos, diarrea o ingesta insuficiente de líquidos).'), 'Deshidratación severa');
+assert.ok(S.briefItem('x '.repeat(80)).length <= 86);
+assert.equal(S.ftPregnancy('<p>Durante el tercer trimestre está contraindicado.</p>'), 'Embarazo: contraindicado en el 3.er trimestre');
+const cn = S.chuNotes({ notes: [{ h: '', items: ['Antídoto: flumazenilo'] }, { h: 'Sedación', items: ['Efecto en 1 min'] }] });
+assert.match(cn.html, /<p><strong>Del Chuletario de Urgencias<\/strong><\/p><ul><li>Antídoto: flumazenilo<\/li><\/ul><p><strong>Sedación<\/strong><\/p>/);
+assert.equal(S.briefItem('Midazolam Normon no debe mezclarse con inyecciones de compuestos alcalinos. 6.3'), 'No mezclar con inyecciones de compuestos alcalinos');
+console.log('breve OK');
 
 // ---- presentaciones de CIMA
 const meds = [
@@ -69,3 +84,15 @@ const rp = S.syncDrug(dp, { pre: { ...pre, ftRegs: [], cima: [] }, now: 1000 });
 assert.equal(rp.patch.regimens, undefined);
 assert.equal(rp.patch.presentations, undefined);
 console.log('pediátrico OK');
+
+// ---- v2.46.0: «Mis notas» con el Chuletario solo si están vacías o las puso la actualización
+{
+  const chu = { regs: [{ indication: 'Sedación', type: 'Bolo', text: '0,1 mg/kg' }], ci: [], obs: [], fluids: [], notes: [{ h: '', items: ['Antídoto: flumazenilo'] }] };
+  const a = S.syncDrug({ id: 'm', name: 'Farmacox', presentations: [], regimens: [] }, { pre, chu, now: 5000 });
+  assert.ok(a.body && /flumazenilo/.test(a.body.html) && a.patch.auto.notesAt === 5000);
+  const b = S.syncDrug({ id: 'm', name: 'Farmacox', presentations: [], regimens: [], bodyAt: 4000 }, { pre, chu, now: 5000 });
+  assert.equal(b.body, null); assert.equal(b.info.notes, 'mine');
+  const c = S.syncDrug({ id: 'm', name: 'Farmacox', presentations: [], regimens: [], bodyAt: 5100, ...{ auto: a.patch.auto } }, { pre, chu: { ...chu, notes: [{ h: '', items: ['Otra'] }] }, now: 9000 });
+  assert.ok(c.body && /Otra/.test(c.body.html));
+  console.log('Mis notas OK');
+}

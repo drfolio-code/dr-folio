@@ -41,7 +41,7 @@ t('celecoxib: no un nombre de fantasía', () => {
     med('89051', 'VELYNTRA 44 MG/56 MG', 'tramadol + celecoxib', ['VÍA ORAL'])
   ];
   assert.equal(pickFt(res, { term: 'Celecoxib', groups: ['Oral'] }).nregistro, '78565');
-  assert.equal(pickFt(res, { term: 'Celecoxib', groups: ['Oral'], brands: ['Celebrex'] }).nregistro, '63073');
+  assert.equal(pickFt(res, { term: 'Celecoxib', groups: ['Oral'], brands: ['Celebrex'] }).nregistro, '78565'); // v2.46.0: la del principio activo
   assert.equal(pickFt(res, { term: 'Celecoxib' }).nombre, 'Celecoxib Cinfa 200 mg capsulas duras EFG');
 });
 t('busca en varias páginas', async () => {
@@ -66,10 +66,10 @@ t('una ficha técnica por presentación', () => {
   const d = { name: 'Midazolam', brands: ['Dormicum'], presentations: ['15 mg/3 ml amp', '5 mg/5 ml amp', '7,5 mg comp.', '50 mg/10 ml vial'] };
   const m = matchPresFt(res, d, 'midazolam', (p) => (p === '15 mg/3 ml amp' ? ['Dormicum'] : []));
   const by = Object.fromEntries(m.map((x) => [x.p, x.n]));
-  assert.equal(by['15 mg/3 ml amp'], '2');     // misma concentración y su marca
+  assert.equal(by['15 mg/3 ml amp'], '1');     // v2.46.0: misma concentración, la del principio activo antes que la marca
   assert.equal(by['5 mg/5 ml amp'], '3');      // 1 mg/ml
   assert.equal(by['7,5 mg comp.'], '5');       // comprimido, no la solución bucal
-  assert.equal(by['50 mg/10 ml vial'], '2');   // 5 mg/ml: Dormicum (marca de la ficha) antes que el genérico
+  assert.equal(by['50 mg/10 ml vial'], '1');   // 5 mg/ml: el genérico del principio activo
   assert.equal(famOf('100 mg/ml sol. oral'), 'liq');
   assert.equal(strengthOf('2% amp').perMl, 20);
   assert.equal(nregOf('https://cima.aemps.es/cima/dochtml/ft/63936/FT_63936.html'), '63936');

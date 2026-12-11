@@ -72,7 +72,7 @@ export function prettyName(n) {
  * («Celecoxib Cinfa…»), y si no el de referencia (no genérico). Nunca un nombre de fantasía de un genérico si hay otro.
  * → { nregistro, nombre, url, pdf } | null
  */
-export function pickFt(results, { term, groups = [], brands = [] } = {}) {
+export function pickFt(results, { term, groups = [], brands = [], pres = '', name = '' } = {}) {
   const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term));
   if (!cands.length) return null;
   const vias = (m) => (m.viasAdministracion || []).map((v) => v?.nombre || '').join(' ');
@@ -82,9 +82,17 @@ export function pickFt(results, { term, groups = [], brands = [] } = {}) {
     let s = 0;
     groups.forEach((g, i) => { const re = viaRe(g); if (re && re.test(vias(m))) s = Math.max(s, 100 - i * 20); });
     const nm = norm(m.nombre || '');
-    if (bks.some((b) => nm.startsWith(b))) s += 12;
-    else if (t && nm.startsWith(t)) s += 8;
+    // v2.46.0: la principal es la del principio activo («Ibuprofeno Cinfa 600 mg…»), no la de una marca («Dalsy»)
+    const n1 = norm(name).split(/\s+/)[0] || '';
+    if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 16;
+    else if (bks.some((b) => nm.startsWith(b))) s += 12;
     else if (!m.generico) s += 4;
+    if (pres) { // la de la primera presentación de la ficha (misma forma y dosis)
+      const f = famOf(pres), st = strengthOf(pres), mt = `${m.nombre || ''} ${m.formaFarmaceuticaSimplificada?.nombre || ''}`;
+      if (f && famOf(mt) === f) s += 3;
+      if (st && sameStrength(st, strengthOf(m.nombre) || strengthOf(m.dosis))) s += 2;
+    }
+    if (/\b(cinfa|normon|kern|stada|teva|sandoz|viatris|mylan|aurovitas|ratiopharm)\b/.test(nm)) s += 1;
     return s;
   };
   const best = [...cands].sort((a, b) => score(b) - score(a) || String(a.nombre).localeCompare(String(b.nombre), 'es'))[0];
@@ -92,6 +100,7 @@ export function pickFt(results, { term, groups = [], brands = [] } = {}) {
   return { nregistro: String(best.nregistro || ''), nombre: prettyName(best.nombre), url: doc.urlHtml || doc.url, pdf: doc.url || '' };
 }
 
+export const firstPres = (d) => { const p = (d?.presentations || [])[0]; return typeof p === 'string' ? p : p?.text || ''; };
 export const FT_TITLE = 'Ficha técnica (CIMA)';
 /** Recurso «Ficha técnica (CIMA)» para guardar en la ficha */
 export function ftResource(pick, newId) {
@@ -119,7 +128,7 @@ export async function fetchCima(term, fetchFn = fetch) {
 export async function findFt(name, groups = [], fetchFn = fetch, brands = []) {
   const term = ftTerm(name);
   if (!term) return null;
-  return pickFt(await fetchCima(term, fetchFn), { term, groups, brands });
+  return pickFt(await fetchCima(term, fetchFn), { term, groups, brands, name });
 }
 /**
  * v2.32.0: todo de una vez → { main: pickFt, pres: [{p, n, name, url, pr}] } (una ficha técnica por presentación).
@@ -129,7 +138,7 @@ export async function findFtAll(d, groups = [], fetchFn = fetch, presBrands = ()
   const term = ftTerm(d.name);
   if (!term) return { main: null, pres: [] };
   const all = await fetchCima(term, fetchFn);
-  return { main: pickFt(all, { term, groups, brands: d.brands || [] }), pres: matchPresFt(all, d, term, presBrands), dates: ftDates(all) };
+  return { main: pickFt(all, { term, groups, brands: d.brands || [], pres: firstPres(d), name: d.name }), pres: matchPresFt(all, d, term, presBrands), dates: ftDates(all) };
 }
 
 // ---------- v2.38.0: fecha de cada ficha técnica y comprobación periódica ----------
@@ -232,9 +241,10 @@ export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () 
       if (st && ms && !sm) continue;
       const nm = norm(m.nombre || '');
       let s = (fam && mf === fam ? 50 : 0) + (sm ? 40 : 0);
-      if (pb.some((b) => nm.startsWith(b))) s += 30;
+      const n1 = norm(d?.name || '').split(/\s+/)[0] || '';
+      if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 35; // v2.46.0: también por presentación, primero la del principio activo
+      else if (pb.some((b) => nm.startsWith(b))) s += 30;
       else if (bks.some((b) => nm.startsWith(b))) s += 12;
-      else if (t && nm.startsWith(t)) s += 8;
       else if (!m.generico) s += 4;
       if (s > bs || (s === bs && String(m.nombre).localeCompare(String(best.nombre), 'es') < 0)) { best = m; bs = s; }
     }

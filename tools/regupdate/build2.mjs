@@ -47,21 +47,41 @@ const shortTitle = (t) => {
   if (s.length > 90) { const cut = s.slice(0, 90).search(/[.;:](\s|$)(?!.*[.;:](\s|$))/); s = cut > 25 ? s.slice(0, cut) : `${s.slice(0, 88).replace(/\s+\S*$/, '')}…`; }
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
+// v2.46.0: pautas cortas (solo la dosis); las explicaciones van a «Mis notas»
+const bullets = (t) => String(t || '').replace(/\s+/g, ' ').trim().split(/(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÑ¿(«0-9])/)
+  .map((x) => x.replace(/[.;]\s*$/, '').trim()).filter((x) => x.length > 3).map((x) => (x.length > 170 ? `${x.slice(0, 168).replace(/\s+\S*$/, '')}…` : x));
+const isDoseNote = (x) => /\d/.test(x) && x.length <= 70;
 function chuRegs(ch) {
-  const out = [];
+  const out = [], notes = new Map();
+  const note = (h, t) => { if (!notes.has(h)) notes.set(h, []); for (const b of bullets(t)) if (!notes.get(h).includes(b)) notes.get(h).push(b); };
+  const shortText = (h, body) => {
+    const t = body.replace(/\s+/g, ' ').trim();
+    if (t.length <= 110) return t;
+    // la dosis y lo que sea dosis corta (máximos, 2.ª dosis); el resto, a «Mis notas»
+    const parts = t.split(/\s*·\s*/).filter(Boolean).flatMap(bullets);
+    let out = parts[0] || t;
+    if (out.length > 110) { note(h, out.slice(108)); out = `${out.slice(0, 108).replace(/\s+\S*$/, '')}…`; }
+    for (const x of parts.slice(1)) { if (isDoseNote(x) && out.length + x.length + 3 <= 120) out += ` · ${x}`; else note(h, x); }
+    return out;
+  };
   for (const ind of ch.ind) {
     const title = shortTitle(ind.title);
     if (!ind.items.length) {
-      if (ind.title.length <= 300 && /\d/.test(ind.title) && /^otros/i.test(ind.title)) out.push({ indication: 'Otros usos', type: '', text: ind.title.replace(/^otros\s*:?\s*/i, '').trim() });
+      if (/^otros/i.test(ind.title) && /\d/.test(ind.title)) {
+        const t = ind.title.replace(/^otros\s*:?\s*/i, '').trim();
+        if (t.length <= 110) out.push({ indication: 'Otros usos', type: '', text: t }); else note('Otros usos', t);
+      }
       continue;
     }
     let last = null;
     for (const it of ind.items) {
       const body = (it.dose || it.text || '').trim();
       if (!body) continue;
-      if (!it.label) { // nota: va con la pauta anterior
-        if (last) { const n = body.replace(/\n+/g, ' · '); last.text = `${last.text} · ${n}`.slice(0, 600); }
-        else { const t = body.replace(/\n+/g, ' · '); last = { indication: title, type: typeOfText(t, 'Bolo'), text: t }; out.push(last); }
+      if (!it.label) { // nota: si es una dosis corta va con la pauta; si no, a «Mis notas»
+        const n = body.replace(/\n+/g, ' · ');
+        if (last && isDoseNote(n) && last.text.length + n.length + 3 <= 120) last.text = `${last.text} · ${n}`;
+        else if (!last && /\d/.test(n)) { last = { indication: title, type: typeOfText(n, 'Bolo'), text: shortText(title, n) }; out.push(last); }
+        else note(title, n);
         continue;
       }
       const base = /perfus/i.test(it.label) ? 'Perfusión' : 'Bolo';
@@ -71,24 +91,23 @@ function chuRegs(ch) {
         for (const l of lines) {
           const [lab, ...rest] = l.split(':');
           const txt = rest.join(':').trim();
-          let type = base, note = '';
+          let type = base, nt = '';
           const lw = lab.trim();
           const rw = ROUTE_WORD.find(([re]) => re.test(lw.replace(/^v[ií]a\s+/i, '')));
-          if (rw) { type = rw[1]; note = lw.replace(/^v[ií]a\s+/i, '').replace(rw[0], '').replace(/^\s*(y|o)?\s*/, '').trim(); }
-          else { type = typeOfText(lw + ' ' + txt, base); note = lw; }
+          if (rw) { type = rw[1]; nt = lw.replace(/^v[ií]a\s+/i, '').replace(rw[0], '').replace(/^\s*(y|o)?\s*/, '').trim(); }
+          else { type = typeOfText(lw + ' ' + txt, base); nt = lw; }
           if (/perfus/i.test(lw)) type = 'Perfusión';
-          last = { indication: title, type, text: txt, ...(note ? { note: note.slice(0, 60) } : {}) };
+          last = { indication: title, type, text: shortText(title, txt), ...(nt ? { note: nt.slice(0, 40) } : {}) };
           out.push(last);
         }
       } else {
-        last = { indication: title, type: typeOfText(body, base), text: body.replace(/\n+/g, ' · ') };
+        last = { indication: title, type: typeOfText(body, base), text: shortText(title, body.replace(/\n+/g, ' · ')) };
         out.push(last);
       }
     }
   }
-  return out;
+  return { regs: out, notes };
 }
-
 const byChu = new Map();
 for (const ch of chu) {
   const k = nrm(ch.name);
@@ -97,7 +116,15 @@ for (const ch of chu) {
   byChu.set(k, { ch, tname });
 }
 const FLUID = { ssf: 'SSF 0,9 %', 'sg5%': 'SG 5 %', sg5: 'SG 5 %', 'sg10%': 'SG 10 %', sgs: 'SGS', 'ringer lactato': 'Ringer lactato', rl: 'Ringer lactato' };
-const chuOf = (ch, at) => ch ? { regs: chuRegs(ch), ci: ch.ci || [], obs: ch.obs || [], fluids: (ch.sueros || []).map((s) => FLUID[String(s).toLowerCase().replace(/\s+/g, '')] || FLUID[String(s).toLowerCase()] || s), at } : null;
+const chuOf = (ch, at) => {
+  if (!ch) return null;
+  const { regs, notes } = chuRegs(ch);
+  const gen = [...(ch.obs || []).flatMap(bullets)];
+  if (ch.emb) gen.push(String(ch.emb).replace(/^Embarazo\s*\(Cat\.\s*([A-Z])\)/i, 'Embarazo: categoría $1'));
+  let groups = [...(gen.length ? [{ h: '', items: gen.slice(0, 12) }] : []), ...[...notes].map(([h, items]) => ({ h, items: items.slice(0, 8) }))];
+  if (groups.length === 1 && groups[0].items.length === 1 && /^Embarazo:/.test(groups[0].items[0])) groups = []; // solo la categoría: no merece notas
+  return { regs, ci: ch.ci || [], obs: ch.obs || [], notes: groups, fluids: (ch.sueros || []).map((s) => FLUID[String(s).toLowerCase().replace(/\s+/g, '')] || FLUID[String(s).toLowerCase()] || s), at };
+};
 const now = Date.now();
 const items = [], rep = [];
 const seen = new Set();
