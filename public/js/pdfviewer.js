@@ -102,11 +102,15 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload, autoPrin
     el('label', { class: 'pdfv-pages-ctl', title: 'Ir a la página' }, pageInput, pageTotal),
     el('span', { class: 'pdfv-sep' }),
     btn('search', 'Buscar texto', () => toggleFind(), 'pdfv-findbtn'));
+  // v2.23.0: «Índice» = los marcadores del PDF (solo si los tiene)
+  const tocBtn = btn('list', 'Índice del documento', () => toggleToc(), 'pdfv-tocbtn hidden');
+  bar.prepend(tocBtn);
+  const tocPanel = el('div', { class: 'pdfv-toc', hidden: true });
   const pagesEl = el('div', { class: 'pdfv-pages' });
   // v2.0.0: mientras carga, una página en blanco con brillo (no un texto suelto)
   const msg = el('div', { class: 'pdfv-msg' }, el('div', { class: 'pdfv-skel' }), el('div', { class: 'pdfv-skel-t' }, 'Cargando PDF…'));
   const scroller = el('div', { class: 'pdfv-scroll', tabindex: '0' }, pagesEl, msg);
-  const body = el('div', { class: 'pdfv' }, findBar, scroller, bar);
+  const body = el('div', { class: 'pdfv' }, findBar, scroller, tocPanel, bar);
 
   // v2.12.0: ⋯ solo con lo que se usa poco (Buscar ya está abajo, en la píldora)
   const moreMenu = (e) => menu(e.currentTarget, [
@@ -296,6 +300,7 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload, autoPrin
     p.task?.cancel(); p.task = null;
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
     p.text?.remove(); p.text = null;
+    p.links?.remove(); p.links = null;
     p.scale = 0;
     p.div.classList.remove('drawn');
   }
@@ -339,11 +344,67 @@ export async function openPdfViewer({ url, name, onOpenTab, onDownload, autoPrin
       p.text = text;
       p.spans = tl.textDivs;
       highlight(i);
+      await linkLayer(i, page, vp, s);
     } catch (e) {
       if (e?.name !== 'RenderingCancelledException') console.error(e);
       if (p.scale === s) p.scale = 0;
     }
   }
+
+  // ---------- v2.23.0: enlaces del PDF (índice, «↑ Índice», webs) ----------
+  async function linkLayer(i, page, vp, s) {
+    const p = pages[i];
+    let anns = [];
+    try { anns = (await page.getAnnotations({ intent: 'display' })).filter((a) => a.subtype === 'Link' && (a.url || a.dest)); } catch { return; }
+    if (closed || p.scale !== s) return;
+    p.links?.remove(); p.links = null;
+    if (!anns.length) return;
+    const layer = el('div', { class: 'pdfv-links' });
+    for (const a of anns) {
+      const [ta, tb, tc, td, te, tf] = vp.transform; // PDF.js 6: sin convertToViewportRectangle
+      const pt = (x, y) => [ta * x + tc * y + te, tb * x + td * y + tf];
+      const [x1, y1] = pt(a.rect[0], a.rect[1]), [x2, y2] = pt(a.rect[2], a.rect[3]);
+      const st = { left: `${Math.min(x1, x2)}px`, top: `${Math.min(y1, y2)}px`, width: `${Math.abs(x2 - x1)}px`, height: `${Math.abs(y2 - y1)}px` };
+      const link = a.url
+        ? el('a', { class: 'pdfv-link', href: a.url, target: '_blank', rel: 'noopener noreferrer', title: a.url })
+        : el('a', { class: 'pdfv-link', href: '#', title: 'Ir', onclick: (e) => { e.preventDefault(); goDest(a.dest); } });
+      Object.assign(link.style, st);
+      layer.append(link);
+    }
+    p.div.append(layer);
+    p.links = layer;
+  }
+  async function goDest(dest) {
+    try {
+      const d = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
+      if (!Array.isArray(d)) return;
+      const i = typeof d[0] === 'number' ? d[0] : await doc.getPageIndex(d[0]);
+      if (!(i >= 0 && i < n)) return;
+      const y = d[1]?.name === 'XYZ' && typeof d[3] === 'number' ? d[3] : null;
+      const off = y == null ? 0 : Math.max(0, (sizes[i].h - y) * scaleOf(i) - 8);
+      scroller.scrollTop = pages[i].div.offsetTop + off - (y == null ? GAP : 0);
+      pageInput.value = String(i + 1);
+      update();
+    } catch (e) { console.warn('PDF: destino', e); }
+  }
+  // Índice (marcadores)
+  let outline = null;
+  function toggleToc(show = tocPanel.hidden) {
+    if (!outline?.length) return;
+    tocPanel.hidden = !show;
+    tocBtn.classList.toggle('on', show);
+  }
+  (async () => {
+    try { outline = await doc.getOutline(); } catch { outline = null; }
+    if (closed || !outline?.length) return;
+    const rows = [];
+    const walk = (items, lv) => { for (const it of items) { rows.push(el('button', { class: `pdfv-toc-it lv${Math.min(lv, 3)}`, type: 'button',
+      onclick: () => { toggleToc(false); goDest(it.dest); } }, it.title || '—')); if (it.items?.length) walk(it.items, lv + 1); } };
+    walk(outline, 0);
+    tocPanel.replaceChildren(el('div', { class: 'pdfv-toc-h' }, el('b', {}, 'Índice'), btn('x', 'Cerrar', () => toggleToc(false))), el('div', { class: 'pdfv-toc-list' }, ...rows));
+    tocBtn.classList.remove('hidden');
+  })();
+  scroller.addEventListener('pointerdown', () => { if (!tocPanel.hidden) toggleToc(false); });
 
   // ---------- Eventos ----------
   let raf = 0;

@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.22.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.23.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -921,3 +921,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### PDF también de apuntes y prerredactados (v2.22.0)
 - `buildQuickPdf` acepta `kind` por documento (`quick` | `note` | `snippet`; `KIND` en quickpdf.js: color y etiqueta «HOJA DE ATAQUE» ámbar, «APUNTE» verde, «PRERREDACTADO» verde azulado) y `unit` para la portada. Apuntes y prerredactados (`placePlain`, `layoutSheet({plain: true})`): sin recuadros, contenido a todo el ancho, H1/H2 como títulos de sección con raya de color, no se encogen para caber en una página. Notas «no se copia» en gris cursiva. El color de portada, índice y pie es el del tipo (mezcla → verde); en un PDF mixto las hojas de ataque llevan la etiqueta «HOJA DE ATAQUE» en el índice.
 - `openQuickPdf(list, {title, scope, snip})` en app.js sirve para los tres (avisa si son > 80). Dónde: botón **PDF** en la cabecera de **cualquier apunte** (ámbar en las hojas, `.is-quick`) y ⋯ → «Ver como PDF»; ⋯ de un prerredactado → «Ver como PDF» (`ctx.pdf`); ⋯ de una carpeta de Apuntes (o la raíz) → «PDF de los apuntes (N)» (`notesIn`: con subcarpetas, incluye las hojas, cada una detrás de su apunte) y «PDF de las hojas de ataque (N)»; ⋯ de una carpeta de Prerredactados (o la raíz) → «PDF de los prerredactados (N)» (`snippetsUnder`).
+
+### Índice dentro de cada PDF y enlaces en el visor (v2.23.0)
+- **Un solo documento** (`quickpdf.js`): bajo la cabecera, si hay ≥ 2 secciones, su índice enlazado (`sheetIndexH`/`drawSheetIndex`, sitio reservado con `placeSheet({reserve})` → `idxY`): hojas de ataque = fila de «botones» de color por bloque (Claves, Algoritmo, Alarma…; `chipLayout`); apuntes y prerredactados = recuadro «Contenido» con H1/H2, puntos y página (máx. 40). Pie «↑ Contenido» en las páginas siguientes. Marcadores con las secciones (`outlineSections`, H2 dentro de su H1).
+- **Varios**: se maquetan todos antes (`s._lay`, `s._size`, `s._reserve`); el índice general lista bajo cada apunte/prerredactado sus secciones (máx. 15, `s.secs`) con página y enlace a la altura exacta (`top`). `starts[]` lleva `y` y `level`.
+- **Visor** (`pdfviewer.js`): capa de enlaces (`linkLayer`: `getAnnotations` → `a.pdfv-link`; web → pestaña nueva, internos → `goDest`, con la altura `/XYZ`; rectángulo con `vp.transform`, PDF.js 6 no tiene `convertToViewportRectangle`) y botón «Índice» en la píldora de abajo (`.pdfv-tocbtn`, solo si el PDF trae marcadores; panel `.pdfv-toc`). Sirve para cualquier PDF (protocolos, biblioteca…).
