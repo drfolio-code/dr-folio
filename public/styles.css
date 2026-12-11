@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.42.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.43.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5308,3 +5308,49 @@ input[type=search] { box-shadow: var(--lift); }
 .ftq-modal .ftq-fn-t > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .ftq-modal strong.ftq-sev { white-space: nowrap; }
 .ftq-modal .ftq-contra-head strong.ftq-warn { background: none; padding: 0; }
+
+/* ---------- v2.43.0 · Ficha técnica: ventana grande y centrada, cabecera fija, guiones ---------- */
+.modal-back.ftq-modal { align-items: center !important; justify-content: center;
+  padding: max(10px, var(--safe-top)) max(8px, var(--safe-right)) max(10px, var(--safe-bottom)) max(8px, var(--safe-left)) !important; }
+.modal.dsheet.ftq-modal { width: 100%; max-width: 860px; height: min(100%, 940px); max-height: 100%; border-radius: 20px !important;
+  display: flex; flex-direction: column; animation: phd-pop .16s ease; padding-bottom: 0 !important; }
+.modal.ftq-modal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
+@media (min-width: 900px) { .modal.dsheet.ftq-modal { height: min(92vh, 940px); } }
+/* Cabecera fija del apartado */
+.ftq-modal .ftq-stick { position: sticky; top: 0; z-index: 3; margin: 0 -16px 8px; padding: 8px 16px 6px; background: var(--panel);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); box-shadow: 0 6px 12px -10px rgba(0, 0, 0, .35); }
+.ftq-modal .ftq-rtop { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-width: 0; }
+.ftq-modal .ftq-back { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 4px 6px 4px 0; font: inherit;
+  font-size: 13px; font-weight: 650; color: var(--accent); cursor: pointer; flex: 0 0 auto; }
+.ftq-modal .ftq-back .i { width: 18px; height: 18px; }
+.ftq-modal .ftq-rname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.ftq-modal button.ftq-rhead { width: 100%; margin: 0 0 6px; font: inherit; color: var(--text); text-align: left; cursor: pointer; padding: 9px 12px; }
+.ftq-modal .ftq-rhead .ftq-chev { display: inline-flex; color: var(--muted); }
+.ftq-modal .ftq-rhead .ftq-chev .i { width: 16px; height: 16px; }
+.ftq-modal .ftq-stick .ftq-dots { margin: 0 0 4px; }
+.ftq-modal .ftq-stick .ftq-toc { margin: 4px -16px 0; padding: 2px 16px 2px; border-bottom: 0; }
+.ftq-modal .ftq-stick .ftq-toc.hidden { display: none; }
+.ftq-modal .ftq-tocb { font-size: 12px; padding: 4px 10px; transition: background .15s, color .15s; }
+.ftq-modal .ftq-tocb.on { background: var(--t, var(--accent)); color: #fff; border-color: transparent; }
+:root[data-theme=dark] .ftq-modal .ftq-tocb.on { color: #111; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .ftq-modal .ftq-tocb.on { color: #111; } }
+.ftq-modal .ftq-tocb.t-pink { --t: #db2777; } .ftq-modal .ftq-tocb.t-amber { --t: #d97706; }
+.ftq-modal .ftq-tocb.t-blue { --t: #2563eb; } .ftq-modal .ftq-tocb.t-violet { --t: #7c3aed; }
+/* Guiones: listas y párrafos seguidos, cada idea con su raya del color del apartado */
+.ftq-modal .ftq-body ul > li::before { width: 9px; height: 2.5px; border-radius: 2px; top: .78em; left: -1em; background: var(--t, var(--accent)); }
+.ftq-modal .ftq-body ul.ftq-dash { padding-left: 1.15em; margin: .5em 0; }
+.ftq-modal .ftq-body ul.ftq-dash > li { margin: .45em 0; }
+.ftq-modal .ftq-body ul.ftq-dash > li + li { padding-top: .45em; border-top: 1px dashed color-mix(in srgb, var(--border) 80%, transparent); }
+.ftq-modal .ftq-body ul.ftq-dash > li + li::before { top: calc(.45em + .78em); }
+.ftq-modal .ftq-body ul.ftq-dash > li.ftq-alert + li, .ftq-modal .ftq-body ul.ftq-dash > li.ftq-alert { border-top: 0; }
+/* Bloques y subapartados: que no queden tapados por la cabecera fija */
+.ftq-modal .ftq-blk, .ftq-modal .ftq-seg, .ftq-modal .ftq-sub { scroll-margin-top: 160px; }
+.ftq-modal .ftq-footnav .ftq-fnext { box-shadow: none; }
+@media (max-width: 639px) {
+  .ftq-modal .ftq-stick { padding-top: 4px; }
+  .ftq-modal .ftq-rtop { margin-bottom: 4px; }
+  .ftq-modal button.ftq-rhead { padding: 7px 10px; gap: 8px; margin-bottom: 4px; }
+  .ftq-modal button.ftq-rhead b { font-size: 1.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ftq-modal .ftq-rhead .ftq-ic { width: 26px; height: 26px; }
+  .ftq-modal .ftq-stick .ftq-dots { margin-bottom: 2px; }
+}

@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.42.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.43.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1042,3 +1042,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Subtítulos en tarjetas** (`.ftq-blk`): cada `h4.ftq-sub` con lo que le sigue (hasta el siguiente subtítulo o subapartado) en una tarjeta con raya del color del subtítulo (pediatría rosa, insuficiencia/ancianos ámbar, adultos azul, embarazo violeta).
 - **Frecuencias** de reacciones adversas con su color (`ftFreqTone` → `f1` muy frecuente … `f6` no conocida): etiquetas de las tarjetas, subtítulos y celdas de tabla.
 - **Navegación** (`presFtSheet`): Anterior (‹) · **«Siguiente · nombre»** en el pie, junto a «Cerrar» (`.ftq-footnav`, en el `.modal-foot`; en el último apartado, «Apartados»), deslizar a los lados (no sobre tablas ni el índice) y ← / → del teclado. Cabecera del apartado con «3/11» y puntos para saltar a cualquier apartado (`.ftq-dots`). Fuera los botones Anterior/Siguiente del final del texto.
+
+### Ficha técnica: ventana grande, cabecera fija y guiones (v2.43.0)
+- **Ventana** (`.modal.dsheet.ftq-modal`): centrada y de alto fijo en todos los tamaños (`height: min(100%, 940px)`, máx. 860 px de ancho; ≥ 900 px, 92vh), ya no hoja desde abajo que encoge con apartados cortos. El cuerpo se desplaza por dentro (`.modal-body` con `overflow-y`).
+- **Cabecera fija al bajar** (`.ftq-stick`, sticky en el `.modal-body`): «‹ Apartados» + medicamento · el apartado (icono, nº, nombre, «3/11», ▾: tocar abre un menú con los 11 apartados para saltar) · puntos · índice de subapartados en una fila que se desliza. Al leer, el chip del subapartado que se está viendo se marca en su color (`spy` en el scroll; la fila se mueve para enseñarlo); tocar un chip desplaza hasta su tarjeta descontando la cabecera. Si se cambia de apartado mientras carga, el anterior no pinta (`cur !== i`).
+- **Guiones** (`ftPretty`): 2 o más párrafos seguidos (de primer nivel, sin «:» al final, sin tabla ni imagen) → `ul.ftq-dash`, una idea por guion con una raya discontinua entre ellas; los avisos rojos se conservan. Las viñetas de todas las listas son guiones del color del apartado (salvo contraindicaciones, con ⦸).
+- Móvil: cabecera compacta (nombre del apartado en una línea con «…»).

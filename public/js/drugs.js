@@ -3352,6 +3352,20 @@ function ftPretty(doc, secName, goSec, sec = '') {
   // Frecuencias de reacciones adversas («Muy frecuentes», «Raras»…) con su color
   doc.querySelectorAll('.ftq-ctag, .ftq-lead, h4.ftq-sub').forEach((x) => { const f = ftFreqTone(x.textContent); if (f) x.classList.add('fq', f); });
   doc.querySelectorAll('td').forEach((c) => { const f = txt(c).length <= 30 && ftFreqTone(txt(c)); if (f) c.classList.add('fq-td', f); });
+  // v2.43.0: párrafos seguidos (2 o más) → lista con guiones, para leer cada idea por separado
+  const dashable = (p) => p && p.tagName === 'P' && p.parentNode === doc && !p.classList.contains('ftq-contra-head') && txt(p) && !p.querySelector('table, img')
+    && !/:\s*$/.test(txt(p));
+  let run = [];
+  const flush = () => {
+    if (run.length >= 2) {
+      const ul = el('ul', { class: 'ftq-dash' });
+      run[0].before(ul);
+      for (const p of run) { const li = document.createElement('li'); if (p.classList.contains('ftq-alert')) li.className = 'ftq-alert'; li.append(...p.childNodes); p.remove(); ul.append(li); }
+    }
+    run = [];
+  };
+  [...doc.childNodes].forEach((n) => { if (n.nodeType === 3 && !n.nodeValue.trim()) return; if (dashable(n)) run.push(n); else flush(); });
+  flush();
   // Cada subtítulo con lo que le sigue en una tarjeta (hasta el siguiente subtítulo o subapartado)
   [...doc.querySelectorAll('h4.ftq-sub')].forEach((h) => {
     if (h.parentNode !== doc) return;
@@ -3472,25 +3486,47 @@ function presFtSheet(d, ft, label, start) {
     const [sec, name] = FT_SECTIONS[i];
     const [ic, tone] = style(sec);
     const body = el('div', { class: `ftq-body t-${tone}` }, el('div', { class: 'ftq-loading' }, el('span', {}), el('span', {}), el('span', {})));
-    read.replaceChildren(
-      el('div', { class: 'ftq-rbar' },
-        el('button', { type: 'button', class: 'btn sm ftq-back', onclick: back }, icon('layout-grid'), ' Apartados'),
-        el('span', { class: 'ftq-rname muted small' }, ft.name || '')),
-      el('div', { class: `ftq-rhead t-${tone}` }, el('span', { class: 'ftq-ic' }, icon(ic)), el('span', { class: 'ftq-num' }, sec), el('b', {}, name),
-        el('span', { class: 'ftq-pos' }, `${i + 1}/${FT_SECTIONS.length}`)),
+    // v2.43.0: cabecera fija al bajar (apartado ▾ para saltar a otro · posición · índice del apartado que se marca al leer)
+    const pick = (e) => menu(e.currentTarget, FT_SECTIONS.map(([s2, n2], j) => ({ icon: style(s2)[0], label: `${s2} · ${n2}${j === i ? '  ✓' : ''}`, onClick: () => show(j) })));
+    const tocRow = el('div', { class: 'ftq-toc hidden' });
+    const stick = el('div', { class: `ftq-stick t-${tone}` },
+      el('div', { class: 'ftq-rtop' },
+        el('button', { type: 'button', class: 'ftq-back', title: 'Volver a los apartados', 'aria-label': 'Volver a los apartados', onclick: back }, icon('chevron-left'), el('span', {}, 'Apartados')),
+        el('span', { class: 'ftq-rname' }, ft.name || '')),
+      el('button', { type: 'button', class: `ftq-rhead t-${tone}`, title: 'Ir a otro apartado', onclick: pick },
+        el('span', { class: 'ftq-ic' }, icon(ic)), el('span', { class: 'ftq-num' }, sec), el('b', {}, name),
+        el('span', { class: 'ftq-pos' }, `${i + 1}/${FT_SECTIONS.length}`), el('span', { class: 'ftq-chev' }, icon('chevron-down'))),
       el('div', { class: 'ftq-dots', 'aria-hidden': 'true' }, ...FT_SECTIONS.map((_, j) => el('button', { type: 'button', tabindex: '-1', class: `ftq-dot${j === i ? ' on' : ''}`, title: FT_SECTIONS[j][1], onclick: () => show(j) }))),
-      body);
+      tocRow);
+    read.replaceChildren(stick, body);
     home.classList.add('hidden');
     read.classList.remove('hidden');
     scrollTop();
     try {
       const html = await ftSection(n, sec, fetch, { titles: true });
+      if (cur !== i) return;
       const doc = new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body;
       if (!doc.textContent.trim()) { body.replaceChildren(el('p', { class: 'muted small' }, 'Este apartado está vacío en la ficha técnica.')); return; }
       const subs = ftPretty(doc, name, (s) => { const j = FT_SECTIONS.findIndex((x) => x[0] === s); if (j >= 0) show(j); else window.open(ft.url, '_blank', 'noopener'); }, sec);
-      const toc = subs.length >= 3 ? el('div', { class: 'ftq-toc' }, ...subs.map((h) => el('button', { type: 'button', class: `ftq-tocb${h.dataset.tone ? ` t-${h.dataset.tone}` : ''}`,
-        onclick: () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, h.textContent))) : null;
-      body.replaceChildren(...[toc, ...doc.childNodes].filter(Boolean));
+      body.replaceChildren(...doc.childNodes);
+      if (subs.length >= 2) {
+        const scroller = wrap.closest('.modal-body') || wrap.parentElement;
+        const target = (h) => h.closest('.ftq-blk') || h;
+        const chips = subs.map((h) => el('button', { type: 'button', class: `ftq-tocb${h.dataset.tone ? ` t-${h.dataset.tone}` : ''}`,
+          onclick: () => { const t = target(h); scroller.scrollTo({ top: t.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - stick.offsetHeight - 6, behavior: 'smooth' }); } }, h.textContent));
+        tocRow.replaceChildren(...chips);
+        tocRow.classList.remove('hidden');
+        // Marca en el índice el subapartado que se está leyendo
+        const spy = () => {
+          if (!read.isConnected || read.classList.contains('hidden')) { scroller.removeEventListener('scroll', spy); return; }
+          const lim = stick.getBoundingClientRect().bottom + 12;
+          let k = -1;
+          subs.forEach((h, j) => { if (target(h).getBoundingClientRect().top <= lim) k = j; });
+          chips.forEach((c, j) => c.classList.toggle('on', j === k));
+          if (k >= 0) { const c = chips[k]; const r = c.getBoundingClientRect(), b = tocRow.getBoundingClientRect(); if (r.left < b.left || r.right > b.right) tocRow.scrollTo({ left: c.offsetLeft - 20, behavior: 'smooth' }); }
+        };
+        scroller.addEventListener('scroll', spy, { passive: true });
+      }
     } catch (e) {
       console.warn('CIMA', e);
       body.replaceChildren(el('div', { class: 'ftq-err' }, icon(navigator.onLine ? 'circle-alert' : 'wifi-off'),
