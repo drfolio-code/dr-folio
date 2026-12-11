@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.30.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.31.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4844,3 +4844,10 @@ input[type=search] { box-shadow: var(--lift); }
 :root[data-theme=dark] #drug-wrap .ft-miss { color: #fbbf24; }
 .ft-modal .ft-prog { margin: 6px 0; }
 .ft-modal .ft-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
+/* v2.31.0 · ficha técnica dentro de «Enlaces y bibliografía» */
+#drug-wrap .ft-miss-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1.5px dashed color-mix(in srgb, #b45309 55%, var(--border)); border-radius: 10px; background: color-mix(in srgb, #f59e0b 8%, transparent); color: #b45309; font-weight: 600; font-size: 14px; }
+#drug-wrap .ft-miss-row > .i { width: 18px; height: 18px; flex: none; }
+#drug-wrap .ft-miss-row > span { flex: 1; }
+#drug-wrap .ft-miss-row .btn { color: var(--text); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) #drug-wrap .ft-miss-row { color: #fbbf24; } }
+:root[data-theme=dark] #drug-wrap .ft-miss-row { color: #fbbf24; }

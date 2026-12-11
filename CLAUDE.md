@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.30.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.31.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -968,3 +968,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Recorte con «Ver todo»** (`applyClip`, `SEC_CLIP` en px por sección): si una sección abierta pasa de su alto (+70 px de margen) se recorta con difuminado (`details.dsec.clipped`, `--clip`) y sale `.dsec-more` «Ver todo / Ver menos» (estado `x:<sec>` en `secMem`). Se vuelve a medir al pintar (`applySections`), al abrir o cerrar una sección, al cargar imágenes y al cambiar el tamaño. Solo en lectura.
 - **Ficha técnica** en la cabecera (`renderCalcs`, delante de las calculadoras): con un recurso `kind: 'ft'` → botón «Ficha técnica» (abre el enlace); sin él → aviso ámbar «Sin ficha técnica · Buscar en CIMA» (`lookupFt`): consulta la API REST de CIMA desde el navegador (CORS abierto; `connect-src` incluye `https://cima.aemps.es`) y guarda «Ficha técnica (CIMA)» (URL HTML de la FT, nota = medicamento) en `resources` sin `updatedAt`. Si no la encuentra o la ficha agrupa productos: hoja con «Abrir CIMA» (copia el nombre) y «Añadir enlace a mano» (`sectionEdit('res')`).
 - **Vademécum ⋯ (raíz) → «Fichas técnicas (CIMA)…»** (`openFtAudit`, los dos perfiles): cuántas tienen y cuáles faltan (tocar = abrir la ficha) y «Buscar todas en CIMA» (de una en una, 0,25 s de pausa, con progreso; las no encontradas quedan marcadas en la sesión).
+
+### Ficha técnica en «Enlaces» y medicamento reconocible (v2.31.0, corrige v2.30.0)
+- La ficha técnica ya **no va en la cabecera**: está la primera en «Enlaces y bibliografía» (`renderRes`, grupo `ft-group`), sección que ahora sale siempre abierta (`SEC_OPEN.res`; `secEmpty.res = false`). Sin ficha técnica: fila ámbar `.ft-miss-row` «Sin ficha técnica · Buscar en CIMA» (o «Añadir» si la ficha agrupa productos). Las añadidas por la app (`isAutoFt`: título `FT_TITLE` y URL de CIMA) llevan un botón ↺ «Buscar otra vez en CIMA»; al volver a buscar se sustituye la anterior.
+- **Qué medicamento se enlaza** (`pickFt`, Adrián vio «Axatal» para celecoxib: era un genérico válido pero irreconocible): solo registros españoles (`nregistro` numérico; fuera importaciones paralelas) de un solo principio activo con ficha técnica; primero la vía de la primera presentación; dentro, uno de los **nombres comerciales de la ficha** (Celebrex), si no uno que **se llame como el principio activo** («Celecoxib Cinfa…»), y si no el de referencia (no genérico). La nota guarda el nombre legible (`prettyName`). `findFt(name, groups, fetch, brands)`; CIMA da hasta 200 por página.
+- Vademécum ⋯ → «Fichas técnicas (CIMA)…»: además «Volver a buscar las añadidas solas» (rehace las de v2.30.0 con el criterio nuevo).

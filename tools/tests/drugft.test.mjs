@@ -31,9 +31,22 @@ t('elige un solo principio activo, de la vía de la ficha', () => {
   assert.match(pickFt(res, { term: 'paracetamol' }).url, /dochtml\/ft\/\d\/FT_\d\.html$/);
   assert.equal(pickFt([res[0], res[3]], { term: 'paracetamol' }), null);
 });
+t('celecoxib: no un nombre de fantasía', () => {
+  const res = [
+    med('63891', 'ARTILOG 200 mg CAPSULAS DURAS', 'celecoxib', ['VÍA ORAL']),
+    med('83261', 'AXATAL 200 MG CÁPSULAS DURAS EFG', 'celecoxib', ['VÍA ORAL'], { gen: true }),
+    med('63073', 'CELEBREX 200 MG CAPSULAS DURAS', 'celecoxib', ['VÍA ORAL']),
+    med('78565', 'CELECOXIB CINFA 200 MG CAPSULAS DURAS EFG', 'celecoxib', ['VÍA ORAL'], { gen: true }),
+    med('BE212317IP', 'CELEBREX IMPORTACION', 'celecoxib', ['VÍA ORAL']),
+    med('89051', 'VELYNTRA 44 MG/56 MG', 'tramadol + celecoxib', ['VÍA ORAL'])
+  ];
+  assert.equal(pickFt(res, { term: 'Celecoxib', groups: ['Oral'] }).nregistro, '78565');
+  assert.equal(pickFt(res, { term: 'Celecoxib', groups: ['Oral'], brands: ['Celebrex'] }).nregistro, '63073');
+  assert.equal(pickFt(res, { term: 'Celecoxib' }).nombre, 'Celecoxib Cinfa 200 mg capsulas duras EFG');
+});
 t('busca en varias páginas', async () => {
-  const pages = { 1: [med(1, 'COMBO', 'paracetamol y tramadol', ['VÍA ORAL'])], 2: [med(9, 'PARACETAMOL EFG', 'paracetamol', ['VÍA ORAL'], { gen: true })] };
-  const fake = async (u) => { const p = new URL(u).searchParams.get('pagina'); return { ok: true, json: async () => ({ totalFilas: 2, resultados: pages[p] || [] }) }; };
+  const pages = { 1: Array.from({ length: 25 }, (_, i) => med(100 + i, 'COMBO', 'paracetamol y tramadol', ['VÍA ORAL'])), 2: [med(9, 'PARACETAMOL EFG', 'paracetamol', ['VÍA ORAL'], { gen: true })] };
+  const fake = async (u) => { const p = new URL(u).searchParams.get('pagina'); return { ok: true, json: async () => ({ totalFilas: 26, resultados: pages[p] || [] }) }; };
   const p = await findFt('Paracetamol', ['Oral'], fake);
   assert.equal(p.nregistro, '9');
 });

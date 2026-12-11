@@ -40,7 +40,7 @@ import {
 import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
-import { findFt, ftResource, ftOf, hasFt, ftSearchable, CIMA_HOME } from './drugft.js';
+import { findFt, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 
@@ -1113,7 +1113,7 @@ function applySections() {
 }
 // v2.30.0: lo importante abierto de un vistazo (antes, v1.91.0, solo «Indicaciones y dosis» y de una en una).
 // Las secciones largas se recortan con «Ver todo» (applyClip).
-const SEC_OPEN = { pres: true, regs: true, tables: true, obs: true, compat: true, notes: true };
+const SEC_OPEN = { pres: true, regs: true, tables: true, obs: true, compat: true, res: true, notes: true };
 // Alto máximo (px) antes de «Ver todo»
 const SEC_CLIP = { pres: 260, regs: 600, tables: 360, obs: 200, compat: 150, res: 200, notes: 260 };
 /** Recorta las secciones abiertas que pasan de su alto y pone «Ver todo (+N)» / «Ver menos» */
@@ -1152,7 +1152,7 @@ function secEmpty(d) {
     regs: !(d.regimens || []).length,
     obs: !(d.observations || []).length && !(d.contraindications || []).length,
     compat: !(d.fluids || []).length && !(d.compat || []).length,
-    res: !(d.resources || []).length && !inheritedRes(d).length,
+    res: false, // v2.31.0: siempre se ve (la ficha técnica o el aviso de que falta)
     notes: !notesEdit && (!(d.bodyAt > 0) || (bodyReady && !notesTxt))
   };
 }
@@ -2779,22 +2779,16 @@ function renderCalcs() {
   const box = $('#drug-calcs');
   const rd = isRd();
   const calcs = rd ? [...(d.resources || []), ...inheritedRes(d).flatMap((g) => g.items)].filter((r) => r.kind === 'calc') : [];
-  // v2.30.0: ficha técnica siempre a la vista (o aviso si falta)
-  const ft = rd && !d.trashed ? ftOf(d)[0] : null;
-  const ftNode = !rd || d.trashed ? null : ft
-    ? resOpener(ft, { class: 'calc-btn ft-btn', title: [ft.note, ft.url ? domainOf(ft.url) : 'PDF'].filter(Boolean).join(' · ') }, icon('file-text'), el('span', {}, 'Ficha técnica'))
-    : el('button', { class: 'calc-btn ft-miss', type: 'button', title: 'No tiene enlace a la ficha técnica', onclick: (e) => lookupFt(d.id, e.currentTarget) },
-      icon('circle-alert'), el('span', {}, 'Sin ficha técnica'), el('b', {}, ftSearchable(d.name) ? 'Buscar en CIMA' : 'Añadir'));
-  box.classList.toggle('hidden', !calcs.length && !ftNode);
-  box.replaceChildren(...[ftNode, ...calcs.map((r) => resOpener(r, { class: 'calc-btn', title: [r.title, r.year, r.url ? domainOf(r.url) : 'PDF'].filter(Boolean).join(' · ') },
-    icon('calculator'), el('span', {}, r.title || domainOf(r.url))))].filter(Boolean));
+  box.classList.toggle('hidden', !calcs.length);
+  box.replaceChildren(...calcs.map((r) => resOpener(r, { class: 'calc-btn', title: [r.title, r.year, r.url ? domainOf(r.url) : 'PDF'].filter(Boolean).join(' · ') },
+    icon('calculator'), el('span', {}, r.title || domainOf(r.url)))));
 }
 
 // ---------- Ficha técnica de CIMA (v2.30.0, drugft.js) ----------
 const presGroupsOf = (d) => [...new Set((d.presentations || []).map((p) => presGroup(d, p)).filter(Boolean))];
 /** Guarda el enlace de la ficha técnica (sin updatedAt: no cuenta como editada) */
 function saveFt(d, pick) {
-  const res = [...(d.resources || []).filter((r) => !(r.kind === 'ft' && r.url === pick.url)), ftResource(pick, () => newId('drugs'))];
+  const res = [ftResource(pick, () => newId('drugs')), ...(d.resources || []).filter((r) => !(r.kind === 'ft' && (r.url === pick.url || isAutoFt(r))))];
   patch('drugs', d.id, { resources: res });
   const cur = store.drugs.get(d.id); if (cur) cur.resources = res;
 }
@@ -2813,11 +2807,11 @@ async function lookupFt(id, btn) {
   if (!navigator.onLine) { toast('Sin conexión: no se puede consultar CIMA', 'error'); return; }
   if (btn) { btn.disabled = true; btn.classList.add('busy'); }
   try {
-    const p = await findFt(d.name, presGroupsOf(d));
+    const p = await findFt(d.name, presGroupsOf(d), fetch, d.brands || []);
     if (!p) { manual(); return; }
     saveFt(d, p);
-    if (curId === id) renderCalcs();
-    toast(`Ficha técnica añadida: ${p.nombre}`, 'ok');
+    if (curId === id) { renderRes(); applySections(); }
+    toast(`Ficha técnica: ${p.nombre}`, 'ok');
   } catch (e) {
     console.warn(e);
     toast('No se pudo consultar CIMA. Inténtalo más tarde.', 'error');
@@ -2838,28 +2832,31 @@ export async function openFtAudit() {
       el('span', { class: 'pa-name' }, el('b', {}, d.name), profOf(d) === 'ped' ? el('span', { class: 'muted small' }, ' · pediátrico') : null,
         !ftSearchable(d.name) ? el('span', { class: 'muted small' }, ' · agrupa productos: a mano') : d._ftNo ? el('span', { class: 'muted small' }, ' · no está en CIMA') : null))));
     go.disabled = running || !m.some((d) => ftSearchable(d.name) && !d._ftNo);
+    redo.disabled = running; redo.classList.toggle('hidden', !autos().length);
   };
-  const go = el('button', { class: 'btn primary', type: 'button', onclick: async () => {
+  const autos = () => all.map((d) => store.drugs.get(d.id)).filter((d) => d && !d.trashed && (d.resources || []).some(isAutoFt));
+  const redo = el('button', { class: 'btn', type: 'button', onclick: () => run(autos()) }, icon('rotate-ccw'), ' Volver a buscar las añadidas solas');
+  const go = el('button', { class: 'btn primary', type: 'button', onclick: () => run(miss().filter((d) => ftSearchable(d.name) && !d._ftNo)) }, icon('search'), ' Buscar todas en CIMA');
+  const run = async (todo) => {
     if (!navigator.onLine) { toast('Sin conexión', 'error'); return; }
-    const todo = miss().filter((d) => ftSearchable(d.name) && !d._ftNo);
     running = true; stop = false; draw();
     let ok = 0, no = 0, err = 0;
     for (let i = 0; i < todo.length && !stop; i++) {
       const d = todo[i];
       prog.textContent = `Buscando ${i + 1} de ${todo.length}: ${d.name}…`;
-      try { const p = await findFt(d.name, presGroupsOf(d)); if (p) { saveFt(d, p); ok++; } else { d._ftNo = true; no++; } } catch { err++; }
+      try { const p = await findFt(d.name, presGroupsOf(d), fetch, d.brands || []); if (p) { saveFt(d, p); ok++; } else { d._ftNo = true; no++; } } catch { err++; }
       await new Promise((r) => setTimeout(r, 250));
     }
     running = false;
     prog.textContent = `Hecho: ${ok} añadidas · ${no} no encontradas${err ? ` · ${err} con error (sin conexión)` : ''}.`;
     draw();
-    if (curId) renderCalcs();
-  } }, icon('search'), ' Buscar todas en CIMA');
+    if (curId) { renderRes(); applySections(); }
+  };
   draw();
   await modal({
     title: 'Fichas técnicas (CIMA)', cls: 'presaudit-modal ft-modal', onOpen: (b, c) => { close = c; },
     body: [info, el('p', { class: 'muted small' }, 'Se enlaza la ficha técnica de un medicamento comercializado con ese principio activo (de la vía de la ficha si se puede). Las que no estén, añádelas a mano en «Enlaces y bibliografía».'),
-      el('div', { class: 'pa-fill' }, go), prog, list],
+      el('div', { class: 'pa-fill' }, go, redo), prog, list],
     actions: [{ label: 'Cerrar', value: undefined, onClick: () => { stop = true; } }]
   });
   stop = true;
@@ -2887,8 +2884,16 @@ function renderRes() {
   if (rd) {
     sec.classList.remove('hidden');
     const items = [...own.map((r) => ({ r })), ...inh.flatMap((g) => g.items.map((r) => ({ r, from: g.folder })))];
-    box.replaceChildren(...byKind(items).map((g) => el('div', { class: 'res-group' },
-      el('div', { class: 'pres-glabel' }, g.label), ...g.items.map((x) => resRow(x.r, x.from)))));
+    const groups = byKind(items);
+    // v2.31.0: la ficha técnica va la primera; si no hay, aviso con «Buscar en CIMA»
+    const ftG = groups.find((g) => g.kind === 'ft');
+    const rest = groups.filter((g) => g !== ftG);
+    const miss = !ftG && !d.trashed ? el('div', { class: 'res-group ft-missing' },
+      el('div', { class: 'pres-glabel' }, 'Ficha técnica'),
+      el('div', { class: 'ft-miss-row' }, icon('circle-alert'), el('span', {}, 'Sin ficha técnica'),
+        el('button', { class: 'btn sm', type: 'button', onclick: (e) => lookupFt(d.id, e.currentTarget) }, icon(ftSearchable(d.name) ? 'search' : 'plus'), ftSearchable(d.name) ? ' Buscar en CIMA' : ' Añadir'))) : null;
+    box.replaceChildren(...[miss, ...(ftG ? [ftG] : []), ...rest].filter(Boolean).map((g) => g.items ? el('div', { class: `res-group${g.kind === 'ft' ? ' ft-group' : ''}` },
+      el('div', { class: 'pres-glabel' }, g.label), ...g.items.map((x) => resRow(x.r, x.from, d))) : g));
     return;
   }
   sec.classList.remove('hidden');
@@ -2896,7 +2901,7 @@ function renderRes() {
   box.replaceChildren(resEditor(state),
     nInh ? el('p', { class: 'muted small' }, icon('folder'), ` Además ${nInh === 1 ? 'sale 1 enlace' : `salen ${nInh} enlaces`} de ${inh.map((g) => `«${g.folder.name}»`).join(', ')} (se cambian en ⋯ de la carpeta → «Enlaces y bibliografía…»).`) : null);
 }
-function resRow(r, from = null) {
+function resRow(r, from = null, d = null) {
   const meta = [r.url ? domainOf(r.url) : `PDF${r.fileSize ? ` · ${formatBytes(r.fileSize)}` : ''}`, r.note].filter(Boolean).join(' · ');
   return el('div', { class: 'res-row' },
     resOpener(r, { class: 'res-main', title: r.url || r.fileName || '' },
@@ -2905,6 +2910,8 @@ function resRow(r, from = null) {
         el('span', { class: 'res-title' }, r.title || domainOf(r.url) || 'Sin título', r.year ? el('span', { class: 'res-year' }, ` · ${r.year}`) : null),
         meta ? el('span', { class: 'res-meta' }, meta) : null,
         from ? el('span', { class: 'res-from' }, `De la carpeta ${from.name}`) : null)),
+    d && !from && isAutoFt(r) ? el('button', { class: 'icon-btn res-copy', type: 'button', title: 'Buscar otra vez en CIMA', 'aria-label': 'Buscar otra vez la ficha técnica en CIMA',
+      onclick: (e) => lookupFt(d.id, e.currentTarget) }, icon('rotate-ccw')) : null,
     r.url ? el('button', { class: 'icon-btn res-copy', type: 'button', title: 'Copiar enlace', 'aria-label': `Copiar el enlace de ${r.title}`,
       onclick: (e) => copyLine(r.url, e.currentTarget) }, icon('copy')) : null);
 }
