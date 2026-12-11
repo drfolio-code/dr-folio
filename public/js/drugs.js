@@ -41,7 +41,7 @@ import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
-import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftCheckDue, ftDiff, ftForget } from './drugft.js';
+import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
@@ -3255,7 +3255,7 @@ function presFtList(d) {
  * resaltadas, avisos («contraindicado», «dosis máxima»…) en rojo, «sección 4.4» tocable y tablas con cabecera.
  * Devuelve los subtítulos (para el índice del apartado).
  */
-function ftPretty(doc, secName, goSec) {
+function ftPretty(doc, secName, goSec, sec = '') {
   const txt = (n) => n.textContent.replace(/[ ​]/g, ' ').replace(/\s+/g, ' ').trim();
   const nk = (t) => norm(t).replace(/[^a-z0-9 ]/g, '').trim();
   // v2.41.0: títulos de los subapartados de CIMA (4.2.1 Posología…) marcados antes de quitar atributos
@@ -3329,13 +3329,37 @@ function ftPretty(doc, secName, goSec) {
   const walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) { const n = walker.currentNode; if (n.nodeValue.trim() && !n.parentElement.closest('a, h4, .ftq-seg, .ftq-lead, .ftq-card-t')) nodes.push(n); }
+  const sevOn = ['4.3', '4.4', '4.5', '4.8', '4.9'].includes(sec);
   for (const n of nodes) {
-    const parts = ftTokens(n.nodeValue);
+    const parts = ftTokens(n.nodeValue, { sev: sevOn });
     if (!parts.some((x) => x.k)) continue;
     n.replaceWith(...parts.map((x) => !x.k ? document.createTextNode(x.t)
       : x.k === 'ref' ? el('button', { type: 'button', class: 'ftq-ref', title: `Ir a la sección ${x.sec}`, onclick: () => goSec(x.sec) }, x.t)
-        : el(x.k === 'warn' ? 'strong' : 'mark', { class: `ftq-${x.k}` }, x.t)));
+        : x.k === 'sev' ? el('strong', { class: 'ftq-sev', title: 'Efecto grave' }, x.t)
+          : el(x.k === 'warn' ? 'strong' : 'mark', { class: `ftq-${x.k}` }, x.t)));
   }
+  // v2.42.0: avisos importantes en un recuadro rojo (advertencias, interacciones, embarazo); en contraindicaciones, la frase de entrada como cabecera
+  const inBox = (n) => n.closest('table, .ftq-cards, .ftq-tbl');
+  if (sec === '4.3') {
+    const first = [...doc.children].find((x) => x.tagName === 'P');
+    if (first && txt(first).length < 200 && first.nextElementSibling?.tagName === 'UL') first.classList.add('ftq-contra-head');
+  } else if (['4.4', '4.5', '4.6', '4.9'].includes(sec)) {
+    doc.querySelectorAll('p, li').forEach((p) => {
+      if (inBox(p) || p.closest('.ftq-alert')) return;
+      if ([...p.querySelectorAll('strong.ftq-warn')].some((w) => /contraindic|no se deb|no debe|mortal|muerte/i.test(w.textContent))) p.classList.add('ftq-alert');
+    });
+  }
+  // Frecuencias de reacciones adversas («Muy frecuentes», «Raras»…) con su color
+  doc.querySelectorAll('.ftq-ctag, .ftq-lead, h4.ftq-sub').forEach((x) => { const f = ftFreqTone(x.textContent); if (f) x.classList.add('fq', f); });
+  doc.querySelectorAll('td').forEach((c) => { const f = txt(c).length <= 30 && ftFreqTone(txt(c)); if (f) c.classList.add('fq-td', f); });
+  // Cada subtítulo con lo que le sigue en una tarjeta (hasta el siguiente subtítulo o subapartado)
+  [...doc.querySelectorAll('h4.ftq-sub')].forEach((h) => {
+    if (h.parentNode !== doc) return;
+    const blk = el('div', { class: `ftq-blk${h.dataset.tone ? ` t-${h.dataset.tone}` : ''}` });
+    h.before(blk);
+    let n = h;
+    while (n && !(n !== h && n.nodeType === 1 && (n.matches('h4.ftq-sub') || n.matches('.ftq-seg')))) { const nx = n.nextSibling; blk.append(n); n = nx; }
+  });
   return subs.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
 /** v2.41.0: tabla de 3 o más columnas (p. ej. «Órgano | Frecuencia | Reacción» del 4.8) como tarjetas: una por valor de la
@@ -3417,22 +3441,45 @@ function presFtSheet(d, ft, label, start) {
   const read = el('div', { class: 'ftq-read hidden' });
   const wrap = el('div', { class: 'ftq' }, home, read);
   const scrollTop = () => { const b = wrap.closest('.modal-body') || wrap.parentElement; if (b) b.scrollTop = 0; };
-  function back() { read.classList.add('hidden'); home.classList.remove('hidden'); scrollTop(); }
+  // v2.42.0: Anterior / Siguiente junto a «Cerrar» (siempre a la vista), deslizar a los lados y flechas del teclado
+  let cur = -1;
+  const footNav = el('div', { class: 'ftq-footnav hidden' });
+  function setFoot() {
+    footNav.classList.toggle('hidden', cur < 0);
+    if (cur < 0) return;
+    const prev = cur > 0 ? FT_SECTIONS[cur - 1] : null, next = cur < FT_SECTIONS.length - 1 ? FT_SECTIONS[cur + 1] : null;
+    footNav.replaceChildren(
+      el('button', { type: 'button', class: 'btn ftq-fprev', disabled: !prev, title: prev ? `Anterior: ${prev[1]}` : '', 'aria-label': prev ? `Anterior: ${prev[1]}` : 'Anterior', onclick: () => prev && show(cur - 1) }, icon('chevron-left')),
+      next ? el('button', { type: 'button', class: 'btn primary ftq-fnext', onclick: () => show(cur + 1) },
+        el('span', { class: 'ftq-fn-t' }, el('small', {}, 'Siguiente'), el('span', {}, next[1])), icon('chevron-right'))
+        : el('button', { type: 'button', class: 'btn ftq-fnext', onclick: back }, icon('layout-grid'), el('span', {}, ' Apartados')));
+  }
+  function back() { cur = -1; setFoot(); read.classList.add('hidden'); home.classList.remove('hidden'); scrollTop(); }
+  let sx = 0, sy = 0, sOk = false;
+  read.addEventListener('touchstart', (e) => { const t = e.touches[0]; sOk = e.touches.length === 1 && !e.target.closest('.ftq-tbl, .ftq-toc'); sx = t.clientX; sy = t.clientY; }, { passive: true });
+  read.addEventListener('touchend', (e) => {
+    if (!sOk || cur < 0) return;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) { if (dx < 0 && cur < FT_SECTIONS.length - 1) show(cur + 1); else if (dx > 0 && cur > 0) show(cur - 1); }
+  }, { passive: true });
+  const onKey = (e) => {
+    if (cur < 0 || e.target.closest?.('input, textarea')) return;
+    if (e.key === 'ArrowRight' && cur < FT_SECTIONS.length - 1) { e.preventDefault(); show(cur + 1); }
+    if (e.key === 'ArrowLeft' && cur > 0) { e.preventDefault(); show(cur - 1); }
+  };
   async function show(i) {
+    cur = i; setFoot();
     const [sec, name] = FT_SECTIONS[i];
     const [ic, tone] = style(sec);
     const body = el('div', { class: `ftq-body t-${tone}` }, el('div', { class: 'ftq-loading' }, el('span', {}), el('span', {}), el('span', {})));
-    const nav = (j, dir) => (j >= 0 && j < FT_SECTIONS.length ? el('button', { type: 'button', class: `ftq-nav ${dir}`, onclick: () => show(j) },
-      dir === 'prev' ? icon('chevron-left') : null,
-      el('span', {}, el('small', {}, dir === 'prev' ? 'Anterior' : 'Siguiente'), FT_SECTIONS[j][1]),
-      dir === 'next' ? icon('chevron-right') : null) : el('span'));
     read.replaceChildren(
       el('div', { class: 'ftq-rbar' },
         el('button', { type: 'button', class: 'btn sm ftq-back', onclick: back }, icon('layout-grid'), ' Apartados'),
         el('span', { class: 'ftq-rname muted small' }, ft.name || '')),
-      el('div', { class: `ftq-rhead t-${tone}` }, el('span', { class: 'ftq-ic' }, icon(ic)), el('span', { class: 'ftq-num' }, sec), el('b', {}, name)),
-      body,
-      el('div', { class: 'ftq-navs' }, nav(i - 1, 'prev'), nav(i + 1, 'next')));
+      el('div', { class: `ftq-rhead t-${tone}` }, el('span', { class: 'ftq-ic' }, icon(ic)), el('span', { class: 'ftq-num' }, sec), el('b', {}, name),
+        el('span', { class: 'ftq-pos' }, `${i + 1}/${FT_SECTIONS.length}`)),
+      el('div', { class: 'ftq-dots', 'aria-hidden': 'true' }, ...FT_SECTIONS.map((_, j) => el('button', { type: 'button', tabindex: '-1', class: `ftq-dot${j === i ? ' on' : ''}`, title: FT_SECTIONS[j][1], onclick: () => show(j) }))),
+      body);
     home.classList.add('hidden');
     read.classList.remove('hidden');
     scrollTop();
@@ -3440,7 +3487,7 @@ function presFtSheet(d, ft, label, start) {
       const html = await ftSection(n, sec, fetch, { titles: true });
       const doc = new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body;
       if (!doc.textContent.trim()) { body.replaceChildren(el('p', { class: 'muted small' }, 'Este apartado está vacío en la ficha técnica.')); return; }
-      const subs = ftPretty(doc, name, (s) => { const j = FT_SECTIONS.findIndex((x) => x[0] === s); if (j >= 0) show(j); else window.open(ft.url, '_blank', 'noopener'); });
+      const subs = ftPretty(doc, name, (s) => { const j = FT_SECTIONS.findIndex((x) => x[0] === s); if (j >= 0) show(j); else window.open(ft.url, '_blank', 'noopener'); }, sec);
       const toc = subs.length >= 3 ? el('div', { class: 'ftq-toc' }, ...subs.map((h) => el('button', { type: 'button', class: `ftq-tocb${h.dataset.tone ? ` t-${h.dataset.tone}` : ''}`,
         onclick: () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, h.textContent))) : null;
       body.replaceChildren(...[toc, ...doc.childNodes].filter(Boolean));
@@ -3450,11 +3497,14 @@ function presFtSheet(d, ft, label, start) {
         el('span', {}, navigator.onLine ? 'No se pudo cargar de CIMA. Ábrelo en la ficha completa.' : 'Sin conexión: no se puede leer ahora.')));
     }
   }
-  modal({
+  const done = modal({
     title: 'Ficha técnica', cls: 'dsheet ftq-modal', autofocus: false,
     body: [wrap],
     actions: [{ label: 'Cerrar', value: undefined }]
   });
+  wrap.closest('.modal')?.querySelector('.modal-foot')?.prepend(footNav);
+  document.addEventListener('keydown', onKey);
+  Promise.resolve(done).finally(() => document.removeEventListener('keydown', onKey));
   if (start) { const i = FT_SECTIONS.findIndex((x) => x[0] === start); if (i >= 0) show(i); }
 }
 function resRow(r, from = null, d = null) {

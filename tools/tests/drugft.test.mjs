@@ -120,3 +120,13 @@ console.log(`${n} pruebas OK`);
   console.assert(JSON.stringify(cleanFtInfo({ chk: 5, dates: { 1: 2, x: 3 }, gone: ['4', 'z'] })) === JSON.stringify({ chk: 5, dates: { 1: 2 }, gone: ['4'] }));
   console.log('ftDates OK');
 }
+{
+  const { ftTokens, ftFreqTone } = await import('../../public/js/drugft.js');
+  const k = (t, o) => ftTokens(t, o).filter((x) => x.k).map((x) => `${x.k}:${x.t}`);
+  assert.deepEqual(k('riesgo de shock anafiláctico y convulsiones', { sev: true }), ['sev:shock anafiláctico', 'sev:convulsiones']);
+  assert.deepEqual(k('riesgo de shock anafiláctico y convulsiones'), []); // fuera de 4.3/4.4/4.8… no se marcan
+  assert.deepEqual(k('No se deben acoplar agujas'), ['warn:No se deben']);
+  assert.equal(ftFreqTone('Muy frecuentes'), 'f1'); assert.equal(ftFreqTone('Poco frecuentes'), 'f3');
+  assert.equal(ftFreqTone('Frecuencia no conocida'), 'f6'); assert.equal(ftFreqTone('Raras'), 'f4');
+  console.log('ftTokens sev OK');
+}

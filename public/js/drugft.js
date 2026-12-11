@@ -319,19 +319,33 @@ const DOSE = String.raw`(?:${NUM})(?:\s*(?:-|–|a|y)\s*(?:${NUM}))?\s*${UNIT}${
 const FREQ = String.raw`cada\s+(?:${NUM})(?:\s*(?:-|–|a|ó|o)\s*(?:${NUM}))?\s*(?:horas?|h|días?|semanas?|meses|minutos?|min)\b|(?:una|dos|tres|cuatro|\d)\s+(?:veces|vez)\s+(?:al|por|a la)\s+(?:día|semana)`;
 const WARN = String.raw`contraindicad[oa]s?|no se recomienda|no se deben?(?![a-záéíóúñ])|no debe(?:n|ría)?\s+(?:utilizarse|usarse|administrarse|utilizar|usar|administrar|exceder|superar|sobrepasar)|dosis máxima(?: diaria)?|no exceder|sin superar|riesgo de muerte|potencialmente mortal|mortal(?:es)?`;
 const REF = String.raw`secci(?:ón|ones)\s+(\d\.\d{1,2})`;
+// v2.42.0: efectos graves (solo en contraindicaciones, advertencias, interacciones, reacciones adversas y sobredosis)
+const SEV = String.raw`(?:reacci(?:ón|ones) anafil[aá]ctic[ao]s?|anafilaxia|shock(?: anafil[aá]ctico)?|s[ií]ndrome de stevens[- ]johnson|necr[oó]lisis epid[eé]rmica t[oó]xica|dress|agranulocitosis|aplasia medular|anemia apl[aá]sica|pancitopenia|hepatitis fulminante|fallo hep[aá]tico|insuficiencia hep[aá]tica aguda|parada cardiaca|paro card[ií]aco|parada cardiorrespiratoria|arritmias? ventriculares?|fibrilaci[oó]n ventricular|torsades? de pointes|prolongaci[oó]n del (?:intervalo )?qtc?|depresi[oó]n respiratoria|paro respiratorio|apnea|convulsi(?:ón|ones)|crisis convulsivas?|hemorragias? (?:grave|graves|digestivas?|gastrointestinal(?:es)?|intracraneal(?:es)?|cerebral(?:es)?)|perforaci[oó]n(?: gastrointestinal)?|s[ií]ndrome serotonin[eé]rgico|s[ií]ndrome neurol[eé]ptico maligno|hipertermia maligna|angioedema|edema de glotis|broncoespasmo|rabdomi[oó]lisis|coma|ideaci[oó]n suicida|suicidio|muerte s[uú]bita|infarto (?:agudo )?de miocardio|ictus|accidente cerebrovascular|embolia pulmonar|tromboembolismo(?: venoso)?|hiperpotasemia grave|hipoglucemia grave|metahemoglobinemia)`;
 const TOK = new RegExp(`(${DOSE})|(${FREQ})|(${WARN})|(${REF})`, 'gi');
+const TOK_SEV = new RegExp(`(${DOSE})|(${FREQ})|(${WARN})|(${REF})|(?<![\\wáéíóúñ])(${SEV})(?![\\wáéíóúñ])`, 'gi');
 /** Trozos de un texto de la ficha técnica: dosis y frecuencias (dose), avisos (warn) y «sección 4.4» (ref, con sec) */
-export function ftTokens(text) {
+export function ftTokens(text, { sev = false } = {}) {
   const out = [];
   let last = 0;
-  for (const m of String(text || '').matchAll(TOK)) {
+  for (const m of String(text || '').matchAll(sev ? TOK_SEV : TOK)) {
     if (m.index > last) out.push({ t: text.slice(last, m.index) });
-    const k = m[1] || m[2] ? 'dose' : m[3] ? 'warn' : 'ref';
+    const k = m[1] || m[2] ? 'dose' : m[3] ? 'warn' : m[4] ? 'ref' : 'sev';
     out.push(k === 'ref' ? { t: m[0], k, sec: m[5] } : { t: m[0], k });
     last = m.index + m[0].length;
   }
   if (last < String(text || '').length) out.push({ t: text.slice(last) });
   return out.length ? out : [{ t: String(text || '') }];
+}
+/** v2.42.0: frecuencia de una reacción adversa → clase de color (muy frecuente … no conocida) */
+export function ftFreqTone(text) {
+  const t = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/muy frecuente/.test(t)) return 'f1';
+  if (/poco frecuente/.test(t)) return 'f3';
+  if (/frecuente/.test(t)) return 'f2';
+  if (/muy rara/.test(t)) return 'f5';
+  if (/rara/.test(t)) return 'f4';
+  if (/no conocida|desconocida/.test(t)) return 'f6';
+  return '';
 }
 /** Tipo de un subtítulo de la ficha técnica («Población pediátrica», «Insuficiencia renal»…) → tono de color */
 export function ftLabelTone(text) {

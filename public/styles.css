@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.41.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.42.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5244,3 +5244,67 @@ input[type=search] { box-shadow: var(--lift); }
 .ftq-modal .ftq-tbl:not(.as-cards) td + td { border-left: 1px solid var(--border); }
 .ftq-modal .ftq-tbl:not(.as-cards) tr:nth-child(even) > td { background: color-mix(in srgb, var(--muted) 6%, transparent); }
 .ftq-modal .ftq-tbl:not(.as-cards) tr:first-child > td { font-weight: 650; background: color-mix(in srgb, var(--t, var(--muted)) 10%, var(--panel)); }
+
+/* ---------- v2.42.0 · Ficha técnica para leer de un vistazo ---------- */
+.ftq-modal {
+  --fi-warn: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3' /%3E %3Cpath d='M12 9v4' /%3E %3Cpath d='M12 17h.01' /%3E%3C/svg%3E");
+  --fi-ban: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m4.9 4.9 14.2 14.2'/%3E%3C/svg%3E");
+  --red: #c81e1e; --red-soft: color-mix(in srgb, #dc2626 9%, var(--panel));
+}
+:root[data-theme=dark] .ftq-modal { --red: #f87171; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .ftq-modal { --red: #f87171; } }
+/* Cabecera del apartado: más grande, con posición y puntos para saltar */
+.ftq-modal .ftq-rhead { padding: 12px 14px; }
+.ftq-modal .ftq-rhead b { font-size: 1.15em; flex: 1; min-width: 0; }
+.ftq-modal .ftq-pos { font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ftq-modal .ftq-dots { display: flex; justify-content: center; gap: 5px; margin: -2px 0 12px; }
+.ftq-modal .ftq-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--border); cursor: pointer; }
+.ftq-modal .ftq-dot.on { background: var(--t, var(--accent)); width: 18px; border-radius: 4px; }
+/* Bloques por subtítulo */
+.ftq-modal .ftq-blk { margin: 12px 0; padding: 2px 12px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+  border-left: 4px solid var(--t, color-mix(in srgb, var(--muted) 50%, var(--border))); }
+.ftq-modal .ftq-blk.t-pink { --t: #db2777; } .ftq-modal .ftq-blk.t-amber { --t: #d97706; }
+.ftq-modal .ftq-blk.t-blue { --t: #2563eb; } .ftq-modal .ftq-blk.t-violet { --t: #7c3aed; }
+.ftq-modal .ftq-blk > .ftq-sub { margin: 0 -12px 6px; padding: 8px 12px; border: 0; border-radius: 0 10px 0 0; background: color-mix(in srgb, var(--t, var(--muted)) 9%, transparent); font-size: 14.5px; }
+.ftq-modal .ftq-blk > :last-child { margin-bottom: 0; }
+.ftq-modal .ftq-seg { font-size: 16.5px; margin-top: 1.6em; }
+/* Efectos graves: rojo con triángulo */
+.ftq-modal strong.ftq-sev { color: var(--red); font-weight: 700; white-space: normal; }
+.ftq-modal strong.ftq-sev::before { content: ''; display: inline-block; width: .85em; height: .85em; margin: 0 .2em -.08em 0; background: currentColor;
+  -webkit-mask: var(--fi-warn) center / contain no-repeat; mask: var(--fi-warn) center / contain no-repeat; }
+.ftq-modal strong.ftq-warn { color: var(--red); background: color-mix(in srgb, #dc2626 10%, transparent); }
+/* Avisos importantes en recuadro rojo */
+.ftq-modal .ftq-alert { position: relative; padding: 8px 10px 8px 34px !important; margin: 8px 0; border-radius: 10px; background: var(--red-soft);
+  border: 1px solid color-mix(in srgb, #dc2626 25%, var(--border)); list-style: none; }
+.ftq-modal li.ftq-alert::before { display: none; }
+.ftq-modal .ftq-alert::after { content: ''; position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; background: var(--red);
+  -webkit-mask: var(--fi-warn) center / contain no-repeat; mask: var(--fi-warn) center / contain no-repeat; }
+/* Contraindicaciones: cabecera roja y cada punto con «prohibido» */
+.ftq-modal .ftq-contra-head { margin: 0 0 6px; padding: 9px 12px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-weight: 700;
+  border: 1px solid color-mix(in srgb, #dc2626 25%, var(--border)); }
+.ftq-modal .ftq-body.t-red ul { padding-left: 0; border: 1px solid color-mix(in srgb, #dc2626 18%, var(--border)); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.ftq-modal .ftq-body.t-red ul > li { padding: 8px 10px 8px 34px !important; margin: 0; }
+.ftq-modal .ftq-body.t-red ul > li::before { left: 10px; top: 11px; width: 15px; height: 15px; border-radius: 0; background: var(--red);
+  -webkit-mask: var(--fi-ban) center / contain no-repeat; mask: var(--fi-ban) center / contain no-repeat; }
+.ftq-modal .ftq-body.t-red ul > li:nth-child(even) { background: color-mix(in srgb, #dc2626 3%, var(--panel)); }
+/* Frecuencias de reacciones adversas */
+.ftq-modal .fq { --fq: var(--muted); }
+.ftq-modal .fq.f1 { --fq: #b91c1c; } .ftq-modal .fq.f2 { --fq: #c2410c; } .ftq-modal .fq.f3 { --fq: #a16207; }
+.ftq-modal .fq.f4 { --fq: #0369a1; } .ftq-modal .fq.f5 { --fq: #475569; } .ftq-modal .fq.f6 { --fq: #6b7280; }
+.ftq-modal .ftq-ctag.fq { color: var(--fq); background: color-mix(in srgb, var(--fq) 12%, transparent); }
+.ftq-modal h4.ftq-sub.fq { color: var(--fq); }
+.ftq-modal td.fq-td { font-weight: 700; color: var(--fq, inherit); }
+.ftq-modal td.fq-td.f1 { --fq: #b91c1c; } .ftq-modal td.fq-td.f2 { --fq: #c2410c; } .ftq-modal td.fq-td.f3 { --fq: #a16207; }
+.ftq-modal td.fq-td.f4 { --fq: #0369a1; } .ftq-modal td.fq-td.f5 { --fq: #475569; } .ftq-modal td.fq-td.f6 { --fq: #6b7280; }
+/* Anterior / Siguiente junto a Cerrar */
+.ftq-modal .modal-foot { display: flex; align-items: center; gap: 8px; }
+.ftq-modal .ftq-footnav { display: flex; gap: 8px; flex: 1; min-width: 0; }
+.ftq-modal .ftq-footnav.hidden { display: none; }
+.ftq-modal .ftq-fprev { flex: 0 0 auto; width: 44px; padding: 0; justify-content: center; }
+.ftq-modal .ftq-fprev[disabled] { opacity: .35; }
+.ftq-modal .ftq-fnext { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; min-height: 44px; }
+.ftq-modal .ftq-fn-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.ftq-modal .ftq-fn-t small { font-size: 11px; font-weight: 600; opacity: .8; }
+.ftq-modal .ftq-fn-t > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.ftq-modal strong.ftq-sev { white-space: nowrap; }
+.ftq-modal .ftq-contra-head strong.ftq-warn { background: none; padding: 0; }
