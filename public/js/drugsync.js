@@ -87,7 +87,7 @@ const FORMS = [
   [/polvo para suspension oral|suspension oral/, 'susp. oral', 'Jarabe, solución y suspensión'], [/polvo para solucion oral|solucion oral$|^solucion oral/, 'sol. oral', 'Jarabe, solución y suspensión'],
   [/emulsion oral/, 'emulsión oral', 'Jarabe, solución y suspensión'], [/solucion bucal|pulverizacion bucal/, 'sol. bucal', 'Lociones, sprays y otros'],
   [/supositorio/, 'sup.', 'Supositorios'], [/rectal/, 'sol. rectal', 'Enemas'],
-  [/jeringa precargada/, 'jeringa precargada', 'Jeringas y plumas'], [/pluma precargada/, 'pluma precargada', 'Jeringas y plumas'], [/cartucho/, 'cartucho', 'Jeringas y plumas'],
+  [/jeringa precargada/, 'jeringa precargada', 'Jeringas precargadas'], [/pluma precargada/, 'autoinyector', 'Plumas y autoinyectores'], [/cartucho/, 'cartucho', 'Plumas y autoinyectores'],
   [/polvo .*inyectable|liofilizado .*inyectable|polvo .*perfusion|liofilizado .*perfusion/, 'vial', 'Viales'],
   [/concentrado para solucion para perfusion/, 'concentrado para perfusión', 'Ampollas'],
   [/inyectable y para perfusion/, 'sol. inyectable', 'Ampollas'], [/(solucion|emulsion) para perfusion/, 'sol. para perfusión', 'Sueros y bolsas'],
@@ -106,8 +106,8 @@ function formOf(x) {
   const n = nrm(x.nombre);
   for (const [re, short, label] of FORMS) if (re.test(f)) {
     if (/^(sol|susp)\. inyectable$/.test(short) || short === 'vial') {
-      if (/jeringa/.test(n)) return ['jeringa precargada', 'Jeringas y plumas'];
-      if (/pluma/.test(n)) return ['pluma precargada', 'Jeringas y plumas'];
+      if (/jeringa/.test(n)) return ['jeringa precargada', 'Jeringas precargadas'];
+      if (/pluma/.test(n)) return ['autoinyector', 'Plumas y autoinyectores'];
       if (/\bvial/.test(n)) return ['vial', 'Viales'];
       if (/ampolla/.test(n)) return ['amp.', 'Ampollas'];
     }
@@ -181,15 +181,36 @@ export function cimaPres(list, name) {
     const b = brandOf(x);
     if (b && !e.brands.includes(b) && !nrm(b).startsWith(core(comps(x.vtm.nombre)[0]).split(' ')[0])) e.brands.push(b);
   }
+  // v2.53.0: ampolla y jeringa de la misma dosis son distintas. Pero «40 mg/0,4 ml sol. inyectable» (volumen ≤ 1 ml) de un
+  // fármaco que tiene jeringas precargadas es una jeringa (heparinas): se junta con ella o pasa a «jeringa precargada».
   const all = [...m.values()];
-  return all.filter((e) => {
-    if (e.form !== 'sol. inyectable') return true;
-    const j = all.find((o) => o !== e && o.group === e.group && o.key === e.key && /jeringa|pluma/.test(o.form));
-    if (!j) return true;
-    for (const b of e.brands) if (!j.brands.includes(b)) j.brands.push(b);
-    return false;
-  });
+  const hasJer = (g) => all.some((o) => o.group === g && /jeringa/.test(o.form));
+  const out = [];
+  for (const e of all) {
+    const vol = /\/\s*(\d+(?:,\d+)?)\s*ml/i.exec(e.text);
+    if (e.form === 'sol. inyectable' && vol && num(vol[1]) <= 1 && hasJer(e.group)) {
+      const j = all.find((o) => o !== e && o.group === e.group && o.key === e.key && /jeringa/.test(o.form));
+      if (j) { for (const b of e.brands) if (!j.brands.includes(b)) j.brands.push(b); continue; }
+      e.form = 'jeringa precargada'; e.label = 'Jeringas precargadas'; e.text = e.text.replace(/sol\. inyectable$/, 'jeringa precargada');
+    }
+    out.push(e);
+  }
+  return out;
 }
+/** v2.53.0: envase de una presentación inyectable: amp · vial · jer · pluma · cart (o '' si no lo dice) */
+export function containerOf(p) {
+  const t = nrm(p);
+  if (/autoinyect|pluma/.test(t)) return 'pluma';
+  if (/jeringa|jer/.test(t)) return 'jer';
+  if (/cartucho/.test(t)) return 'cart';
+  if (/vial/.test(t)) return 'vial';
+  if (/amp|ampolla|sol\.? inyectable|susp\.? inyectable|concentrado/.test(t)) return 'amp';
+  return '';
+}
+// v2.53.0: «20 mg/0,2 ml» y «40 mg/0,4 ml» tienen la misma concentración pero son jeringas distintas
+const amtKey = (t) => [...exKeys(t)].find((k) => k.startsWith('m:')) || '';
+const sameAmt = (p, c) => { const a = amtKey(p), b = c.key.startsWith('m:') ? c.key : amtKey(c.text); return !a || !b || a === b; };
+const sameBox = (a, b) => { const x = containerOf(a), y = containerOf(b); return !x || !y || x === y; };
 /** Claves de una presentación tuya: la de su dosis y, si es «2,5 mg/2,5 ml», también la cantidad (2,5 mg) */
 function exKeys(p, dd = parseDose(p)) {
   const ks = new Set(dd ? [dd.key] : []);
@@ -198,7 +219,7 @@ function exKeys(p, dd = parseDose(p)) {
   if (/\/\s*inh|\/\s*puls/i.test(str(p)) && dd) ks.add(dd.key.replace(/^m:/, 'd:'));
   return ks;
 }
-const FAM = { 'Gotas': 'liq', 'Jarabe, solución y suspensión': 'liq', 'Ampollas': 'iny', 'Viales': 'iny', 'Sueros y bolsas': 'iny', 'Jeringas y plumas': 'iny' };
+const FAM = { 'Gotas': 'liq', 'Jarabe, solución y suspensión': 'liq', 'Ampollas': 'iny', 'Viales': 'iny', 'Sueros y bolsas': 'iny', 'Jeringas y plumas': 'iny', 'Jeringas precargadas': 'iny', 'Plumas y autoinyectores': 'iny' };
 const sameFam = (a, b) => a === b || (FAM[a] && FAM[a] === FAM[b]);
 const variant = (s) => (nrm(s).match(/bucodispers|eferves|mastica|prolongad|retard|gastrorres|sublingual|chupar|vaginal|dispersable/) || [''])[0];
 
@@ -968,7 +989,7 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
         const ks = exKeys(p, dd);
         const cands = dd ? cima.filter((c) => [...ks].some((k) => c.key === k || c.keys.has(k))) : [];
         const g0 = presGroup(view, p);
-        const sameForm = cands.filter((c) => sameFam(c.label, f0) || !c.label || f0 === 'Otras' || g0 === c.group);
+        const sameForm = cands.filter((c) => (sameFam(c.label, f0) || !c.label || f0 === 'Otras' || g0 === c.group) && sameBox(p, c.text));
         const free = [...sameForm.filter((c) => !used.has(c)), ...sameForm.filter((c) => used.has(c))]; // cada presentación con su medicamento
         const best = free.find((c) => variant(c.form) === variant(p) && key(c.text) === key(p)) || free.find((c) => variant(c.form) === variant(p)) || free[0] || null;
         if (best) {
@@ -996,7 +1017,7 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
         if (used.has(c) || hide.has(hideKey('pres', c.text))) continue;
         // v2.48.0: todas las vías comercializadas (clasificadas por vía y forma)
         // ya está con otro texto (misma dosis y forma)
-        if (final.some((p) => key(p) === key(c.text) || ([...exKeys(p)].some((k) => k === c.key || c.keys.has(k)) && (sameFam(presKind(p).label, c.label) || presGroup(view, p) === c.group) && variant(p) === variant(c.form)))) continue;
+        if (final.some((p) => key(p) === key(c.text) || ([...exKeys(p)].some((k) => k === c.key || c.keys.has(k)) && (sameFam(presKind(p).label, c.label) || presGroup(view, p) === c.group) && variant(p) === variant(c.form) && sameBox(p, c.text) && sameAmt(p, c)))) continue;
         final.push(c.text); autoPres.push(c.text); info.pres.add++;
         if (c.brands.length) presBrands.push({ p: c.text, b: c.brands.slice(0, 20) });
         const a2 = { g: presGroup({ presentations: [c.text] }, c.text), f: presKind(c.text).label };

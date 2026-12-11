@@ -80,10 +80,10 @@
 | Flumazenilo | adulto | Chuletario | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
 | Carbón activado | adulto | Chuletario + CIMA: Carbon Ultra Adsorbente Lainco 125 mg/ml granulado para suspensión oral | 2 CI · 2 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | N-acetilcisteína | adulto | Chuletario + CIMA: Acetilcisteina Kern Pharma 100 mg/ml solucion inyectable EFG | 2 CI · 3 obs · 2 sueros · 5 pautas FT · 11 pres. |
-| Adrenalina | adulto | Chuletario + CIMA: Adrenalina Aguettant 0,1 mg/ml solucion inyectable en jeringa precargada | 1 CI · 2 obs · 0 sueros · 2 pautas FT · 6 pres. |
+| Adrenalina | adulto | Chuletario + CIMA: Adrenalina Aguettant 0,1 mg/ml solucion inyectable en jeringa precargada | 1 CI · 2 obs · 0 sueros · 2 pautas FT · 7 pres. |
 | Atropina | adulto | Chuletario + CIMA: Atropina B. Braun 1 mg/ml solucion inyectable | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 5 pres. |
 | Noradrenalina | adulto | Chuletario + CIMA: Noradrenalina Aguettant 1 mg/ml concentrado para solucion para perfusion | 3 CI · 1 obs · 2 sueros · 0 pautas FT · 4 pres. |
-| Rocuronio | adulto | Chuletario + CIMA: Rocuronio Aguettant 10 mg/ml solucion inyectable en jeringa precargada | 1 CI · 4 obs · 0 sueros · 2 pautas FT · 1 pres. |
+| Rocuronio | adulto | Chuletario + CIMA: Rocuronio Aguettant 10 mg/ml solucion inyectable en jeringa precargada | 1 CI · 4 obs · 0 sueros · 2 pautas FT · 2 pres. |
 | Etomidato | adulto | Chuletario + CIMA: Etomidato -Lipuro 2 mg/ml emulsion inyectable | 2 CI · 1 obs · 0 sueros · 1 pautas FT · 2 pres. |
 | Cloruro sódico | adulto | CIMA: Cloruro De Sodio B. Braun 20% concentrado para solucion para perfusion | 3 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
 | Acetazolamida | adulto | CIMA: Edemox 250 mg comprimidos | 6 CI · 4 obs · 0 sueros · 3 pautas FT · 1 pres. |
@@ -134,7 +134,7 @@
 | Diltiazem | adulto | CIMA: Diltiazem Sandoz 60 mg comprimidos EFG | 6 CI · 4 obs · 0 sueros · 4 pautas FT · 9 pres. |
 | Verapamilo | adulto | Chuletario + CIMA: Manidon 80 mg comprimidos con cubierta pelicular | 6 CI · 3 obs · 0 sueros · 3 pautas FT · 5 pres. |
 | Digoxina | adulto | Chuletario + CIMA: Digoxina Kern Pharma 0,25 mg comprimidos | 6 CI · 2 obs · 0 sueros · 4 pautas FT · 2 pres. |
-| Adenosina | adulto | Chuletario + CIMA: Adenosina Hikma 6 mg/2ml solucion inyectable EFG | 6 CI · 5 obs · 0 sueros · 3 pautas FT · 3 pres. |
+| Adenosina | adulto | Chuletario + CIMA: Adenosina Hikma 6 mg/2ml solucion inyectable EFG | 6 CI · 5 obs · 0 sueros · 3 pautas FT · 4 pres. |
 | Flecainida | adulto | Chuletario + CIMA: Flecainida Aurovitas 100 mg comprimidos EFG | 6 CI · 4 obs · 0 sueros · 2 pautas FT · 2 pres. |
 | Mononitrato de isosorbida | adulto | CIMA: Uniket Retard 50 mg comprimidos de liberacion prolongada | 6 CI · 2 obs · 0 sueros · 1 pautas FT · 5 pres. |
 | Ranolazina | adulto | CIMA: Ranolazina Cinfa 375 mg comprimidos de liberacion prolongada EFG | 3 CI · 5 obs · 0 sueros · 1 pautas FT · 3 pres. |
@@ -272,7 +272,7 @@
 | Hierro carboximaltosa | adulto | CIMA: Carboximaltosa Ferrica Sandoz 50 mg/ml dispersion inyectable y para perfusion EFG | 4 CI · 4 obs · 1 sueros · 2 pautas FT · 1 pres. |
 | Febuxostat | adulto | CIMA: Febuxostat Aurovitas 80 mg comprimidos recubiertos con pelicula EFG | 1 CI · 3 obs · 0 sueros · 1 pautas FT · 2 pres. |
 | Risedronato | adulto | sin ficha técnica ni Chuletario |
-| Denosumab | adulto | CIMA: Prolia 60 mg solucion inyectable en jeringa precargada | 2 CI · 5 obs · 0 sueros · 1 pautas FT · 3 pres. |
+| Denosumab | adulto | CIMA: Prolia 60 mg solucion inyectable en jeringa precargada | 2 CI · 5 obs · 0 sueros · 1 pautas FT · 4 pres. |
 | Colecalciferol (vitamina D3) | adulto | CIMA: Colecalciferol Normon 10.000 ui/ml gotas orales en solución | 5 CI · 2 obs · 0 sueros · 2 pautas FT · 9 pres. |
 | Calcio/colecalciferol | adulto | CIMA: Calcio/Vitamina D3 rovi 500 mg/1000 ui comprimidos masticables | 6 CI · 2 obs · 0 sueros · 1 pautas FT · 10 pres. |
 | Metocarbamol | adulto | CIMA: Robaxin 500 mg comprimidos | 5 CI · 2 obs · 0 sueros · 1 pautas FT · 1 pres. |
@@ -312,7 +312,7 @@
 | Oxitocina | adulto | Chuletario + CIMA: Oxitocina Grindeks 10 ui/ml solucion inyectable y para perfusion EFG | 6 CI · 5 obs · 3 sueros · 2 pautas FT · 1 pres. |
 | Hidroxocobalamina | adulto | Chuletario + CIMA: Hidroxocobalamina Basi 1 mg/ml solucion inyectable | 2 CI · 2 obs · 0 sueros · 4 pautas FT · 3 pres. |
 | Dobutamina | adulto | Chuletario + CIMA: Dobutamina Hikma 12,5 mg/ml concentrado para solucion para perfusion EFG | 6 CI · 4 obs · 4 sueros · 2 pautas FT · 1 pres. |
-| Efedrina | adulto | CIMA: Efedrina Aguettant 3 mg/ml solucion inyectable | 4 CI · 3 obs · 0 sueros · 1 pautas FT · 4 pres. |
+| Efedrina | adulto | CIMA: Efedrina Aguettant 3 mg/ml solucion inyectable | 4 CI · 3 obs · 0 sueros · 1 pautas FT · 5 pres. |
 | Succinilcolina | adulto | Chuletario + CIMA: Suxametonio Ethypharm 50 mg/ml solucion inyectable y para perfusión EFG | 6 CI · 5 obs · 1 sueros · 0 pautas FT · 2 pres. |
 | Sugammadex | adulto | Chuletario + CIMA: Sugammadex Normon 100 mg/ml solucion inyectable EFG | 1 CI · 4 obs · 3 sueros · 1 pautas FT · 1 pres. |
 | Ringer lactato | adulto | sin ficha técnica ni Chuletario |
@@ -359,7 +359,7 @@
 | Deflazacort | pediátrico | Guía + CIMA: Deflazacort Cinfa 6 mg comprimidos EFG | 2 CI · 1 obs · 1 pautas FT · 3 pres. |
 | Prednisona | pediátrico | Guía + CIMA: Prednisona Cinfa 5 mg comprimidos EFG | 6 CI · 4 obs · 1 pautas FT · 4 pres. |
 | Metilprednisolona | pediátrico | Guía + CIMA: Metilprednisolona Normon 40 mg polvo y disolvente para solucion inyectable EFG | 6 CI · 4 obs · 2 pautas FT · 13 pres. |
-| Adrenalina | pediátrico | Guía + CIMA: Adrenalina Aguettant 0,1 mg/ml solucion inyectable en jeringa precargada | 1 CI · 2 obs · 2 pautas FT · 6 pres. |
+| Adrenalina | pediátrico | Guía + CIMA: Adrenalina Aguettant 0,1 mg/ml solucion inyectable en jeringa precargada | 1 CI · 2 obs · 2 pautas FT · 7 pres. |
 | Dexclorfeniramina | pediátrico | Guía + CIMA: Polaramine 2 mg comprimidos | 2 CI · 1 obs · 0 pautas FT · 3 pres. |
 | Diazepam | pediátrico | Guía + CIMA: Diazepam Aurovitas 5 mg comprimidos EFG | 5 CI · 4 obs · 2 pautas FT · 9 pres. |
 | Midazolam | pediátrico | Guía + CIMA: Midazolam Normon 1 mg/ml solución inyectable y para perfusión EFG | 2 CI · 4 obs · 7 pautas FT · 7 pres. |

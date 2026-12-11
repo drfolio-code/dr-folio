@@ -586,7 +586,8 @@ const FORM_KINDS = [
   ['Enemas', /enema|canula rectal/],
   ['Ampollas', /\bamp\b|ampolla/],
   ['Viales', /\bvial/],
-  ['Jeringas y plumas', /\bjer\b|jeringa|pluma|flexpen|kwikpen|solostar|flextouch|autoinyector/],
+  ['Plumas y autoinyectores', /pluma|flexpen|kwikpen|solostar|flextouch|autoinyector/], // v2.53.0: separadas de las jeringas
+  ['Jeringas precargadas', /\bjer\b|jeringa/],
   ['Sueros y bolsas', /bolsa|\bfrasco\b.*ml|^[\d.,]+\s*ml$|\d% [\d.,]+ ml$/],
   ['Inhaladores', /inhalador|turbuhaler|accuhaler|ellipta|respimat|nexthaler|breezhaler|aerosol|\binh\b|polvo para inhal/],
   ['Nebulización', /nebuliz/],
@@ -645,7 +646,8 @@ const variantOf = (p) => { const t = norm(str(p).split(',')[0]); const i = VARIA
 export function presSubgroups(items, d = null) {
   const m = new Map();
   for (const p of arr(items)) {
-    const f = presInfoOf(d, p).f;
+    let f = presInfoOf(d, p).f;
+    if (f === 'Jeringas y plumas') f = ''; // v2.53.0: etiqueta antigua → se decide por el texto
     const k = f ? { label: f, order: f === 'Otras' ? 99 : FORM_LABELS.indexOf(f) } : presKind(p);
     if (!m.has(k.label)) m.set(k.label, { label: k.label, order: k.order, items: [] });
     m.get(k.label).items.push(p);
