@@ -41,7 +41,7 @@ import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
-import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget } from './drugft.js';
+import { matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
@@ -2655,7 +2655,7 @@ export function onDrugsChange(changed) {
   if (!curId) return;
   const d = store.drugs.get(curId);
   if (!d) { curId = null; reading = false; ctx.showPane('empty'); ctx.pushHash(true); return; }
-  if (changed && !changed.has(curId)) { renderChrome(); return; }
+  if (changed && !changed.has(curId)) return; // v2.51.0: si cambian otras fichas, la abierta no se repinta (no se mueve)
   const editing = dirtyLight || dirtyBody || $('#drug-wrap').contains(document.activeElement) && document.activeElement !== document.body;
   if (editing && (!reading || notesEdit)) { renderInfo(d); return; }
   const b = drugBodyOf(curId);
@@ -2937,7 +2937,7 @@ async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
     const { renewed, gone } = ftDiff(after, prev, r.dates);
     const dates = {};
     for (const n of after) if (r.dates[n] != null) dates[n] = r.dates[n];
-    ch.ftInfo = { chk: Date.now(), dates, gone };
+    ch.ftInfo = { chk: Date.now(), v: FT_INFO_V, dates, gone };
     renewed.forEach(ftForget);
     // v2.50.0: también las presentaciones comercializadas (añade las nuevas, quita las automáticas que ya no se venden; las tuyas se quedan)
     let presMsg = '';
@@ -2947,6 +2947,10 @@ async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
         const sp = syncDrug({ ...d, ...ch }, { pre: { main: null, presFt: [], dates: {}, lists: {}, ftRegs: [], cima }, chu: null, only: 'pres' });
         if (sp.changed) {
           Object.assign(ch, sp.patch);
+          // v2.51.0: la ficha técnica de cada presentación, con las presentaciones nuevas
+          const nd = { ...d, ...ch };
+          const pf = matchPresFt(r.all, nd, ftTerm(d.name), (p) => presBrandsOf(nd, p));
+          if (JSON.stringify(pf) !== JSON.stringify(d.presFt || [])) ch.presFt = pf;
           const a = sp.info.pres.add, x = sp.info.pres.del;
           presMsg = `Presentaciones ${[a ? `+${a}` : '', x ? `−${x}` : ''].filter(Boolean).join(' ') || 'actualizadas'}`;
         } else if (sp.patch.auto) ch.auto = sp.patch.auto;
@@ -2982,14 +2986,15 @@ export async function startFtAutoUpdate({ isPublic = false } = {}) {
   try {
     for (;;) {
       if (!navigator.onLine) break;
-      if (document.visibilityState !== 'visible') { await new Promise((r) => setTimeout(r, 5000)); continue; }
+      // v2.51.0: no mientras miras una ficha (al guardar se movía la pantalla)
+      if (document.visibilityState !== 'visible' || curId) { await new Promise((r) => setTimeout(r, 5000)); continue; }
       const d = [...store.drugs.values()].filter((x) => !x.trashed && ftSearchable(x.name) && ftCheckDue(x) && !ftChecking.has(x.id))
         .sort((a, b) => (a.ftInfo?.chk || 0) - (b.ftInfo?.chk || 0))[0];
       if (!d) break;
       const ch = await refreshFt(d.id, { auto: true, bg: true });
       if (!ch || !ch.ftInfo) { // no se pudo: que no vuelva a intentarlo en esta sesión
-        patch('drugs', d.id, { ftInfo: { ...(d.ftInfo || {}), chk: Date.now() } });
-        const cur = store.drugs.get(d.id); if (cur) cur.ftInfo = { ...(cur.ftInfo || {}), chk: Date.now() };
+        patch('drugs', d.id, { ftInfo: { ...(d.ftInfo || {}), chk: Date.now(), v: FT_INFO_V } });
+        const cur = store.drugs.get(d.id); if (cur) cur.ftInfo = { ...(cur.ftInfo || {}), chk: Date.now(), v: FT_INFO_V };
       }
       n++; if (ch?.presentations) chP++;
       await new Promise((r) => setTimeout(r, 2500));
@@ -3001,6 +3006,7 @@ export async function startFtAutoUpdate({ isPublic = false } = {}) {
   return n;
 }
 function autoFtCheck(id) {
+  return; // v2.51.0: lo hace el segundo plano (startFtAutoUpdate) cuando no hay ninguna ficha abierta; así la pantalla no se mueve
   const d = store.drugs.get(id);
   if (!d || d.trashed || ftAutoDone.has(id) || !ftNregs(d).length || !ftCheckDue(d)) return;
   ftAutoDone.add(id);
@@ -3026,7 +3032,7 @@ async function lookupFt(id, btn) {
     saveFt(d, p, pres);
     const ns = ftNregs(store.drugs.get(d.id) || d), dd = {};
     for (const n of ns) if (dates[n] != null) dd[n] = dates[n];
-    patch('drugs', d.id, { ftInfo: { chk: Date.now(), dates: dd, gone: [] } });
+    patch('drugs', d.id, { ftInfo: { chk: Date.now(), v: FT_INFO_V, dates: dd, gone: [] } });
     if (curId === id) { renderPres(); renderRes(); applySections(); }
     const nP = new Set(pres.map((x) => x.n)).size;
     toast(nP > 1 ? `Fichas técnicas: ${nP} medicamentos para ${pres.length} presentaciones` : `Ficha técnica: ${p.nombre}`, 'ok');

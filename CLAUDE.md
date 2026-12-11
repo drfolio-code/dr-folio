@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.50.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.51.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1095,3 +1095,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Ficha técnica y presentaciones al día solas (v2.50.0)
 - **En segundo plano** (`startFtAutoUpdate` en drugs.js; app.js lo lanza 8 s después de llegar los fármacos del servidor; no en «Ordenador público»): recorre las fichas con `ftCheckDue` (sin comprobar o > 30 días), de la más antigua a la más nueva, una cada 2,5 s, solo con la app a la vista y con conexión; sigue la próxima vez donde lo dejó (`ftInfo.chk`). Al final, un aviso si cambiaron presentaciones. La primera vez se recorre todo el Vademécum.
 - **`refreshFt`** (botón «Actualizar» de la ficha técnica, la comprobación sola al abrir una ficha y el segundo plano con `bg: true`): además de la ficha técnica (enlace, versión, por presentación), actualiza las **presentaciones comercializadas** con `syncDrug(…, {only: 'pres'})` sobre `cimaPres(all)` (`findFtAll`/`searchFt` devuelven ya `all`): añade las nuevas (todas las vías, con marcas y vía/forma), quita las automáticas que ya no se venden y deja las tuyas; no toca indicaciones, listas ni «Mis notas», ni cambia `auto.at`. Una petición a CIMA por ficha; una escritura.
+
+### Pantalla quieta y cada presentación con su ficha técnica (v2.51.0)
+- **La ficha ya no se mueve**: la comprobación en segundo plano (`startFtAutoUpdate`) espera mientras hay una ficha abierta (`curId`); `autoFtCheck` al abrir una ficha ya no hace nada (lo hace el segundo plano); y cuando cambian **otras** fichas, la abierta no se repinta (`onDrugsChange`: `changed` sin `curId` → nada; antes `renderChrome`).
+- **Ficha técnica por presentación** (`matchPresFt`, drugft.js): «polvo para suspensión oral» (frasco) es líquido, no sobre; sobre ↔ suspensión oral son compatibles (`LIQ`); un texto sin forma («Dalsy 20 mg/ml») vale con la misma dosis; mg/g (pomadas) = mg/ml (= %). En `refreshFt`, si cambian las presentaciones, se vuelve a casar cada una con su ficha técnica (`presFt`). Con los datos de CIMA: 1.277 de 1.309 presentaciones con su ficha técnica (antes 1.264; las que quedan son sobre todo enoxaparina en UI y pomadas sin dosis en el nombre).
+- **Volver a comprobar todo una vez**: `ftInfo.v` (`FT_INFO_V = 2`, saneado en `cleanFtInfo`); `ftCheckDue` da por pendiente cualquier ficha con `v` < 2, así el segundo plano rehace los enlaces de todas.

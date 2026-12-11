@@ -183,7 +183,8 @@ export function ftDates(results) {
 /** Cada cuánto se comprueba sola (al abrir la ficha) */
 export const FT_CHECK_MS = 30 * 864e5;
 /** ¿Toca comprobar? */
-export const ftCheckDue = (d, now = Date.now()) => !d?.ftInfo?.chk || now - d.ftInfo.chk > FT_CHECK_MS;
+export const FT_INFO_V = 2; // v2.51.0: comprobar otra vez todas (presentaciones sin enlazar a su ficha técnica)
+export const ftCheckDue = (d, now = Date.now()) => !d?.ftInfo?.chk || (d.ftInfo.v || 0) < FT_INFO_V || now - d.ftInfo.chk > FT_CHECK_MS;
 /**
  * Compara lo guardado con lo nuevo: { renewed: [n con fecha más nueva], gone: [n que ya no están comercializados] }.
  * ns = nº de registro que enseña la ficha; prev = fechas guardadas; dates = fechas nuevas de CIMA.
@@ -201,7 +202,7 @@ export function cleanFtInfo(v) {
   if (!v || typeof v !== 'object') return null;
   const dates = {};
   for (const [k, x] of Object.entries(v.dates || {}).slice(0, 80)) if (/^\d+$/.test(k) && Number.isFinite(+x)) dates[k] = +x;
-  return { chk: Number(v.chk) || 0, dates, gone: (Array.isArray(v.gone) ? v.gone : []).filter((x) => /^\d+$/.test(String(x))).map(String).slice(0, 80) };
+  return { chk: Number(v.chk) || 0, ...(Number(v.v) ? { v: Number(v.v) } : {}), dates, gone: (Array.isArray(v.gone) ? v.gone : []).filter((x) => /^\d+$/.test(String(x))).map(String).slice(0, 80) };
 }
 /** Olvida los apartados guardados en memoria de un medicamento (tras una ficha técnica nueva) */
 export function ftForget(n) { for (const k of [...secCache.keys()]) if (k.startsWith(`${n}|`)) secCache.delete(k); }
@@ -214,7 +215,7 @@ const FAMS = [
   ['inj', /inyect|perfusi|\bamp\b|ampolla(?! bebible)|vial|jeringa|\bjer\b|pluma|autoinyector|bolsa|concentrado para/],
   ['supp', /supositorio|\bsup\b/], ['enema', /enema|rectal/], ['vag', /vaginal|[oó]vulo/],
   ['top', /crema|pomada|\bgel\b|locion|loci[oó]n|cut[aá]nea|champ|espuma|ung[uü]ento|emuls/],
-  ['sachet', /sobre|granulad|polvo para (soluci|suspensi)[oó]n oral|polvo oral/],
+  ['sachet', /sobre|granulad|polvo oral|polvo efervescente/], // v2.51.0: «polvo para suspensión oral» (frasco) es líquido
   ['liq', /soluci[oó]n oral|suspensi[oó]n oral|\bsusp\b|jarabe|gotas orales|\bgotas\b|sol\.? oral|bebible|soluci[oó]n|\boral\b/],
   ['solid', /comprim|\bcomp\b|c[aá]psul|\bcaps?\b|c[aá]ps\b|gragea|liotab|bucodispers|masticable|\bcpr\b/]
 ];
@@ -227,10 +228,10 @@ const UNIT_MG = { g: 1000, mg: 1, mcg: 0.001, 'µg': 0.001, 'μg': 0.001, microg
 /** Dosis de un texto: «15 mg/3 ml» → {amt 15, perMl 5}; «200 mg» → {amt 200}; «2 %» → {perMl 20}; «1 g/100 ml» → {perMl 10} */
 export function strengthOf(text) {
   const t = String(text || '').toLowerCase().replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2').replace(/,/g, '.');
-  const m = /(\d+(?:\.\d+)?)\s*(mg|g|mcg|µg|μg|microgramos|ui|meq|mmol)\b(?:\s*\/\s*(\d+(?:\.\d+)?)?\s*ml\b)?/.exec(t);
+  const m = /(\d+(?:\.\d+)?)\s*(mg|g|mcg|µg|μg|microgramos|ui|meq|mmol)\b(?:\s*\/\s*(\d+(?:\.\d+)?)?\s*(?:ml|g)\b)?/.exec(t); // v2.51.0: mg/g (pomadas) = mg/ml
   if (m) {
     const amt = Number(m[1]) * (UNIT_MG[m[2]] || 1);
-    const vol = m[3] ? Number(m[3]) : (/\/\s*ml\b/.test(m[0]) ? 1 : 0);
+    const vol = m[3] ? Number(m[3]) : (/\/\s*(?:ml|g)\b/.test(m[0]) ? 1 : 0);
     return { amt: vol ? (m[3] ? amt : null) : amt, perMl: vol ? amt / vol : null, unit: /ui|meq|mmol/.test(m[2]) ? m[2] : 'mg' };
   }
   const pc = /(\d+(?:\.\d+)?)\s*%/.exec(t);
@@ -249,6 +250,7 @@ function sameStrength(a, b) {
  * la marca de esa presentación, una marca de la ficha, uno que se llame como el principio activo o el de referencia.
  * → [{ p, n, name, url, pr }] (solo las que encuentran pareja)
  */
+const LIQ = new Set(['sachet', 'liq']);
 export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () => []) {
   const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(d?.name)));
   const t = norm(term);
@@ -263,12 +265,14 @@ export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () 
     for (const m of cands) {
       const mtxt = `${m.nombre || ''} ${m.formaFarmaceuticaSimplificada?.nombre || ''} ${m.formaFarmaceutica?.nombre || ''}`;
       const mf = famOf(mtxt);
-      if (fam && mf && mf !== fam) continue;
+      const famOk = !fam || !mf || mf === fam || (LIQ.has(fam) && LIQ.has(mf)); // v2.51.0: sobre ↔ suspensión oral
+      if (!famOk) continue;
       const ms = strengthOf(m.nombre) || strengthOf(m.dosis);
       const sm = sameStrength(st, ms);
       if (st && ms && !sm) continue;
       const nm = norm(m.nombre || '');
-      let s = (fam && mf === fam ? 50 : 0) + (sm ? 40 : 0);
+      // v2.51.0: sin forma en el texto («Dalsy 20 mg/ml») vale con la misma dosis (por ml = líquido oral)
+      let s = (fam && mf && famOk ? (mf === fam ? 50 : 46) : !fam && sm && (!st?.perMl || mf === 'liq') ? 50 : 0) + (sm ? 40 : 0);
       const n1 = norm(d?.name || '').split(/\s+/)[0] || '';
       if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 35; // v2.46.0: también por presentación, primero la del principio activo
       else if (pb.some((b) => nm.startsWith(b))) s += 30;
