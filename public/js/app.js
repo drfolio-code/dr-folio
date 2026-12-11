@@ -44,7 +44,7 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
@@ -637,6 +637,7 @@ function onData(name, changed) {
   } else if (name === 'drugs') {
     migrateDrugTags();
     migrateDrugCalc(); // v1.36.0: cálculo por peso desde el texto (solo si se entiende sin duda)
+    setTimeout(() => startFtAutoUpdate({ isPublic: getMode() === 'public' }), 8000); // v2.50.0: ficha técnica y presentaciones de CIMA, cada 30 días
     onDrugsChange(changed);
     renderSidebarSoon();
     if (isDrugView()) renderListSoon();

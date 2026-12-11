@@ -46,7 +46,7 @@ import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll } from './drugsyncui.js';
-import { isAutoItem, regScope } from './drugsync.js';
+import { isAutoItem, regScope, syncDrug, cimaPres } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
 let ctx = null;          // ayudas de app.js
@@ -2901,7 +2901,7 @@ function saveFt(d, pick, pres = null) {
 async function searchFt(d) {
   const r = await findFtAll(d, presGroupsOf(d), fetch, (p) => presBrandsOf(d, p));
   const main = r.main || (r.pres[0] ? { nregistro: r.pres[0].n, nombre: r.pres[0].name, url: r.pres[0].url } : null);
-  return { main, pres: r.pres, dates: r.dates || {} };
+  return { main, pres: r.pres, dates: r.dates || {}, all: r.all || [] };
 }
 /** v2.38.0: nº de registro de CIMA que enseña la ficha (principal + presentaciones) */
 const ftNregs = (d) => [...ftOf(d).map((r) => nregOf(r.url)), ...(Array.isArray(d.presFt) ? d.presFt.map((x) => x.n) : [])].filter(Boolean);
@@ -2915,7 +2915,7 @@ const ago = (ms) => { const dd = Math.floor((Date.now() - ms) / 864e5); return d
  * ya no está comercializado. Sola (auto) cada 30 días al abrir la ficha, sin avisar si no hay nada nuevo. Sin updatedAt.
  */
 const ftChecking = new Set();
-async function refreshFt(id, { auto = false, btn = null } = {}) {
+async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
   const d = store.drugs.get(id);
   if (!d || d.trashed || ftChecking.has(id)) return;
   if (!navigator.onLine) { if (!auto) toast('Sin conexión: no se puede consultar CIMA', 'error'); return; }
@@ -2939,11 +2939,26 @@ async function refreshFt(id, { auto = false, btn = null } = {}) {
     for (const n of after) if (r.dates[n] != null) dates[n] = r.dates[n];
     ch.ftInfo = { chk: Date.now(), dates, gone };
     renewed.forEach(ftForget);
+    // v2.50.0: también las presentaciones comercializadas (añade las nuevas, quita las automáticas que ya no se venden; las tuyas se quedan)
+    let presMsg = '';
+    if (r.all?.length) {
+      try {
+        const cima = cimaPres(r.all, d.name).map(({ inj, ...c }) => ({ ...c, keys: [...c.keys] }));
+        const sp = syncDrug({ ...d, ...ch }, { pre: { main: null, presFt: [], dates: {}, lists: {}, ftRegs: [], cima }, chu: null, only: 'pres' });
+        if (sp.changed) {
+          Object.assign(ch, sp.patch);
+          const a = sp.info.pres.add, x = sp.info.pres.del;
+          presMsg = `Presentaciones ${[a ? `+${a}` : '', x ? `−${x}` : ''].filter(Boolean).join(' ') || 'actualizadas'}`;
+        } else if (sp.patch.auto) ch.auto = sp.patch.auto;
+      } catch (e) { console.warn('presentaciones', e); }
+    }
     patch('drugs', id, ch);
     const cur = store.drugs.get(id); if (cur) Object.assign(cur, ch);
-    if (curId === id) { renderPres(); renderRes(); applySections(); }
+    if (curId === id) { renderPres(); renderRes(); renderRegs(); applySections(); }
+    if (bg) return ch;
     const changedMed = before.join() !== after.join();
-    if (renewed.length) toast(`Ficha técnica renovada por la AEMPS (${monthYear(r.dates[renewed[0]])}) ✓`, 'ok', 5000);
+    if (presMsg && !(auto && bg)) toast(`${d.name}: ${presMsg} ✓`, 'ok', 4000);
+    if (renewed.length && !bg) toast(`Ficha técnica renovada por la AEMPS (${monthYear(r.dates[renewed[0]])}) ✓`, 'ok', 5000);
     else if (gone.length && !auto) toast('Algún medicamento ya no está comercializado: revisa la ficha técnica', 'error', 5000);
     else if (changedMed && !auto) toast('Ficha técnica actualizada ✓', 'ok');
     else if (!auto) toast(after.length ? `Al día · última versión ${monthYear(dates[after[0]]) || 'en CIMA'}` : 'No se ha encontrado en CIMA', after.length ? 'ok' : 'error');
@@ -2953,6 +2968,38 @@ async function refreshFt(id, { auto = false, btn = null } = {}) {
   } finally { ftChecking.delete(id); if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('busy'); } }
 }
 let ftAutoDone = new Set();
+/**
+ * v2.50.0: comprobación automática de todo el Vademécum en segundo plano: cada ficha que no se ha comprobado en 30 días
+ * (o nunca) consulta CIMA (1 petición), actualiza la ficha técnica (enlace y versión) y las presentaciones comercializadas.
+ * De una en una, con pausa, solo con la app a la vista, con conexión y en un dispositivo de confianza. Lo ya hecho se
+ * guarda (ftInfo.chk), así que sigue donde lo dejó la próxima vez.
+ */
+let bgRunning = false;
+export async function startFtAutoUpdate({ isPublic = false } = {}) {
+  if (bgRunning || isPublic || !store.loaded.drugs || store.fromCache.drugs) return;
+  bgRunning = true;
+  let n = 0, chP = 0;
+  try {
+    for (;;) {
+      if (!navigator.onLine) break;
+      if (document.visibilityState !== 'visible') { await new Promise((r) => setTimeout(r, 5000)); continue; }
+      const d = [...store.drugs.values()].filter((x) => !x.trashed && ftSearchable(x.name) && ftCheckDue(x) && !ftChecking.has(x.id))
+        .sort((a, b) => (a.ftInfo?.chk || 0) - (b.ftInfo?.chk || 0))[0];
+      if (!d) break;
+      const ch = await refreshFt(d.id, { auto: true, bg: true });
+      if (!ch || !ch.ftInfo) { // no se pudo: que no vuelva a intentarlo en esta sesión
+        patch('drugs', d.id, { ftInfo: { ...(d.ftInfo || {}), chk: Date.now() } });
+        const cur = store.drugs.get(d.id); if (cur) cur.ftInfo = { ...(cur.ftInfo || {}), chk: Date.now() };
+      }
+      n++; if (ch?.presentations) chP++;
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+  } finally {
+    bgRunning = false;
+    if (chP) toast(`Vademécum al día con CIMA: presentaciones actualizadas en ${chP} ficha(s)`, 'ok', 5000);
+  }
+  return n;
+}
 function autoFtCheck(id) {
   const d = store.drugs.get(id);
   if (!d || d.trashed || ftAutoDone.has(id) || !ftNregs(d).length || !ftCheckDue(d)) return;

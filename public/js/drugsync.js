@@ -777,7 +777,7 @@ export function prepareFt(d, ft, chu = null) {
     cima: cimaPres(ft?.all || [], d.name).map(({ inj, ...c }) => ({ ...c, keys: [...c.keys] }))
   };
 }
-export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now = Date.now(), keep = new Set(), restoreHidden = false, reset = false } = {}) {
+export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now = Date.now(), keep = new Set(), restoreHidden = false, reset = false, only = '' } = {}) {
   if (!pre) pre = prepareFt(d, ft, chu);
   ft = { main: pre.main };
   const ped = d.profile === 'ped';
@@ -980,6 +980,12 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
 
   // ---------- Lo automático y la fuente ----------
   const srcs = [ped && chu?.regs?.length ? 'Guía de Aragón' : '', !ped && chu?.regs?.length ? 'Chuletario de Urgencias' : '', ft?.main ? `ficha técnica (CIMA, AEMPS) ${new Date(now).toISOString().slice(0, 7)}` : ''].filter(Boolean);
+  if (only === 'pres') { // v2.50.0: solo presentaciones (comprobación automática): lo demás no se toca
+    for (const k of Object.keys(patch)) if (!['presentations', 'presBrands', 'presInfo', 'brands', 'regimens', 'infusion', 'presFt'].includes(k)) delete patch[k];
+    if (patch.regimens && JSON.stringify(patch.regimens) === JSON.stringify(d.regimens || [])) delete patch.regimens;
+    if (d.auto || autoPres.length) patch.auto = { ...auto0, v: auto0.v || SYNC_V, at: auto0.at || 0, pres: autoPres };
+    return { patch, body: null, info, removed, changed: Object.keys(patch).some((k) => k !== 'auto'), first };
+  }
   const auto = { v: SYNC_V, at: now, n: ft?.main?.nregistro || auto0.n || '', lists: autoNew, pres: autoPres, hide: [...hide], src: srcs,
     ...(notesAt ? { notesAt, notesText: (body ? body.text : auto0.notesText || '').slice(0, 4000) } : {}) };
   patch.auto = auto;

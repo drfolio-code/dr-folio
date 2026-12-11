@@ -149,7 +149,7 @@ export async function findFtAll(d, groups = [], fetchFn = fetch, presBrands = ()
   const term = ftTerm(d.name);
   if (!term) return { main: null, pres: [] };
   const all = await fetchCima(term, fetchFn);
-  return { main: pickFt(all, { term, groups, brands: d.brands || [], pres: firstPres(d), name: d.name }), pres: matchPresFt(all, d, term, presBrands), dates: ftDates(all) };
+  return { main: pickFt(all, { term, groups, brands: d.brands || [], pres: firstPres(d), name: d.name }), pres: matchPresFt(all, d, term, presBrands), dates: ftDates(all), all };
 }
 
 /** v2.47.0: fichas técnicas de presentaciones pediátricas (suspensión, solución oral, gotas, supositorios, «pediátrico»…),
