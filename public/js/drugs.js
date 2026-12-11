@@ -40,6 +40,7 @@ import {
 import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
+import { findFt, ftResource, ftOf, hasFt, ftSearchable, CIMA_HOME } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 
@@ -1108,9 +1109,40 @@ function applySections() {
     det.open = open;
   }
   renderCounts(d);
+  requestAnimationFrame(applyClip);
 }
-// v1.91.0: al abrir una ficha solo «Indicaciones y dosis» abierta; el resto, plegado (de una en una)
-const SEC_OPEN = { regs: true };
+// v2.30.0: lo importante abierto de un vistazo (antes, v1.91.0, solo «Indicaciones y dosis» y de una en una).
+// Las secciones largas se recortan con «Ver todo» (applyClip).
+const SEC_OPEN = { pres: true, regs: true, tables: true, obs: true, compat: true, notes: true };
+// Alto máximo (px) antes de «Ver todo»
+const SEC_CLIP = { pres: 260, regs: 600, tables: 360, obs: 200, compat: 150, res: 200, notes: 260 };
+/** Recorta las secciones abiertas que pasan de su alto y pone «Ver todo (+N)» / «Ver menos» */
+function applyClip() {
+  const st = secState();
+  const rd = isRd();
+  for (const det of document.querySelectorAll('#drug-wrap details.dsec')) {
+    const k = det.dataset.sec;
+    const body = det.querySelector(':scope > .dsec-body');
+    let more = det.querySelector(':scope > .dsec-more');
+    const lim = SEC_CLIP[k];
+    if (!body || !lim || !rd || !det.open || det.classList.contains('empty')) { det.classList.remove('clip', 'clipped'); more?.remove(); continue; }
+    det.style.setProperty('--clip', `${lim}px`);
+    det.classList.add('clip');
+    det.classList.remove('clipped');
+    const full = body.scrollHeight;
+    const long = full > lim + 70;
+    const expanded = !!st[`x:${k}`];
+    det.classList.toggle('clipped', long && !expanded);
+    if (!long) { more?.remove(); det.classList.remove('clip'); continue; }
+    if (!more) {
+      more = el('button', { class: 'dsec-more', type: 'button', onclick: () => { const st = secState(); st[`x:${k}`] = !st[`x:${k}`]; applyClip(); if (!st[`x:${k}`]) { const sc = $('#drug-scroll'); const top = det.getBoundingClientRect().top - (sc?.getBoundingClientRect().top || 0); if (sc && top < 0) sc.scrollTop += top - 8; } } });
+      det.append(more);
+    }
+    more.replaceChildren(icon(expanded ? 'chevron-up' : 'chevron-down'), el('span', {}, expanded ? 'Ver menos' : 'Ver todo'));
+  }
+}
+let clipT = 0;
+const clipSoon = () => { clearTimeout(clipT); clipT = setTimeout(applyClip, 120); };
 /** Secciones sin nada (en lectura salen como una fila fina con «＋», en su sitio) */
 function secEmpty(d) {
   const notesTxt = drugBodyOf(d.id)?.text?.trim();
@@ -2614,15 +2646,12 @@ export function initDrugs(appCtx) {
       if (!curId || !isRd() || det.classList.contains('empty') || (det.dataset.set === '1') === det.open) return;
       det.dataset.set = det.open ? '1' : '0';
       const st = secState(); st[det.dataset.sec] = det.open;
-      if (det.open) {
-        for (const o of document.querySelectorAll('#drug-wrap details.dsec[open]')) {
-          if (o === det || o.classList.contains('empty')) continue;
-          o.dataset.set = '0'; st[o.dataset.sec] = false; o.open = false;
-        }
-        requestAnimationFrame(() => { const sc = $('#drug-scroll'); const top = det.getBoundingClientRect().top - (sc?.getBoundingClientRect().top || 0); if (sc && top < 0) sc.scrollTop += top - 8; });
-      }
+      requestAnimationFrame(applyClip);
     });
   }
+  // v2.30.0: volver a medir al cargar imágenes (tablas por peso) y al cambiar el tamaño de la ventana
+  $('#drug-wrap').addEventListener('load', (e) => { if (e.target?.tagName === 'IMG') clipSoon(); }, true);
+  window.addEventListener('resize', clipSoon);
   $('#drug-route-dl').replaceChildren(...ROUTES.map((v) => el('option', { value: v })));
   $('#drug-freq-dl').replaceChildren(...FREQS.map((v) => el('option', { value: v })));
   $('#drug-back').addEventListener('click', () => {
@@ -2748,10 +2777,92 @@ function resOpener(r, attrs, ...kids) {
 function renderCalcs() {
   const d = store.drugs.get(curId);
   const box = $('#drug-calcs');
-  const calcs = isRd() ? [...(d.resources || []), ...inheritedRes(d).flatMap((g) => g.items)].filter((r) => r.kind === 'calc') : [];
-  box.classList.toggle('hidden', !calcs.length);
-  box.replaceChildren(...calcs.map((r) => resOpener(r, { class: 'calc-btn', title: [r.title, r.year, r.url ? domainOf(r.url) : 'PDF'].filter(Boolean).join(' · ') },
-    icon('calculator'), el('span', {}, r.title || domainOf(r.url)))));
+  const rd = isRd();
+  const calcs = rd ? [...(d.resources || []), ...inheritedRes(d).flatMap((g) => g.items)].filter((r) => r.kind === 'calc') : [];
+  // v2.30.0: ficha técnica siempre a la vista (o aviso si falta)
+  const ft = rd && !d.trashed ? ftOf(d)[0] : null;
+  const ftNode = !rd || d.trashed ? null : ft
+    ? resOpener(ft, { class: 'calc-btn ft-btn', title: [ft.note, ft.url ? domainOf(ft.url) : 'PDF'].filter(Boolean).join(' · ') }, icon('file-text'), el('span', {}, 'Ficha técnica'))
+    : el('button', { class: 'calc-btn ft-miss', type: 'button', title: 'No tiene enlace a la ficha técnica', onclick: (e) => lookupFt(d.id, e.currentTarget) },
+      icon('circle-alert'), el('span', {}, 'Sin ficha técnica'), el('b', {}, ftSearchable(d.name) ? 'Buscar en CIMA' : 'Añadir'));
+  box.classList.toggle('hidden', !calcs.length && !ftNode);
+  box.replaceChildren(...[ftNode, ...calcs.map((r) => resOpener(r, { class: 'calc-btn', title: [r.title, r.year, r.url ? domainOf(r.url) : 'PDF'].filter(Boolean).join(' · ') },
+    icon('calculator'), el('span', {}, r.title || domainOf(r.url))))].filter(Boolean));
+}
+
+// ---------- Ficha técnica de CIMA (v2.30.0, drugft.js) ----------
+const presGroupsOf = (d) => [...new Set((d.presentations || []).map((p) => presGroup(d, p)).filter(Boolean))];
+/** Guarda el enlace de la ficha técnica (sin updatedAt: no cuenta como editada) */
+function saveFt(d, pick) {
+  const res = [...(d.resources || []).filter((r) => !(r.kind === 'ft' && r.url === pick.url)), ftResource(pick, () => newId('drugs'))];
+  patch('drugs', d.id, { resources: res });
+  const cur = store.drugs.get(d.id); if (cur) cur.resources = res;
+}
+/** Busca la ficha técnica de una ficha en CIMA; si no la encuentra, ofrece añadirla a mano */
+async function lookupFt(id, btn) {
+  const d = store.drugs.get(id);
+  if (!d) return;
+  const manual = () => modal({
+    title: 'Sin ficha técnica', cls: 'ft-modal',
+    body: [el('p', {}, ftSearchable(d.name) ? `No se ha encontrado «${d.name}» en CIMA (comercializado y con un solo principio activo).` : `«${d.name}» agrupa varios productos: añade a mano la ficha técnica que quieras.`),
+      el('p', { class: 'muted small' }, 'Puedes buscarlo en CIMA, abrir la ficha técnica y copiar su dirección.')],
+    actions: [{ label: 'Abrir CIMA', onClick: () => { copyText(d.name); window.open(CIMA_HOME, '_blank', 'noopener'); toast('Nombre copiado: pégalo en el buscador de CIMA'); } },
+      { label: 'Añadir enlace a mano', primary: true, onClick: () => { setTimeout(() => sectionEdit('res'), 50); } }]
+  });
+  if (!ftSearchable(d.name)) { manual(); return; }
+  if (!navigator.onLine) { toast('Sin conexión: no se puede consultar CIMA', 'error'); return; }
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  try {
+    const p = await findFt(d.name, presGroupsOf(d));
+    if (!p) { manual(); return; }
+    saveFt(d, p);
+    if (curId === id) renderCalcs();
+    toast(`Ficha técnica añadida: ${p.nombre}`, 'ok');
+  } catch (e) {
+    console.warn(e);
+    toast('No se pudo consultar CIMA. Inténtalo más tarde.', 'error');
+  } finally { if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('busy'); } }
+}
+/** Vademécum ⋯ → «Fichas técnicas (CIMA)…»: las que no tienen y búsqueda de todas de una vez */
+export async function openFtAudit() {
+  const all = liveDrugs('all');
+  const miss = () => all.map((d) => store.drugs.get(d.id)).filter((d) => d && !d.trashed && !hasFt(d)).sort(byName);
+  let close = null, running = false, stop = false;
+  const info = el('p', {});
+  const prog = el('p', { class: 'ft-prog muted small' });
+  const list = el('div', { class: 'ft-list' });
+  const draw = () => {
+    const m = miss();
+    info.textContent = m.length ? `${all.length - m.length} de ${all.length} fichas tienen ficha técnica. Faltan ${m.length}.` : `Las ${all.length} fichas tienen ficha técnica ✓`;
+    list.replaceChildren(...m.map((d) => el('button', { type: 'button', class: 'pa-row', onclick: () => { close?.(); openDrug(d.id, { push: true }); } },
+      el('span', { class: 'pa-name' }, el('b', {}, d.name), profOf(d) === 'ped' ? el('span', { class: 'muted small' }, ' · pediátrico') : null,
+        !ftSearchable(d.name) ? el('span', { class: 'muted small' }, ' · agrupa productos: a mano') : d._ftNo ? el('span', { class: 'muted small' }, ' · no está en CIMA') : null))));
+    go.disabled = running || !m.some((d) => ftSearchable(d.name) && !d._ftNo);
+  };
+  const go = el('button', { class: 'btn primary', type: 'button', onclick: async () => {
+    if (!navigator.onLine) { toast('Sin conexión', 'error'); return; }
+    const todo = miss().filter((d) => ftSearchable(d.name) && !d._ftNo);
+    running = true; stop = false; draw();
+    let ok = 0, no = 0, err = 0;
+    for (let i = 0; i < todo.length && !stop; i++) {
+      const d = todo[i];
+      prog.textContent = `Buscando ${i + 1} de ${todo.length}: ${d.name}…`;
+      try { const p = await findFt(d.name, presGroupsOf(d)); if (p) { saveFt(d, p); ok++; } else { d._ftNo = true; no++; } } catch { err++; }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    running = false;
+    prog.textContent = `Hecho: ${ok} añadidas · ${no} no encontradas${err ? ` · ${err} con error (sin conexión)` : ''}.`;
+    draw();
+    if (curId) renderCalcs();
+  } }, icon('search'), ' Buscar todas en CIMA');
+  draw();
+  await modal({
+    title: 'Fichas técnicas (CIMA)', cls: 'presaudit-modal ft-modal', onOpen: (b, c) => { close = c; },
+    body: [info, el('p', { class: 'muted small' }, 'Se enlaza la ficha técnica de un medicamento comercializado con ese principio activo (de la vía de la ficha si se puede). Las que no estén, añádelas a mano en «Enlaces y bibliografía».'),
+      el('div', { class: 'pa-fill' }, go), prog, list],
+    actions: [{ label: 'Cerrar', value: undefined, onClick: () => { stop = true; } }]
+  });
+  stop = true;
 }
 
 /** Iconos junto a una pauta con recursos unidos a ella (lectura) */
