@@ -44,7 +44,7 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
@@ -204,6 +204,7 @@ const TREES = {
       drugProfile() === 'ped' ? null : { icon: 'combine', label: 'Unir fichas repetidas (mismo principio activo)…', onClick: () => mergeDuplicates() },
       !folderId ? { icon: 'list', label: 'Unificar indicaciones (como el Chuletario)…', onClick: () => openUnify() } : null,
       !folderId ? { icon: 'file-text', label: 'Fichas técnicas (CIMA)…', onClick: () => openFtAudit() } : null,
+      !folderId ? { icon: 'book-open', label: 'Completar indicaciones desde la ficha técnica…', onClick: () => openFtFill() } : null,
       !folderId ? { icon: 'droplet', label: 'Presentaciones por completar (ampollas sin volumen)…', onClick: () => openPresAudit() } : null,
       { icon: 'tag', label: 'Etiquetas…', onClick: () => openTagAdmin() },
       !folderId && drugProfile() !== 'ped' ? { icon: 'folder-input', label: 'Reorganizar carpetas por grupo terapéutico…', onClick: () => runReorg() } : null],

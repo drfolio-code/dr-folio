@@ -6,7 +6,7 @@ import { writeBatch } from '../vendor/libs.js';
 import { db } from './db.js';
 import { store, put, patch, newId, folderPath, childFolders, flatFolders, commitBatch, ref, liveNotes } from './store.js';
 import { el, $, debounce, norm, shortDate, longDate, download } from './util.js';
-import { toast, modal, confirm, menu, picker } from './ui.js';
+import { toast, modal, confirm, menu, picker, undoToast } from './ui.js';
 import { icon } from './icons.js';
 import { fitTitle } from './viewport.js';
 import { copyText } from './snippets.js';
@@ -40,6 +40,7 @@ import {
 import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
+import { proposeFromFt, typeOfGroup } from './drugftfill.js';
 import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
@@ -210,6 +211,7 @@ export function drugItemMenu(anchor, d, { inList = true } = {}) {
       : { icon: 'triangle-alert', label: 'Marcar «Pendiente de revisar»', onClick: () => setReviewed(d.id, false) },
     { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDrug(d.id) },
     !isPed(d) ? { icon: 'copy-plus', label: 'Crear ficha pediátrica a partir de esta', onClick: () => pedFromAdult(d.id) } : null,
+    !d.trashed ? { icon: 'book-open', label: 'Completar indicaciones desde la ficha técnica…', onClick: () => openFtFill({ only: d.id }) } : null,
     { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicateDrug(d.id) },
     '-',
     { icon: 'trash-2', label: 'Mover a la papelera', danger: true, onClick: () => trashDrug(d.id) }
@@ -1439,7 +1441,7 @@ function regView(name, r, cat = regCat(r)) {
   const tag = routeTag(cat);
   const extra = routeExtra(route);
   const max = gen ? [sc.maxDose ? `${sc.maxDose}/toma` : '', sc.maxDay ? `${sc.maxDay}/día` : ''].filter(Boolean).join(' · ') : maxText(r, main);
-  const meta = [extra, brands.length ? `${r.pres}: ${brands.join(' · ')}` : ''].filter(Boolean);
+  const meta = [extra, brands.length ? `${r.pres}: ${brands.join(' · ')}` : '', r.src === 'ft' ? 'De la ficha técnica' : ''].filter(Boolean);
   const note = str(r.note).trim();
   const tabs = !calcs.length && tableOnly(r) ? tablesOf(dd).filter((t) => !t.regId || t.regId === r.id) : [];
   const tabLine = tabs.length ? el('button', { class: 'reg-tabline', type: 'button', onclick: () => ctx.openImage(tabs[0].fileId, tabs[0].title) },
@@ -2877,6 +2879,173 @@ export async function openFtAudit() {
     actions: [{ label: 'Cerrar', value: undefined, onClick: () => { stop = true; } }]
   });
   stop = true;
+}
+
+// ---------- Indicaciones y dosis desde la ficha técnica (v2.34.0, drugftfill.js) ----------
+/** Medicamentos de CIMA de una ficha: la principal y los de cada presentación → [{ n, name, pres, type }] (máx. 4) */
+function ftDocsOf(d) {
+  const out = [], by = new Map();
+  const add = (n, name, url, p) => {
+    if (!n) return;
+    let x = by.get(n);
+    if (!x) { x = { n, name: name || '', url, pres: [] }; by.set(n, x); out.push(x); }
+    if (p && !x.pres.includes(p)) x.pres.push(p);
+  };
+  for (const r of ftOf(d)) add(nregOf(r.url), r.note || r.title, r.url, null);
+  for (const x of (d.presFt || []).filter((y) => (d.presentations || []).includes(y.p))) add(x.n, x.name, x.url, x.p);
+  for (const x of out) x.type = typeOfGroup(presGroup(d, x.pres[0] || (d.presentations || [])[0] || '')) || '';
+  return out.slice(0, 4);
+}
+/** Pautas nuevas detrás de las de su misma indicación (o al final) */
+function insertRegs(regs, add) {
+  const out = [...regs];
+  for (const r of add) {
+    const k = indKey(r.indication);
+    let at = -1;
+    out.forEach((x, i) => { if (indKey(x.indication) === k) at = i; });
+    if (at >= 0) out.splice(at + 1, 0, r); else out.push(r);
+  }
+  return out;
+}
+/**
+ * Vademécum ⋯ → «Completar indicaciones desde la ficha técnica…» (todas, adulto y pediátrico) o ⋯ de una ficha (only).
+ * Lee el 4.1 y el 4.2 de CIMA, propone pautas nuevas (agrupadas por indicación como el Chuletario; si una indicación
+ * se parece a una tuya, se usa tu nombre) y añade solo las marcadas. Antes, copia de seguridad; después, «Deshacer».
+ */
+export async function openFtFill({ only = null } = {}) {
+  flushDrug();
+  const pool = () => (only ? [store.drugs.get(only)] : liveDrugs('all')).filter((d) => d && !d.trashed).sort((a, b) => (isPed(a) === isPed(b) ? byName(a, b) : isPed(a) ? 1 : -1));
+  const found = []; // [{ d, props: [{ key, r, state, from, on, title }] }]
+  let close = null, running = false, stop = false, done = false;
+  const info = el('p', {});
+  const prog = el('p', { class: 'ft-prog muted small' });
+  const list = el('div', { class: 'gd-list ff-list' });
+  const count = el('b', {}, '0');
+  const findMiss = el('input', { type: 'checkbox', checked: '' });
+  const go = el('button', { class: 'btn primary', type: 'button', onclick: () => run() }, icon('book-open'), only ? ' Leer su ficha técnica' : ' Leer las fichas técnicas');
+  const tools = el('div', { class: 'un-tools hidden' },
+    el('button', { class: 'btn sm', type: 'button', onclick: () => setAll((p) => p.state === 'new') }, 'Marcar las nuevas'),
+    el('button', { class: 'btn sm', type: 'button', onclick: () => setAll(() => true) }, 'Marcar todas'),
+    el('button', { class: 'btn sm', type: 'button', onclick: () => setAll(() => false) }, 'Desmarcar'));
+  const upd = () => { count.textContent = String(found.reduce((s, x) => s + x.props.filter((p) => p.on).length, 0)); };
+  const setAll = (f) => { for (const x of found) for (const p of x.props) p.on = f(p); list.querySelectorAll('input[data-k]').forEach((c) => { const p = keyMap.get(c.dataset.k); if (p) c.checked = p.on; }); list.querySelectorAll('input[data-all]').forEach((c) => { const x = found[Number(c.dataset.all)]; c.checked = x.props.every((p) => p.on); c.indeterminate = !c.checked && x.props.some((p) => p.on); }); upd(); };
+  const keyMap = new Map();
+  const drawInfo = () => {
+    const all = pool();
+    const withFt = all.filter((d) => hasFt(d)).length;
+    info.textContent = only ? `${all[0]?.name || ''}: ${withFt ? 'tiene ficha técnica' : 'sin ficha técnica (se buscará en CIMA)'}.`
+      : `${all.length} fichas (adulto y pediátrico): ${withFt} con ficha técnica${all.length - withFt ? `, ${all.length - withFt} sin ella` : ''}.`;
+  };
+  const card = (x, i) => {
+    const allC = el('input', { type: 'checkbox', 'data-all': String(i), 'aria-label': `Todas las de ${x.d.name}` });
+    const sync = () => { allC.checked = x.props.every((p) => p.on); allC.indeterminate = !allC.checked && x.props.some((p) => p.on); };
+    allC.addEventListener('change', () => { x.props.forEach((p) => { p.on = allC.checked; }); det.querySelectorAll('input[data-k]').forEach((c) => { c.checked = allC.checked; }); sync(); upd(); });
+    const rows = x.props.map((p) => {
+      keyMap.set(p.key, p);
+      const c = el('input', { type: 'checkbox', 'data-k': p.key, checked: p.on ? '' : null, 'aria-label': `Añadir: ${p.r.indication}` });
+      c.addEventListener('change', () => { p.on = c.checked; sync(); upd(); });
+      const t = el('input', { type: 'text', value: p.r.indication, maxlength: 120, class: 'ff-title', 'aria-label': 'Indicación' });
+      t.addEventListener('change', () => { p.r.indication = t.value.trim() || p.r.indication; });
+      return el('div', { class: `ff-row${p.state === 'have' ? ' have' : ''}` },
+        el('label', { class: 'ff-chk' }, c),
+        el('div', { class: 'ff-main' },
+          el('div', { class: 'ff-top' }, t, p.r.type ? el('span', { class: 'ff-type' }, p.r.type) : null,
+            p.state === 'have' ? el('span', { class: 'ff-have' }, 'ya tienes esta indicación y vía') : null),
+          el('div', { class: 'ff-text' }, p.r.text),
+          el('div', { class: 'muted small' }, `De: ${p.from}`)));
+    });
+    const det = el('details', { class: 'gd-item ff-item', open: only || found.length <= 3 ? '' : null },
+      el('summary', {}, el('label', { onclick: (e) => e.stopPropagation() }, allC, ' ', el('b', {}, x.d.name)),
+        el('span', { class: 'muted small' }, `${isPed(x.d) ? ' · pediátrico' : ''} · ${x.props.filter((p) => p.state === 'new').length} nuevas${x.props.some((p) => p.state === 'have') ? ` · ${x.props.filter((p) => p.state === 'have').length} ya tienes` : ''}`)),
+      ...rows);
+    sync();
+    return det;
+  };
+  const run = async () => {
+    if (!navigator.onLine) { toast('Sin conexión: no se puede consultar CIMA', 'error'); return; }
+    running = true; stop = false; go.disabled = true; found.length = 0; keyMap.clear(); list.replaceChildren();
+    const todo = pool();
+    let nFt = 0, nNo = 0, err = 0;
+    for (let i = 0; i < todo.length && !stop; i++) {
+      let d = store.drugs.get(todo[i].id);
+      if (!d) continue;
+      prog.textContent = `Leyendo ${i + 1} de ${todo.length}: ${d.name}…`;
+      try {
+        if (!hasFt(d) && findMiss.checked && ftSearchable(d.name)) {
+          const { main, pres } = await searchFt(d);
+          if (main) { saveFt(d, main, pres); d = store.drugs.get(d.id) || d; }
+        }
+        const docs = ftDocsOf(d);
+        if (!docs.length) { nNo++; continue; }
+        nFt++;
+        for (const doc of docs) { [doc.s41, doc.s42] = await Promise.all([ftSection(doc.n, '4.1'), ftSection(doc.n, '4.2')]); }
+        const props = proposeFromFt(d, docs, { profile: isPed(d) ? 'ped' : 'adult' }).map((p) => ({ ...p, key: `${d.id}|${p.key}`, on: p.state === 'new' }));
+        if (props.length) { found.push({ d, props }); list.append(card(found.at(-1), found.length - 1)); upd(); }
+      } catch (e) { console.warn('ficha técnica', d.name, e); err++; }
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    running = false; done = true; go.disabled = false;
+    go.replaceChildren(icon('rotate-ccw'), ' Leer otra vez');
+    tools.classList.toggle('hidden', !found.length);
+    prog.textContent = `${stop ? 'Parado. ' : ''}Leídas ${nFt} fichas técnicas · ${found.length} fichas con propuestas${nNo ? ` · ${nNo} sin ficha técnica` : ''}${err ? ` · ${err} con error` : ''}.`;
+    if (!found.length) list.replaceChildren(el('p', { class: 'muted' }, 'No hay nada nuevo que añadir ✓'));
+    drawInfo();
+  };
+  drawInfo();
+  const ok = await modal({
+    title: 'Completar desde la ficha técnica', cls: 'presaudit-modal ft-modal ff-modal', onOpen: (b, c) => { close = c; if (only) run(); },
+    body: [info,
+      el('p', { class: 'muted small' }, 'Se leen las indicaciones (4.1) y la posología (4.2) de la ficha técnica de CIMA de cada presentación. Adulto: la dosis de adultos; pediátrico: la de niños. Si una indicación se parece a una tuya, va con tu nombre (como el Chuletario). Nunca se cambia lo que ya tienes: solo se añade lo que marques, y la ficha pasa a «Pendiente de revisar».'),
+      only ? null : el('label', { class: 'ff-opt' }, findMiss, ' Buscar antes la ficha técnica de las que no la tienen'),
+      el('div', { class: 'pa-fill' }, go), prog, tools, list,
+      el('p', { class: 'small' }, 'Marcadas: ', count)],
+    actions: [{ label: 'Cerrar', value: null, onClick: () => { stop = true; } }, { label: 'Añadir las marcadas', primary: true, value: true, onClick: () => { stop = true; } }]
+  });
+  stop = true;
+  if (!ok) return;
+  const sel = found.map((x) => ({ d: x.d, add: x.props.filter((p) => p.on) })).filter((x) => x.add.length);
+  if (!sel.length) { toast(done ? 'No has marcado nada' : 'Primero lee las fichas técnicas', '', 2500); return; }
+  const nAdd = sel.reduce((s, x) => s + x.add.length, 0);
+  if (sel.length > 1 && !await confirm('Completar desde la ficha técnica', `¿Añadir ${nAdd} pautas en ${sel.length} fichas? Antes se descarga una copia de seguridad.`, { okLabel: 'Añadir' })) return;
+  if (!navigator.onLine) { toast('Necesitas conexión para hacer la copia de seguridad', 'error', 5000); return; }
+  if (budget().w < sel.length * 2 + 20) { toast('Hoy ya no quedan escrituras suficientes en el plan gratuito. Prueba mañana.', 'error', 6000); return; }
+  if (sel.length > 1) {
+    toast('Haciendo copia de seguridad…', '', 6000);
+    try {
+      const { blob } = await buildBackup({ withFiles: true });
+      const t = new Date(), p2 = (n) => String(n).padStart(2, '0');
+      download(`drfolio-copia-antes-de-ficha-tecnica-${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}-${p2(t.getHours())}${p2(t.getMinutes())}.json`, blob);
+    } catch (e) { toast(`No se pudo hacer la copia: ${e.message || e}. No se ha cambiado nada.`, 'error', 7000); return; }
+  }
+  const prev = new Map();
+  let batch = writeBatch(db), n = 0, total = 0;
+  for (const x of sel) {
+    const d = store.drugs.get(x.d.id);
+    if (!d) continue;
+    prev.set(d.id, { regimens: d.regimens || [], reviewed: d.reviewed ?? null });
+    const regs = insertRegs(d.regimens || [], x.add.map((p) => ({ id: newId('drugs'), ...p.r })));
+    const ch = { regimens: regs, reviewed: false };
+    batch.set(ref('drugs', d.id), ch, { merge: true });
+    Object.assign(d, ch);
+    total++;
+    if (++n >= 400) { await commitBatch(batch); batch = writeBatch(db); n = 0; }
+  }
+  if (n) await commitBatch(batch);
+  if (total) addQuota(total, 0);
+  if (curId && prev.has(curId)) openDrug(curId);
+  undoToast(`${nAdd} pauta(s) añadidas en ${total} ficha(s) ✓`, async () => {
+    let b = writeBatch(db), m = 0;
+    for (const [id, v] of prev) {
+      const d = store.drugs.get(id);
+      if (!d) continue;
+      b.set(ref('drugs', id), v, { merge: true });
+      Object.assign(d, v);
+      if (++m >= 400) { await commitBatch(b); b = writeBatch(db); m = 0; }
+    }
+    if (m) await commitBatch(b);
+    if (curId && prev.has(curId)) openDrug(curId);
+    toast('Deshecho ✓', 'ok', 1600);
+  }, 20000);
 }
 
 /** Iconos junto a una pauta con recursos unidos a ella (lectura) */

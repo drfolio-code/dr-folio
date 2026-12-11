@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.33.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.34.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4948,3 +4948,19 @@ input[type=search] { box-shadow: var(--lift); }
 .ftq-modal .ftq-nav small { font-size: 11px; font-weight: 500; color: var(--muted); }
 .ftq-modal .ftq-nav:hover { border-color: var(--ft); }
 @media (prefers-reduced-motion: reduce) { .ftq-modal .ftq-loading span { animation: none; } }
+
+/* v2.34.0 · Completar indicaciones desde la ficha técnica */
+.ff-modal .ff-opt { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 14px; }
+.ff-modal .ff-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ff-modal .ff-item > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ff-modal .ff-row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 4px; border-top: 1px solid var(--border); }
+.ff-modal .ff-row.have { opacity: .78; }
+.ff-modal .ff-chk { padding-top: 6px; }
+.ff-modal .ff-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ff-modal .ff-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ff-modal .ff-title { flex: 1 1 180px; min-width: 0; font-weight: 600; padding: 5px 8px; border-radius: 9px; border: 1.5px solid var(--border); background: var(--panel); color: var(--text); font: inherit; font-weight: 600; }
+.ff-modal .ff-type { font-size: 11.5px; font-weight: 700; color: var(--ft, #0f766e); background: color-mix(in srgb, var(--ft, #0f766e) 12%, transparent); border-radius: 6px; padding: 2px 7px; }
+.ff-modal .ff-have { font-size: 11.5px; color: var(--muted); border: 1px dashed var(--border); border-radius: 6px; padding: 1px 6px; }
+.ff-modal .ff-text { font-size: 14px; line-height: 1.45; }
+.ff-modal .modal-body label.ff-opt, .ff-modal .ff-item > summary > label, .ff-modal label.ff-chk { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-weight: inherit; }
+.ff-modal .modal-body label.ff-opt { display: flex; margin: 4px 0 10px; }
