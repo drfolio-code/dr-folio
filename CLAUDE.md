@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.35.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.36.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -997,3 +997,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Menú del Vademécum más corto · «Herramientas» (v2.35.0, app.js)
 - ⋯ de la raíz del Vademécum: Nueva carpeta · Nuevo fármaco · Añadir varios · Etiquetas · **Herramientas…** (`TREES.drugs.noRootSort`: sin «Ordenar» en el menú). ⋯ de una carpeta: Enlaces y bibliografía · Añadir varios aquí · Importar aquí (más lo de siempre de la carpeta).
 - **Herramientas** (`drugTools`, modal `dsheet dtools-modal`): tarjetas con icono y una línea de para qué sirve, en grupos: Ficha técnica (CIMA) (Fichas técnicas · Completar indicaciones) · Revisar fichas (Unir repetidas —no en pediátrico— · Unificar indicaciones · Presentaciones por completar) · Carpetas (Carpetas estándar · Reorganizar por grupo terapéutico —no en pediátrico— · orden de las carpetas Manual/Por nombre) · Importar (JSON). Nada se ha quitado: solo se ha movido.
+
+### Ficha técnica discreta fuera, más clara por dentro (v2.36.0)
+- Decisión de Adrián: en la ficha del Vademécum la ficha técnica vuelve a ser discreta como en v2.32.0: chip de presentación con un icono gris pequeño (sin la píldora «FT»), la FT principal como una fila normal de «Enlaces y bibliografía» (`resRow`, con «Leer apartados aquí», ↺ y copiar; `ftCard` eliminada) y «Por presentación» en filas. La hoja de la ficha técnica (apartados en fichas de colores) no cambia.
+- **Lectura de un apartado** (`ftPretty` en drugs.js + `ftTokens`/`ftLabelTone` en drugft.js, pruebas en `drugft.test.mjs`): fuera estilos de Word, `span`/`font`/`div` y párrafos vacíos; el título que repite el apartado se quita; los demás títulos y los párrafos que son solo una etiqueta en cursiva/negrita («Adultos», «Población pediátrica», «Insuficiencia renal»…) pasan a subtítulos de color (`h4.ftq-sub`: pediatría rosa, insuficiencia/edad avanzada ámbar, adultos azul, embarazo violeta; si no, el color del apartado); con ≥ 3 subtítulos, índice de chips arriba (`.ftq-toc`). Etiqueta al principio de un párrafo en negrita de color (`.ftq-lead`). Dosis y frecuencias resaltadas en verde (`mark.ftq-dose`), avisos («contraindicado», «no se recomienda», «dosis máxima»…) en rojo (`strong.ftq-warn`), «sección 4.4» tocable (`.ftq-ref`: va a ese apartado; si no está en la lista, abre la FT completa). Tablas con borde redondeado, primera fila como cabecera si es corta o va en negrita (`tr.ftq-th`), viñetas del color del apartado.

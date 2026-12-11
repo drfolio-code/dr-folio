@@ -92,3 +92,18 @@ console.log(`${n} pruebas OK`);
   if (r4.length !== 1) throw new Error('otra forma');
   console.log('ok syncPresFt');
 }
+
+// v2.36.0: trozos resaltados al leer un apartado
+{
+  const { ftTokens, ftLabelTone } = await import('../../public/js/drugft.js');
+  const k = (t) => ftTokens(t).filter((x) => x.k).map((x) => `${x.k}:${x.t}${x.sec ? '>' + x.sec : ''}`);
+  const a = k('La dosis es de 600 mg cada 6 a 8 horas. La dosis máxima diaria es de 2.400 mg (ver sección 4.4).');
+  console.assert(JSON.stringify(a) === JSON.stringify(['dose:600 mg', 'dose:cada 6 a 8 horas', 'warn:dosis máxima diaria', 'dose:2.400 mg', 'ref:sección 4.4>4.4']), a);
+  const b = k('De 40 a 90 mg/kg/día en dosis divididas. Está contraindicado en niños.');
+  console.assert(JSON.stringify(b) === JSON.stringify(['dose:40 a 90 mg/kg/día', 'warn:contraindicado']), b);
+  console.assert(ftTokens('Tome 1 comprimido con agua.').some((x) => x.k === 'dose' && x.t === '1 comprimido'));
+  console.assert(!ftTokens('En 2019 se publicó.').some((x) => x.k));
+  console.assert(ftTokens('sin nada').map((x) => x.t).join('') === 'sin nada');
+  console.assert(ftLabelTone('Población pediátrica') === 'pink' && ftLabelTone('Insuficiencia renal') === 'amber' && ftLabelTone('Adultos') === 'blue');
+  console.log('ftTokens OK');
+}

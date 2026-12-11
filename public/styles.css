@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.35.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.36.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4981,3 +4981,43 @@ input[type=search] { box-shadow: var(--lift); }
 .dtools-modal .dtool-go { color: var(--muted); line-height: 0; }
 .dtools-modal .dtool-sort { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 2px; font-size: 14px; }
 .dtools-modal .dtool-segs { grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 220px; }
+
+/* ---------- v2.36.0 · Ficha técnica discreta en la ficha y más clara por dentro ---------- */
+#drug-wrap button.pres-chip.has-ft { position: relative; padding-right: 24px; border-color: var(--border); }
+#drug-wrap button.pres-chip.has-ft:hover { border-color: color-mix(in srgb, var(--ft) 55%, var(--border)); background: var(--panel); }
+#drug-wrap .pc-ft { position: absolute; top: 6px; right: 6px; margin: 0; padding: 0; background: none; color: var(--muted); border-radius: 0; line-height: 0; }
+#drug-wrap .pc-ft .i { width: 13px; height: 13px; }
+#drug-wrap .ft-pres { margin: 6px 0 2px; padding-left: 10px; border-left: 2px solid var(--border); }
+#drug-wrap .ft-pres-lab { display: block; font-size: 12px; font-weight: 650; color: var(--muted); margin: 2px 0 4px; }
+#drug-wrap .ft-pres-row .res-title { font-size: .95em; }
+/* Lectura de un apartado */
+.ftq-modal .ftq-body { font-size: 15.5px; line-height: 1.6; }
+.ftq-modal .ftq-body > p:first-child, .ftq-modal .ftq-body > .ftq-toc + p { margin-top: 0; }
+.ftq-modal .ftq-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px dashed var(--border); }
+.ftq-modal .ftq-tocb { font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 4px 10px; border-radius: 999px;
+  color: var(--t, var(--text)); background: color-mix(in srgb, var(--t, var(--muted)) 9%, var(--panel)); border: 1px solid color-mix(in srgb, var(--t, var(--muted)) 25%, transparent); }
+.ftq-modal .ftq-sub { display: flex; align-items: center; gap: 6px; margin: 1.1em 0 .35em; padding: 5px 10px 5px 8px; font-size: 14.5px; font-weight: 700;
+  color: var(--t, var(--text)); background: color-mix(in srgb, var(--t, var(--muted)) 9%, var(--panel)); border-left: 3px solid var(--t, var(--muted));
+  border-radius: 0 9px 9px 0; scroll-margin-top: 12px; }
+.ftq-modal .ftq-sub .i { width: 15px; height: 15px; flex: 0 0 auto; }
+.ftq-modal .ftq-body > .ftq-sub:first-child { margin-top: 0; }
+.ftq-modal .ftq-lead { font-style: normal; font-weight: 700; color: var(--t, var(--text)); }
+.ftq-modal .ftq-body ul { list-style: none; padding-left: 1.1em; }
+.ftq-modal .ftq-body ul > li { position: relative; margin: .25em 0; }
+.ftq-modal .ftq-body ul > li::before { content: ''; position: absolute; left: -.85em; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--t, var(--muted)); }
+.ftq-modal .ftq-body ol > li::marker { color: var(--t, var(--muted)); font-weight: 700; }
+.ftq-modal .ftq-body li > p { margin: 0; }
+.ftq-modal mark.ftq-dose { background: color-mix(in srgb, #16a34a 14%, transparent); color: inherit; font-weight: 650; padding: 0 3px; border-radius: 5px;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ftq-modal strong.ftq-warn { color: #b91c1c; font-weight: 700; }
+:root[data-theme=dark] .ftq-modal strong.ftq-warn { color: #f87171; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .ftq-modal strong.ftq-warn { color: #f87171; } }
+.ftq-modal .ftq-ref { font: inherit; font-size: .9em; cursor: pointer; color: var(--accent); background: none; border: 0; padding: 0;
+  text-decoration: underline dotted; text-underline-offset: 3px; }
+.ftq-modal .ftq-tbl { border: 1px solid var(--border); border-radius: 10px; margin: 10px 0; }
+.ftq-modal .ftq-body table { width: 100%; font-size: 13.5px; line-height: 1.45; }
+.ftq-modal .ftq-body td, .ftq-modal .ftq-body th { border: 0; border-bottom: 1px solid var(--border); padding: 6px 8px; min-width: 90px; }
+.ftq-modal .ftq-body td + td { border-left: 1px solid var(--border); }
+.ftq-modal .ftq-body tr:last-child > td { border-bottom: 0; }
+.ftq-modal .ftq-body tr.ftq-th > td { font-weight: 700; background: color-mix(in srgb, var(--t, var(--muted)) 10%, var(--panel)); color: var(--t, var(--text)); }
+.ftq-modal .ftq-body td p { margin: 0; }

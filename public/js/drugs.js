@@ -41,7 +41,7 @@ import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
-import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection } from './drugft.js';
+import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 
@@ -1219,7 +1219,7 @@ function renderPres() {
     const ft = x.full.map((o) => presFtOf(d, o)).find(Boolean);
     const kids = [el('span', {}, x.p, x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
       x.b.length ? el('span', { class: 'pres-brands' }, x.b.join(' · ')) : null,
-      ft ? el('span', { class: 'pc-ft', 'aria-hidden': 'true' }, icon('file-text'), 'FT') : null];
+      ft ? el('span', { class: 'pc-ft', 'aria-hidden': 'true' }, icon('file-text')) : null];
     return ft ? el('button', { type: 'button', class: `pres-chip has-ft ${x.b.length ? 'has-brands' : ''}`, title: `Ficha técnica: ${ft.name}`,
       onclick: () => presFtSheet(d, ft, x.p + (x.sub ? ` · ${x.sub}` : '')) }, ...kids)
       : el('span', { class: `pres-chip ${x.b.length ? 'has-brands' : ''}`, title: x.full.join('\n') }, ...kids);
@@ -3080,7 +3080,7 @@ function renderRes() {
         el('button', { class: 'btn sm', type: 'button', onclick: (e) => lookupFt(d.id, e.currentTarget) }, icon(ftSearchable(d.name) ? 'search' : 'plus'), ftSearchable(d.name) ? ' Buscar en CIMA' : ' Añadir'))) : null;
     box.replaceChildren(...[miss, ...(ftG ? [ftG] : []), ...rest].filter(Boolean).map((g) => g.items ? el('div', { class: `res-group${g.kind === 'ft' ? ' ft-group' : ''}` },
       el('div', { class: 'pres-glabel' }, g.label),
-      ...g.items.map((x) => (g.kind === 'ft' && nregOf(x.r.url) ? ftCard(x.r, x.from, d) : resRow(x.r, x.from, d))),
+      ...g.items.map((x) => resRow(x.r, x.from, d)),
       g.kind === 'ft' ? presFtList(d) : null) : g));
     return;
   }
@@ -3096,46 +3096,76 @@ function presFtGroups(d) {
   for (const x of list) { if (!byN.has(x.n)) byN.set(x.n, { ...x, ps: [] }); byN.get(x.n).ps.push(presLabel(x.p, d.name, presBrandsOf(d, x.p)).main); }
   return [...byN.values()];
 }
-/** v2.33.0: tarjeta de la ficha técnica principal: medicamento, «Leer aquí», completa, prospecto y accesos a los apartados clave */
-function ftCard(r, from, d) {
-  const n = nregOf(r.url);
-  const ft = { n, name: r.note || r.title, url: r.url, pr: (d.presFt || []).find((x) => x.n === n)?.pr || '' };
-  const open = (sec) => presFtSheet(d, ft, d.name, sec);
-  const quick = ['4.2', '4.3', '4.4', '4.6'].map((sec) => {
-    const [ic, tone] = FT_SEC_STYLE[sec];
-    const name = FT_SECTIONS.find((x) => x[0] === sec)[1].replace(' y administración', '').replace(' y precauciones', '');
-    return el('button', { type: 'button', class: `ft-q t-${tone}`, onclick: () => open(sec) }, icon(ic), name);
-  });
-  return el('div', { class: 'ft-card' },
-    el('div', { class: 'ft-card-head' },
-      el('span', { class: 'ft-badge' }, icon('file-text')),
-      el('div', { class: 'ft-card-txt' },
-        el('span', { class: 'ft-kicker' }, 'Ficha técnica · AEMPS'),
-        el('b', { class: 'ft-name' }, ft.name || 'Ficha técnica'),
-        el('span', { class: 'ft-reg' }, n ? `Nº registro ${n}` : '', from ? ` · de la carpeta ${from.name}` : '')),
-      el('div', { class: 'ft-card-tools' },
-        !from && isAutoFt(r) ? el('button', { class: 'icon-btn', type: 'button', title: 'Buscar otra vez en CIMA', 'aria-label': 'Buscar otra vez la ficha técnica en CIMA',
-          onclick: (e) => lookupFt(d.id, e.currentTarget) }, icon('rotate-ccw')) : null,
-        el('button', { class: 'icon-btn', type: 'button', title: 'Copiar enlace', 'aria-label': 'Copiar el enlace de la ficha técnica',
-          onclick: (e) => copyLine(r.url, e.currentTarget) }, icon('copy')))),
-    el('div', { class: 'ft-card-acts' },
-      el('button', { class: 'btn primary sm', type: 'button', onclick: () => open() }, icon('book-open'), ' Leer aquí'),
-      el('a', { class: 'btn sm', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), ' Completa'),
-      ft.pr ? el('a', { class: 'btn sm', href: ft.pr, target: '_blank', rel: 'noopener noreferrer' }, icon('file-heart'), ' Prospecto') : null),
-    el('div', { class: 'ft-quick' }, ...quick));
-}
 /** v2.32.0 → v2.33.0: «Por presentación»: cada medicamento de CIMA con las presentaciones de la ficha que le corresponden */
 function presFtList(d) {
   const groups = presFtGroups(d);
   if (!groups.length) return null;
   if (groups.length < 2 && ftOf(d).some((r) => nregOf(r.url) === groups[0].n)) return null; // ya es la de arriba
+  // v2.36.0: discreta otra vez, como el resto de enlaces (filas)
   return el('div', { class: 'ft-pres' },
-    el('div', { class: 'ft-pres-lab' }, icon('pill'), ' Por presentación'),
-    el('div', { class: 'ft-pgrid' }, ...groups.map((g) => el('button', { type: 'button', class: 'ft-pchip', title: `Ficha técnica: ${g.name}`,
-      onclick: () => presFtSheet(d, g, g.ps.join(' · ')) },
-      el('span', { class: 'ft-pc-ic' }, icon('file-text')),
-      el('span', { class: 'ft-pc-txt' }, el('b', {}, g.ps.join(' · ')), el('span', {}, g.name)),
-      el('span', { class: 'ft-pc-go' }, icon('chevron-right'))))));
+    el('div', { class: 'ft-pres-lab' }, 'Por presentación'),
+    ...groups.map((g) => el('div', { class: 'res-row ft-pres-row' },
+      el('button', { type: 'button', class: 'res-main', onclick: () => presFtSheet(d, g, g.ps.join(' · ')) },
+        el('span', { class: 'res-ic' }, icon('file-text')),
+        el('span', { class: 'res-txt' }, el('span', { class: 'res-title' }, g.ps.join(' · ')), el('span', { class: 'res-meta' }, g.name))),
+      el('a', { class: 'icon-btn res-copy', href: g.url, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir la ficha técnica completa', 'aria-label': `Abrir la ficha técnica de ${g.name}` }, icon('external-link')))));
+}
+/**
+ * v2.36.0: texto de un apartado de la ficha técnica más fácil de leer (sobre el HTML ya saneado): sin estilos de Word,
+ * subtítulos («Adultos», «Población pediátrica», «Insuficiencia renal»…) como cabeceras de color, dosis y frecuencias
+ * resaltadas, avisos («contraindicado», «dosis máxima»…) en rojo, «sección 4.4» tocable y tablas con cabecera.
+ * Devuelve los subtítulos (para el índice del apartado).
+ */
+function ftPretty(doc, secName, goSec) {
+  const txt = (n) => n.textContent.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+  const nk = (t) => norm(t).replace(/[^a-z0-9 ]/g, '').trim();
+  doc.querySelectorAll('[style],[class],[align],[width],[height],[valign],[lang]').forEach((x) => ['style', 'class', 'align', 'width', 'height', 'valign', 'lang'].forEach((a) => x.removeAttribute(a)));
+  doc.querySelectorAll('a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+  doc.querySelectorAll('span, font').forEach((x) => x.replaceWith(...x.childNodes));
+  doc.querySelectorAll('p, div, li').forEach((p) => { if (!txt(p) && !p.querySelector('img, table')) p.remove(); });
+  doc.querySelectorAll('div').forEach((x) => x.replaceWith(...x.childNodes));
+  const subs = [];
+  const mkSub = (t, node) => {
+    const tone = ftLabelTone(t);
+    const h = el('h4', { class: `ftq-sub${tone ? ` t-${tone}` : ''}` }, icon(tone === 'pink' ? 'baby' : tone === 'amber' ? 'triangle-alert' : 'chevron-right'), t);
+    if (tone) h.dataset.tone = tone;
+    node.replaceWith(h);
+    subs.push(h);
+  };
+  // Títulos de Word (h1…h6): fuera el que repite el nombre del apartado
+  doc.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h, i) => {
+    const t = txt(h);
+    const a = nk(t), b = nk(secName);
+    const first = !i && a.split(' ')[0] === b.split(' ')[0];
+    if (!t || first || a === b || b.startsWith(a) || a.startsWith(b)) h.remove(); else mkSub(t, h);
+  });
+  // Párrafos que son solo una etiqueta en cursiva o negrita (≤ 90 caracteres) → subtítulo; si la etiqueta va delante del texto, en negrita de color
+  doc.querySelectorAll('p').forEach((p) => {
+    const t = txt(p);
+    if (!t || p.closest('table')) return;
+    const styled = [...p.querySelectorAll('em, i, strong, b')].map(txt).join(' ').replace(/\s+/g, ' ').trim();
+    if (t.length <= 90 && styled && nk(styled).replace(/ /g, '') === nk(t).replace(/ /g, '') && !/[.;]$/.test(t.replace(/[:*]$/, ''))) { mkSub(t.replace(/:$/, ''), p); return; }
+    const f = p.firstElementChild;
+    if (f && /^(EM|I|STRONG|B)$/.test(f.tagName) && !txt(p).indexOf(txt(f)) && txt(f).length <= 80 && txt(f).length < t.length) f.classList.add('ftq-lead');
+  });
+  // Tablas: envueltas para deslizar de lado; la primera fila como cabecera si va toda en negrita o es corta
+  doc.querySelectorAll('table').forEach((t) => {
+    const w = document.createElement('div'); w.className = 'ftq-tbl'; t.before(w); w.append(t);
+    const r0 = t.querySelector('tr');
+    if (r0 && [...r0.cells].length > 1 && [...r0.cells].every((c) => { const s = txt(c); const b = [...c.querySelectorAll('strong, b')].map(txt).join(''); return !s || (b && nk(b) === nk(s)) || s.length <= 24; })) r0.classList.add('ftq-th');
+  });
+  // Dosis, frecuencias, avisos y «sección X.Y»
+  const walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) { const n = walker.currentNode; if (n.nodeValue.trim() && !n.parentElement.closest('a, h4, .ftq-lead')) nodes.push(n); }
+  for (const n of nodes) {
+    const parts = ftTokens(n.nodeValue);
+    if (!parts.some((x) => x.k)) continue;
+    n.replaceWith(...parts.map((x) => !x.k ? document.createTextNode(x.t)
+      : x.k === 'ref' ? el('button', { type: 'button', class: 'ftq-ref', title: `Ir a la sección ${x.sec}`, onclick: () => goSec(x.sec) }, x.t)
+        : el(x.k === 'warn' ? 'strong' : 'mark', { class: `ftq-${x.k}` }, x.t)));
+  }
+  return subs.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
 /**
  * v2.32.0 → v2.33.0: ficha técnica de un medicamento: cabecera, «Completa», «Prospecto» y los apartados importantes en
@@ -3170,7 +3200,7 @@ function presFtSheet(d, ft, label, start) {
   async function show(i) {
     const [sec, name] = FT_SECTIONS[i];
     const [ic, tone] = style(sec);
-    const body = el('div', { class: 'ftq-body' }, el('div', { class: 'ftq-loading' }, el('span', {}), el('span', {}), el('span', {})));
+    const body = el('div', { class: `ftq-body t-${tone}` }, el('div', { class: 'ftq-loading' }, el('span', {}), el('span', {}), el('span', {})));
     const nav = (j, dir) => (j >= 0 && j < FT_SECTIONS.length ? el('button', { type: 'button', class: `ftq-nav ${dir}`, onclick: () => show(j) },
       dir === 'prev' ? icon('chevron-left') : null,
       el('span', {}, el('small', {}, dir === 'prev' ? 'Anterior' : 'Siguiente'), FT_SECTIONS[j][1]),
@@ -3188,11 +3218,11 @@ function presFtSheet(d, ft, label, start) {
     try {
       const html = await ftSection(n, sec);
       const doc = new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body;
-      doc.querySelectorAll('[style],[class],[align],[width]').forEach((x) => { x.removeAttribute('style'); x.removeAttribute('class'); x.removeAttribute('align'); x.removeAttribute('width'); });
-      doc.querySelectorAll('a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
-      doc.querySelectorAll('p').forEach((p) => { if (!p.textContent.replace(/\u00a0/g, ' ').trim() && !p.querySelector('img')) p.remove(); });
-      doc.querySelectorAll('table').forEach((t) => { const w = document.createElement('div'); w.className = 'ftq-tbl'; t.before(w); w.append(t); });
-      body.replaceChildren(...(doc.textContent.trim() ? [...doc.childNodes] : [el('p', { class: 'muted small' }, 'Este apartado está vacío en la ficha técnica.')]));
+      if (!doc.textContent.trim()) { body.replaceChildren(el('p', { class: 'muted small' }, 'Este apartado está vacío en la ficha técnica.')); return; }
+      const subs = ftPretty(doc, name, (s) => { const j = FT_SECTIONS.findIndex((x) => x[0] === s); if (j >= 0) show(j); else window.open(ft.url, '_blank', 'noopener'); });
+      const toc = subs.length >= 3 ? el('div', { class: 'ftq-toc' }, ...subs.map((h) => el('button', { type: 'button', class: `ftq-tocb${h.dataset.tone ? ` t-${h.dataset.tone}` : ''}`,
+        onclick: () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, h.textContent))) : null;
+      body.replaceChildren(...[toc, ...doc.childNodes].filter(Boolean));
     } catch (e) {
       console.warn('CIMA', e);
       body.replaceChildren(el('div', { class: 'ftq-err' }, icon(navigator.onLine ? 'circle-alert' : 'wifi-off'),

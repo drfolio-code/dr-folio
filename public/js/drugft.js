@@ -270,3 +270,35 @@ export async function ftSection(nreg, sec, fetchFn = fetch) {
   secCache.set(k, html);
   return html;
 }
+
+// ---------- v2.36.0: lectura de los apartados más clara (sin DOM: se prueba con node) ----------
+const NUM = String.raw`\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?`;
+const UNIT = String.raw`(?:mg|g|µg|μg|mcg|microgramos?|miligramos?|gramos?|ng|ml|mL|l|UI|U|unidades|mmol|mEq|gotas|comprimidos?|cápsulas?|sobres?|ampollas?|viales?|inhalaci(?:ón|ones)|pulsaci(?:ón|ones)|puffs?)`;
+const PER = String.raw`(?:\s*\/\s*(?:kg|m2|m²|día|dia|24\s*h|h|hora|min|minuto|ml|mL|dosis|toma|semana))*`;
+const DOSE = String.raw`(?:${NUM})(?:\s*(?:-|–|a|y)\s*(?:${NUM}))?\s*${UNIT}${PER}(?![\wáéíóú])`;
+const FREQ = String.raw`cada\s+(?:${NUM})(?:\s*(?:-|–|a|ó|o)\s*(?:${NUM}))?\s*(?:horas?|h|días?|semanas?|meses|minutos?|min)\b|(?:una|dos|tres|cuatro|\d)\s+(?:veces|vez)\s+(?:al|por|a la)\s+(?:día|semana)`;
+const WARN = String.raw`contraindicad[oa]s?|no se recomienda|no se debe|no debe(?:n|ría)?\s+(?:utilizarse|usarse|administrarse|utilizar|usar|administrar|exceder|superar|sobrepasar)|dosis máxima(?: diaria)?|no exceder|sin superar|riesgo de muerte|potencialmente mortal|mortal(?:es)?`;
+const REF = String.raw`secci(?:ón|ones)\s+(\d\.\d{1,2})`;
+const TOK = new RegExp(`(${DOSE})|(${FREQ})|(${WARN})|(${REF})`, 'gi');
+/** Trozos de un texto de la ficha técnica: dosis y frecuencias (dose), avisos (warn) y «sección 4.4» (ref, con sec) */
+export function ftTokens(text) {
+  const out = [];
+  let last = 0;
+  for (const m of String(text || '').matchAll(TOK)) {
+    if (m.index > last) out.push({ t: text.slice(last, m.index) });
+    const k = m[1] || m[2] ? 'dose' : m[3] ? 'warn' : 'ref';
+    out.push(k === 'ref' ? { t: m[0], k, sec: m[5] } : { t: m[0], k });
+    last = m.index + m[0].length;
+  }
+  if (last < String(text || '').length) out.push({ t: text.slice(last) });
+  return out.length ? out : [{ t: String(text || '') }];
+}
+/** Tipo de un subtítulo de la ficha técnica («Población pediátrica», «Insuficiencia renal»…) → tono de color */
+export function ftLabelTone(text) {
+  const s = String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  if (/pediatr|nin[oa]s|lactante|neonat|recien nacid|adolesc|menores de/.test(s)) return 'pink';
+  if (/insuficiencia|renal|hepatic|edad avanzada|ancian|mayores de 6|geriatr|dialisis/.test(s)) return 'amber';
+  if (/adult/.test(s)) return 'blue';
+  if (/embaraz|lactancia|fertilidad/.test(s)) return 'violet';
+  return '';
+}
