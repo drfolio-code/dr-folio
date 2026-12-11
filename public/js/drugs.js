@@ -1096,6 +1096,27 @@ function renderSource() {
 // abierta, y las secciones se abren de una en una (abrir una cierra las demás).
 let secMem = { id: null, st: {} };
 const secState = () => { if (secMem.id !== curId) secMem = { id: curId, st: {} }; return secMem.st; };
+/**
+ * v2.37.0: listas largas (nombres comerciales, fichas técnicas, enlaces…) con los primeros N a la vista y «Ver N más»
+ * para desplegar el resto. Lo abierto se recuerda mientras la ficha está abierta (secState). Devuelve [nodos…, botón].
+ */
+function moreItems(key, nodes, n, { inline = false } = {}) {
+  nodes = nodes.filter(Boolean);
+  if (nodes.length <= n + 1) return nodes;
+  const st = secState(), k = `m:${key}`;
+  const extra = nodes.slice(n);
+  const btn = el('button', { type: 'button', class: `more-btn${inline ? ' inline' : ''}` });
+  const paint = () => {
+    const open = !!st[k];
+    extra.forEach((x) => x.classList.toggle('more-x', !open));
+    nodes[n - 1].classList.toggle('more-last', !open);
+    btn.replaceChildren(...(inline ? [open ? 'ver menos' : `+${extra.length} más`] : [icon(open ? 'chevron-up' : 'chevron-down'), open ? 'Ver menos' : `Ver ${extra.length} más`]));
+    btn.setAttribute('aria-expanded', String(open));
+  };
+  btn.onclick = () => { st[k] = !st[k]; paint(); applyClip(); };
+  paint();
+  return [...nodes, btn];
+}
 try { localStorage.removeItem('drfolio.drugSecs'); } catch { /* nada */ }
 function applySections() {
   const st = secState();
@@ -1189,7 +1210,7 @@ function renderBrands() {
   const chips = form.brands.map((b, i) => el('span', { class: 'chip' }, b,
     rd ? null : el('button', { class: 'x', type: 'button', 'aria-label': `Quitar ${b}`, onclick: () => { form.brands.splice(i, 1); changedLight(); renderBrands(); } }, '×')));
   if (rd && !chips.length) chips.push(el('span', { class: 'muted small' }, 'Sin nombres comerciales'));
-  $('#drug-brand-chips').replaceChildren(...chips);
+  $('#drug-brand-chips').replaceChildren(...(rd ? moreItems('brands', chips, 5, { inline: true }) : chips));
   if (!rd) renderPres(); // las marcas se pueden asignar a cada presentación
 }
 function addBrands(raw) {
@@ -1218,7 +1239,8 @@ function renderPres() {
     // v2.32.0: con su ficha técnica de CIMA → se toca y se abre la ficha de esa presentación (con sus apartados)
     const ft = x.full.map((o) => presFtOf(d, o)).find(Boolean);
     const kids = [el('span', {}, x.p, x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
-      x.b.length ? el('span', { class: 'pres-brands' }, x.b.join(' · ')) : null,
+      x.b.length ? el('span', { class: 'pres-brands', title: x.b.join(' · ') }, x.b.slice(0, 3).join(' · '),
+        x.b.length > 3 ? el('span', { class: 'pb-more' }, ` +${x.b.length - 3}`) : null) : null,
       ft ? el('span', { class: 'pc-ft', 'aria-hidden': 'true' }, icon('file-text')) : null];
     return ft ? el('button', { type: 'button', class: `pres-chip has-ft ${x.b.length ? 'has-brands' : ''}`, title: `Ficha técnica: ${ft.name}`,
       onclick: () => presFtSheet(d, ft, x.p + (x.sub ? ` · ${x.sub}` : '')) }, ...kids)
@@ -3080,7 +3102,7 @@ function renderRes() {
         el('button', { class: 'btn sm', type: 'button', onclick: (e) => lookupFt(d.id, e.currentTarget) }, icon(ftSearchable(d.name) ? 'search' : 'plus'), ftSearchable(d.name) ? ' Buscar en CIMA' : ' Añadir'))) : null;
     box.replaceChildren(...[miss, ...(ftG ? [ftG] : []), ...rest].filter(Boolean).map((g) => g.items ? el('div', { class: `res-group${g.kind === 'ft' ? ' ft-group' : ''}` },
       el('div', { class: 'pres-glabel' }, g.label),
-      ...g.items.map((x) => resRow(x.r, x.from, d)),
+      ...moreItems(`res:${g.kind}`, g.items.map((x) => resRow(x.r, x.from, d)), 3),
       g.kind === 'ft' ? presFtList(d) : null) : g));
     return;
   }
@@ -3103,12 +3125,12 @@ function presFtList(d) {
   if (groups.length < 2 && ftOf(d).some((r) => nregOf(r.url) === groups[0].n)) return null; // ya es la de arriba
   // v2.36.0: discreta otra vez, como el resto de enlaces (filas)
   return el('div', { class: 'ft-pres' },
-    el('div', { class: 'ft-pres-lab' }, 'Por presentación'),
-    ...groups.map((g) => el('div', { class: 'res-row ft-pres-row' },
+    el('div', { class: 'ft-pres-lab' }, `Por presentación (${groups.length})`),
+    ...moreItems('ftpres', groups.map((g) => el('div', { class: 'res-row ft-pres-row' },
       el('button', { type: 'button', class: 'res-main', onclick: () => presFtSheet(d, g, g.ps.join(' · ')) },
         el('span', { class: 'res-ic' }, icon('file-text')),
         el('span', { class: 'res-txt' }, el('span', { class: 'res-title' }, g.ps.join(' · ')), el('span', { class: 'res-meta' }, g.name))),
-      el('a', { class: 'icon-btn res-copy', href: g.url, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir la ficha técnica completa', 'aria-label': `Abrir la ficha técnica de ${g.name}` }, icon('external-link')))));
+      el('a', { class: 'icon-btn res-copy', href: g.url, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir la ficha técnica completa', 'aria-label': `Abrir la ficha técnica de ${g.name}` }, icon('external-link')))), 2));
 }
 /**
  * v2.36.0: texto de un apartado de la ficha técnica más fácil de leer (sobre el HTML ya saneado): sin estilos de Word,

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.36.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.37.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5021,3 +5021,14 @@ input[type=search] { box-shadow: var(--lift); }
 .ftq-modal .ftq-body tr:last-child > td { border-bottom: 0; }
 .ftq-modal .ftq-body tr.ftq-th > td { font-weight: 700; background: color-mix(in srgb, var(--t, var(--muted)) 10%, var(--panel)); color: var(--t, var(--text)); }
 .ftq-modal .ftq-body td p { margin: 0; }
+
+/* ---------- v2.37.0 · Listas largas recogidas con «Ver N más» ---------- */
+#drug-wrap .more-x { display: none !important; }
+#drug-wrap .more-btn { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  color: var(--accent); background: none; border: 0; padding: 6px 2px; margin-top: 2px; }
+#drug-wrap .more-btn .i { width: 15px; height: 15px; }
+#drug-wrap .more-btn.inline { padding: 0 2px; margin: 0; font-size: 14px; }
+#drug-wrap.reading .drug-brands input { display: none; }
+#drug-wrap .pres-brands .pb-more { color: var(--muted); font-weight: 600; }
+.reading .drug-brands .chip.more-last::after { content: none; }
+#drug-wrap .more-btn.inline { font-size: 14px; padding: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
