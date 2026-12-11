@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.26.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.27.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -941,3 +941,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Un solo documento con ≥ 2 secciones lleva también la primera página de portada + índice (`one`, `paged`): franja de color con su título (dos líneas a 21 pt si no cabe), «Carpeta › …» y «Apunte/Hoja de ataque/Prerredactado · Actualizada: …» (`drawCover({line})`), y debajo sus secciones (`drawIndex(…, flat)`: H1 —o todas si no hay H1, y todos los bloques en hojas de ataque, con el punto de su color— en filas grandes; H2 con guion), cada una enlazada a su altura. El contenido empieza en la página 2; pie «↑ Índice» en las siguientes. Sin secciones: sin índice, el documento empieza en la página 1.
 - Fuera el índice dentro de la primera página de contenido (chips y recuadro «Contenido» de v2.23.0: `sheetIndexH`, `drawSheetIndex`, `chipLayout` eliminados); `placeSheet({reserve})` queda a 0.
 - Pruebas locales: con el visor del sistema (v2.25.0) Playwright en escritorio ya no abre el visor propio; para probar el visor de la app usar un user agent de Android.
+
+### PDF con el formato de la app (v2.27.0, quickpdf.js)
+- **Espacios en blanco**: un párrafo vacío (`<p><br></p>`) es un hueco de una línea (`gap(lh × 0,9)`), varios seguidos se suman; los del principio y el final de cada bloque se quitan (`trim`). Los `<br><br>` dentro de un párrafo ya daban una línea vacía.
+- **Formato del texto** (`runsOf` con `st`): subrayado (`u`), tachado (`s`/`del`), color (`style.color`; los muy claros, lum ≥ 0,8, se ignoran), resaltado (`mark` o `background-color`; los fondos oscuros del modo oscuro pasan a amarillo suave), enlaces web `http(s)/mailto/tel` en azul subrayado y **tocables** en el PDF. `sty`/`sameSty` (wrapRuns) juntan trozos del mismo estilo; `drawLine` pinta fondo, raya y enlace.
+- **Alineación** centrada o a la derecha de los párrafos (`text-align`, `drawLine(…, align, w)`).
+- **Listas de tareas** (`ul.checklist`): casilla dibujada (sin glifos de la fuente), marcada con ✓ del color del bloque; las hechas en gris.

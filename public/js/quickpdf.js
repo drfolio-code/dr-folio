@@ -63,17 +63,38 @@ const fmtDate = (ms) => { try { return new Date(ms).toLocaleDateString('es-ES', 
 const lh = (size) => size * PT * 1.34;           // alto de línea (mm)
 
 // ---------- texto: trozos con estilo y partir en líneas ----------
-/** Trozos de texto con estilo de un elemento: [{t, f}] (f = r|b|i|sb) y {br} para los saltos */
-function runsOf(node, f = 'r', out = [], m = false) {
+/** Color CSS («rgb(…)», «#abc») → «#rrggbb» (o null) */
+function cssHex(v) {
+  if (!v) return null;
+  let m = v.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/i);
+  let r, g, b;
+  if (m) { if (m[4] !== undefined && +m[4] === 0) return null; [r, g, b] = [+m[1], +m[2], +m[3]]; }
+  else if ((m = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i))) { const h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]; [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); }
+  else return null;
+  return `#${[r, g, b].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+}
+const lumHex = (h) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+/**
+ * Trozos de texto con estilo de un elemento: [{t, f, m, u, s, c, bg, a}] y {br} para los saltos.
+ * f = r|b|i|sb · m = nota «no se copia» · u = subrayado · s = tachado · c = color · bg = resaltado · a = enlace web
+ */
+function runsOf(node, f = 'r', out = [], m = false, st = {}) {
   if (node.classList?.contains('nocopy')) { m = true; if (f === 'r') f = 'i'; } // notas «no se copia»: en gris
   for (const c of node.childNodes) {
-    if (c.nodeType === 3) { out.push({ t: c.textContent.replace(/\s+/g, ' '), f, m }); continue; }
+    if (c.nodeType === 3) { out.push({ t: c.textContent.replace(/\s+/g, ' '), f, m, ...st }); continue; }
     if (c.nodeType !== 1) continue;
     const tag = c.tagName;
     if (tag === 'BR') { out.push({ br: true }); continue; }
     if (tag === 'IMG' || tag === 'UL' || tag === 'OL' || tag === 'TABLE' || c.matches('.se-ui, .img-cap, .note-toc, .sec-copy, button')) continue;
     const g = (tag === 'B' || tag === 'STRONG') ? 'b' : (tag === 'I' || tag === 'EM') ? (f === 'b' || f === 'sb' ? f : 'i') : f;
-    runsOf(c, g, out, m || c.classList.contains('nocopy'));
+    const s2 = { ...st };
+    if (tag === 'U') s2.u = true;
+    if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') s2.s = true;
+    if (tag === 'MARK') s2.bg = '#fff1a8';
+    const col = cssHex(c.style?.color); if (col && lumHex(col) < 0.8) s2.c = col; // colores muy claros no se ven en papel
+    const bg = cssHex(c.style?.backgroundColor); if (bg) s2.bg = lumHex(bg) < 0.55 ? '#fff1a8' : bg; // fondos oscuros (modo oscuro) → amarillo suave
+    if (tag === 'A') { const h = c.getAttribute('href') || ''; if (/^(https?:|mailto:|tel:)/i.test(h)) { s2.a = h; s2.u = true; if (!s2.c) s2.c = '#1d4ed8'; } }
+    runsOf(c, g, out, m || c.classList.contains('nocopy'), s2);
   }
   return out;
 }
@@ -88,6 +109,8 @@ function makeMeasure(doc) {
     return w;
   };
 }
+const sty = (r) => ({ f: r.f, m: r.m, u: r.u, s: r.s, c: r.c, bg: r.bg, a: r.a });
+const sameSty = (x, y) => x.f === y.f && !!x.m === !!y.m && !!x.u === !!y.u && !!x.s === !!y.s && (x.c || '') === (y.c || '') && (x.bg || '') === (y.bg || '') && (x.a || '') === (y.a || '');
 /** Parte los trozos en líneas de como mucho «width» mm. Cada línea = [{t, f, w}] */
 function wrapRuns(runs, width, size, measure) {
   const lines = [];
@@ -106,26 +129,36 @@ function wrapRuns(runs, width, size, measure) {
         let part = '';
         for (const ch of t) {
           const pw = measure(part + ch, r.f, size);
-          if (pw > width && part) { line.push({ t: part, f: r.f, m: r.m, w: measure(part, r.f, size) }); push(); part = ch; } else part += ch;
+          if (pw > width && part) { line.push({ ...sty(r), t: part, w: measure(part, r.f, size) }); push(); part = ch; } else part += ch;
         }
         w = measure(part, r.f, size);
-        line.push({ t: part, f: r.f, m: r.m, w }); x += w; continue;
+        line.push({ ...sty(r), t: part, w }); x += w; continue;
       }
       // une con el trozo anterior si tiene el mismo estilo (menos llamadas a text())
       const last = line[line.length - 1];
-      if (last && last.f === r.f && !!last.m === !!r.m) { last.t += t; last.w = measure(last.t, r.f, size); } else line.push({ t, f: r.f, m: r.m, w });
+      if (last && sameSty(last, r)) { last.t += t; last.w = measure(last.t, r.f, size); } else line.push({ ...sty(r), t, w });
       x += w;
     }
   }
   if (line.length) push();
   return lines.filter((l, i) => l.length || i < lines.length - 1);
 }
-function drawLine(doc, segs, x, y, size, colors) {
+function drawLine(doc, segs, x, y, size, colors, align = null, w = 0) {
   let cx = x;
+  if (align && w) { const lw = segs.reduce((a, s) => a + s.w, 0); cx += align === 'center' ? (w - lw) / 2 : align === 'right' ? w - lw : 0; }
+  const base = y + size * PT * 0.98;
   for (const s of segs) {
+    if (s.bg && s.t.trim()) { doc.setFillColor(s.bg); doc.rect(cx - 0.2, y + size * PT * 0.12, s.w + 0.4, size * PT * 1.12, 'F'); }
     doc.setFont(...F[s.f]); doc.setFontSize(size);
-    doc.setTextColor(s.m ? '#8b93a1' : (s.f === 'b' || s.f === 'sb') && colors.strong ? colors.strong : colors.text);
-    doc.text(s.t, cx, y + size * PT * 0.98, { baseline: 'alphabetic' });
+    const col = s.m ? '#8b93a1' : s.c ? s.c : (s.f === 'b' || s.f === 'sb') && colors.strong ? colors.strong : colors.text;
+    doc.setTextColor(col);
+    doc.text(s.t, cx, base, { baseline: 'alphabetic' });
+    if ((s.u || s.s) && s.t.trim()) {
+      doc.setDrawColor(col); doc.setLineWidth(0.18);
+      if (s.u) doc.line(cx, base + 0.55, cx + s.w, base + 0.55);
+      if (s.s) doc.line(cx, base - size * PT * 0.3, cx + s.w, base - size * PT * 0.3);
+    }
+    if (s.a && s.t.trim()) doc.link(cx, y, s.w, size * PT * 1.3, { url: s.a });
     cx += s.w;
   }
 }
@@ -154,7 +187,7 @@ function layoutSheet(html, { size, measure, images, snippet, imgK = 1, plain = f
   const pre = [];
   let cur = null;
   const target = () => (cur ? cur.items : pre);
-  const textItems = (runs, { width = innerW, indent = 0, f, sz = size, gapAfter = 1.3, marker = null, colorsKey = null } = {}) => {
+  const textItems = (runs, { width = innerW, indent = 0, f, sz = size, gapAfter = 1.3, marker = null, colorsKey = null, align = null, box = null } = {}) => {
     const rr = f ? runs.map((r) => (r.br ? r : { ...r, f: r.f === 'r' ? f : r.f })) : runs;
     const lines = wrapRuns(rr, width - indent, sz, measure);
     const out = lines.map((segs, i) => ({
@@ -164,7 +197,12 @@ function layoutSheet(html, { size, measure, images, snippet, imgK = 1, plain = f
           doc.setFont(...F[marker.f || 'r']); doc.setFontSize(sz); doc.setTextColor(ctx.colors.mark);
           doc.text(marker.t, x + indent - marker.w, y + sz * PT * 0.98, { baseline: 'alphabetic' });
         }
-        drawLine(doc, segs, x + indent, y, sz, colorsKey ? { text: ctx.colors.strongText, strong: ctx.colors.strongText } : ctx.colors);
+        if (i === 0 && box) { // casilla de una lista de tareas
+          const bx = x + indent - box.w, by = y + sz * PT * 0.28, bs = sz * PT * 0.78;
+          doc.setDrawColor(box.on ? ctx.c : '#9ca3af'); doc.setLineWidth(0.3); doc.roundedRect(bx, by, bs, bs, 0.5, 0.5, 'S');
+          if (box.on) { doc.setDrawColor(ctx.c); doc.setLineWidth(0.45); doc.lines([[bs * 0.25, bs * 0.27], [bs * 0.42, -bs * 0.55]], bx + bs * 0.18, by + bs * 0.5, [1, 1], 'S'); }
+        }
+        drawLine(doc, segs, x + indent, y, sz, colorsKey ? { text: ctx.colors.strongText, strong: ctx.colors.strongText } : ctx.colors, align, width - indent);
       }
     }));
     if (out.length && gapAfter) out[out.length - 1] = { ...out[out.length - 1], h: out[out.length - 1].h + gapAfter };
@@ -202,9 +240,13 @@ function layoutSheet(html, { size, measure, images, snippet, imgK = 1, plain = f
       if (li.querySelector(':scope > img') || li.querySelector(':scope img')) for (const img of li.querySelectorAll('img[data-file]')) out.push(...imageItem(img.dataset.file, img.alt, true));
       if (hasText(runs)) {
         const mt = ordered ? `${i + 1}.` : (level ? '–' : '•');
-        const indent = plain ? indentBase : indentBase + 4.2;
-        const marker = plain ? null : { t: mt, f: ordered ? 'sb' : 'r', w: measure(mt, ordered ? 'sb' : 'r', size) + 1.4 };
-        out.push(...textItems(runs, { indent, marker, gapAfter: plain ? 0.6 : 0.9, sz: level ? size - 0.6 : size }));
+        const check = listEl.classList.contains('checklist');
+        const done = check && li.getAttribute('data-checked') === 'true';
+        const indent = plain ? indentBase : indentBase + (check ? 5.4 : 4.2);
+        const marker = plain || check ? null : { t: mt, f: ordered ? 'sb' : 'r', w: measure(mt, ordered ? 'sb' : 'r', size) + 1.4 };
+        const box = check ? { on: done, w: 5 } : null;
+        const rr = done ? runs.map((r) => (r.br ? r : { ...r, m: true })) : runs; // hechas: en gris
+        out.push(...textItems(rr, { indent, marker, box, gapAfter: plain ? 0.6 : 0.9, sz: level ? size - 0.6 : size }));
       }
       for (const sub of li.querySelectorAll(':scope > ul, :scope > ol')) out.push(...listItems(sub, level + 1, key));
       if (plain && i < lis.length - 1) out.push(rule(2.2));
@@ -258,9 +300,15 @@ function layoutSheet(html, { size, measure, images, snippet, imgK = 1, plain = f
     else if (tag === 'DIV' || tag === 'SECTION') { for (const c of e.children) addNode(c); return; }
     for (const img of e.querySelectorAll('img[data-file]')) T.push(...imageItem(img.dataset.file, img.alt, !!cur));
     const runs = runsOf(e);
-    if (!hasText(runs)) return;
+    if (!hasText(runs)) {
+      // v2.27.0: un párrafo vacío es un espacio en blanco, como en la app (los del principio y del final se quitan)
+      if ((tag === 'P' || tag === 'DIV') && !e.querySelector('img[data-file]')) T.push(gap(lh(size) * 0.9));
+      return;
+    }
     const isQuote = tag === 'BLOCKQUOTE';
-    const items = textItems(runs, { indent: isQuote ? 3.5 : 0, f: key === 'key' ? 'sb' : (e.classList.contains('nocopy') ? 'i' : undefined), colorsKey: key === 'key', gapAfter: 1.6 });
+    const al = (e.style?.textAlign || '').toLowerCase();
+    const items = textItems(runs, { indent: isQuote ? 3.5 : 0, f: key === 'key' ? 'sb' : (e.classList.contains('nocopy') ? 'i' : undefined), colorsKey: key === 'key', gapAfter: 1.6,
+      align: al === 'center' || al === 'right' ? al : null });
     if (isQuote && items.length) {
       const hTot = items.reduce((a, b) => a + b.h, 0);
       const first = items[0];
@@ -278,7 +326,7 @@ function layoutSheet(html, { size, measure, images, snippet, imgK = 1, plain = f
     addNode(e);
   }
   // fuera los bloques vacíos y los huecos del final
-  const trim = (items) => { while (items.length && !items[items.length - 1].draw.length) items.pop(); if (items.length) { const l = items[items.length - 1]; items[items.length - 1] = { ...l, h: Math.max(lh(size), l.h - 1.2) }; } return items; };
+  const trim = (items) => { while (items.length && !items[0].draw.length) items.shift(); while (items.length && !items[items.length - 1].draw.length) items.pop(); if (items.length) { const l = items[items.length - 1]; items[items.length - 1] = { ...l, h: Math.max(lh(size), l.h - 1.2) }; } return items; };
   // en apuntes y prerredactados un título sin texto debajo también sale (puede ser la sección de un índice)
   return { pre: trim(pre), blocks: blocks.filter((b) => b.items.length || (plain && b.title)).map((b) => ({ ...b, items: trim(b.items) })), L };
 }
