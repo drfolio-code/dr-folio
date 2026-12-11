@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>cors</title><pre id="o">…</pre><script>
+const o=document.getElementById('o');const log=t=>o.textContent+='\n'+t;
+fetch('https://cima.aemps.es/cima/rest/docSegmentado/contenido/1?nregistro=63936&seccion=4.3').then(r=>{log('ST '+r.status+' '+r.headers.get('content-type'));return r.text()}).then(t=>log('A '+t.slice(0,300))).catch(e=>log('ERRA '+e));
+fetch('https://cima.aemps.es/cima/rest/medicamentos?practiv1=celecoxib&comerc=1').then(r=>r.json()).then(j=>log('B '+j.resultados.map(m=>m.nregistro+'|'+m.nombre+'|'+(m.formaFarmaceuticaSimplificada?.nombre||'')+'|'+m.dosis).join('\n'))).catch(e=>log('ERRB '+e));
+</script>
