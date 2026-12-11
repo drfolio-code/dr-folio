@@ -49,7 +49,32 @@ function findAll(str, q) {
  * url: blob: del PDF. name: nombre que se ve y con el que se comparte o descarga.
  * onOpenTab / onDownload (opcionales): si no se pasan, se abre o se descarga el propio PDF.
  */
+/**
+ * v2.25.0: ¿dónde se abre un PDF? iPhone/iPad → visor del sistema (más fluido, Compartir con Imprimir y Archivos);
+ * ordenador (ratón, no Android) → pestaña nueva con el visor del navegador; Android → el visor de la app
+ * (Chrome en Android no enseña PDF: los descarga).
+ */
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+export const pdfMode = () => (IS_IOS ? 'ios' : !IS_ANDROID && matchMedia('(pointer: fine)').matches ? 'tab' : 'app');
+/** Abre el PDF fuera de la app. Si el navegador bloquea la ventana (pasa si se tardó en preparar el PDF), pide un toque. */
+export function openNative(url, title, autoPrint = false) {
+  let w = null;
+  try { w = window.open(url, '_blank'); } catch { w = null; }
+  if (w) { if (autoPrint) toast(IS_IOS ? 'Para imprimir: Compartir → Imprimir' : 'Para imprimir: el botón de imprimir del visor'); return; }
+  const m = modal({
+    title: 'PDF listo',
+    body: el('div', { class: 'pdfv-ready' }, el('p', {}, title)),
+    actions: [
+      { label: 'Cerrar' },
+      { label: 'Abrir PDF', primary: true, onClick: () => { window.open(url, '_blank'); } }
+    ]
+  });
+  void m;
+}
+
 export async function openPdfViewer({ url, name, onOpenTab, onDownload, autoPrint = false }) {
+  if (pdfMode() !== 'app') { openNative(url, (name || 'PDF').replace(/\.pdf$/i, ''), autoPrint); return; }
   const title = (name || 'PDF').replace(/\.pdf$/i, '') || 'PDF'; // v2.14.0: arriba, sin «.pdf»
   const fileName = /\.pdf$/i.test(title) ? title : `${title}.pdf`;
   let blob = null;              // el PDF (para compartir/descargar con su nombre)

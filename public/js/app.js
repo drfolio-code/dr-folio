@@ -24,7 +24,7 @@ import { initUpdates, checkForUpdate } from './update.js';
 import { NOTE_AREAS, sameName, whereGoes, normName } from './notefolders.js';
 import { SNIP_AREAS, embedFolderPath } from './snipfolders.js';
 import { openImageViewer } from './imgviewer.js';
-import { openPdfViewer } from './pdfviewer.js';
+import { openPdfViewer, openNative } from './pdfviewer.js';
 import { initBackup, openBackup, backupReminder, backupPublicReason, exportJson, progress, lastBackupAt } from './backup.js';
 import {
   initBodies, bodyOf, loadBody, hasFreshBody, syncBodies, bodyState, bodiesAvailable, writeNote, deleteNoteDocs,
@@ -4225,6 +4225,8 @@ async function openViewer({ fileId, src, name, kind, mime, full = false, print =
     return false;
   };
   if (isPdf) { openPdfViewer({ url, name: name || meta?.name || 'PDF', autoPrint: print }); return; }
+  // v2.25.0: vídeos y audio con el reproductor del sistema
+  if (/^(video|audio)\//.test(type)) { openNative(url, fileName); return; }
   // v2.19.0: imágenes en el visor propio (zoom, galería, compartir)
   if (isImg) {
     const items = gallery?.items?.length ? gallery.items : [{ fileId, src: url, name: fileName }];

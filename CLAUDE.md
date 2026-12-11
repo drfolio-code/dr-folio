@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.24.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.25.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -931,3 +931,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - PDF de varios documentos: la primera página es una franja de color (`BAND` = 58 mm: «DR.FOLIO», título, alcance, «N apuntes · fecha») y debajo el índice (`IDX.first`), que sigue en las páginas siguientes si no cabe. Ya no hay portada aparte.
 - Índice: cada carpeta en una franja suave con su nº; cada documento con un punto de su color, título en seminegrita y página en su color; debajo sus secciones (H1 gris oscuro, H2 más claro con guion), sin repetir un H1 igual al título (`sameTitle`). Todo enlazado.
 - En todas las páginas de contenido, fina franja de color arriba (color del tipo de documento) y el nº de página del pie en color.
+
+### PDF y vídeos con el visor del sistema (v2.25.0, pdfviewer.js)
+- `pdfMode()`: iPhone/iPad (`IS_IOS`, también iPad que se presenta como Mac) → `'ios'`; ratón y no Android → `'tab'`; Android y demás → `'app'`. `openPdfViewer` con `'ios'` o `'tab'` llama a `openNative(url, título, autoPrint)` (`window.open` del blob: en iOS, visor del sistema con Compartir → Imprimir / Archivos; en el ordenador, pestaña nueva con el visor del navegador) y no pinta el visor propio. Si el navegador bloquea la ventana (el PDF tardó en prepararse y se perdió el toque), sale la hoja «PDF listo · Abrir PDF» (`.pdfv-ready`) para abrirlo con un toque. Con `autoPrint`, aviso de cómo imprimir. En Android sigue el visor de la app (Chrome no enseña PDF dentro).
+- Vídeos y audio (`openViewer`, `video/*` o `audio/*`) → `openNative` (reproductor del sistema). Las imágenes siguen en el visor propio (galería, pies de foto).
+- Decisión de Adrián, sin ajuste para elegir.
