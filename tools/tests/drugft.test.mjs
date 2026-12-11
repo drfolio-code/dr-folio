@@ -107,3 +107,16 @@ console.log(`${n} pruebas OK`);
   console.assert(ftLabelTone('Población pediátrica') === 'pink' && ftLabelTone('Insuficiencia renal') === 'amber' && ftLabelTone('Adultos') === 'blue');
   console.log('ftTokens OK');
 }
+
+// v2.38.0: fechas y comprobación
+{
+  const { ftDates, ftDiff, ftCheckDue, cleanFtInfo } = await import('../../public/js/drugft.js');
+  const r = [{ nregistro: '1', comerc: true, docs: [{ tipo: 1, urlHtml: 'x', fecha: 100 }] }, { nregistro: '2', comerc: true, docs: [{ tipo: 1, url: 'y', fecha: 300 }] }];
+  const dt = ftDates(r);
+  console.assert(dt['1'] === 100 && dt['2'] === 300, dt);
+  const df = ftDiff(['1', '2', '3'], { 1: 100, 2: 200 }, dt);
+  console.assert(JSON.stringify(df) === JSON.stringify({ renewed: ['2'], gone: ['3'] }), df);
+  console.assert(ftCheckDue({}) && !ftCheckDue({ ftInfo: { chk: Date.now() } }));
+  console.assert(JSON.stringify(cleanFtInfo({ chk: 5, dates: { 1: 2, x: 3 }, gone: ['4', 'z'] })) === JSON.stringify({ chk: 5, dates: { 1: 2 }, gone: ['4'] }));
+  console.log('ftDates OK');
+}

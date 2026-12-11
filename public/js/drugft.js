@@ -129,8 +129,45 @@ export async function findFtAll(d, groups = [], fetchFn = fetch, presBrands = ()
   const term = ftTerm(d.name);
   if (!term) return { main: null, pres: [] };
   const all = await fetchCima(term, fetchFn);
-  return { main: pickFt(all, { term, groups, brands: d.brands || [] }), pres: matchPresFt(all, d, term, presBrands) };
+  return { main: pickFt(all, { term, groups, brands: d.brands || [] }), pres: matchPresFt(all, d, term, presBrands), dates: ftDates(all) };
 }
+
+// ---------- v2.38.0: fecha de cada ficha técnica y comprobación periódica ----------
+/** Fecha de la última revisión de la ficha técnica de cada medicamento → { nregistro: ms } (de los resultados de CIMA) */
+export function ftDates(results) {
+  const out = {};
+  for (const m of results || []) {
+    const n = String(m?.nregistro || '');
+    const f = Number(ftDoc(m)?.fecha) || 0;
+    if (/^\d+$/.test(n) && m.comerc !== false) out[n] = f;
+  }
+  return out;
+}
+/** Cada cuánto se comprueba sola (al abrir la ficha) */
+export const FT_CHECK_MS = 30 * 864e5;
+/** ¿Toca comprobar? */
+export const ftCheckDue = (d, now = Date.now()) => !d?.ftInfo?.chk || now - d.ftInfo.chk > FT_CHECK_MS;
+/**
+ * Compara lo guardado con lo nuevo: { renewed: [n con fecha más nueva], gone: [n que ya no están comercializados] }.
+ * ns = nº de registro que enseña la ficha; prev = fechas guardadas; dates = fechas nuevas de CIMA.
+ */
+export function ftDiff(ns, prev = {}, dates = {}) {
+  const renewed = [], gone = [];
+  for (const n of new Set(ns.filter(Boolean))) {
+    if (!(n in dates)) { gone.push(n); continue; }
+    if (prev[n] && dates[n] > prev[n]) renewed.push(n);
+  }
+  return { renewed, gone };
+}
+/** Saneado de ftInfo (copia de seguridad) */
+export function cleanFtInfo(v) {
+  if (!v || typeof v !== 'object') return null;
+  const dates = {};
+  for (const [k, x] of Object.entries(v.dates || {}).slice(0, 80)) if (/^\d+$/.test(k) && Number.isFinite(+x)) dates[k] = +x;
+  return { chk: Number(v.chk) || 0, dates, gone: (Array.isArray(v.gone) ? v.gone : []).filter((x) => /^\d+$/.test(String(x))).map(String).slice(0, 80) };
+}
+/** Olvida los apartados guardados en memoria de un medicamento (tras una ficha técnica nueva) */
+export function ftForget(n) { for (const k of [...secCache.keys()]) if (k.startsWith(`${n}|`)) secCache.delete(k); }
 
 // ---------- Una ficha técnica por presentación (v2.32.0) ----------
 // Familia de la forma farmacéutica (texto de la presentación o nombre/forma del medicamento de CIMA)

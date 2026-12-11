@@ -41,7 +41,7 @@ import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
-import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone } from './drugft.js';
+import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftCheckDue, ftDiff, ftForget } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 
@@ -831,6 +831,7 @@ export function openDrug(id, { push = false, focusTitle = false, fromHash = fals
   ctx.updateWakeLock();
   // Última consulta («Recientes»): como mucho una escritura cada 10 minutos por ficha
   if (!d.trashed && Date.now() - (d.lastViewedAt || 0) > 10 * 60000) { d.lastViewedAt = Date.now(); patch('drugs', id, { lastViewedAt: d.lastViewedAt }); }
+  autoFtCheck(id); // v2.38.0: comprueba sola la ficha técnica en CIMA cada 30 días
 }
 
 export function closeDrug({ fromHash = false } = {}) {
@@ -1463,7 +1464,7 @@ function regView(name, r, cat = regCat(r)) {
   const tag = routeTag(cat);
   const extra = routeExtra(route);
   const max = gen ? [sc.maxDose ? `${sc.maxDose}/toma` : '', sc.maxDay ? `${sc.maxDay}/día` : ''].filter(Boolean).join(' · ') : maxText(r, main);
-  const meta = [extra, brands.length ? `${r.pres}: ${brands.join(' · ')}` : '', r.src === 'ft' ? 'De la ficha técnica' : ''].filter(Boolean);
+  const meta = [extra, brands.length ? `${r.pres}: ${brands.slice(0, 3).join(' · ')}${brands.length > 3 ? ` +${brands.length - 3}` : ''}` : '', r.src === 'ft' ? 'De la ficha técnica' : ''].filter(Boolean);
   const note = str(r.note).trim();
   const tabs = !calcs.length && tableOnly(r) ? tablesOf(dd).filter((t) => !t.regId || t.regId === r.id) : [];
   const tabLine = tabs.length ? el('button', { class: 'reg-tabline', type: 'button', onclick: () => ctx.openImage(tabs[0].fileId, tabs[0].title) },
@@ -2830,7 +2831,63 @@ function saveFt(d, pick, pres = null) {
 async function searchFt(d) {
   const r = await findFtAll(d, presGroupsOf(d), fetch, (p) => presBrandsOf(d, p));
   const main = r.main || (r.pres[0] ? { nregistro: r.pres[0].n, nombre: r.pres[0].name, url: r.pres[0].url } : null);
-  return { main, pres: r.pres };
+  return { main, pres: r.pres, dates: r.dates || {} };
+}
+/** v2.38.0: nº de registro de CIMA que enseña la ficha (principal + presentaciones) */
+const ftNregs = (d) => [...ftOf(d).map((r) => nregOf(r.url)), ...(Array.isArray(d.presFt) ? d.presFt.map((x) => x.n) : [])].filter(Boolean);
+/** Fecha (ms) de la versión de la ficha técnica de un medicamento, si se sabe */
+const ftDateOf = (d, n) => Number(d?.ftInfo?.dates?.[n]) || 0;
+const monthYear = (ms) => (ms ? new Date(ms).toLocaleDateString('es-ES', { month: '2-digit', year: 'numeric' }) : '');
+const ago = (ms) => { const dd = Math.floor((Date.now() - ms) / 864e5); return dd < 1 ? 'hoy' : dd === 1 ? 'ayer' : `hace ${dd} días`; };
+/**
+ * v2.38.0: «Actualizar» la ficha técnica: vuelve a consultar CIMA; si la añadió la app, elige otra vez con el mismo criterio
+ * (y la de cada presentación); guarda la fecha de cada ficha técnica y avisa si hay una versión nueva o si un medicamento
+ * ya no está comercializado. Sola (auto) cada 30 días al abrir la ficha, sin avisar si no hay nada nuevo. Sin updatedAt.
+ */
+const ftChecking = new Set();
+async function refreshFt(id, { auto = false, btn = null } = {}) {
+  const d = store.drugs.get(id);
+  if (!d || d.trashed || ftChecking.has(id)) return;
+  if (!navigator.onLine) { if (!auto) toast('Sin conexión: no se puede consultar CIMA', 'error'); return; }
+  if (!ftSearchable(d.name) && !ftNregs(d).length) { if (!auto) lookupFt(id, btn); return; }
+  ftChecking.add(id);
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  try {
+    const before = ftNregs(d);
+    const prev = d.ftInfo?.dates || {};
+    const r = ftSearchable(d.name) ? await searchFt(d) : { main: null, pres: [], dates: {} };
+    const ch = {};
+    const autoMain = !ftOf(d).length || ftOf(d).some(isAutoFt);
+    if (r.main && autoMain) {
+      const cur = ftOf(d).find(isAutoFt);
+      if (!cur || cur.url !== r.main.url || cur.note !== r.main.nombre.slice(0, 300)) ch.resources = [ftResource(r.main, () => newId('drugs')), ...(d.resources || []).filter((x) => !(x.kind === 'ft' && (x.url === r.main.url || isAutoFt(x))))];
+    }
+    if (r.pres.length && JSON.stringify(r.pres) !== JSON.stringify(d.presFt || [])) ch.presFt = r.pres;
+    const after = ftNregs({ ...d, ...ch });
+    const { renewed, gone } = ftDiff(after, prev, r.dates);
+    const dates = {};
+    for (const n of after) if (r.dates[n] != null) dates[n] = r.dates[n];
+    ch.ftInfo = { chk: Date.now(), dates, gone };
+    renewed.forEach(ftForget);
+    patch('drugs', id, ch);
+    const cur = store.drugs.get(id); if (cur) Object.assign(cur, ch);
+    if (curId === id) { renderPres(); renderRes(); applySections(); }
+    const changedMed = before.join() !== after.join();
+    if (renewed.length) toast(`Ficha técnica renovada por la AEMPS (${monthYear(r.dates[renewed[0]])}) ✓`, 'ok', 5000);
+    else if (gone.length && !auto) toast('Algún medicamento ya no está comercializado: revisa la ficha técnica', 'error', 5000);
+    else if (changedMed && !auto) toast('Ficha técnica actualizada ✓', 'ok');
+    else if (!auto) toast(after.length ? `Al día · última versión ${monthYear(dates[after[0]]) || 'en CIMA'}` : 'No se ha encontrado en CIMA', after.length ? 'ok' : 'error');
+  } catch (e) {
+    console.warn('CIMA', e);
+    if (!auto) toast('No se pudo consultar CIMA. Inténtalo más tarde.', 'error');
+  } finally { ftChecking.delete(id); if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('busy'); } }
+}
+let ftAutoDone = new Set();
+function autoFtCheck(id) {
+  const d = store.drugs.get(id);
+  if (!d || d.trashed || ftAutoDone.has(id) || !ftNregs(d).length || !ftCheckDue(d)) return;
+  ftAutoDone.add(id);
+  setTimeout(() => { if (curId === id) refreshFt(id, { auto: true }); }, 1500);
 }
 /** Busca la ficha técnica de una ficha en CIMA; si no la encuentra, ofrece añadirla a mano */
 async function lookupFt(id, btn) {
@@ -2847,9 +2904,12 @@ async function lookupFt(id, btn) {
   if (!navigator.onLine) { toast('Sin conexión: no se puede consultar CIMA', 'error'); return; }
   if (btn) { btn.disabled = true; btn.classList.add('busy'); }
   try {
-    const { main: p, pres } = await searchFt(d);
+    const { main: p, pres, dates } = await searchFt(d);
     if (!p) { manual(); return; }
     saveFt(d, p, pres);
+    const ns = ftNregs(store.drugs.get(d.id) || d), dd = {};
+    for (const n of ns) if (dates[n] != null) dd[n] = dates[n];
+    patch('drugs', d.id, { ftInfo: { chk: Date.now(), dates: dd, gone: [] } });
     if (curId === id) { renderPres(); renderRes(); applySections(); }
     const nP = new Set(pres.map((x) => x.n)).size;
     toast(nP > 1 ? `Fichas técnicas: ${nP} medicamentos para ${pres.length} presentaciones` : `Ficha técnica: ${p.nombre}`, 'ok');
@@ -3093,23 +3153,53 @@ function renderRes() {
     sec.classList.remove('hidden');
     const items = [...own.map((r) => ({ r })), ...inh.flatMap((g) => g.items.map((r) => ({ r, from: g.folder })))];
     const groups = byKind(items);
-    // v2.31.0: la ficha técnica va la primera; si no hay, aviso con «Buscar en CIMA»
+    // v2.38.0: la ficha técnica en su propio apartado arriba (ftBox); debajo el resto de enlaces por tipo
     const ftG = groups.find((g) => g.kind === 'ft');
     const rest = groups.filter((g) => g !== ftG);
-    const miss = !ftG && !d.trashed ? el('div', { class: 'res-group ft-missing' },
-      el('div', { class: 'pres-glabel' }, 'Ficha técnica'),
-      el('div', { class: 'ft-miss-row' }, icon('circle-alert'), el('span', {}, 'Sin ficha técnica'),
-        el('button', { class: 'btn sm', type: 'button', onclick: (e) => lookupFt(d.id, e.currentTarget) }, icon(ftSearchable(d.name) ? 'search' : 'plus'), ftSearchable(d.name) ? ' Buscar en CIMA' : ' Añadir'))) : null;
-    box.replaceChildren(...[miss, ...(ftG ? [ftG] : []), ...rest].filter(Boolean).map((g) => g.items ? el('div', { class: `res-group${g.kind === 'ft' ? ' ft-group' : ''}` },
-      el('div', { class: 'pres-glabel' }, g.label),
-      ...moreItems(`res:${g.kind}`, g.items.map((x) => resRow(x.r, x.from, d)), 3),
-      g.kind === 'ft' ? presFtList(d) : null) : g));
+    box.replaceChildren(...[d.trashed && !ftG ? null : ftBox(d, ftG ? ftG.items : []),
+      ...rest.map((g) => el('div', { class: 'res-group' },
+        el('div', { class: 'pres-glabel' }, g.label),
+        ...moreItems(`res:${g.kind}`, g.items.map((x) => resRow(x.r, x.from, d)), 3)))].filter(Boolean));
     return;
   }
   sec.classList.remove('hidden');
   const state = { list: form.resources, regs: () => form.regimens, owner: { drugId: d.id }, onChange: () => { form.resources = state.list; changedLight(); } };
   box.replaceChildren(resEditor(state),
     nInh ? el('p', { class: 'muted small' }, icon('folder'), ` Además ${nInh === 1 ? 'sale 1 enlace' : `salen ${nInh} enlaces`} de ${inh.map((g) => `«${g.folder.name}»`).join(', ')} (se cambian en ⋯ de la carpeta → «Enlaces y bibliografía…»).`) : null);
+}
+/**
+ * v2.38.0: apartado «Ficha técnica» dentro de «Enlaces y bibliografía»: cabecera con «Actualizar», el medicamento principal
+ * (versión de la AEMPS y nº de registro), Leer aquí · Completa · Prospecto, estado de la comprobación y «Por presentación».
+ */
+function ftBox(d, items) {
+  const upd = el('button', { class: 'ft-upd', type: 'button', title: 'Comprobar en CIMA si hay una versión nueva', 'aria-label': 'Actualizar la ficha técnica desde CIMA',
+    onclick: (e) => (items.length ? refreshFt(d.id, { btn: e.currentTarget }) : lookupFt(d.id, e.currentTarget)) },
+  icon(items.length ? 'rotate-ccw' : (ftSearchable(d.name) ? 'search' : 'plus')), items.length ? 'Actualizar' : ftSearchable(d.name) ? 'Buscar en CIMA' : 'Añadir');
+  const head = el('div', { class: 'ft-box-head' },
+    el('span', { class: 'ft-box-ic' }, icon('file-text')),
+    el('div', { class: 'ft-box-t' }, el('b', {}, 'Ficha técnica'), el('span', {}, 'AEMPS · CIMA')),
+    d.trashed ? null : upd);
+  if (!items.length) return el('div', { class: 'ft-box empty' }, head, el('p', { class: 'ft-box-none' }, icon('circle-alert'), ftSearchable(d.name) ? 'Sin ficha técnica enlazada' : 'Agrupa varios productos: añade a mano la ficha técnica'));
+  const gone = new Set(d.ftInfo?.gone || []);
+  const mains = items.map(({ r, from }) => {
+    const n = nregOf(r.url);
+    const ft = { n, name: r.note || r.title, url: r.url, pr: (d.presFt || []).find((x) => x.n === n)?.pr || '' };
+    const v = monthYear(ftDateOf(d, n));
+    return el('div', { class: 'ft-med' },
+      el('button', { type: 'button', class: 'ft-med-main', title: 'Leer los apartados aquí', onclick: () => (n ? presFtSheet(d, ft, d.name) : openRes(r)) },
+        el('b', {}, ft.name || r.title || 'Ficha técnica'),
+        el('span', { class: 'ft-med-meta' }, [n ? `Nº ${n}` : domainOf(r.url), v ? `Versión ${v}` : '', from ? `de la carpeta ${from.name}` : ''].filter(Boolean).join(' · ')),
+        gone.has(n) ? el('span', { class: 'ft-med-warn' }, icon('triangle-alert'), 'Ya no figura como comercializado') : null),
+      el('div', { class: 'ft-med-acts' },
+        n ? el('button', { class: 'ft-act', type: 'button', onclick: () => presFtSheet(d, ft, d.name) }, icon('book-open'), 'Leer aquí') : null,
+        r.url ? el('a', { class: 'ft-act', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), 'Completa') : null,
+        !r.url && isPdfRes(r) ? el('button', { class: 'ft-act', type: 'button', onclick: () => openRes(r) }, icon('file-text'), 'Abrir PDF') : null,
+        ft.pr ? el('a', { class: 'ft-act', href: ft.pr, target: '_blank', rel: 'noopener noreferrer' }, icon('file-heart'), 'Prospecto') : null,
+        r.url ? el('button', { class: 'ft-act icon', type: 'button', title: 'Copiar enlace', 'aria-label': 'Copiar el enlace de la ficha técnica', onclick: (e) => copyLine(r.url, e.currentTarget) }, icon('copy')) : null));
+  });
+  const chk = d.ftInfo?.chk;
+  return el('div', { class: 'ft-box' }, head, ...moreItems('ftmain', mains, 2), presFtList(d),
+    el('div', { class: 'ft-box-foot' }, icon('history'), chk ? `Comprobada en CIMA ${ago(chk)} · se revisa sola cada 30 días` : 'Se revisa sola en CIMA cada 30 días'));
 }
 /** v2.33.0: los medicamentos de CIMA de cada presentación, agrupados por nº de registro */
 function presFtGroups(d) {
@@ -3199,15 +3289,15 @@ function presFtSheet(d, ft, label, start) {
   const tiles = FT_SECTIONS.map(([sec, name], i) => {
     const [ic, tone] = style(sec);
     return el('button', { type: 'button', class: `ftq-tile t-${tone}`, onclick: () => show(i) },
-      el('span', { class: 'ftq-ic' }, icon(ic)), el('span', { class: 'ftq-tn' }, name), el('span', { class: 'ftq-num' }, sec));
+      el('span', { class: 'ftq-ic' }, icon(ic)), el('span', { class: 'ftq-tn' }, name), el('span', { class: 'ftq-num' }, sec), el('span', { class: 'ftq-go' }, icon('chevron-right')));
   });
   const home = el('div', { class: 'ftq-home' },
     el('div', { class: 'ftq-hero' },
-      el('span', { class: 'ft-badge big' }, icon('file-text')),
+      el('span', { class: 'ft-box-ic big' }, icon('file-text')),
       el('div', { class: 'ftq-hero-txt' },
         el('span', { class: 'ft-kicker' }, 'Ficha técnica · AEMPS'),
         el('b', { class: 'ftq-name' }, ft.name || 'Ficha técnica'),
-        el('span', { class: 'ft-reg' }, [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · ')))),
+        el('span', { class: 'ft-reg' }, [label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
     el('div', { class: 'ftq-acts' },
       el('a', { class: 'btn sm', href: ft.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), ' Ficha completa'),
       ft.pr ? el('a', { class: 'btn sm', href: ft.pr, target: '_blank', rel: 'noopener noreferrer' }, icon('file-heart'), ' Prospecto') : null,

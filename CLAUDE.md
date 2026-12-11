@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.37.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.38.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1006,3 +1006,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `moreItems(key, nodos, n, {inline})`: muestra los primeros `n` y un botón «Ver N más» / «Ver menos» (en línea: «+N más»); lo abierto se recuerda mientras la ficha está abierta (`secState`, clave `m:<key>`) y vuelve a medir el recorte de la sección (`applyClip`). Si solo sobraría 1, se enseñan todos.
 - Dónde: nombres comerciales de la cabecera (5), cada grupo de «Enlaces y bibliografía» (3) y «Por presentación (N)» de la ficha técnica (2). En cada presentación, como mucho 3 marcas + «+N» (todas en `title`).
 - En lectura ya no sale el campo «＋ nombre comercial» (se añaden con el lápiz de la cabecera).
+
+### Apartado «Ficha técnica» y comprobación automática en CIMA (v2.38.0)
+- En «Enlaces y bibliografía», arriba, recuadro propio `ftBox(d, items)` (drugs.js; sustituye a la fila de v2.36.0 y al aviso `.ft-miss-row`): cabecera (icono, «Ficha técnica · AEMPS · CIMA», botón **Actualizar** —sin ficha técnica: «Buscar en CIMA» / «Añadir»—), cada medicamento (nombre, «Nº … · Versión mm/aaaa», «Ya no figura como comercializado» si toca; Leer aquí · Completa · Prospecto · copiar; máx. 2 + «Ver más»), «Por presentación (N)» y pie «Comprobada en CIMA hace N días · se revisa sola cada 30 días». Estilo sutil (borde fino, sin degradados). El resto de enlaces va debajo, por tipo.
+- **Actualizar** (`refreshFt(id, {auto, btn})`): vuelve a buscar en CIMA (`searchFt` → `findFtAll` ahora da también `dates` = `ftDates(resultados)`: fecha `docs[tipo 1].fecha` de cada medicamento comercializado); si la ficha técnica la puso la app, la vuelve a elegir con el mismo criterio (y `presFt`); las añadidas a mano no se cambian. Guarda `drugs.ftInfo = {chk, dates: {nreg: ms}, gone: [nreg no comercializados]}` sin `updatedAt` (saneado con `cleanFtInfo` en backup.js). `ftDiff` → renovadas (fecha más nueva: aviso «Ficha técnica renovada por la AEMPS (mm/aaaa)» y `ftForget` borra los apartados leídos en memoria) y ya no comercializadas. **Sola**: al abrir una ficha con ficha técnica de CIMA, si `ftCheckDue` (> 30 días, `FT_CHECK_MS`), a los 1,5 s y una vez por sesión (`autoFtCheck`); en silencio salvo renovación. «Buscar en CIMA» también guarda `ftInfo`.
+- Hoja de la ficha técnica más sutil: apartados en lista (icono pequeño de color, nombre, nº, flecha; 2 columnas ≥ 640 px), cabecera gris con «Versión mm/aaaa». La lectura del apartado como en v2.36.0.
+- Marcas bajo cada pauta: como mucho 3 + «+N».
+- Pruebas: `drugft.test.mjs` (ftDates, ftDiff, ftCheckDue, cleanFtInfo).
