@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.43.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.44.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1048,3 +1048,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Cabecera fija al bajar** (`.ftq-stick`, sticky en el `.modal-body`): «‹ Apartados» + medicamento · el apartado (icono, nº, nombre, «3/11», ▾: tocar abre un menú con los 11 apartados para saltar) · puntos · índice de subapartados en una fila que se desliza. Al leer, el chip del subapartado que se está viendo se marca en su color (`spy` en el scroll; la fila se mueve para enseñarlo); tocar un chip desplaza hasta su tarjeta descontando la cabecera. Si se cambia de apartado mientras carga, el anterior no pinta (`cur !== i`).
 - **Guiones** (`ftPretty`): 2 o más párrafos seguidos (de primer nivel, sin «:» al final, sin tabla ni imagen) → `ul.ftq-dash`, una idea por guion con una raya discontinua entre ellas; los avisos rojos se conservan. Las viñetas de todas las listas son guiones del color del apartado (salvo contraindicaciones, con ⦸).
 - Móvil: cabecera compacta (nombre del apartado en una línea con «…»).
+
+### Tablas en Texto · Tarjetas · Tabla · deslizar en toda la ventana (v2.44.0, drugs.js)
+- **Tablas de la ficha técnica** (`ftPretty`): selector `.ftq-tview` encima de cada tabla con **Texto** (`ftTableText`) · **Tarjetas** (`ftCards`, solo tablas de texto largo) · **Tabla**; `w.dataset.view` decide qué se ve. Lo elegido se recuerda en el dispositivo (`drfolio.ftTbl`) y cambia a la vez todas las tablas abiertas. Por defecto Tarjetas (si las hay) o Tabla.
+- **Texto ordenado** (`ftTableText`, usa `ftGrid` = rejilla con rowspan/colspan): filas de una sola celda = título de grupo; columna 0 que abarca filas (órgano) = título; una sola columna de frecuencias → una línea por frecuencia («Frecuentes: náuseas; vómitos»), de muy frecuente a no conocida, las iguales juntas y con su color; varias columnas de frecuencia (p. ej. una por indicación, enoxaparina) → cada fila con una línea por columna «Columna: valor»; si no, «primera celda en negrita · Columna: valor». Guiones como el resto.
+- **Deslizar** para cambiar de apartado en cualquier parte de la ventana (`armSwipe`: escucha en `.modal`, también en el espacio libre debajo del texto y en la cabecera), salvo sobre lo que se desplaza de lado (tabla ancha, índice, puntos, selector) o con texto seleccionado; > 60 px. El apartado nuevo entra desde el lado (`.ftq-body.slide-l|r`, también con Siguiente/Anterior y las flechas).

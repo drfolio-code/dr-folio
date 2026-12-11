@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.43.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.44.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5354,3 +5354,31 @@ input[type=search] { box-shadow: var(--lift); }
   .ftq-modal .ftq-rhead .ftq-ic { width: 26px; height: 26px; }
   .ftq-modal .ftq-stick .ftq-dots { margin-bottom: 2px; }
 }
+
+/* ===== v2.44.0 · Tablas de la ficha técnica en Texto · Tarjetas · Tabla; deslizar en toda la ventana ===== */
+.ftq-modal .ftq-tview { display: inline-flex; gap: 2px; padding: 2px; margin: 10px 0 2px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--panel); }
+.ftq-modal .ftq-tview button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 650;
+  color: var(--muted); padding: 4px 11px; border-radius: 999px; cursor: pointer; min-height: 28px; }
+.ftq-modal .ftq-tview button .i { width: 14px; height: 14px; }
+.ftq-modal .ftq-tview button.on { background: var(--accent-soft); color: var(--accent); }
+.ftq-modal .ftq-tbl[data-view] > * { display: none; }
+.ftq-modal .ftq-tbl[data-view="table"] > table { display: table; }
+.ftq-modal .ftq-tbl[data-view="cards"] > .ftq-cards { display: flex; }
+.ftq-modal .ftq-tbl[data-view="text"] > .ftq-tx { display: block; }
+.ftq-modal .ftq-tbl[data-view="cards"], .ftq-modal .ftq-tbl[data-view="text"] { border: 0 !important; overflow: visible; border-radius: 0; }
+.ftq-modal .ftq-tbl[data-view="table"] { overflow-x: auto; }
+.ftq-modal .ftq-tx { font-size: 14.5px; line-height: 1.5; }
+.ftq-modal .ftq-tx-g + .ftq-tx-g { margin-top: 12px; }
+.ftq-modal .ftq-tx-t { font-weight: 750; color: var(--t, var(--text)); padding-bottom: 3px; border-bottom: 1.5px solid color-mix(in srgb, var(--t, var(--muted)) 35%, transparent); }
+.ftq-modal .ftq-tx ul.ftq-dash { margin: .35em 0 0; }
+.ftq-modal .ftq-tx-tag { font-weight: 750; }
+.ftq-modal .ftq-tx-tag.fq { color: var(--fq); }
+.ftq-modal .ftq-tx-lab { font-weight: 700; color: var(--muted); font-size: .92em; }
+.ftq-modal .ftq-tx-sep { color: var(--muted); }
+/* Cambio de apartado al deslizar: entra desde el lado */
+@keyframes ftqInL { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes ftqInR { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.ftq-modal .ftq-body.slide-l { animation: ftqInL .22s ease-out; }
+.ftq-modal .ftq-body.slide-r { animation: ftqInR .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .ftq-modal .ftq-body.slide-l, .ftq-modal .ftq-body.slide-r { animation: none; } }
+.ftq-modal .ftq-tx-line { margin-top: 3px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--t, var(--muted)) 25%, transparent); }

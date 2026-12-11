@@ -3318,11 +3318,25 @@ function ftPretty(doc, secName, goSec, sec = '') {
     const r0 = t.querySelector('tr');
     const isHead = r0 && [...r0.cells].length > 1 && [...r0.cells].every((c) => { const s = txt(c); const b = [...c.querySelectorAll('strong, b')].map(txt).join(''); return !s || (b && nk(b) === nk(s)) || s.length <= 24; });
     if (isHead) r0.classList.add('ftq-th');
+    // v2.44.0: tres formas de verla (Texto ordenado · Tarjetas · Tabla); se recuerda en el dispositivo
     const cards = ftCards(t, isHead, txt);
-    if (cards) {
-      w.classList.add('as-cards');
-      const tog = el('button', { type: 'button', class: 'ftq-tbltog', onclick: () => { const on = w.classList.toggle('as-cards'); tog.lastChild.textContent = on ? 'Ver como tabla' : 'Ver en tarjetas'; } }, icon('table'), el('span', {}, 'Ver como tabla'));
-      w.before(tog); w.prepend(cards);
+    const text = ftTableText(t, isHead, txt);
+    const views = [text && ['text', 'align-left', 'Texto'], cards && ['cards', 'layout-grid', 'Tarjetas'], ['table', 'table', 'Tabla']].filter(Boolean);
+    if (views.length > 1) {
+      if (cards) w.prepend(cards);
+      if (text) w.prepend(text);
+      const seg = el('div', { class: 'ftq-tview', role: 'group', 'aria-label': 'Cómo ver la tabla' });
+      const set = (v, save) => {
+        if (!views.some((x) => x[0] === v)) v = cards ? 'cards' : views[0][0];
+        w.dataset.view = v;
+        seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+        if (save) { try { localStorage.setItem('drfolio.ftTbl', v); } catch {} document.querySelectorAll('.ftq-modal .ftq-tbl').forEach((o) => o !== w && o._set?.(v)); }
+      };
+      seg.append(...views.map(([v, ic, lab]) => el('button', { type: 'button', 'data-v': v, onclick: () => set(v, true) }, icon(ic), el('span', {}, lab))));
+      w._set = (v) => set(v, false);
+      w.before(seg);
+      let pref = null; try { pref = localStorage.getItem('drfolio.ftTbl'); } catch {}
+      set(pref || (cards ? 'cards' : 'table'), false);
     }
   });
   // Dosis, frecuencias, avisos y «sección X.Y»
@@ -3350,7 +3364,7 @@ function ftPretty(doc, secName, goSec, sec = '') {
     });
   }
   // Frecuencias de reacciones adversas («Muy frecuentes», «Raras»…) con su color
-  doc.querySelectorAll('.ftq-ctag, .ftq-lead, h4.ftq-sub').forEach((x) => { const f = ftFreqTone(x.textContent); if (f) x.classList.add('fq', f); });
+  doc.querySelectorAll('.ftq-ctag, .ftq-tx-tag, .ftq-lead, h4.ftq-sub').forEach((x) => { const f = ftFreqTone(x.textContent); if (f) x.classList.add('fq', f); });
   doc.querySelectorAll('td').forEach((c) => { const f = txt(c).length <= 30 && ftFreqTone(txt(c)); if (f) c.classList.add('fq-td', f); });
   // v2.43.0: párrafos seguidos (2 o más) → lista con guiones, para leer cada idea por separado
   const dashable = (p) => p && p.tagName === 'P' && p.parentNode === doc && !p.classList.contains('ftq-contra-head') && txt(p) && !p.querySelector('table, img')
@@ -3378,10 +3392,9 @@ function ftPretty(doc, secName, goSec, sec = '') {
 }
 /** v2.41.0: tabla de 3 o más columnas (p. ej. «Órgano | Frecuencia | Reacción» del 4.8) como tarjetas: una por valor de la
  *  primera columna (con sus filas debajo, «Frecuencia · Reacción»). Resuelve rowspan/colspan. null si no merece la pena. */
-function ftCards(t, isHead, txt) {
-  const rows = [...t.rows];
+function ftGrid(t) {
   const grid = [];
-  rows.forEach((tr, r) => {
+  [...t.rows].forEach((tr, r) => {
     grid[r] ||= [];
     let c = 0;
     for (const cell of tr.cells) {
@@ -3391,6 +3404,79 @@ function ftCards(t, isHead, txt) {
       c += cs;
     }
   });
+  return grid;
+}
+/** v2.44.0: tabla como texto ordenado: con «Órgano | Frecuencia | Reacción», un título por órgano y debajo una línea por
+ *  frecuencia (de muy frecuente a no conocida, las iguales juntas); si no, una línea por fila «Columna: valor · …». */
+function ftTableText(t, isHead, txt) {
+  const grid = ftGrid(t);
+  const ncol = Math.max(0, ...grid.map((g) => g.length));
+  if (ncol < 2 || grid.length < 2) return null;
+  const r0 = grid[0];
+  const hd = isHead || (ncol >= 3 && r0.every((c, j) => c && (j === 0 || c !== r0[j - 1] ? txt(c).length <= 90 && !/\d/.test(txt(c)) && !ftFreqTone(txt(c)) : true)) && r0.every((c) => +c.getAttribute('rowspan') <= 1));
+  const head = hd ? r0 : null;
+  const body = grid.slice(hd ? 1 : 0).filter((g) => g.some((c) => c && txt(c)));
+  if (!body.length) return null;
+  const clone = (c) => { const s = el('span'); s.append(...[...c.childNodes].map((x) => x.cloneNode(true))); s.normalize(); const w = document.createTreeWalker(s, NodeFilter.SHOW_TEXT); while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/\s+([;,.])/g, '$1'); s.querySelectorAll('p, br').forEach((p) => { if (p.tagName === 'BR') { p.replaceWith(' '); return; } p.before(' '); p.replaceWith(...p.childNodes); });
+    let e = s.lastChild; while (e && e.nodeType !== 3 && e.lastChild) e = e.lastChild; if (e?.nodeType === 3) e.nodeValue = e.nodeValue.replace(/\s+$/, '');
+    return s; };
+  const box = el('div', { class: 'ftq-tx' });
+  const rank = (x) => { const f = ftFreqTone(x); return f ? +f.slice(1) : 9; };
+  const cellsOf = (g) => { const out = []; g.forEach((c, j) => { if (c && c !== g[j - 1] && txt(c) && !out.includes(c)) out.push(c); }); return out; };
+  const isHeadRow = (g) => ncol >= 2 && cellsOf(g).length === 1;
+  const plain = body.filter((g) => !isHeadRow(g));
+  // Columna de frecuencia («Frecuente», «Rara»…) → se agrupa por frecuencia; si no, columna 0 que abarca filas (órgano) + columna 1 corta
+  const fcols = [];
+  for (let j = 0; j < ncol; j++) {
+    const v = plain.map((g) => g[j]).filter((c, i, a) => c && txt(c) && c !== plain[i - 1]?.[j]);
+    if (v.length >= 2 && v.filter((c) => txt(c).length <= 40 && ftFreqTone(txt(c))).length >= v.length * 0.6) fcols.push(j);
+  }
+  const matrix = fcols.length > 1; // p. ej. una columna de frecuencia por indicación: «Columna: valor»
+  const fcol = fcols.length === 1 ? fcols[0] : -1;
+  const spans0 = body.some((g, i) => i && g[0] && g[0] === body[i - 1][0]);
+  const byC0 = ncol >= 3 && fcol !== 0 && (spans0 || fcol > 0 || (!matrix && plain.filter((g) => g[1] && txt(g[1]).length <= 28).length >= plain.length * 0.7));
+  const groups = [];
+  let grp = null, prev0 = null;
+  const newGrp = (t) => { grp = { t, rows: [] }; groups.push(grp); };
+  for (const g of body) {
+    if (isHeadRow(g)) { newGrp(cellsOf(g)[0]); prev0 = null; continue; }
+    if (byC0 && g[0] && g[0] !== prev0 && txt(g[0])) { newGrp(g[0]); prev0 = g[0]; }
+    if (!grp) newGrp(null);
+    let tag = '', vals = [];
+    if (fcol >= 0) { tag = g[fcol] ? txt(g[fcol]) : ''; vals = cellsOf(g).filter((c) => c !== g[fcol] && !(byC0 && c === g[0])); }
+    else if (byC0 && !matrix) { const cs = cellsOf(g).filter((c) => c !== g[0]); const short = cs.length > 1 && txt(cs[0]).length <= 28; tag = short ? txt(cs[0]) : ''; vals = short ? cs.slice(1) : cs; }
+    else { grp.rows.push({ row: g, skip: byC0 ? g[0] : null }); continue; }
+    if (!vals.length) continue;
+    const same = tag && grp.rows.find((r) => r.tag === tag);
+    if (same) { for (const v of vals) if (!same.cells.includes(v)) same.cells.push(v); } else grp.rows.push({ tag, cells: [...vals] });
+  }
+  for (const g of groups) {
+    if (!g.rows.length) continue;
+    if (fcol >= 0 || (byC0 && !matrix)) g.rows.sort((x, y) => rank(x.tag) - rank(y.tag));
+    const ul = el('ul', { class: 'ftq-dash' }, ...g.rows.map((r) => {
+      const li = el('li');
+      if (r.row) {
+        const cs = []; r.row.forEach((c, j) => { if (c && c !== r.row[j - 1] && c !== r.skip && txt(c)) cs.push([j, c]); });
+        const lab = (j) => head && head[j] && head[j] !== head[j - 1] && txt(head[j]);
+        const lines = matrix || (head && cs.length >= 3);
+        cs.forEach(([j, c], k) => {
+          if (!k) { const bb = el('b'); bb.append(clone(c)); li.append(bb); return; }
+          const h = lab(j);
+          if (lines) li.append(el('div', { class: 'ftq-tx-line' }, h ? el('span', { class: 'ftq-tx-lab' }, `${h}: `) : null, clone(c)));
+          else li.append(el('span', { class: 'ftq-tx-sep' }, ' · '), h ? el('span', { class: 'ftq-tx-lab' }, `${h}: `) : '', clone(c));
+        });
+        return li;
+      }
+      if (r.tag) li.append(el('b', { class: 'ftq-tx-tag' }, `${r.tag}: `));
+      r.cells.forEach((c, i) => { if (i) li.append('; '); li.append(clone(c)); });
+      return li;
+    }).filter((li) => li.childNodes.length));
+    if (ul.childElementCount) box.append(el('div', { class: 'ftq-tx-g' }, g.t ? el('div', { class: 'ftq-tx-t' }, clone(g.t)) : null, ul));
+  }
+  return box.childElementCount ? box : null;
+}
+function ftCards(t, isHead, txt) {
+  const grid = ftGrid(t);
   const ncol = Math.max(0, ...grid.map((g) => g.length));
   if (ncol < 3 || grid.length < 3) return null;
   // Cabecera: la marcada o una primera fila corta y sin cifras («Clase de órgano… | Frecuencia | Reacción adversa»)
@@ -3463,29 +3549,40 @@ function presFtSheet(d, ft, label, start) {
     if (cur < 0) return;
     const prev = cur > 0 ? FT_SECTIONS[cur - 1] : null, next = cur < FT_SECTIONS.length - 1 ? FT_SECTIONS[cur + 1] : null;
     footNav.replaceChildren(
-      el('button', { type: 'button', class: 'btn ftq-fprev', disabled: !prev, title: prev ? `Anterior: ${prev[1]}` : '', 'aria-label': prev ? `Anterior: ${prev[1]}` : 'Anterior', onclick: () => prev && show(cur - 1) }, icon('chevron-left')),
-      next ? el('button', { type: 'button', class: 'btn primary ftq-fnext', onclick: () => show(cur + 1) },
+      el('button', { type: 'button', class: 'btn ftq-fprev', disabled: !prev, title: prev ? `Anterior: ${prev[1]}` : '', 'aria-label': prev ? `Anterior: ${prev[1]}` : 'Anterior', onclick: () => prev && show(cur - 1, 'r') }, icon('chevron-left')),
+      next ? el('button', { type: 'button', class: 'btn primary ftq-fnext', onclick: () => show(cur + 1, 'l') },
         el('span', { class: 'ftq-fn-t' }, el('small', {}, 'Siguiente'), el('span', {}, next[1])), icon('chevron-right'))
         : el('button', { type: 'button', class: 'btn ftq-fnext', onclick: back }, icon('layout-grid'), el('span', {}, ' Apartados')));
   }
   function back() { cur = -1; setFoot(); read.classList.add('hidden'); home.classList.remove('hidden'); scrollTop(); }
-  let sx = 0, sy = 0, sOk = false;
-  read.addEventListener('touchstart', (e) => { const t = e.touches[0]; sOk = e.touches.length === 1 && !e.target.closest('.ftq-tbl, .ftq-toc'); sx = t.clientX; sy = t.clientY; }, { passive: true });
-  read.addEventListener('touchend', (e) => {
+  // v2.44.0: deslizar en cualquier parte de la ventana (también en el espacio libre de abajo), no solo sobre el texto
+  let sx = 0, sy = 0, sOk = false, swipeOn = null;
+  const scrollsX = (t) => { const b = t.closest?.('.ftq-tbl, .ftq-toc, .ftq-dots, .ftq-tview, input, textarea'); return b && (!b.classList.contains('ftq-tbl') || b.scrollWidth > b.clientWidth + 2 || b.querySelector(':scope > table')?.scrollWidth > b.clientWidth + 2); };
+  const onTs = (e) => { const t = e.touches[0]; sOk = cur >= 0 && e.touches.length === 1 && !scrollsX(e.target); sx = t.clientX; sy = t.clientY; };
+  const onTe = (e) => {
     if (!sOk || cur < 0) return;
+    sOk = false;
+    if (String(window.getSelection?.() || '').trim()) return;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) { if (dx < 0 && cur < FT_SECTIONS.length - 1) show(cur + 1); else if (dx > 0 && cur > 0) show(cur - 1); }
-  }, { passive: true });
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) { if (dx < 0 && cur < FT_SECTIONS.length - 1) show(cur + 1, 'l'); else if (dx > 0 && cur > 0) show(cur - 1, 'r'); }
+  };
+  const armSwipe = () => {
+    const m = wrap.closest('.modal');
+    if (!m || swipeOn === m) return;
+    swipeOn = m;
+    m.addEventListener('touchstart', onTs, { passive: true });
+    m.addEventListener('touchend', onTe, { passive: true });
+  };
   const onKey = (e) => {
     if (cur < 0 || e.target.closest?.('input, textarea')) return;
-    if (e.key === 'ArrowRight' && cur < FT_SECTIONS.length - 1) { e.preventDefault(); show(cur + 1); }
-    if (e.key === 'ArrowLeft' && cur > 0) { e.preventDefault(); show(cur - 1); }
+    if (e.key === 'ArrowRight' && cur < FT_SECTIONS.length - 1) { e.preventDefault(); show(cur + 1, 'l'); }
+    if (e.key === 'ArrowLeft' && cur > 0) { e.preventDefault(); show(cur - 1, 'r'); }
   };
-  async function show(i) {
-    cur = i; setFoot();
+  async function show(i, dir) {
+    cur = i; setFoot(); armSwipe();
     const [sec, name] = FT_SECTIONS[i];
     const [ic, tone] = style(sec);
-    const body = el('div', { class: `ftq-body t-${tone}` }, el('div', { class: 'ftq-loading' }, el('span', {}), el('span', {}), el('span', {})));
+    const body = el('div', { class: `ftq-body t-${tone}${dir ? ` slide-${dir}` : ''}` }, el('div', { class: 'ftq-loading' }, el('span', {}), el('span', {}), el('span', {})));
     // v2.43.0: cabecera fija al bajar (apartado ▾ para saltar a otro · posición · índice del apartado que se marca al leer)
     const pick = (e) => menu(e.currentTarget, FT_SECTIONS.map(([s2, n2], j) => ({ icon: style(s2)[0], label: `${s2} · ${n2}${j === i ? '  ✓' : ''}`, onClick: () => show(j) })));
     const tocRow = el('div', { class: 'ftq-toc hidden' });
