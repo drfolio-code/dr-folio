@@ -3,7 +3,7 @@
 // NODE_USE_ENV_PROXY=1 node --import ./tools/cima/stub-loader.mjs tools/regupdate/cima2.mjs  → cima-full.json
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-const { findFtAll, ftSearchable, ftSection, ftTerm, fetchCima } = await import('../../public/js/drugft.js');
+const { findFtAll, ftSearchable, ftSection, ftTerm, fetchCima, pedDocs } = await import('../../public/js/drugft.js');
 const { presGroup, presBrandsOf } = await import('../../public/js/drugbody.js');
 const DIR = new URL('./cache/', import.meta.url).pathname; fs.mkdirSync(DIR, { recursive: true });
 const cfetch = async (url) => {
@@ -23,7 +23,9 @@ const R = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url)));
 const tpl = R('../../public/plantillas/vademecum-ap-urgencias-montana.json');
 const list = (tpl.drugs || tpl).map((d) => ({ ...d, presentations: (d.presentations || []).map((p) => (typeof p === 'string' ? p : p.text)) }));
 const names = new Set(list.map((d) => d.name));
-for (const n of Object.keys(R('./ped.json'))) if (!names.has(n)) { names.add(n); list.push({ name: n, presentations: [] }); }
+const pedNames = [...new Set([...Object.keys(R('./ped.json')), ...fs.readFileSync(new URL('../guia_aragon/pautas.txt', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('@')).map((l) => l.slice(1).trim())])];
+const pedSet = new Set(pedNames);
+for (const n of pedNames) if (!names.has(n)) { names.add(n); list.push({ name: n, presentations: [] }); }
 const SECS = ['4.3', '4.4', '4.5', '4.6', '4.8', '4.9', '6.2', '6.6'];
 const slim = (m) => ({ nregistro: m.nregistro, nombre: m.nombre, generico: m.generico, comerc: m.comerc, vtm: m.vtm, formaFarmaceutica: m.formaFarmaceutica,
   formaFarmaceuticaSimplificada: m.formaFarmaceuticaSimplificada, viasAdministracion: m.viasAdministracion, dosis: m.dosis, docs: m.docs });
@@ -37,7 +39,8 @@ for (const d of list) {
     const groups = [...new Set(d.presentations.map((p) => presGroup(d, p)))];
     const r = await findFtAll(d, groups, cfetch, (p) => presBrandsOf(d, p));
     const docs = [];
-    const add = (n, name, pres) => { if (!n) return; const x = docs.find((y) => y.n === n); if (x) { if (pres) x.pres.push(pres); return; } if (docs.length < 4) docs.push({ n, name, pres: pres ? [pres] : [] }); };
+    const add = (n, name, pres) => { if (!n) return; const x = docs.find((y) => y.n === n); if (x) { if (pres) x.pres.push(pres); return; } if (docs.length < 6) docs.push({ n, name, pres: pres ? [pres] : [] }); };
+    if (pedSet.has(d.name)) for (const m of pedDocs(all, ftTerm(d.name), 3, d.name)) add(m.nregistro, m.nombre, '');
     if (r.main) add(r.main.nregistro, r.main.nombre, '');
     for (const x of r.pres) add(x.n, x.name, x.p);
     for (const doc of docs) {

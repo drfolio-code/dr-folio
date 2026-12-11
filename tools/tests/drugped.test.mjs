@@ -266,3 +266,16 @@ console.log(`\n${n} pruebas correctas`);
   eq(estimateWeight({ mode: 'approx', type: null }).kg, 0, 'sin tipo');
   console.log('✓ v1.67.0: peso pediátrico en Escalas');
 }
+
+// v2.47.0: dosis en gotas (metamizol 500 mg/ml gotas orales: 20 gotas = 1 ml, 1 gota = 25 mg)
+{
+  const P = await import('../../public/js/drugped.js');
+  const o = presOptions(['500 mg/ml gotas orales'])[0];
+  assert.equal(o.drops, 20);
+  let x = doseCalc(normCalc({ amount: { lo: 20, hi: 20 }, unit: 'mg', per: 'kg/dosis', freqs: [8], freq: 8 }), { kg: 10, freq: 8, pres: o });
+  assert.equal(x.drops, 8); assert.equal(doseMain(x), '8 gotas (200 mg)'); assert.equal(P.reportDose(x), '8 gotas');
+  x = doseCalc(normCalc({ amount: { lo: 1, hi: 1 }, unit: 'gotas', per: 'kg/dosis', freqs: [8], freq: 8 }), { kg: 12, freq: 8, pres: o });
+  assert.equal(x.drops, 12); assert.equal(doseMain(x), '12 gotas (300 mg)');
+  assert.equal(P.dropsPerMl('Gotas 1 ml = 25 gotas'), 25);
+  console.log('✓ v2.47.0: gotas');
+}

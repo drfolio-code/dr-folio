@@ -72,7 +72,7 @@ const sumLine = (p) => {
 function removedBox(p, keep) {
   if (!p.res.removed.length) return null;
   return el('div', { class: 'sy-rem' },
-    el('p', { class: 'small' }, el('b', {}, 'Se quita (no está en la ficha técnica ni en el Chuletario).'), ' Marca lo que quieras conservar como tuyo:'),
+    el('p', { class: 'small' }, el('b', {}, 'Se quita (no está en la ficha técnica).'), ' Marca lo que quieras conservar como tuyo:'),
     ...p.res.removed.map((x) => {
       const k = x.sig || x.text;
       const cb = el('input', { type: 'checkbox', checked: keep.has(k), onchange: () => { if (cb.checked) keep.add(k); else keep.delete(k); } });
@@ -162,14 +162,14 @@ export async function syncOne(d, { templateUrl, onDone, btn } = {}) {
     const draw = () => {
       p = build();
       body.replaceChildren(
-        el('p', {}, `Según ${[p.chu ? 'el Chuletario de Urgencias (manda en urgencias)' : '', pre.main ? `la ficha técnica de ${pre.main.nombre}` : ''].filter(Boolean).join(' y ')}.`),
+        el('p', {}, `Según ${pre.main ? `la ficha técnica de ${pre.main.nombre}` : 'la ficha técnica'} (CIMA).`),
         el('p', { class: 'sy-sum' }, icon(p.res.changed ? 'rotate-ccw' : 'check'), ' ', sumLine(p)),
         p.res.first ? el('p', { class: 'muted small' }, 'Primera vez: lo que venía de la plantilla se sustituye por lo de la ficha técnica; lo que añadiste tú se queda y saldrá como «Tuya».') : null,
         removedBox(p, keep), addedBox(p),
         hidden ? el('label', { class: 'sy-restore' }, el('input', { type: 'checkbox', checked: restore, onchange: (e) => { restore = e.target.checked; draw(); } }),
           ` Volver a poner lo que quitaste a mano (${hidden})`) : null,
         p.res.info.notes === 'mine' ? el('p', { class: 'muted small' }, 'Tus «Mis notas» no se tocan (lo del Chuletario solo se pone si están vacías).') : null,
-        el('p', { class: 'muted small' }, profOf(d) === 'ped' ? 'Pediátrico: las indicaciones (Guía de Aragón), las tablas por peso y las presentaciones no se tocan.' : 'Todo corto: para el detalle, la ficha técnica. No se tocan las tablas por peso ni los enlaces. Lo que cambies después a mano pasa a ser tuyo.'));
+        el('p', { class: 'muted small' }, profOf(d) === 'ped' ? 'Pediátrico: indicaciones y dosis por peso de la posología de niños de la ficha técnica. Las tablas por peso no se tocan.' : 'Todo corto: para el detalle, la ficha técnica. No se tocan las tablas por peso ni los enlaces. Lo que cambies después a mano pasa a ser tuyo.'));
     };
     draw();
     const ok = await modal({ title: `Actualizar · ${d.name}`, cls: 'dsheet sy-modal', body: [body],
@@ -207,7 +207,7 @@ async function review(plans, { title, intro, onDone }) {
         el('tr', {}, el('td', {}, 'Fichas con cambios'), el('td', {}, String(nCh))),
         el('tr', {}, el('td', {}, 'Al día (solo se guarda la comprobación)'), el('td', {}, String(show.length - nCh))),
         el('tr', {}, el('td', {}, 'Con algo que se quita'), el('td', {}, String(show.filter((p) => p.res.removed.length).length))))),
-      el('p', { class: 'muted small' }, 'Todo corto (para el detalle, la ficha técnica). «Mis notas» lleva lo importante del Chuletario si estaba vacía. Lo tuyo se queda (sale como «Tuya»). Lo que venía de la plantilla y no está en la ficha técnica se quita: ábrela para conservar algo. Pediátrico: indicaciones, tablas y presentaciones no se tocan. Antes se descarga una copia de seguridad y después puedes deshacer.'),
+      el('p', { class: 'muted small' }, 'Todo corto (para el detalle, la ficha técnica). «Mis notas» lleva lo importante del Chuletario si estaba vacía. Lo tuyo se queda (sale como «Tuya»). Lo que venía de la plantilla, de la Guía de Aragón o del Chuletario y no está en la ficha técnica se quita: ábrela para conservar algo. Pediátrico: la posología de niños de la ficha técnica; las tablas por peso no se tocan. Antes se descarga una copia de seguridad y después puedes deshacer.'),
       el('div', { class: 'ru-bar' },
         el('button', { class: 'btn sm', type: 'button', onclick: () => { const on = !checks.every((c) => c.checked); checks.forEach((c) => { c.checked = on; }); } }, 'Marcar / desmarcar todas')),
       el('div', { class: 'gd-list' }, ...rows)],
@@ -239,7 +239,7 @@ export async function runSyncFile(raw, { templateUrl, onDone } = {}) {
     plans.push(makePlan(d, it.pre || prepareFt(d, null, chu), chu, tplFor(map, d), now));
   }
   await review(plans, { title: 'Actualizar desde la ficha técnica', onDone,
-    intro: `Presentaciones, indicaciones, observaciones, contraindicaciones, sueros y compatibilidad de la ficha técnica oficial (CIMA, AEMPS) y, en urgencias, del Chuletario de Urgencias. ${missing ? `${missing} fichas del archivo no están en tu Vademécum.` : ''}` });
+    intro: `Presentaciones, indicaciones, observaciones, contraindicaciones, sueros y compatibilidad de la ficha técnica oficial (CIMA, AEMPS), en adulto y en pediátrico. ${missing ? `${missing} fichas del archivo no están en tu Vademécum.` : ''}` });
 }
 
 /** Herramientas → «Actualizar todo desde la ficha técnica»: consulta CIMA ficha a ficha (en línea) */

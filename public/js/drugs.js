@@ -1651,6 +1651,7 @@ function calcRegs(d) {
 }
 const isRate = (c) => c.per === 'kg/h' || c.per === 'kg/min';
 const unitOk = (o, c) => {
+  if (norm(c.unit) === 'gotas') return !!o.drops; // v2.47.0: dosis en gotas → presentaciones en gotas
   const a = norm(o.unit).replace('µg', 'mcg'), b = norm(c.unit).replace('µg', 'mcg');
   return a === b || (['mg', 'mcg', 'g', 'ng'].includes(a) && ['mg', 'mcg', 'g', 'ng'].includes(b));
 };
@@ -2050,19 +2051,21 @@ function renderOut(d, cur) {
     sub = ['elige la frecuencia para repartirlo en tomas', dur ? `durante ${dur}` : '', route].filter(Boolean).join(' · ');
   } else {
     const hu = x.per === 'kg/h' ? '/h' : x.per === 'kg/min' ? '/min' : '';
-    const main = x.vol != null ? `${fmt(x.volR)} ml${rate ? '/h' : ''}` : x.units?.ok ? unitsLong(x.units) : `${fmt(x.perDose)} ${u}${hu}`;
+    const main = x.drops ? `${x.drops} gotas` : x.vol != null ? `${fmt(x.volR)} ml${rate ? '/h' : ''}` : x.units?.ok ? unitsLong(x.units) : `${fmt(x.perDose)} ${u}${hu}`;
     const when = rate ? 'en perfusión' : x.freq ? `cada ${fmt(x.freq)} h` : c.once ? 'dosis única' : '';
     big = `Dar ${main}${when ? ` ${when}` : ''}`;
     sub = [
-      rate ? `${fmt(x.perDose)} ${u}${hu}${x.per === 'kg/min' ? ` = ${fmt(x.perHour)} ${u}/h` : ''}` : (x.vol != null || x.units?.ok ? `${fmt(x.given)} ${u}/toma` : x.freq ? `${fmt(x.perDose)} ${u}/toma` : ''),
-      x.perDay != null && !rate ? `${fmt(x.perDay)} ${u}/día` : '',
+      x.drops && norm(u) === 'gotas' ? [x.dropMl ? `${fmt(x.dropMl)} ml` : '', x.dropMg ? `${fmt(x.dropMg)} ${x.dropUnit}/toma` : ''].filter(Boolean).join(' = ')
+        : rate ? `${fmt(x.perDose)} ${u}${hu}${x.per === 'kg/min' ? ` = ${fmt(x.perHour)} ${u}/h` : ''}` : x.drops ? `${fmt(x.given)} ${u}/toma (${fmt(x.dropMl)} ml)` : (x.vol != null || x.units?.ok ? `${fmt(x.given)} ${u}/toma` : x.freq ? `${fmt(x.perDose)} ${u}/toma` : ''),
+      x.perDay != null && !rate && !(x.drops && norm(u) === 'gotas') ? `${fmt(x.drops && norm(u) !== 'gotas' ? x.given * (x.nDoses || 1) : x.perDay)} ${u}/día` : '',
       dur ? `durante ${dur}` : '', route
     ].filter(Boolean).join(' · ');
   }
   const line = x.needFreq ? '' : calcLine(d.name, r, c, x, kg);
   const notes = [];
   // dosis práctica: redondeos para poder medirla, con su diferencia
-  if (x.vol != null && !rate) {
+  if (x.drops) notes.push(el('div', { class: 'dc-note' }, `En gotas: ${(pr && presOptions([pr.p])[0]?.drops) || 20} gotas = 1 ml${x.dropMl ? ` · ${x.drops} gotas ≈ ${fmt(x.dropMl)} ml` : ''}`));
+  if (x.vol != null && !rate && !x.drops) {
     const d1 = x.vol ? Math.round(((x.volR - x.vol) / x.vol) * 1000) / 10 : 0;
     if (Math.abs(d1) >= 0.5) notes.push(el('div', { class: 'dc-note' }, `Redondeado a ${fmt(x.volR)} ml (exacto ${fmt(x.vol)} ml, ${d1 > 0 ? '+' : ''}${fmt(d1)} %)`));
     if (x.volHalf != null) notes.push(el('div', { class: 'dc-note' }, `Con jeringa de 0,5 ml: ${fmt(x.volHalf)} ml (${x.volDiff > 0 ? '+' : ''}${fmt(x.volDiff)} %)`));

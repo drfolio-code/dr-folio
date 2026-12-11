@@ -277,7 +277,7 @@ function kgMatches(text) {
     const sfx = deacc(m[4] || '');
     let per = 'dosis', freq = null;
     if (sfx === '%') per = '%';
-    else if (/^(dias?|d|24\s*h)/.test(sfx)) per = 'día';
+    else if (/^(dias?|d|24\s*h(oras)?)$/.test(sfx)) per = 'día'; // v2.47.0: «dosis» no es «d»
     else if (m[5]) { freq = parseNum(m[5]); if (freq === 24) { per = 'día'; freq = null; } }
     else if (/^h/.test(sfx)) per = 'h';
     else if (/^min/.test(sfx)) per = 'min';
@@ -482,7 +482,11 @@ export function presOptions(list) {
   const out = [];
   for (const p of (Array.isArray(list) ? list : [])) {
     const conc = concOf(p);
-    if (conc) { out.push({ p, kind: 'liq', perMl: conc.perMl, unit: conc.unit === 'ui' ? 'UI' : conc.unit }); continue; }
+    if (conc) {
+      const o = { p, kind: 'liq', perMl: conc.perMl, unit: conc.unit === 'ui' ? 'UI' : conc.unit };
+      const gpm = dropsPerMl(p); if (gpm) o.drops = gpm; // v2.47.0: gotas (1 ml = 20 gotas si no dice otra cosa)
+      out.push(o); continue;
+    }
     // v1.40.0: «500 mg/125 mg comp.», «250/100 mg comp.» → la cantidad del PRIMER componente
     const mc = str(p).match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|g|UI)?\s*\/\s*\d+(?:[.,]\d+)?\s*(mg|mcg|µg|μg|g|UI)\b(?!\s*\/)/i);
     const m = mc ? [mc[0], mc[1], mc[2] || mc[3]] : str(p).match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|g|UI)\b(?!\s*\/)/i);
@@ -495,6 +499,14 @@ export function presOptions(list) {
     }
   }
   return out;
+}
+/** v2.47.0: gotas por ml de una presentación en gotas («1 ml = 20 gotas»; si no lo dice, 20) o 0 si no es en gotas */
+export function dropsPerMl(p) {
+  const t = str(p).toLowerCase();
+  if (!/\bgotas?\b/.test(t)) return 0;
+  const m = t.match(/(\d+)\s*gotas?\s*(?:=|equivalen a|por)\s*1\s*ml/) || t.match(/1\s*ml\s*(?:=|equivale a)\s*(\d+)\s*gotas?/);
+  const n = m ? Number(m[1]) : 20;
+  return n > 0 && n < 100 ? n : 20;
 }
 /** Cantidad por kg elegida: 'min' | 'usual' | 'mid' | 'max' o un número */
 export function pickAmount(c, level = 'usual') {
@@ -579,6 +591,18 @@ export function doseCalc(c, { kg = 0, level = null, freq = null, pres = null } =
   out.given = perDose;
   // Presentación: volumen (ml; en perfusión, ml/h) o unidades (comprimidos…)
   const opt = typeof pres === 'string' ? presOptions([pres])[0] : pres;
+  if (unitKey(unit) === 'gotas' && !isRate) {
+    // v2.47.0: la dosis ya viene en gotas: se dan gotas enteras (y los ml/mg si la presentación lo dice)
+    const n = Math.max(1, Math.round(perDose));
+    out.drops = n; out.given = n;
+    if (opt && opt.kind === 'liq') {
+      const gpm = opt.drops || 20;
+      out.dropMl = r1(n / gpm); out.conc = opt.p;
+      if (opt.perMl > 0) { out.dropMg = Math.round((n / gpm) * opt.perMl * 10) / 10; out.dropUnit = opt.unit; }
+      out.steps.push(`→ ${n} gotas de ${opt.p} (${fmt(out.dropMl)} ml${out.dropMg ? ` = ${fmt(out.dropMg)} ${opt.unit}` : ''}; ${gpm} gotas = 1 ml)`);
+    }
+    return out;
+  }
   if (opt && opt.kind === 'liq' && unitKey(unit) !== 'ml') {
     const pml = convert(opt.perMl, opt.unit, unit) ?? (unitKey(opt.unit) === unitKey(unit) ? opt.perMl : null);
     if (pml > 0) {
@@ -588,6 +612,16 @@ export function doseCalc(c, { kg = 0, level = null, freq = null, pres = null } =
       if (!isRate && h > 0 && h !== out.volR && Math.abs(h - out.vol) / out.vol <= 0.05) { out.volHalf = h; out.volDiff = pct(h, out.vol); }
       out.conc = opt.p;
       out.steps.push(`→ ${fmt(out.volR)} ml${isRate ? '/h' : ''} de ${opt.p}${isRate ? ` (${fmt(out.perHour)} ${unit}/h)` : ''}`);
+      if (opt.drops && !isRate) { // v2.47.0: presentación en gotas → gotas enteras
+        let n = Math.round(out.vol * opt.drops);
+        const each = pml / opt.drops;
+        if (maxDose != null && n * each > maxDose + 1e-9) n = Math.floor(maxDose / each);
+        if (maxDay != null && nDoses && n * each * nDoses > maxDay + 1e-9) n = Math.floor(maxDay / nDoses / each);
+        if (n >= 1) {
+          out.drops = n; out.given = n * each; out.dropMl = out.volR;
+          out.steps.push(`= ${n} gotas (${opt.drops} gotas = 1 ml; 1 gota = ${fmt(Math.round(each * 100) / 100)} ${unit})`);
+        }
+      }
     }
   } else if (opt && opt.kind === 'unit' && !isRate) {
     const each = convert(opt.amount, opt.unit, unit) ?? (unitKey(opt.unit) === unitKey(unit) ? opt.amount : null);
@@ -640,6 +674,7 @@ export function doseMain(x) {
   const u = x.unit, h = rate(x);
   if (x.noBracket) return 'fuera de los tramos';
   if (x.needFreq) return `${fmt(x.perDay)} ${u}/día`;
+  if (x.drops) return unitKey(u) === 'gotas' ? `${x.drops} gotas${x.dropMg ? ` (${fmt(x.dropMg)} ${x.dropUnit})` : ''}` : `${x.drops} gotas (${fmt(x.given)} ${u})`;
   if (x.vol != null) return h ? `${fmt(x.volR)} ml/h (${fmt(x.perDose)} ${u}${h})` : `${fmt(x.volR)} ml (${fmt(x.perDose)} ${u})`;
   if (x.units && x.units.ok) return `${unitsText(x.units)} (${fmt(x.given)} ${u})`;
   return `${fmt(x.perDose)} ${u}${h}`;
@@ -649,7 +684,7 @@ export function doseShort(x) {
   if (!x) return '';
   if (x.noBracket || x.needFreq) return doseMain(x);
   const h = rate(x);
-  const main = x.vol != null ? `${fmt(x.volR)} ml${h}` : x.units?.ok ? unitsText(x.units) : `${fmt(x.perDose)} ${x.unit}${h}`;
+  const main = x.drops ? `${x.drops} gotas` : x.vol != null ? `${fmt(x.volR)} ml${h}` : x.units?.ok ? unitsText(x.units) : `${fmt(x.perDose)} ${x.unit}${h}`;
   return `${main}${!h && x.freq ? ` c/${fmt(x.freq)} h` : ''}`;
 }
 /** Línea para el informe: «Amoxicilina 250 mg/5 ml susp.: 5,3 ml (533 mg) VO cada 8 h durante 10 días — 80 mg/kg/día, 20 kg» */
@@ -657,6 +692,7 @@ export function doseShort(x) {
 export function reportDose(x) {
   if (!x) return '';
   const h = rate(x);
+  if (x.drops) return `${x.drops} gotas`;
   if (x.vol != null) return `${fmt(x.volR)} ml${h}`;
   if (x.units && x.units.ok) return unitsText(x.units);
   return `${fmt(x.perDose)} ${x.unit}${h}`;

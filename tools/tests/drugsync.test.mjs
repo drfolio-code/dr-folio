@@ -83,7 +83,20 @@ const dp = { ...d, profile: 'ped', regimens: [{ id: 'g', indication: 'OMA', type
 const rp = S.syncDrug(dp, { pre: { ...pre, ftRegs: [], cima: [] }, now: 1000 });
 assert.equal(rp.patch.regimens, undefined);
 assert.equal(rp.patch.presentations, undefined);
+// v2.47.0: con posología de niños en la ficha técnica, la de la Guía de Aragón se sustituye (con su cálculo por peso)
+const dg = { id: 'p', name: 'Farmacox', profile: 'ped', guideUpdate: 3, presentations: [], regimens: [{ id: 'g', indication: 'OMA', type: 'VO', text: '80 mg/kg/día' }] };
+const rg = S.syncDrug(dg, { pre: { ...pre, ftRegs: [{ indication: 'General', type: 'VO', text: '20 mg/kg c/8 h' }], cima: [] }, now: 1000 });
+assert.equal(rg.patch.regimens.length, 1);
+assert.equal(rg.patch.regimens[0].src, 'ft');
+assert.ok(rg.patch.regimens[0].calc && rg.patch.regimens[0].calcAuto);
+assert.equal(rg.removed.filter((x) => x.kind === 'reg').length, 1);
 console.log('pediátrico OK');
+
+// ---- v2.47.0: indicaciones parecidas juntas
+const gi = S.groupInds([{ indication: 'Neumonía', type: 'VO', text: '500 mg c/8 h' }, { indication: 'Pielonefritis', type: 'VO', text: '1 g c/12 h' }, { indication: 'Otitis media aguda', type: 'VO', text: '500 mg c/8 h' }, { indication: 'General', type: 'VO', text: '1 g' }]);
+assert.equal(gi.filter((r) => r.indication === 'Infecciones').length, 2);
+assert.equal(gi.find((r) => r.indication === 'Infecciones').note, 'Neumonía, Otitis media aguda');
+console.log('agrupar OK');
 
 // ---- v2.46.0: «Mis notas» con el Chuletario solo si están vacías o las puso la actualización
 {

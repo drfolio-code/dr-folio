@@ -49,12 +49,23 @@ const VIA_OF = [
 const viaRe = (group) => VIA_OF.find(([g]) => g.test(group || ''))?.[1] || null;
 
 /** ¿Lleva un solo principio activo y es el buscado? (CIMA: vtm = sustancia; combinaciones «A y B») */
-function single(m, term) {
+/** v2.47.0: componentes de una combinación («Amoxicilina/ácido clavulánico» → amoxicilina, clavulanico; cotrimoxazol → sulfametoxazol, trimetoprima) */
+export function comboParts(name) {
+  const k = norm(name);
+  if (/cotrimoxazol/.test(k)) return ['sulfametoxazol', 'trimetoprima'];
+  const parts = String(name || '').replace(/\(.*?\)/g, ' ').split(/\s*[/+]\s*/).map((x) => norm(x).replace(/\b(acido|de|sodico|potasico)\b/g, ' ').trim()).filter(Boolean);
+  return parts.length > 1 ? parts.map((p) => p.split(/\s+/).sort((a, b) => b.length - a.length)[0]) : [];
+}
+function single(m, term, combo = []) {
   const v = norm(m?.vtm?.nombre || '');
   if (!v) return false;
+  if (combo.length > 1) { // combinación: el medicamento tiene que llevar todos sus componentes (y ninguno más)
+    const n = v.split(/\s*(?:,|\by\b|\+|\/)\s*/).filter(Boolean).length;
+    return n === combo.length && combo.every((w) => new RegExp(`(^|[^a-z])${w.slice(0, 7)}`).test(v));
+  }
   if (/\by\b|,|\+/.test(v)) return false;
   const words = norm(term).split(/\s+/).filter((w) => w.length > 2);
-  return words.every((w) => v.includes(w));
+  return words.every((w) => new RegExp(`(^|[^a-z])${w}`).test(v)); // v2.47.0: «prednisolona» no es «metilprednisolona»
 }
 const ftDoc = (m) => (Array.isArray(m?.docs) ? m.docs.find((x) => x && x.tipo === 1 && (x.urlHtml || x.url)) : null);
 
@@ -73,7 +84,7 @@ export function prettyName(n) {
  * → { nregistro, nombre, url, pdf } | null
  */
 export function pickFt(results, { term, groups = [], brands = [], pres = '', name = '' } = {}) {
-  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term));
+  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(name)));
   if (!cands.length) return null;
   const vias = (m) => (m.viasAdministracion || []).map((v) => v?.nombre || '').join(' ');
   const t = norm(term);
@@ -139,6 +150,23 @@ export async function findFtAll(d, groups = [], fetchFn = fetch, presBrands = ()
   if (!term) return { main: null, pres: [] };
   const all = await fetchCima(term, fetchFn);
   return { main: pickFt(all, { term, groups, brands: d.brands || [], pres: firstPres(d), name: d.name }), pres: matchPresFt(all, d, term, presBrands), dates: ftDates(all) };
+}
+
+/** v2.47.0: fichas técnicas de presentaciones pediátricas (suspensión, solución oral, gotas, supositorios, «pediátrico»…),
+ * de formas distintas, para leer su posología de niños. → [medicamento de CIMA] */
+export const PED_FORM = /pediatric|infantil|ninos|lactantes|junior|suspension|solucion oral|jarabe|gotas|supositorio|granulado|polvo para suspension|sobres?/;
+export function pedDocs(results, term, n = 3, name = '') {
+  const out = [], forms = new Set();
+  const list = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && single(m, term, comboParts(name)) && ftDoc(m));
+  const t = norm(term);
+  const score = (m) => { const nm = norm(m.nombre); return (/pediatric|infantil|ninos|lactantes|junior/.test(nm) ? 4 : 0) + (t && nm.startsWith(t) ? 2 : 0) + (m.generico ? 0 : 1); };
+  for (const m of list.filter((x) => PED_FORM.test(norm(`${x.nombre} ${x.formaFarmaceutica?.nombre || ''}`))).sort((a, b) => score(b) - score(a))) {
+    const f = norm(m.formaFarmaceuticaSimplificada?.nombre || m.formaFarmaceutica?.nombre || '');
+    if (forms.has(f)) continue;
+    forms.add(f); out.push(m);
+    if (out.length >= n) break;
+  }
+  return out;
 }
 
 // ---------- v2.38.0: fecha de cada ficha técnica y comprobación periódica ----------
@@ -222,7 +250,7 @@ function sameStrength(a, b) {
  * → [{ p, n, name, url, pr }] (solo las que encuentran pareja)
  */
 export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () => []) {
-  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term));
+  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(d?.name)));
   const t = norm(term);
   const bks = (d?.brands || []).map(norm).filter((b) => b.length > 2);
   const out = [];
