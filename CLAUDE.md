@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.34.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.35.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -993,3 +993,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Propuestas (`proposeFromFt`): una pauta por indicación y vía con el texto de la dosis limpio (`condense`: sin «dependiendo de…», «(ver sección…)», «de <principio activo>»; «Dosis diaria: …», «máx. … /día»). Adulto = posología de adultos; pediátrico = «Población pediátrica / niños». Título: la etiqueta del párrafo o la fila de la tabla; si se parece a una indicación tuya (`matchTitle`, raíces de palabras), **tu nombre** (como «Unificar indicaciones»); si no hay, la única del 4.1 o «General». Vía: la que dice el texto o la de la presentación (`typeOfGroup(presGroup)`). Nunca se repite un texto que ya tienes; «ya tienes esta indicación y vía» sale sin marcar.
 - Lista ficha a ficha (`details.ff-item`): casilla por ficha y por pauta, título editable, vía, texto y «De: medicamento»; «Marcar las nuevas / todas / Desmarcar». «Añadir las marcadas»: copia de seguridad descargada (si son varias fichas), budget, lotes ≤ 400; las pautas van detrás de las de su indicación (`insertRegs`) con `src: 'ft'` y `ftN` (nº de registro) y la ficha pasa a «Pendiente de revisar» (sin `updatedAt`); «Deshacer» 20 s. En la ficha, esas pautas dicen «De la ficha técnica». El cálculo por peso lo pone después `migrateDrugCalc` si el texto se entiende.
 - Probado: `node tools/tests/drugftfill.test.mjs` (ibuprofeno y amoxicilina con el HTML real de CIMA: párrafos con etiqueta en cursiva y tablas con celdas que abarcan filas) y Firebase simulado + Playwright en 390×844 y 1366×860 (CIMA simulado): leer, lista, «ya tienes», añadir, «Pendiente de revisar», ficha.
+
+### Menú del Vademécum más corto · «Herramientas» (v2.35.0, app.js)
+- ⋯ de la raíz del Vademécum: Nueva carpeta · Nuevo fármaco · Añadir varios · Etiquetas · **Herramientas…** (`TREES.drugs.noRootSort`: sin «Ordenar» en el menú). ⋯ de una carpeta: Enlaces y bibliografía · Añadir varios aquí · Importar aquí (más lo de siempre de la carpeta).
+- **Herramientas** (`drugTools`, modal `dsheet dtools-modal`): tarjetas con icono y una línea de para qué sirve, en grupos: Ficha técnica (CIMA) (Fichas técnicas · Completar indicaciones) · Revisar fichas (Unir repetidas —no en pediátrico— · Unificar indicaciones · Presentaciones por completar) · Carpetas (Carpetas estándar · Reorganizar por grupo terapéutico —no en pediátrico— · orden de las carpetas Manual/Por nombre) · Importar (JSON). Nada se ha quitado: solo se ha movido.

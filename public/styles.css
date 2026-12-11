@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.34.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.35.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4964,3 +4964,20 @@ input[type=search] { box-shadow: var(--lift); }
 .ff-modal .ff-text { font-size: 14px; line-height: 1.45; }
 .ff-modal .modal-body label.ff-opt, .ff-modal .ff-item > summary > label, .ff-modal label.ff-chk { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-weight: inherit; }
 .ff-modal .modal-body label.ff-opt { display: flex; margin: 4px 0 10px; }
+
+/* v2.35.0 · Herramientas del Vademécum */
+.dtools-modal .dtools { display: flex; flex-direction: column; gap: 14px; }
+.dtools-modal .dtool-g h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.dtools-modal .dtool-g { display: flex; flex-direction: column; gap: 6px; }
+.dtools-modal .dtool { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; font: inherit; text-align: left; cursor: pointer;
+  color: var(--text); background: var(--panel); border: 1.5px solid var(--border); border-radius: 14px; }
+.dtools-modal .dtool:hover { border-color: var(--gc, var(--accent)); }
+.dtools-modal .dtool-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; flex: 0 0 auto;
+  color: var(--gc, var(--accent)); background: var(--gc-soft, var(--accent-soft)); }
+.dtools-modal .dtool-ic .i { width: 18px; height: 18px; }
+.dtools-modal .dtool-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dtools-modal .dtool-txt b { font-weight: 600; }
+.dtools-modal .dtool-txt span { font-size: 13px; color: var(--muted); }
+.dtools-modal .dtool-go { color: var(--muted); line-height: 0; }
+.dtools-modal .dtool-sort { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 2px; font-size: 14px; }
+.dtools-modal .dtool-segs { grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 220px; }

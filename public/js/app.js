@@ -196,18 +196,17 @@ const TREES = {
       // v1.43.0: sin «Pegar del Chuletario» ni «Plantilla de carpetas» (eliminados)
       !folderId && drugProfile() === 'ped' && ![...store.drugFolders.values()].some((f) => profOf(f) === 'ped') ? el('button', { class: 'btn', type: 'button', onclick: () => createPedFolders({ render: () => { renderList(); renderSidebar(); } }) }, icon('folder-plus'), ' Carpetas pediátricas') : null,
     ],
-    menuExtra: (folderId) => [
-      folderId ? { icon: 'book-open', label: 'Enlaces y bibliografía…', onClick: () => editFolderResources(folderId) } : null,
-      { icon: 'list-plus', label: folderId ? 'Añadir varios aquí…' : 'Añadir varios…', onClick: () => addManyDrugs(folderId) },
-      { icon: 'file-up', label: folderId ? 'Importar fichas aquí (JSON)…' : 'Importar fichas (JSON)…', onClick: () => importDrugs(folderId) },
-      !folderId ? { icon: 'folder-plus', label: 'Carpetas estándar (iguales en adulto y pediátrico)…', onClick: () => createStdFolders({ render: () => { renderList(); renderSidebar(); } }, drugProfile()) } : null,
-      drugProfile() === 'ped' ? null : { icon: 'combine', label: 'Unir fichas repetidas (mismo principio activo)…', onClick: () => mergeDuplicates() },
-      !folderId ? { icon: 'list', label: 'Unificar indicaciones (como el Chuletario)…', onClick: () => openUnify() } : null,
-      !folderId ? { icon: 'file-text', label: 'Fichas técnicas (CIMA)…', onClick: () => openFtAudit() } : null,
-      !folderId ? { icon: 'book-open', label: 'Completar indicaciones desde la ficha técnica…', onClick: () => openFtFill() } : null,
-      !folderId ? { icon: 'droplet', label: 'Presentaciones por completar (ampollas sin volumen)…', onClick: () => openPresAudit() } : null,
+    // v2.35.0: menú corto; lo que se usa de vez en cuando va en «Herramientas…» (drugTools)
+    menuExtra: (folderId) => folderId ? [
+      { icon: 'book-open', label: 'Enlaces y bibliografía…', onClick: () => editFolderResources(folderId) },
+      { icon: 'list-plus', label: 'Añadir varios aquí…', onClick: () => addManyDrugs(folderId) },
+      { icon: 'file-up', label: 'Importar fichas aquí (JSON)…', onClick: () => importDrugs(folderId) }
+    ] : [
+      { icon: 'list-plus', label: 'Añadir varios…', onClick: () => addManyDrugs(null) },
       { icon: 'tag', label: 'Etiquetas…', onClick: () => openTagAdmin() },
-      !folderId && drugProfile() !== 'ped' ? { icon: 'folder-input', label: 'Reorganizar carpetas por grupo terapéutico…', onClick: () => runReorg() } : null],
+      '-',
+      { icon: 'sliders-horizontal', label: 'Herramientas…', onClick: () => drugTools() }],
+    noRootSort: true,
     txt: {
       Many: 'Fármacos', newBtn: '＋ Fármaco', newOne: 'Nuevo fármaco', newHere: 'Nuevo fármaco aquí', folderHint: 'Grupo (p. ej. Analgésicos)',
       loose: 'Sin carpeta', itemsHere: 'Fármacos', rootDest: '«Vademécum» (sin carpeta)',
@@ -219,6 +218,39 @@ const TREES = {
     }
   }
 };
+/**
+ * v2.35.0: «Herramientas» del Vademécum (antes, todo en el ⋯): agrupadas y con una línea que dice para qué sirven.
+ * Son tareas de vez en cuando; ninguna cambia nada sin enseñar antes una lista para revisar.
+ */
+function drugTools() {
+  const ped = drugProfile() === 'ped';
+  const T = TREES.drugs;
+  const render = () => { renderList(); renderSidebar(); };
+  let closeIt = () => {};
+  const row = (ic, label, desc, run) => el('button', { type: 'button', class: 'dtool', onclick: () => { closeIt(); setTimeout(run, 30); } },
+    el('span', { class: 'dtool-ic' }, icon(ic)),
+    el('span', { class: 'dtool-txt' }, el('b', {}, label), el('span', {}, desc)),
+    el('span', { class: 'dtool-go' }, icon('chevron-right')));
+  const group = (title, ...rows) => el('section', { class: 'dtool-g' }, el('h4', {}, title), ...rows.filter(Boolean));
+  const cur = T.sortValue();
+  const body = el('div', { class: 'dtools' },
+    group('Ficha técnica (CIMA)',
+      row('file-text', 'Fichas técnicas', 'Cuáles tienen ficha técnica y buscar las que faltan', () => openFtAudit()),
+      row('book-open', 'Completar indicaciones', 'Propone indicaciones y dosis sacadas de la ficha técnica', () => openFtFill())),
+    group('Revisar fichas',
+      ped ? null : row('combine', 'Unir fichas repetidas', 'Junta las fichas del mismo principio activo', () => mergeDuplicates()),
+      row('list', 'Unificar indicaciones', 'Agrupa y limpia los títulos, como el Chuletario', () => openUnify()),
+      row('droplet', 'Presentaciones por completar', 'Ampollas y viales sin volumen', () => openPresAudit())),
+    group('Carpetas',
+      row('folder-plus', 'Carpetas estándar', 'Crea las carpetas habituales, iguales en adulto y pediátrico', () => createStdFolders({ render }, drugProfile())),
+      ped ? null : row('folder-input', 'Reorganizar por grupo terapéutico', 'Pasa las fichas de la plantilla a las carpetas nuevas', () => runReorg()),
+      el('div', { class: 'dtool-sort' }, el('span', {}, 'Orden de las carpetas'),
+        el('div', { class: 'wp-segs dtool-segs' }, ...T.sortOptions.map(([value, label]) => el('button', { type: 'button', class: `wp-seg${cur === value ? ' on' : ''}`,
+          onclick: (e) => { setFolderSort(value, T); e.currentTarget.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); } }, label))))),
+    group('Importar',
+      row('file-up', 'Importar fichas (JSON)', 'Añadir fichas desde un archivo', () => importDrugs(null))));
+  modal({ title: 'Herramientas del Vademécum', cls: 'dsheet dtools-modal', autofocus: false, body: [body], actions: [], onOpen: (_box, close) => { closeIt = () => close(undefined); } });
+}
 const openTagAdmin = () => manageTags(() => { renderList(); renderSidebar(); flushDrug(); onDrugsChange(null); });
 /** v1.30.0: asistente «Nueva organización por carpetas» (drugreorg.js) */
 const runReorg = () => openReorg({ templateUrl: TEMPLATE_URL, flush: () => flushDrug(), render: () => { renderList(); renderSidebar(); } });
@@ -2024,8 +2056,7 @@ function rootMenu(anchor, T = TREES.notes) {
     { icon: 'folder-plus', label: 'Nueva carpeta', onClick: () => newFolder(null, T) },
     { icon: 'file-plus', label: T.txt.newOne, onClick: () => T.newItem() },
     ...(T.menuExtra ? T.menuExtra(null) : []),
-    '-',
-    ...T.sortOptions.map(([value, label]) => ({ icon: cur === value ? '●' : '○', label: `Ordenar: ${label.toLowerCase()}`, onClick: () => setFolderSort(value, T) }))
+    ...(T.noRootSort ? [] : ['-', ...T.sortOptions.map(([value, label]) => ({ icon: cur === value ? '●' : '○', label: `Ordenar: ${label.toLowerCase()}`, onClick: () => setFolderSort(value, T) }))])
   ]);
 }
 
