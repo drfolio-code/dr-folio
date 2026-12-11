@@ -17,8 +17,34 @@ const INK = '#1f2937', MUTED = '#6b7280';
 const KIND = { quick: ['#d97706', '#78350f', 'HOJA DE ATAQUE'], note: ['#15803d', '#14532d', 'APUNTE'], snippet: ['#0f766e', '#134e4a', 'PRERREDACTADO'] };
 let AMBER = KIND.quick[0], AMBER_INK = KIND.quick[1]; // color del documento (portada, índice, pie); se fija en buildQuickPdf
 const PAGE = { w: 210, h: 297, ml: 14, mr: 14, mt: 14, mb: 17 };
-const CW = PAGE.w - PAGE.ml - PAGE.mr;          // ancho útil
-const BOTTOM = PAGE.h - PAGE.mb;                 // límite de abajo del contenido
+let CW = PAGE.w - PAGE.ml - PAGE.mr;            // ancho útil
+let BOTTOM = PAGE.h - PAGE.mb;                   // límite de abajo del contenido
+/**
+ * v2.28.0: tamaños de papel. Se maqueta en «mm virtuales» y el PDF se crea con una unidad escalada (s):
+ * así todo (letra, rayas, imágenes) encoge igual. A4 y A5 a tamaño real; bolsillo = A6 con la letra a 7,5 pt.
+ */
+const SIZES = {
+  a4: { w: 210, h: 297, ml: 14, mr: 14, mt: 14, mb: 17, s: 1 },
+  a5: { w: 148, h: 210, ml: 11, mr: 11, mt: 11, mb: 15, s: 1 },
+  a6: { w: 140, h: 197.3, ml: 9, mr: 9, mt: 9, mb: 14, s: 0.75 }
+};
+let SCALE = 1, BW = false;
+function setGeometry(size) {
+  const g = SIZES[size] || SIZES.a4;
+  Object.assign(PAGE, { w: g.w, h: g.h, ml: g.ml, mr: g.mr, mt: g.mt, mb: g.mb });
+  CW = PAGE.w - PAGE.ml - PAGE.mr; BOTTOM = PAGE.h - PAGE.mb; SCALE = g.s;
+  IDX.top = PAGE.mt + 4;
+}
+/** Blanco y negro: los colores pasan a grises; los fondos suaves, a blanco (ahorra tinta) */
+const lumOf = (h) => { const n = parseInt(String(h).slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+const grayHex = (l) => { const v = Math.max(0, Math.min(255, Math.round(l * 255))).toString(16).padStart(2, '0'); return `#${v}${v}${v}`; };
+function bwColor(c, kind) {
+  if (typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+  const l = lumOf(c);
+  if (kind === 'text') return l > 0.8 ? '#ffffff' : l > 0.62 ? '#6b6b6b' : l > 0.35 ? '#333333' : '#000000';
+  if (kind === 'fill') return l > 0.86 ? '#ffffff' : l > 0.7 ? '#d4d4d4' : grayHex(Math.min(l * 0.55, 0.35));
+  return l > 0.8 ? '#bdbdbd' : grayHex(Math.min(l * 0.7, 0.45)); // rayas
+}
 const PT = 0.3528;                               // 1 pt en mm
 const PAD = { l: 6, r: 5, t: 3.2, b: 3.4 };      // relleno de los recuadros (la raya va dentro del relleno izquierdo)
 const F = { r: ['Fira', 'normal'], b: ['Fira', 'bold'], i: ['Fira', 'italic'], sb: ['FiraSB', 'normal'] };
@@ -39,7 +65,12 @@ function loadLib() {
   return libP;
 }
 function newDoc({ jsPDF, files }) {
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  const doc = SCALE === 1 && PAGE.w === 210 ? new jsPDF({ unit: 'mm', format: 'a4', compress: true })
+    : new jsPDF({ unit: (72 / 25.4) * SCALE, format: [PAGE.w, PAGE.h], compress: true });
+  if (SCALE !== 1) { const o = doc.setFontSize.bind(doc); doc.setFontSize = (v) => o(v * SCALE); } // la letra encoge con la página
+  if (BW) for (const [m, k] of [['setTextColor', 'text'], ['setFillColor', 'fill'], ['setDrawColor', 'draw']]) {
+    const o = doc[m].bind(doc); doc[m] = (c, ...r) => o(r.length ? c : bwColor(c, k), ...r);
+  }
   for (const [k, fam, st] of [['Regular', 'Fira', 'normal'], ['Bold', 'Fira', 'bold'], ['Italic', 'Fira', 'italic'], ['SemiBold', 'FiraSB', 'normal']]) {
     doc.addFileToVFS(`FiraSans-${k}.ttf`, files[k]);
     doc.addFont(`FiraSans-${k}.ttf`, fam, st);
@@ -148,7 +179,7 @@ function drawLine(doc, segs, x, y, size, colors, align = null, w = 0) {
   if (align && w) { const lw = segs.reduce((a, s) => a + s.w, 0); cx += align === 'center' ? (w - lw) / 2 : align === 'right' ? w - lw : 0; }
   const base = y + size * PT * 0.98;
   for (const s of segs) {
-    if (s.bg && s.t.trim()) { doc.setFillColor(s.bg); doc.rect(cx - 0.2, y + size * PT * 0.12, s.w + 0.4, size * PT * 1.12, 'F'); }
+    if (s.bg && s.t.trim()) { doc.setFillColor(BW ? '#d4d4d4' : s.bg); doc.rect(cx - 0.2, y + size * PT * 0.12, s.w + 0.4, size * PT * 1.12, 'F'); }
     doc.setFont(...F[s.f]); doc.setFontSize(size);
     const col = s.m ? '#8b93a1' : s.c ? s.c : (s.f === 'b' || s.f === 'sb') && colors.strong ? colors.strong : colors.text;
     doc.setTextColor(col);
@@ -508,7 +539,7 @@ function drawCover(doc, { title, scope, count, unit, line }) {
   doc.setFont(...F.r); doc.setFontSize(9); doc.setTextColor(mix(AMBER, 0.75));
   doc.text(line || `${count} ${count === 1 ? unit[0] : unit[1]}  ·  ${fmtDate(Date.now())}`, PAGE.ml + 2, 51.5);
 }
-const IDX = { first: BAND + 9, top: PAGE.mt + 4, head: 9, group: 10.5, row: 7.2, sec: 5.2 };
+var IDX = { first: BAND + 9, top: PAGE.mt + 4, head: 9, group: 10.5, row: 7.2, sec: 5.2 };
 const sameTitle = (a, b) => norm(a).trim() === norm(b).trim();
 function indexPages(groups, flat = false) {
   let pages = 1, y = IDX.first + IDX.head;
@@ -641,13 +672,15 @@ function drawIndex(doc, groups, firstPage, measure, mixed = false, flat = false)
  * opts: { title, scope, getImage(fileId) → Blob, snippet(id) → {title, html} }
  * Devuelve un Blob application/pdf.
  */
-export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope = '', unit = ['hoja de ataque', 'hojas de ataque'], getImage, snippet } = {}) {
+export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope = '', unit = ['hoja de ataque', 'hojas de ataque'], getImage, snippet,
+  size = 'a4', bw = false, index = true, withImages = true } = {}) {
+  BW = !!bw; setGeometry(size);
   const kinds = new Set(sheets.map((x) => x.kind || 'quick'));
   [AMBER, AMBER_INK] = KIND[kinds.size === 1 ? [...kinds][0] : 'note'];
   const lib = await loadLib();
   const doc = newDoc(lib);
   const measure = makeMeasure(doc);
-  const images = await prepImages(sheets.map((s) => s.html), getImage || (async () => null));
+  const images = withImages ? await prepImages(sheets.map((s) => s.html), getImage || (async () => null)) : new Map();
   const multi = sheets.length > 1;
   doc.setProperties({ title: multi ? `${title}${scope ? ` · ${scope}` : ''}` : `${sheets[0]?.title || 'Sin título'}`, creator: 'Dr.Folio', subject: title });
 
@@ -683,7 +716,7 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
   let idxFirst = 0;
   // v2.26.0: un solo documento con ≥ 2 secciones también lleva portada + índice en una página aparte
   const one = !multi && sheets[0] && sheets[0].secs.length >= 2 ? sheets[0] : null;
-  const paged = multi || !!one;
+  const paged = index && (multi || !!one);
   if (paged) {
     if (one) {
       const kl = { quick: 'Hoja de ataque', note: 'Apunte', snippet: 'Prerredactado' }[one.kind || 'quick'];
@@ -699,7 +732,7 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
   const groupNodes = new Map();
   for (const s of sheets) {
     const { _size: size, _lay: lay } = s;
-    if (paged || page > 1) { doc.addPage(); page++; }
+    if (paged || s !== sheets[0]) { doc.addPage(); page++; }
     s.page = page;
     const res = placeSheet(doc, s, lay, { size, measure, draw: true, firstPage: page, reserve: s._reserve });
     for (let p = page; p < page + res.pages; p++) meta[p] = { title: s.title, kc: (KIND[s.kind || 'quick'] || KIND.note)[0] };

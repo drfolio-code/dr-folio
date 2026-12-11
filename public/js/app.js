@@ -3635,6 +3635,30 @@ function quicksIn(folderId) {
   return all.filter((q) => ids.has(quickFolderId(q)));
 }
 let pdfBusy = false;
+/** v2.28.0: opciones del PDF (tamaño, color, índice, imágenes). Se recuerdan en el dispositivo; devuelve null si se cancela */
+const PDF_OPT_DEF = { size: 'a4', bw: false, index: true, images: true };
+async function pdfOptions(n) {
+  let o = { ...PDF_OPT_DEF };
+  try { o = { ...o, ...JSON.parse(localStorage.getItem('drfolio.pdfOpts') || '{}') }; } catch { /* */ }
+  const seg = (key, opts) => {
+    const box = el('div', { class: 'wp-segs pdfo-seg', style: `grid-template-columns: repeat(${opts.length}, minmax(0, 1fr))` });
+    const draw = () => box.replaceChildren(...opts.map(([v, label, ic]) => el('button', { type: 'button', class: `wp-seg ${o[key] === v ? 'on' : ''}`,
+      onclick: () => { o[key] = v; draw(); } }, ic ? icon(ic) : null, label)));
+    draw(); return box;
+  };
+  const row = (label, help, ctl) => el('div', { class: 'pdfo-row' }, el('div', { class: 'pdfo-lab' }, el('b', {}, label), help ? el('span', {}, help) : null), ctl);
+  const body = el('div', { class: 'pdfo' },
+    row('Tamaño', 'Bolsillo = un cuarto de folio (A6), para la bata', seg('size', [['a4', 'Folio A4'], ['a5', 'Media A5'], ['a6', 'Bolsillo']])),
+    row('Color', 'Blanco y negro ahorra tinta y se lee mejor en fotocopia', seg('bw', [[false, 'Color'], [true, 'Blanco y negro']])),
+    row('Índice', n > 1 ? 'Primera página con el índice tocable' : 'Primera página con las secciones', seg('index', [[true, 'Con índice'], [false, 'Sin índice']])),
+    row('Imágenes', 'Sin imágenes pesa mucho menos al enviarlo', seg('images', [[true, 'Con imágenes'], [false, 'Sin imágenes']])),
+    el('p', { class: 'pdfo-note' }, 'Se recuerda para la próxima vez.'));
+  const ok = await modal({ title: n > 1 ? `PDF de ${n} documentos` : 'Crear PDF', body, cls: 'pdfo-modal',
+    actions: [{ label: 'Cancelar', value: false }, { label: 'Crear PDF', primary: true, value: true }] });
+  if (!ok) return null;
+  try { localStorage.setItem('drfolio.pdfOpts', JSON.stringify(o)); } catch { /* */ }
+  return o;
+}
 /** Apuntes de una carpeta y sus subcarpetas (null = todos); las hojas unidas cuentan en la carpeta de su apunte */
 function notesIn(folderId) {
   const all = liveNotes();
@@ -3656,7 +3680,9 @@ const PDF_UNITS = { quick: ['hoja de ataque', 'hojas de ataque'], note: ['apunte
 async function openQuickPdf(list, { title, scope = '', snip = false } = {}) {
   if (pdfBusy) return;
   if (!list.length) { toast('No hay nada que pasar a PDF'); return; }
-  if (list.length > 80 && !await confirm('PDF grande', `Son ${list.length} documentos: el PDF puede tardar y pesar bastante. ¿Seguir?`, { okLabel: 'Crear PDF' })) return;
+  if (list.length > 80 && !await confirm('PDF grande', `Son ${list.length} documentos: el PDF puede tardar y pesar bastante. ¿Seguir?`, { okLabel: 'Seguir' })) return;
+  const opt = await pdfOptions(list.length);
+  if (!opt) return;
   pdfBusy = true;
   if (S.noteId) saveSoon.flush();
   flushSnippet();
@@ -3685,6 +3711,7 @@ async function openQuickPdf(list, { title, scope = '', snip = false } = {}) {
     const { buildQuickPdf } = await import('./quickpdf.js');
     const blob = await buildQuickPdf(sheets, {
       title, scope, unit: PDF_UNITS[k1],
+      size: opt.size, bw: opt.bw, index: opt.index, withImages: opt.images,
       getImage: (fid) => fileBlob(fid),
       snippet: (id) => { const s2 = store.snippets.get(id); return s2 ? { title: s2.title, html: snipHtml(s2) } : null; }
     });

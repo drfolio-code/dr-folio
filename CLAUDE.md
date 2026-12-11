@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.27.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.28.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -947,3 +947,11 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Formato del texto** (`runsOf` con `st`): subrayado (`u`), tachado (`s`/`del`), color (`style.color`; los muy claros, lum ≥ 0,8, se ignoran), resaltado (`mark` o `background-color`; los fondos oscuros del modo oscuro pasan a amarillo suave), enlaces web `http(s)/mailto/tel` en azul subrayado y **tocables** en el PDF. `sty`/`sameSty` (wrapRuns) juntan trozos del mismo estilo; `drawLine` pinta fondo, raya y enlace.
 - **Alineación** centrada o a la derecha de los párrafos (`text-align`, `drawLine(…, align, w)`).
 - **Listas de tareas** (`ul.checklist`): casilla dibujada (sin glifos de la fuente), marcada con ✓ del color del bloque; las hechas en gris.
+
+### Opciones del PDF: tamaño, blanco y negro, índice, imágenes (v2.28.0)
+- Antes de crear cualquier PDF (`openQuickPdf`) sale la hoja «Crear PDF» (`pdfOptions` en app.js, modal `pdfo-modal`, segmentos `.wp-seg`): Tamaño Folio A4 · Media A5 · Bolsillo (A6) · Color / Blanco y negro · Con / sin índice · Con / sin imágenes. Se recuerda en el dispositivo (`drfolio.pdfOpts`) y «Crear PDF» es un toque.
+- `buildQuickPdf(…, {size, bw, index, withImages})` (quickpdf.js): `setGeometry(size)` cambia `PAGE`, `CW`, `BOTTOM` e `IDX.top` (`SIZES`: a4 210×297; a5 148×210 a tamaño real; a6 = maqueta de 140×197,3 mm virtuales escalada ×0,75 → 105×148, letra base 7,5 pt). El escalado: jsPDF con unidad numérica `(72/25.4)·s` y `format: [w, h]`, y `setFontSize` envuelto (× s) para que la letra encoja igual que todo lo demás (las medidas de texto no cambian).
+- Blanco y negro (`BW`): `setTextColor/FillColor/DrawColor` envueltos con `bwColor` (texto oscuro → negro, claro → gris, casi blanco → blanco; fondos suaves → blanco, intermedios → gris claro, oscuros → gris oscuro; resaltado → gris claro `#d4d4d4`).
+- Sin índice: `paged = false` (ni portada ni índice; los marcadores siguen). Sin imágenes: no se descargan ni se ponen (`images` vacío).
+- Arreglo: sin portada, el segundo documento se dibujaba encima del primero (`if (paged || s !== sheets[0]) addPage`).
+- Pruebas locales: `qpdf.py`/`qpdf2.py` pulsan «Crear PDF» en `.pdfo-modal`; `fmt2.py` genera A6, A5 en B/N y sin índice directamente con `buildQuickPdf`.
