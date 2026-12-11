@@ -111,8 +111,11 @@ const TREES = {
     extraActions: (folderId) => [el('button', { class: 'btn qa-new', type: 'button', onclick: () => newNote({ quick: true }) }, icon('zap'), ' Hoja de ataque')],
     menuExtra: (folderId) => {
       // v2.21.0: PDF con las hojas de ataque de la carpeta (y sus subcarpetas) o de todas
-      const qs = quicksIn(folderId);
-      const pdf = qs.length ? [{ icon: 'file-down', label: `PDF de las hojas de ataque (${qs.length})`, onClick: () => openQuickPdf(qs, { scope: folderId ? folderPath(folderId).map((f) => f.name).join(' › ') : 'Todas' }) }] : [];
+      const qs = quicksIn(folderId), ns = notesIn(folderId);
+      const pdf = [
+        ns.length ? { icon: 'file-down', label: `PDF de los apuntes (${ns.length})`, onClick: () => openQuickPdf(ns, { title: 'Apuntes', scope: scopeName(folderId) }) } : null,
+        qs.length ? { icon: 'zap', label: `PDF de las hojas de ataque (${qs.length})`, onClick: () => openQuickPdf(qs, { title: 'Hojas de ataque', scope: folderId ? scopeName(folderId) : 'Todas' }) } : null
+      ].filter(Boolean);
       return folderId ? pdf : [...pdf, { icon: 'folder-tree', label: 'Carpetas sugeridas (áreas y grupos)…', onClick: () => suggestNoteFolders() }];
     },
     txt: {
@@ -141,7 +144,12 @@ const TREES = {
     setSort: (m) => setSnipSort(m),
     sortOptions: SNIP_SORTS,
     folderSelect: false, // el orden se elige arriba, en «Ordenar»
-    menuExtra: (folderId) => (folderId ? [] : [{ icon: 'folder-tree', label: 'Carpetas sugeridas…', onClick: () => suggestSnipFolders() }]), // v2.20.0
+    menuExtra: (folderId) => {
+      // v2.22.0: PDF de los prerredactados de la carpeta (y sus subcarpetas) o de todos
+      const ss = snippetsUnder(folderId);
+      const pdf = ss.length ? [{ icon: 'file-down', label: `PDF de los prerredactados (${ss.length})`, onClick: () => openQuickPdf(ss, { snip: true, scope: scopeName(folderId, store.snippetFolders) }) }] : [];
+      return folderId ? pdf : [...pdf, { icon: 'folder-tree', label: 'Carpetas sugeridas…', onClick: () => suggestSnipFolders() }]; // v2.20.0
+    },
     shortcuts: () => {
       const all = allSnippets();
       return [['clipboard-list', 'Todos', all.length, 'sall'], ['star', 'Favoritos', all.filter((s) => s.favorite).length, 'sfav'],
@@ -477,6 +485,7 @@ function startApp(user) {
     newFolder: (parentId) => newFolder(parentId, TREES.snippets),
     renderTags: (sn) => renderSnipTags(sn), // v1.58.0
     renderHosts: (sn) => renderSnipHosts(sn), // v2.20.0: «Aparece en» (apuntes donde está incrustado)
+    pdf: (id) => { const x = store.snippets.get(id); if (x) openQuickPdf([x], { snip: true }); }, // v2.22.0
     embedHosts: (id) => embedHosts(id)
   });
 
@@ -793,7 +802,7 @@ function bindUi() {
   $('#ed-title').addEventListener('input', () => { S.dirty = true; setSaveStatus('Editando…'); saveSoon(); });
   $('#ed-title').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editor.focus(); } });
   $('#ed-folder').addEventListener('click', () => moveNote(S.noteId));
-  $('#btn-qa-pdf').addEventListener('click', () => { const n = store.notes.get(S.noteId); if (n?.quick) openQuickPdf([n]); });
+  $('#btn-qa-pdf').addEventListener('click', () => { const n = store.notes.get(S.noteId); if (n) openQuickPdf([n]); });
   $('#btn-pin').addEventListener('click', () => {
     const n = store.notes.get(S.noteId); if (!n) return;
     patch('notes', n.id, { pinned: !n.pinned });
@@ -3594,7 +3603,8 @@ function quickInsertItems(b) {
 }
 function renderQuick(n, reading) {
   $('#editor-wrap').classList.toggle('quick', !!n.quick);
-  $('#btn-qa-pdf').classList.toggle('hidden', !n.quick || !!n.trashed);
+  $('#btn-qa-pdf').classList.toggle('hidden', !!n.trashed);
+  $('#btn-qa-pdf').classList.toggle('is-quick', !!n.quick);
   const pair = n.trashed ? null : quickPair(n);
   const linked = pair && (n.quick ? quickHost(n) : attachedQuick(n)); // unidos de verdad (no solo por el título)
   $('#ed-quick').classList.toggle('hidden', !n.quick || !!linked);
@@ -3625,40 +3635,70 @@ function quicksIn(folderId) {
   return all.filter((q) => ids.has(quickFolderId(q)));
 }
 let pdfBusy = false;
-async function openQuickPdf(list, { title = 'Hojas de ataque', scope = '' } = {}) {
+/** Apuntes de una carpeta y sus subcarpetas (null = todos); las hojas unidas cuentan en la carpeta de su apunte */
+function notesIn(folderId) {
+  const all = liveNotes();
+  if (!folderId) return all;
+  const ids = descendantIds(folderId); ids.add(folderId);
+  return all.filter((n) => ids.has(n.quick ? quickFolderId(n) : n.folderId || null));
+}
+function snippetsUnder(folderId) {
+  const all = allSnippets();
+  if (!folderId) return all;
+  const ids = descendantIds(folderId, store.snippetFolders); ids.add(folderId);
+  return all.filter((x) => ids.has(x.folderId || null));
+}
+const PDF_UNITS = { quick: ['hoja de ataque', 'hojas de ataque'], note: ['apunte', 'apuntes'], snippet: ['prerredactado', 'prerredactados'] };
+/**
+ * v2.21.0 / v2.22.0: PDF de hojas de ataque, apuntes o prerredactados (se crea al pedirlo; no se guarda).
+ * list: notas (apuntes u hojas) o prerredactados ({snip: true} en opts). Varios → portada, índice y marcadores.
+ */
+async function openQuickPdf(list, { title, scope = '', snip = false } = {}) {
   if (pdfBusy) return;
-  if (!list.length) { toast('No hay hojas de ataque'); return; }
+  if (!list.length) { toast('No hay nada que pasar a PDF'); return; }
+  if (list.length > 80 && !await confirm('PDF grande', `Son ${list.length} documentos: el PDF puede tardar y pesar bastante. ¿Seguir?`, { okLabel: 'Crear PDF' })) return;
   pdfBusy = true;
   if (S.noteId) saveSoon.flush();
-  toast(list.length > 1 ? `Creando el PDF de ${list.length} hojas…` : 'Creando el PDF…', '', 2200);
+  flushSnippet();
+  const kindOf = (x) => (snip ? 'snippet' : x.quick ? 'quick' : 'note');
+  const kinds = new Set(list.map(kindOf));
+  const k1 = kinds.size === 1 ? [...kinds][0] : 'note';
+  title ||= { quick: 'Hojas de ataque', note: 'Apuntes', snippet: 'Prerredactados' }[k1];
+  toast(list.length > 1 ? `Creando el PDF (${list.length})…` : 'Creando el PDF…', '', 2200);
   try {
+    const groupOf = (x) => (snip ? snipPathText(x.folderId) : x.quick ? quickGroup(x) : (x.folderId ? folderPath(x.folderId).map((f) => f.name).join(' › ') : ''));
+    // en el mismo grupo, la hoja de ataque justo detrás de su apunte
+    const sortKey = (x) => (snip ? x.title : (x.quick && quickHost(x) ? `${quickHost(x).title || ''}\u0001` : x.title)) || '';
     const sorted = list.length > 1
-      ? list.slice().sort((a, b) => quickGroup(a).localeCompare(quickGroup(b), 'es') || (a.title || '').localeCompare(b.title || '', 'es'))
+      ? list.slice().sort((a, b) => groupOf(a).localeCompare(groupOf(b), 'es') || sortKey(a).localeCompare(sortKey(b), 'es'))
       : list;
     const sheets = [];
-    for (const q of sorted) {
+    for (const x of sorted) {
       let html;
-      if (q.id === S.noteId && S.bodyReady) html = editor.getContent();
-      else html = (bodyOf(q.id) || await loadBody(q.id))?.html || '';
-      const h = quickHost(q);
-      const where = [quickGroup(q), h && h.title !== q.title ? h.title : ''].filter(Boolean).join(' › ');
-      sheets.push({ id: q.id, title: q.title || 'Sin título', where, group: quickGroup(q), updatedAt: q.updatedAt, html });
+      if (snip) html = snipHtml(store.snippets.get(x.id) || x);
+      else if (x.id === S.noteId && S.bodyReady) html = editor.getContent();
+      else html = (bodyOf(x.id) || await loadBody(x.id))?.html || '';
+      const h = !snip && x.quick ? quickHost(x) : null;
+      const where = [groupOf(x), h && h.title !== x.title ? h.title : ''].filter(Boolean).join(' › ');
+      sheets.push({ id: x.id, kind: kindOf(x), title: x.title || 'Sin título', where, group: groupOf(x), updatedAt: x.updatedAt, html });
     }
     const { buildQuickPdf } = await import('./quickpdf.js');
     const blob = await buildQuickPdf(sheets, {
-      title, scope,
+      title, scope, unit: PDF_UNITS[k1],
       getImage: (fid) => fileBlob(fid),
-      snippet: (id) => { const s = store.snippets.get(id); return s ? { title: s.title, html: snipHtml(s) } : null; }
+      snippet: (id) => { const s2 = store.snippets.get(id); return s2 ? { title: s2.title, html: snipHtml(s2) } : null; }
     });
     const url = URL.createObjectURL(blob);
-    const name = list.length > 1 ? `${title}${scope ? ` - ${scope}` : ''}` : `${sheets[0].title} - hoja de ataque`;
+    const one = { quick: 'hoja de ataque', note: 'apunte', snippet: 'prerredactado' }[sheets[0].kind];
+    const name = list.length > 1 ? `${title}${scope ? ` - ${scope}` : ''}` : `${sheets[0].title} - ${one}`;
     openPdfViewer({ url, name: name.replace(/[\\/:*?"<>|]/g, ' ') });
     setTimeout(() => URL.revokeObjectURL(url), 30 * 60 * 1000);
   } catch (e) {
     console.error(e);
-    toast(e?.message === 'offline' ? 'Sin conexión: falta descargar alguna hoja' : 'No se ha podido crear el PDF', 'error');
+    toast(e?.message === 'offline' ? 'Sin conexión: falta descargar algún apunte' : 'No se ha podido crear el PDF', 'error');
   } finally { pdfBusy = false; }
 }
+const scopeName = (fid, map) => (fid ? folderPath(fid, map).map((f) => f.name).join(' › ') : 'Todos');
 
 /** v2.7.0: carpetas sugeridas de Apuntes (áreas y grupos; los temas los creas tú) */
 // v2.15.0: estructura en notefolders.js (áreas, grupos, ejemplos y nombres equivalentes)
@@ -3890,7 +3930,7 @@ function noteMenu(anchor) {
     n.quick && quickHost(n) ? { icon: 'unlink', label: `Separar de «${quickHost(n).title || 'Sin título'}»`, onClick: () => detachQuick(n) } : null,
     { icon: 'zap', label: n.quick ? 'Pasar a apunte normal' : 'Convertir en hoja de ataque', onClick: () => { patch('notes', n.id, { quick: !n.quick, ...(n.quick ? { quickOf: null } : {}), updatedAt: Date.now() }); renderNoteChrome(); renderList(); renderSidebar(); } },
     { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicateNote(n.id) },
-    n.quick ? { icon: 'file-down', label: 'Ver como PDF', onClick: () => openQuickPdf([n]) } : null,
+    { icon: 'file-down', label: 'Ver como PDF', onClick: () => openQuickPdf([n]) },
     !n.quick && attachedQuick(n) ? { icon: 'file-down', label: 'PDF de su hoja de ataque', onClick: () => openQuickPdf([attachedQuick(n)]) } : null,
     { icon: 'printer', label: 'Imprimir / guardar PDF', onClick: () => { saveSoon.flush(); window.print(); } },
     '-',

@@ -368,6 +368,7 @@ export function snippetItemMenu(anchor, s, { inList = true } = {}) {
     inList && i > 0 ? { icon: 'arrow-up', label: 'Subir', onClick: () => shiftSnippet(s, -1) } : null,
     inList && i >= 0 && i < sibs.length - 1 ? { icon: 'arrow-down', label: 'Bajar', onClick: () => shiftSnippet(s, 1) } : null,
     { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicateSnippet(s) },
+    ctx.pdf ? { icon: 'file-down', label: 'Ver como PDF', onClick: () => { saveSoon.flush(); ctx.pdf(s.id); } } : null, // v2.22.0
     '-',
     { icon: 'trash-2', label: 'Eliminar', danger: true, onClick: () => deleteSnippet(s) }
   ].filter(Boolean));

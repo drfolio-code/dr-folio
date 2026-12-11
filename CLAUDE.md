@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.21.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.22.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -917,3 +917,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Varias hojas**: portada ámbar (título, alcance, nº de hojas, contenido por carpetas), índice por carpetas con líneas de puntos y nº de página (todo enlazado), cada hoja en página nueva, marcadores carpeta › hoja › bloques y «↑ Índice» en el pie (enlace).
 - Fuente Fira Sans subconjunto (Regular, SemiBold, Bold, Italic; ~36 KB cada una; sin ✓ ✗ ●). Si se añaden caracteres, volver a generar con `tools/subset-fonts.sh`.
 - Probado con Firebase simulado + Playwright (390×844 y 1366×860): botón, visor, una hoja con imagen en 1 página, PDF de todas (portada, índice con 5 enlaces, marcadores, pie con enlace), vista «Hojas de ataque»; sin errores. Revisado renderizando el PDF con pdftoppm.
+
+### PDF también de apuntes y prerredactados (v2.22.0)
+- `buildQuickPdf` acepta `kind` por documento (`quick` | `note` | `snippet`; `KIND` en quickpdf.js: color y etiqueta «HOJA DE ATAQUE» ámbar, «APUNTE» verde, «PRERREDACTADO» verde azulado) y `unit` para la portada. Apuntes y prerredactados (`placePlain`, `layoutSheet({plain: true})`): sin recuadros, contenido a todo el ancho, H1/H2 como títulos de sección con raya de color, no se encogen para caber en una página. Notas «no se copia» en gris cursiva. El color de portada, índice y pie es el del tipo (mezcla → verde); en un PDF mixto las hojas de ataque llevan la etiqueta «HOJA DE ATAQUE» en el índice.
+- `openQuickPdf(list, {title, scope, snip})` en app.js sirve para los tres (avisa si son > 80). Dónde: botón **PDF** en la cabecera de **cualquier apunte** (ámbar en las hojas, `.is-quick`) y ⋯ → «Ver como PDF»; ⋯ de un prerredactado → «Ver como PDF» (`ctx.pdf`); ⋯ de una carpeta de Apuntes (o la raíz) → «PDF de los apuntes (N)» (`notesIn`: con subcarpetas, incluye las hojas, cada una detrás de su apunte) y «PDF de las hojas de ataque (N)»; ⋯ de una carpeta de Prerredactados (o la raíz) → «PDF de los prerredactados (N)» (`snippetsUnder`).
