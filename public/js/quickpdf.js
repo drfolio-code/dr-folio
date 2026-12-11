@@ -511,32 +511,25 @@ async function prepImages(htmls, getImage) {
   return out;
 }
 
-// ---------- portada e índice (varias hojas) ----------
-function drawCover(doc, { title, scope, count, groups, unit }) {
-  doc.setFillColor(AMBER); doc.rect(0, 0, PAGE.w, 92, 'F');
-  doc.setFillColor(AMBER_INK); doc.rect(0, 92, PAGE.w, 2.2, 'F');
+// ---------- portada con el índice (varias hojas): una sola página arriba ----------
+const BAND = 58; // alto de la franja de color de la primera página
+function drawCover(doc, { title, scope, count, unit }) {
+  doc.setFillColor(AMBER); doc.rect(0, 0, PAGE.w, BAND, 'F');
+  doc.setFillColor(AMBER_INK); doc.rect(0, BAND, PAGE.w, 1.6, 'F');
+  // círculos suaves de adorno a la derecha
+  doc.setFillColor(mix(AMBER, 0.12)); doc.circle(PAGE.w - 18, 12, 30, 'F');
+  doc.setFillColor(mix(AMBER, 0.2)); doc.circle(PAGE.w - 4, 46, 16, 'F');
   doc.setTextColor('#ffffff');
-  doc.setFont(...F.b); doc.setFontSize(8.5); doc.text('DR.FOLIO', PAGE.ml + 4, 24, { charSpace: 1.2 });
-  doc.setFontSize(32); doc.text(title, PAGE.ml + 4, 52);
-  if (scope) { doc.setFont(...F.sb); doc.setFontSize(15); doc.text(doc.splitTextToSize(scope, CW - 8).slice(0, 2), PAGE.ml + 4, 66); }
-  doc.setTextColor(INK); doc.setFont(...F.sb); doc.setFontSize(13);
-  doc.text(`${count} ${count === 1 ? unit[0] : unit[1]}`, PAGE.ml + 4, 112);
-  doc.setFont(...F.r); doc.setFontSize(10); doc.setTextColor(MUTED);
-  doc.text(`Creado el ${fmtDate(Date.now())} · Toca un título del índice para ir a él`, PAGE.ml + 4, 119);
-  let y = 134;
-  doc.setFont(...F.b); doc.setFontSize(8); doc.setTextColor(AMBER_INK); doc.text('CONTENIDO', PAGE.ml + 4, y, { charSpace: 0.8 }); y += 6;
-  for (const g of groups.slice(0, 22)) {
-    doc.setFont(...F.r); doc.setFontSize(10.5); doc.setTextColor(INK);
-    doc.text(doc.splitTextToSize(g.name, CW - 30)[0], PAGE.ml + 4, y);
-    doc.setTextColor(MUTED); doc.text(String(g.items.length), PAGE.w - PAGE.mr - 4, y, { align: 'right' });
-    doc.setDrawColor('#eef0f3'); doc.setLineWidth(0.2); doc.line(PAGE.ml + 4, y + 2.4, PAGE.w - PAGE.mr - 4, y + 2.4);
-    y += 7.2;
-  }
-  if (groups.length > 22) { doc.setTextColor(MUTED); doc.setFontSize(9.5); doc.text(`y ${groups.length - 22} carpetas más`, PAGE.ml + 4, y); }
+  doc.setFont(...F.b); doc.setFontSize(7.8); doc.text('DR.FOLIO', PAGE.ml + 2, 15, { charSpace: 1.4 });
+  doc.setFontSize(27); doc.text(doc.splitTextToSize(title, CW - 30)[0], PAGE.ml + 2, 31);
+  if (scope) { doc.setFont(...F.sb); doc.setFontSize(13); doc.text(doc.splitTextToSize(scope, CW - 30)[0], PAGE.ml + 2, 40); }
+  doc.setFont(...F.r); doc.setFontSize(9); doc.setTextColor(mix(AMBER, 0.75));
+  doc.text(`${count} ${count === 1 ? unit[0] : unit[1]}  ·  ${fmtDate(Date.now())}`, PAGE.ml + 2, 50);
 }
-const IDX = { title: 22, group: 9.6, row: 7.4, sec: 5.4, top: PAGE.mt + 4 };
+const IDX = { first: BAND + 9, top: PAGE.mt + 4, head: 9, group: 10.5, row: 7.2, sec: 5.2 };
+const sameTitle = (a, b) => norm(a).trim() === norm(b).trim();
 function indexPages(groups) {
-  let pages = 1, y = IDX.top + IDX.title;
+  let pages = 1, y = IDX.first + IDX.head;
   for (const g of groups) {
     if (y + IDX.group + IDX.row > BOTTOM) { pages++; y = IDX.top; }
     y += IDX.group;
@@ -544,69 +537,87 @@ function indexPages(groups) {
       if (y + IDX.row > BOTTOM) { pages++; y = IDX.top; }
       y += IDX.row;
       for (let k = 0; k < (it.secs || []).length; k++) { if (y + IDX.sec > BOTTOM) { pages++; y = IDX.top; } y += IDX.sec; }
+      if ((it.secs || []).length) y += 1.6;
     }
+    y += 3;
   }
   return pages;
 }
+function fitText(t, f, sz, maxW, measure) {
+  if (measure(t, f, sz) <= maxW) return t;
+  while (t.length > 3 && measure(`${t}…`, f, sz) > maxW) t = t.slice(0, -1);
+  return `${t}…`;
+}
+function leader(doc, x1, x2, y, col) {
+  if (x2 - x1 < 3) return;
+  doc.setDrawColor(col); doc.setLineWidth(0.22); doc.setLineDashPattern([0.25, 1.2], 0);
+  doc.line(x1, y, x2, y); doc.setLineDashPattern([], 0);
+}
 function drawIndex(doc, groups, firstPage, measure, mixed = false) {
-  let page = firstPage, y = IDX.top;
+  let page = firstPage, y = IDX.first;
   doc.setPage(page);
-  doc.setFont(...F.b); doc.setFontSize(20); doc.setTextColor('#111827'); doc.text('Índice', PAGE.ml, y + 8);
-  doc.setDrawColor(AMBER); doc.setLineWidth(0.7); doc.line(PAGE.ml, y + 12.5, PAGE.ml + 26, y + 12.5);
-  y += IDX.title;
+  doc.setFont(...F.b); doc.setFontSize(8); doc.setTextColor(AMBER_INK);
+  doc.text('ÍNDICE', PAGE.ml, y + 3.6, { charSpace: 1 });
+  doc.setFont(...F.r); doc.setFontSize(7.6); doc.setTextColor('#9ca3af');
+  doc.text('Toca un título para ir a él', PAGE.w - PAGE.mr, y + 3.6, { align: 'right' });
+  y += IDX.head;
   const next = () => { page++; doc.setPage(page); y = IDX.top; };
+  const R = PAGE.w - PAGE.mr;
   for (const g of groups) {
     if (y + IDX.group + IDX.row > BOTTOM) next();
-    doc.setFont(...F.sb); doc.setFontSize(10); doc.setTextColor(AMBER_INK);
-    doc.text(doc.splitTextToSize(g.name, CW)[0], PAGE.ml, y + 5.6);
-    doc.link(PAGE.ml, y + 1, CW, 6, { pageNumber: g.items[0].page });
+    // carpeta: franja suave con el nº de documentos
+    doc.setFillColor(mix(AMBER, 0.9)); doc.roundedRect(PAGE.ml, y, CW, 7.4, 2, 2, 'F');
+    doc.setFillColor(AMBER); doc.roundedRect(PAGE.ml, y, 1.4, 7.4, 0.7, 0.7, 'F');
+    doc.setFont(...F.b); doc.setFontSize(9.6); doc.setTextColor(AMBER_INK);
+    doc.text(fitText(g.name, 'b', 9.6, CW - 30, measure), PAGE.ml + 5, y + 5);
+    doc.setFont(...F.sb); doc.setFontSize(8.4);
+    doc.text(String(g.items.length), R - 4, y + 5, { align: 'right' });
+    doc.link(PAGE.ml, y, CW, 7.4, { pageNumber: g.items[0].page });
     y += IDX.group;
     for (const it of g.items) {
       if (y + IDX.row > BOTTOM) next();
+      const [kc, kd] = KIND[it.kind || 'quick'] || KIND.note;
       const pn = String(it.page);
-      doc.setFont(...F.r); doc.setFontSize(10.5);
+      doc.setFont(...F.b); doc.setFontSize(10.6);
       const pw = doc.getTextWidth(pn);
-      let t = it.title || 'Sin título';
       const tag = mixed && it.kind === 'quick' ? 'HOJA DE ATAQUE' : '';
-      doc.setFont(...F.b); doc.setFontSize(6.4);
+      doc.setFont(...F.b); doc.setFontSize(6.2);
       const tagW = tag ? doc.getTextWidth(tag) + 0.3 * tag.length + 4 : 0;
-      doc.setFont(...F.r); doc.setFontSize(10.5);
-      const maxW = CW - 4 - pw - 12 - (tag ? tagW + 2 : 0);
-      if (measure(t, 'r', 10.5) > maxW) { while (t.length > 3 && measure(`${t}…`, 'r', 10.5) > maxW) t = t.slice(0, -1); t += '…'; }
-      const tw = measure(t, 'r', 10.5);
-      doc.setTextColor(INK); doc.text(t, PAGE.ml + 4, y + 4.8);
-      let lx = PAGE.ml + 4 + tw + 2;
-      if (tag) { // en un PDF de apuntes, las hojas de ataque llevan su etiqueta
-        doc.setFillColor(KIND.quick[0]); doc.roundedRect(lx, y + 1.6, tagW, 3.9, 1.95, 1.95, 'F');
-        doc.setFont(...F.b); doc.setFontSize(6.4); doc.setTextColor('#ffffff'); doc.text(tag, lx + 2, y + 4.4, { charSpace: 0.3 });
+      const x0 = PAGE.ml + 6;
+      const t = fitText(it.title || 'Sin título', 'sb', 10.6, R - x0 - pw - 10 - (tag ? tagW + 2 : 0), measure);
+      const tw = measure(t, 'sb', 10.6);
+      doc.setFillColor(kc); doc.circle(PAGE.ml + 3, y + 3.5, 0.95, 'F');
+      doc.setFont(...F.sb); doc.setFontSize(10.6); doc.setTextColor('#111827'); doc.text(t, x0, y + 4.8);
+      let lx = x0 + tw + 2;
+      if (tag) {
+        doc.setFillColor(KIND.quick[0]); doc.roundedRect(lx, y + 1.7, tagW, 3.8, 1.9, 1.9, 'F');
+        doc.setFont(...F.b); doc.setFontSize(6.2); doc.setTextColor('#ffffff'); doc.text(tag, lx + 2, y + 4.4, { charSpace: 0.3 });
         lx += tagW + 2;
       }
-      doc.setDrawColor('#c7ccd3'); doc.setLineWidth(0.25); doc.setLineDashPattern([0.3, 1.1], 0);
-      doc.line(lx, y + 4.6, PAGE.w - PAGE.mr - pw - 2, y + 4.6);
-      doc.setLineDashPattern([], 0);
-      doc.setFont(...F.sb); doc.setFontSize(10.5); doc.setTextColor(AMBER_INK); doc.text(pn, PAGE.w - PAGE.mr, y + 4.8, { align: 'right' });
+      leader(doc, lx, R - pw - 2, y + 4.6, '#c3c9d1');
+      doc.setFont(...F.b); doc.setFontSize(10.6); doc.setTextColor(kd); doc.text(pn, R, y + 4.8, { align: 'right' });
       doc.link(PAGE.ml, y, CW, IDX.row, { pageNumber: it.page });
       y += IDX.row;
-      // v2.23.0: las secciones de cada apunte, también enlazadas
+      // secciones de cada apunte, enlazadas a su altura
       for (const sc of it.secs || []) {
         if (y + IDX.sec > BOTTOM) next();
-        const x = PAGE.ml + (sc.level === 1 ? 9 : 13);
+        const l1 = sc.level === 1;
+        const x = PAGE.ml + (l1 ? 10 : 15), sz = l1 ? 9 : 8.6, f = l1 ? 'r' : 'r';
         const spn = sc.page ? String(sc.page) : '';
-        doc.setFont(...F.r); doc.setFontSize(9);
+        doc.setFont(...F.r); doc.setFontSize(8.6);
         const spw = doc.getTextWidth(spn);
-        let st = sc.title;
-        const smax = PAGE.w - PAGE.mr - x - spw - 8;
-        if (measure(st, 'r', 9) > smax) { while (st.length > 3 && measure(`${st}…`, 'r', 9) > smax) st = st.slice(0, -1); st += '…'; }
-        const stw = measure(st, 'r', 9);
-        doc.setTextColor('#4b5563'); doc.text(st, x, y + 3.8);
-        doc.setDrawColor('#dde1e6'); doc.setLineWidth(0.2); doc.setLineDashPattern([0.3, 1.1], 0);
-        doc.line(x + stw + 2, y + 3.6, PAGE.w - PAGE.mr - spw - 2, y + 3.6); doc.setLineDashPattern([], 0);
-        doc.setTextColor('#6b7280'); doc.text(spn, PAGE.w - PAGE.mr, y + 3.8, { align: 'right' });
+        const st = fitText(sc.title, f, sz, R - x - spw - 8, measure);
+        const stw = measure(st, f, sz);
+        if (!l1) { doc.setDrawColor('#d1d5db'); doc.setLineWidth(0.25); doc.line(x - 3, y + 2.6, x - 1.4, y + 2.6); }
+        doc.setFont(...F[f]); doc.setFontSize(sz); doc.setTextColor(l1 ? '#374151' : '#6b7280'); doc.text(st, x, y + 3.7);
+        leader(doc, x + stw + 2, R - spw - 2, y + 3.5, '#e1e4e8');
+        doc.setFont(...F.r); doc.setFontSize(8.6); doc.setTextColor('#9ca3af'); doc.text(spn, R, y + 3.7, { align: 'right' });
         if (sc.page) doc.link(PAGE.ml + 6, y, CW - 6, IDX.sec, { pageNumber: sc.page, top: Math.max(0, (sc.y || 0) - 3) });
         y += IDX.sec;
       }
+      if ((it.secs || []).length) y += 1.6;
     }
-    y += 1.6;
+    y += 3;
   }
 }
 
@@ -648,18 +659,18 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
     }
     s._size = size; s._lay = lay; s._reserve = reserveOf(lay);
     // índice general: las secciones de apuntes y prerredactados (las hojas de ataque, solo su título)
-    s.secs = multi && plain && lay.blocks.length >= 2 ? tocEntries(lay.blocks).slice(0, 15).map((e) => ({ ...e })) : [];
+    s.secs = multi && plain && lay.blocks.length >= 2 ? tocEntries(lay.blocks).filter((e) => !(e.level === 1 && sameTitle(e.title, s.title))).slice(0, 15).map((e) => ({ ...e })) : [];
   }
   let page = 1;
   const meta = {}; // página → título de la hoja (pie)
   let idxFirst = 0;
   if (multi) {
-    drawCover(doc, { title, scope, count: sheets.length, groups, unit });
-    meta[1] = { cover: true };
+    drawCover(doc, { title, scope, count: sheets.length, unit }); // portada e índice en la misma página
     const ip = indexPages(groups);
-    idxFirst = 2;
-    for (let i = 0; i < ip; i++) { doc.addPage(); meta[2 + i] = { index: true }; }
-    page = 1 + ip;
+    idxFirst = 1;
+    meta[1] = { index: true };
+    for (let i = 1; i < ip; i++) { doc.addPage(); meta[1 + i] = { index: true }; }
+    page = ip;
   }
   if (multi) doc.outline.add(null, 'Índice', { pageNumber: idxFirst });
   const groupNodes = new Map();
@@ -669,7 +680,7 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
     if (multi || page > 1) { doc.addPage(); page++; }
     s.page = page;
     const res = placeSheet(doc, s, lay, { size, measure, draw: true, firstPage: page, reserve: s._reserve });
-    for (let p = page; p < page + res.pages; p++) meta[p] = { title: s.title };
+    for (let p = page; p < page + res.pages; p++) meta[p] = { title: s.title, kc: (KIND[s.kind || 'quick'] || KIND.note)[0] };
     if (s._reserve) { drawSheetIndex(doc, s, lay, res, page, measure); ownIdx = { page, y: res.idxY }; doc.setPage(page + res.pages - 1); }
     for (const sc of s.secs) { const st = res.starts[sc.i]; if (st) { sc.page = st.page; sc.y = st.y; } }
     // marcadores: (carpeta ›) documento › secciones
@@ -695,7 +706,9 @@ export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope =
     doc.setFont(...F.r); doc.setFontSize(7.6); doc.setTextColor('#9ca3af');
     const left = m.index ? 'Dr.Folio · Índice' : `Dr.Folio · ${m.title || 'Sin título'}`;
     doc.text(doc.splitTextToSize(left, CW - 50)[0], PAGE.ml, y);
-    doc.text(multi ? `${p} / ${total}` : `${p} / ${total}`, PAGE.w - PAGE.mr, y, { align: 'right' });
+    doc.setFont(...F.sb); doc.setTextColor(AMBER_INK); doc.text(`${p}`, PAGE.w - PAGE.mr - doc.getTextWidth(` / ${total}`) - 0.3, y, { align: 'right' });
+    doc.setFont(...F.r); doc.setTextColor('#9ca3af'); doc.text(` / ${total}`, PAGE.w - PAGE.mr, y, { align: 'right' });
+    if (p > 1 || !multi) { doc.setFillColor(m.kc || AMBER); doc.rect(0, 0, PAGE.w, 1.3, 'F'); } // fina franja de color arriba
     if ((multi && !m.index) || (!multi && ownIdx && p > ownIdx.page)) {
       doc.setFont(...F.sb); doc.setTextColor(AMBER);
       const t = multi ? '↑ Índice' : '↑ Contenido', tw = doc.getTextWidth(t);

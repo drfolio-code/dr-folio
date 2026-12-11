@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.23.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.24.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -926,3 +926,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Un solo documento** (`quickpdf.js`): bajo la cabecera, si hay ≥ 2 secciones, su índice enlazado (`sheetIndexH`/`drawSheetIndex`, sitio reservado con `placeSheet({reserve})` → `idxY`): hojas de ataque = fila de «botones» de color por bloque (Claves, Algoritmo, Alarma…; `chipLayout`); apuntes y prerredactados = recuadro «Contenido» con H1/H2, puntos y página (máx. 40). Pie «↑ Contenido» en las páginas siguientes. Marcadores con las secciones (`outlineSections`, H2 dentro de su H1).
 - **Varios**: se maquetan todos antes (`s._lay`, `s._size`, `s._reserve`); el índice general lista bajo cada apunte/prerredactado sus secciones (máx. 15, `s.secs`) con página y enlace a la altura exacta (`top`). `starts[]` lleva `y` y `level`.
 - **Visor** (`pdfviewer.js`): capa de enlaces (`linkLayer`: `getAnnotations` → `a.pdfv-link`; web → pestaña nueva, internos → `goDest`, con la altura `/XYZ`; rectángulo con `vp.transform`, PDF.js 6 no tiene `convertToViewportRectangle`) y botón «Índice» en la píldora de abajo (`.pdfv-tocbtn`, solo si el PDF trae marcadores; panel `.pdfv-toc`). Sirve para cualquier PDF (protocolos, biblioteca…).
+
+### Portada e índice en la misma página (v2.24.0, quickpdf.js)
+- PDF de varios documentos: la primera página es una franja de color (`BAND` = 58 mm: «DR.FOLIO», título, alcance, «N apuntes · fecha») y debajo el índice (`IDX.first`), que sigue en las páginas siguientes si no cabe. Ya no hay portada aparte.
+- Índice: cada carpeta en una franja suave con su nº; cada documento con un punto de su color, título en seminegrita y página en su color; debajo sus secciones (H1 gris oscuro, H2 más claro con guion), sin repetir un H1 igual al título (`sameTitle`). Todo enlazado.
+- En todas las páginas de contenido, fina franja de color arriba (color del tipo de documento) y el nº de página del pie en color.
