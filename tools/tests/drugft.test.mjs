@@ -1,6 +1,6 @@
 // node tools/tests/drugft.test.mjs — ficha técnica de CIMA (v2.30.0)
 import assert from 'node:assert/strict';
-import { ftTerm, ftSearchable, pickFt, findFt, hasFt } from '../../public/js/drugft.js';
+import { ftTerm, ftSearchable, pickFt, findFt, hasFt, matchPresFt, strengthOf, famOf, cleanPresFt, nregOf } from '../../public/js/drugft.js';
 
 const med = (nreg, nombre, vtm, vias, { gen = false, ft = true } = {}) => ({
   nregistro: nreg, nombre, comerc: true, generico: gen, vtm: { nombre: vtm }, viasAdministracion: vias.map((n) => ({ nombre: n })),
@@ -53,6 +53,27 @@ t('busca en varias páginas', async () => {
 t('hasFt', () => {
   assert.ok(hasFt({ resources: [{ kind: 'ft', url: 'https://x' }] }));
   assert.ok(!hasFt({ resources: [{ kind: 'web', url: 'https://x' }] }));
+});
+t('una ficha técnica por presentación', () => {
+  const mk = (n, nombre, forma, gen = false) => ({ ...med(n, nombre, 'midazolam', ['VÍA INTRAVENOSA']), generico: gen, formaFarmaceuticaSimplificada: { nombre: forma } });
+  const res = [
+    mk(1, 'MIDAZOLAM ACCORD 5 MG/ML SOLUCION INYECTABLE EFG', 'SOLUCION INYECTABLE', true),
+    mk(2, 'DORMICUM 15 MG/3 ML SOLUCION INYECTABLE', 'SOLUCION INYECTABLE'),
+    mk(3, 'MIDAZOLAM NORMON 1 MG/ML SOLUCION INYECTABLE EFG', 'SOLUCION INYECTABLE', true),
+    mk(4, 'BUCCOLAM 7,5 MG SOLUCION BUCAL', 'SOLUCION BUCAL'),
+    mk(5, 'MIDAZOLAM KERN 7,5 MG COMPRIMIDOS', 'COMPRIMIDO', true)
+  ];
+  const d = { name: 'Midazolam', brands: ['Dormicum'], presentations: ['15 mg/3 ml amp', '5 mg/5 ml amp', '7,5 mg comp.', '50 mg/10 ml vial'] };
+  const m = matchPresFt(res, d, 'midazolam', (p) => (p === '15 mg/3 ml amp' ? ['Dormicum'] : []));
+  const by = Object.fromEntries(m.map((x) => [x.p, x.n]));
+  assert.equal(by['15 mg/3 ml amp'], '2');     // misma concentración y su marca
+  assert.equal(by['5 mg/5 ml amp'], '3');      // 1 mg/ml
+  assert.equal(by['7,5 mg comp.'], '5');       // comprimido, no la solución bucal
+  assert.equal(by['50 mg/10 ml vial'], '2');   // 5 mg/ml: Dormicum (marca de la ficha) antes que el genérico
+  assert.equal(famOf('100 mg/ml sol. oral'), 'liq');
+  assert.equal(strengthOf('2% amp').perMl, 20);
+  assert.equal(nregOf('https://cima.aemps.es/cima/dochtml/ft/63936/FT_63936.html'), '63936');
+  assert.equal(cleanPresFt([{ p: 'x', url: 'https://evil.com' }, { p: 'y', n: '12', url: 'https://cima.aemps.es/a' }]).length, 1);
 });
 await new Promise((r) => setTimeout(r, 50));
 console.log(`${n} pruebas OK`);

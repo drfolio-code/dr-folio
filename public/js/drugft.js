@@ -102,10 +102,8 @@ export const isAutoFt = (r) => !!r && r.kind === 'ft' && r.title === FT_TITLE &&
 export const ftOf = (d) => (Array.isArray(d?.resources) ? d.resources.filter((r) => r && r.kind === 'ft' && (r.url || r.fileId)) : []);
 export const hasFt = (d) => ftOf(d).length > 0;
 
-/** Busca en CIMA (red) → pickFt | null. Lanza si no hay conexión. Mira hasta 4 páginas de 25. */
-export async function findFt(name, groups = [], fetchFn = fetch, brands = []) {
-  const term = ftTerm(name);
-  if (!term) return null;
+/** Medicamentos comercializados de un principio activo en CIMA (red; lanza si no hay conexión). Hasta 4 páginas. */
+export async function fetchCima(term, fetchFn = fetch) {
   const all = [];
   for (let page = 1; page <= 4; page++) {
     const r = await fetchFn(`${CIMA_API}?${new URLSearchParams({ practiv1: term, comerc: 1, pagina: page })}`);
@@ -115,5 +113,128 @@ export async function findFt(name, groups = [], fetchFn = fetch, brands = []) {
     all.push(...res);
     if (!res.length || all.length >= (j.totalFilas || 0) || res.length < 25) break;
   }
-  return pickFt(all, { term, groups, brands });
+  return all;
+}
+/** Busca en CIMA (red) → pickFt | null */
+export async function findFt(name, groups = [], fetchFn = fetch, brands = []) {
+  const term = ftTerm(name);
+  if (!term) return null;
+  return pickFt(await fetchCima(term, fetchFn), { term, groups, brands });
+}
+/**
+ * v2.32.0: todo de una vez → { main: pickFt, pres: [{p, n, name, url, pr}] } (una ficha técnica por presentación).
+ * presBrands(p) = marcas de esa presentación en la ficha.
+ */
+export async function findFtAll(d, groups = [], fetchFn = fetch, presBrands = () => []) {
+  const term = ftTerm(d.name);
+  if (!term) return { main: null, pres: [] };
+  const all = await fetchCima(term, fetchFn);
+  return { main: pickFt(all, { term, groups, brands: d.brands || [] }), pres: matchPresFt(all, d, term, presBrands) };
+}
+
+// ---------- Una ficha técnica por presentación (v2.32.0) ----------
+// Familia de la forma farmacéutica (texto de la presentación o nombre/forma del medicamento de CIMA)
+const FAMS = [
+  ['patch', /parche|transderm/], ['eye', /colirio|oftalm|ocular/], ['ear', /otic|[oó]tic|gotas [oó]ticas/], ['nasal', /nasal/],
+  ['inh', /inhala|aerosol|turbuhaler|accuhaler|ellipta|respimat|nexthaler|breezhaler|nebuliz|polvo para inhal/],
+  ['inj', /inyect|perfusi|\bamp\b|ampolla(?! bebible)|vial|jeringa|\bjer\b|pluma|autoinyector|bolsa|concentrado para/],
+  ['supp', /supositorio|\bsup\b/], ['enema', /enema|rectal/], ['vag', /vaginal|[oó]vulo/],
+  ['top', /crema|pomada|\bgel\b|locion|loci[oó]n|cut[aá]nea|champ|espuma|ung[uü]ento|emuls/],
+  ['sachet', /sobre|granulad|polvo para (soluci|suspensi)[oó]n oral|polvo oral/],
+  ['liq', /soluci[oó]n oral|suspensi[oó]n oral|\bsusp\b|jarabe|gotas orales|\bgotas\b|sol\.? oral|bebible|soluci[oó]n|\boral\b/],
+  ['solid', /comprim|\bcomp\b|c[aá]psul|\bcaps?\b|c[aá]ps\b|gragea|liotab|bucodispers|masticable|\bcpr\b/]
+];
+export function famOf(text) {
+  const t = String(text || '').toLowerCase();
+  for (const [k, re] of FAMS) if (re.test(t)) return k;
+  return '';
+}
+const UNIT_MG = { g: 1000, mg: 1, mcg: 0.001, 'µg': 0.001, 'μg': 0.001, microgramos: 0.001, ui: 1, meq: 1, mmol: 1 };
+/** Dosis de un texto: «15 mg/3 ml» → {amt 15, perMl 5}; «200 mg» → {amt 200}; «2 %» → {perMl 20}; «1 g/100 ml» → {perMl 10} */
+export function strengthOf(text) {
+  const t = String(text || '').toLowerCase().replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2').replace(/,/g, '.');
+  const m = /(\d+(?:\.\d+)?)\s*(mg|g|mcg|µg|μg|microgramos|ui|meq|mmol)\b(?:\s*\/\s*(\d+(?:\.\d+)?)?\s*ml\b)?/.exec(t);
+  if (m) {
+    const amt = Number(m[1]) * (UNIT_MG[m[2]] || 1);
+    const vol = m[3] ? Number(m[3]) : (/\/\s*ml\b/.test(m[0]) ? 1 : 0);
+    return { amt: vol ? (m[3] ? amt : null) : amt, perMl: vol ? amt / vol : null, unit: /ui|meq|mmol/.test(m[2]) ? m[2] : 'mg' };
+  }
+  const pc = /(\d+(?:\.\d+)?)\s*%/.exec(t);
+  if (pc) return { amt: null, perMl: Number(pc[1]) * 10, unit: 'mg' };
+  return null;
+}
+const near = (a, b) => a > 0 && b > 0 && Math.abs(a - b) <= Math.max(a, b) * 0.02;
+function sameStrength(a, b) {
+  if (!a || !b) return false;
+  if (a.perMl && b.perMl) return near(a.perMl, b.perMl) && (!a.amt || !b.amt || near(a.amt, b.amt) || true);
+  if (a.amt && b.amt) return near(a.amt, b.amt);
+  return false;
+}
+/**
+ * Para cada presentación de la ficha, el medicamento de CIMA que mejor le corresponde: misma forma y misma dosis; dentro,
+ * la marca de esa presentación, una marca de la ficha, uno que se llame como el principio activo o el de referencia.
+ * → [{ p, n, name, url, pr }] (solo las que encuentran pareja)
+ */
+export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () => []) {
+  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term));
+  const t = norm(term);
+  const bks = (d?.brands || []).map(norm).filter((b) => b.length > 2);
+  const out = [];
+  for (const p of d?.presentations || []) {
+    const pt = typeof p === 'string' ? p : p?.text || '';
+    const fam = famOf(pt);
+    const st = strengthOf(pt);
+    const pb = (presBrands(pt) || []).map(norm).filter((b) => b.length > 2);
+    let best = null, bs = -1;
+    for (const m of cands) {
+      const mtxt = `${m.nombre || ''} ${m.formaFarmaceuticaSimplificada?.nombre || ''} ${m.formaFarmaceutica?.nombre || ''}`;
+      const mf = famOf(mtxt);
+      if (fam && mf && mf !== fam) continue;
+      const ms = strengthOf(m.nombre) || strengthOf(m.dosis);
+      const sm = sameStrength(st, ms);
+      if (st && ms && !sm) continue;
+      const nm = norm(m.nombre || '');
+      let s = (fam && mf === fam ? 50 : 0) + (sm ? 40 : 0);
+      if (pb.some((b) => nm.startsWith(b))) s += 30;
+      else if (bks.some((b) => nm.startsWith(b))) s += 12;
+      else if (t && nm.startsWith(t)) s += 8;
+      else if (!m.generico) s += 4;
+      if (s > bs || (s === bs && String(m.nombre).localeCompare(String(best.nombre), 'es') < 0)) { best = m; bs = s; }
+    }
+    if (!best || bs < 50) continue; // al menos la misma forma
+    const doc = ftDoc(best);
+    const pro = Array.isArray(best.docs) ? best.docs.find((x) => x && x.tipo === 2 && (x.urlHtml || x.url)) : null;
+    out.push({ p: pt, n: String(best.nregistro), name: prettyName(best.nombre), url: doc.urlHtml || doc.url, pr: pro ? (pro.urlHtml || pro.url) : '' });
+  }
+  return out;
+}
+/** Ficha técnica de una presentación (por su texto) */
+export const presFtOf = (d, p) => (Array.isArray(d?.presFt) ? d.presFt.find((x) => x && x.p === p) || null : null);
+/** nº de registro de un enlace de ficha técnica de CIMA */
+export const nregOf = (url) => /\/(?:ft|p)\/(\d+)\//.exec(String(url || ''))?.[1] || '';
+/** Saneado (copia de seguridad / restaurar) */
+export function cleanPresFt(v) {
+  const s = (x, n = 300) => (typeof x === 'string' ? x.slice(0, n) : '');
+  const ok = (u) => (/^https:\/\/cima\.aemps\.es\//.test(u || '') ? u : '');
+  return (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object' && typeof x.p === 'string' && ok(x.url))
+    .map((x) => ({ p: s(x.p), n: /^\d+$/.test(String(x.n || '')) ? String(x.n) : '', name: s(x.name), url: ok(x.url), pr: ok(x.pr) })).slice(0, 80);
+}
+
+// ---------- Leer apartados de la ficha técnica dentro de la app (v2.32.0) ----------
+export const FT_SECTIONS = [
+  ['4.1', 'Indicaciones'], ['4.2', 'Posología y administración'], ['4.3', 'Contraindicaciones'], ['4.4', 'Advertencias y precauciones'],
+  ['4.5', 'Interacciones'], ['4.6', 'Embarazo y lactancia'], ['4.8', 'Reacciones adversas'], ['4.9', 'Sobredosis'],
+  ['6.4', 'Conservación'], ['6.5', 'Envase'], ['6.6', 'Preparación y manipulación']
+];
+const secCache = new Map();
+/** HTML de un apartado de la ficha técnica (CIMA docSegmentado) → texto HTML sin sanear (sanear antes de pintar) */
+export async function ftSection(nreg, sec, fetchFn = fetch) {
+  const k = `${nreg}|${sec}`;
+  if (secCache.has(k)) return secCache.get(k);
+  const r = await fetchFn(`https://cima.aemps.es/cima/rest/docSegmentado/contenido/1?${new URLSearchParams({ nregistro: nreg, seccion: sec })}`);
+  if (!r.ok) throw new Error(`CIMA respondió ${r.status}`);
+  const j = await r.json();
+  const html = (Array.isArray(j) ? j : [j]).map((x) => x?.contenido || '').join('');
+  secCache.set(k, html);
+  return html;
 }

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.31.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.32.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4851,3 +4851,31 @@ input[type=search] { box-shadow: var(--lift); }
 #drug-wrap .ft-miss-row .btn { color: var(--text); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) #drug-wrap .ft-miss-row { color: #fbbf24; } }
 :root[data-theme=dark] #drug-wrap .ft-miss-row { color: #fbbf24; }
+
+/* ---------- v2.32.0 · Ficha técnica por presentación y apartados dentro de la app ---------- */
+#drug-wrap button.pres-chip.has-ft { font: inherit; cursor: pointer; text-align: left; position: relative; padding-right: 26px;
+  border-color: color-mix(in srgb, #0f766e 40%, var(--border)); }
+#drug-wrap button.pres-chip.has-ft:hover { border-color: #0f766e; background: color-mix(in srgb, #0f766e 7%, var(--panel)); }
+#drug-wrap .pc-ft { position: absolute; top: 5px; right: 6px; color: #0f766e; line-height: 0; }
+#drug-wrap .pc-ft .i { width: 14px; height: 14px; }
+#drug-wrap .ft-pres { margin: 6px 0 2px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, #0f766e 30%, var(--border)); }
+#drug-wrap .ft-pres-lab { font-size: 12px; font-weight: 650; color: var(--muted); margin: 2px 0 4px; text-transform: none; }
+#drug-wrap .ft-pres-row .res-title { font-size: .95em; }
+.ftq-modal .ftq-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+.ftq-modal .ftq-head > .i { width: 22px; height: 22px; color: #0f766e; flex: 0 0 auto; margin-top: 2px; }
+.ftq-modal .ftq-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.ftq-modal .ftq-acts a.btn { text-decoration: none; }
+.ftq-modal .ftq-lab { font-size: 12.5px; font-weight: 700; color: var(--muted); margin: 4px 0 6px; }
+.ftq-modal .ftq-secs { display: flex; flex-direction: column; gap: 6px; }
+.ftq-modal .ftq-sec { border: 1.5px solid var(--border); border-radius: 12px; background: var(--panel); }
+.ftq-modal .ftq-sec > summary { display: flex; gap: 10px; align-items: center; padding: 10px 12px; cursor: pointer; font-weight: 600; list-style: none; }
+.ftq-modal .ftq-sec > summary::-webkit-details-marker { display: none; }
+.ftq-modal .ftq-sec > summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.ftq-modal .ftq-sec[open] > summary::after { transform: rotate(-135deg); }
+.ftq-modal .ftq-num { font-size: 12px; font-weight: 700; color: #0f766e; background: color-mix(in srgb, #0f766e 12%, transparent); border-radius: 6px; padding: 1px 6px; min-width: 28px; text-align: center; }
+.ftq-modal .ftq-body { padding: 0 14px 12px; font-size: 14.5px; line-height: 1.5; overflow-x: auto; }
+.ftq-modal .ftq-body table { border-collapse: collapse; font-size: 13px; margin: 6px 0; }
+.ftq-modal .ftq-body td, .ftq-modal .ftq-body th { border: 1px solid var(--border); padding: 4px 6px; vertical-align: top; }
+.ftq-modal .ftq-body p { margin: .4em 0; }
+.ftq-modal .ftq-body ul, .ftq-modal .ftq-body ol { padding-left: 1.3em; margin: .4em 0; }
+.ftq-modal .ftq-note { margin-top: 12px; }
