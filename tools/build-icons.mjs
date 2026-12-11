@@ -40,7 +40,9 @@ const USED = [
   'calendar-check', 'square', 'square-check', 'shield-check', 'heart-pulse',
   // Inicio nuevo y módulos nuevos (v1.77.0+)
   'file-heart', 'library-big', 'bell', 'history', 'hospital', 'building-2', 'map-pin', 'globe', 'signature', 'hard-drive', 'hard-drive-download',
-  'maximize-2', 'book-open-text', 'graduation-cap', 'newspaper', 'phone-call', 'star-off', 'circle-alert', 'file-check', 'book', 'list-filter', 'type', 'wifi-off'
+  'maximize-2', 'book-open-text', 'graduation-cap', 'newspaper', 'phone-call', 'star-off', 'circle-alert', 'file-check', 'book', 'list-filter', 'type', 'wifi-off',
+  // v2.33.0: apartados de la ficha técnica
+  'ban', 'baby', 'siren', 'package', 'syringe',
 ];
 
 const dir = new URL('./node_modules/lucide-static/icons/', import.meta.url);

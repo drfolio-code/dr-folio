@@ -220,12 +220,44 @@ export function cleanPresFt(v) {
     .map((x) => ({ p: s(x.p), n: /^\d+$/.test(String(x.n || '')) ? String(x.n) : '', name: s(x.name), url: ok(x.url), pr: ok(x.pr) })).slice(0, 80);
 }
 
+/**
+ * v2.33.0: al editar las presentaciones, sus fichas técnicas las siguen. presFt = lista guardada; ren = Map(texto antiguo →
+ * nuevo); pres = presentaciones que quedan. Borrada → se quita su ficha técnica. Renombrada → la conserva solo si sigue
+ * siendo la misma forma y la misma dosis (si cambió la dosis o la forma, era otro medicamento: se quita).
+ */
+export function syncPresFt(presFt, ren, pres) {
+  const keep = new Set(pres || []);
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(presFt) ? presFt : []) {
+    let p = x.p;
+    if (!keep.has(p)) {
+      const np = ren?.get?.(p);
+      if (!np || !keep.has(np)) continue;
+      const a = strengthOf(p), b = strengthOf(np);
+      const fa = famOf(p), fb = famOf(np);
+      if ((a || b) && (!sameStrength(a, b) || (a.amt && b.amt && !near(a.amt, b.amt)))) continue;
+      if (fa && fb && fa !== fb) continue;
+      p = np;
+    }
+    if (seen.has(p)) continue;
+    seen.add(p);
+    out.push({ ...x, p });
+  }
+  return out;
+}
+
 // ---------- Leer apartados de la ficha técnica dentro de la app (v2.32.0) ----------
 export const FT_SECTIONS = [
   ['4.1', 'Indicaciones'], ['4.2', 'Posología y administración'], ['4.3', 'Contraindicaciones'], ['4.4', 'Advertencias y precauciones'],
   ['4.5', 'Interacciones'], ['4.6', 'Embarazo y lactancia'], ['4.8', 'Reacciones adversas'], ['4.9', 'Sobredosis'],
   ['6.4', 'Conservación'], ['6.5', 'Envase'], ['6.6', 'Preparación y manipulación']
 ];
+/** v2.33.0: icono y color de cada apartado (para las fichas de la hoja) */
+export const FT_SEC_STYLE = {
+  '4.1': ['stethoscope', 'blue'], '4.2': ['pill', 'green'], '4.3': ['ban', 'red'], '4.4': ['triangle-alert', 'amber'],
+  '4.5': ['arrow-left-right', 'violet'], '4.6': ['baby', 'pink'], '4.8': ['activity', 'orange'], '4.9': ['siren', 'red'],
+  '6.4': ['thermometer-snowflake', 'cyan'], '6.5': ['package', 'gray'], '6.6': ['syringe', 'teal']
+};
 const secCache = new Map();
 /** HTML de un apartado de la ficha técnica (CIMA docSegmentado) → texto HTML sin sanear (sanear antes de pintar) */
 export async function ftSection(nreg, sec, fetchFn = fetch) {

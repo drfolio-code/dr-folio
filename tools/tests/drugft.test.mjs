@@ -77,3 +77,18 @@ t('una ficha técnica por presentación', () => {
 });
 await new Promise((r) => setTimeout(r, 50));
 console.log(`${n} pruebas OK`);
+
+// v2.33.0: syncPresFt
+{
+  const { syncPresFt } = await import('../../public/js/drugft.js');
+  const L = [{ p: '15 mg/3 ml amp', n: '2', url: 'https://cima.aemps.es/x' }, { p: '7,5 mg comp.', n: '5', url: 'https://cima.aemps.es/y' }];
+  const r1 = syncPresFt(L, new Map(), ['15 mg/3 ml amp']);
+  if (r1.length !== 1 || r1[0].p !== '15 mg/3 ml amp') throw new Error('borrar');
+  const r2 = syncPresFt(L, new Map([['15 mg/3 ml amp', '15 mg/3 ml ampolla']]), ['15 mg/3 ml ampolla', '7,5 mg comp.']);
+  if (r2.length !== 2 || r2[0].p !== '15 mg/3 ml ampolla') throw new Error('renombrar igual');
+  const r3 = syncPresFt(L, new Map([['15 mg/3 ml amp', '50 mg/10 ml amp']]), ['50 mg/10 ml amp', '7,5 mg comp.']);
+  if (r3.length !== 1 || r3[0].p !== '7,5 mg comp.') throw new Error('renombrar otra dosis');
+  const r4 = syncPresFt(L, new Map([['7,5 mg comp.', '7,5 mg sobres']]), ['15 mg/3 ml amp', '7,5 mg sobres']);
+  if (r4.length !== 1) throw new Error('otra forma');
+  console.log('ok syncPresFt');
+}

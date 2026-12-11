@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.32.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.33.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -980,3 +980,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Enlaces y bibliografía** (abierto, `SEC_CLIP.res` 480): la ficha técnica principal (con botón libro = leer apartados aquí, ↺ y copiar) y debajo **«Por presentación»** (`presFtList`): un renglón por medicamento con las presentaciones que cubre (tocar = la misma hoja; flecha = FT completa). No sale si todas van al mismo medicamento que la principal.
 - «Buscar en CIMA», «Buscar todas» y «Volver a buscar las añadidas solas» rellenan también `presFt`.
 - Pruebas: `drugft.test.mjs` (midazolam: 15 mg/3 ml → Dormicum, 5 mg/5 ml → 1 mg/ml, comprimido ≠ solución bucal, vial 50 mg/10 ml → 5 mg/ml de la marca de la ficha). Comprobado desde la web publicada que CIMA deja leer los apartados (CORS) y da `formaFarmaceuticaSimplificada`/`dosis`.
+
+### Ficha técnica más visual · sigue a su presentación (v2.33.0)
+- **Al editar las presentaciones** (`editPres` → `syncPresFt` en drugft.js, pruebas en `drugft.test.mjs`): una presentación borrada pierde su ficha técnica (`presFt`); una renombrada la conserva solo si sigue siendo la misma forma y dosis (cantidad y concentración). Con «Deshacer».
+- **Presentaciones**: los chips con ficha técnica llevan una píldora «FT» de color (`--ft`, verde azulado; claro en modo oscuro).
+- **Enlaces y bibliografía**: la ficha técnica de CIMA es una tarjeta (`ftCard`: icono, «Ficha técnica · AEMPS», medicamento, nº registro, ↺ y copiar; «Leer aquí», «Completa», «Prospecto» y accesos directos de color a Posología · Contraindicaciones · Advertencias · Embarazo y lactancia). «Por presentación» en tarjetas pequeñas (`.ft-pchip`).
+- **Hoja de la ficha técnica** (`presFtSheet(d, ft, label, start)`): cabecera, botones y los apartados como fichas de colores con icono (`FT_SEC_STYLE`; iconos nuevos ban, baby, siren, package, syringe); tocar uno lo lee dentro de la hoja con «Apartados» para volver y Anterior/Siguiente. `start` abre directamente un apartado.

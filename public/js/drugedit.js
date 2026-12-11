@@ -5,6 +5,7 @@ import { store } from './store.js';
 import { el, norm } from './util.js';
 import { toast, modal, confirm, undoToast } from './ui.js';
 import { icon } from './icons.js';
+import { syncPresFt } from './drugft.js';
 import { lineOf, mergeList, presBrandsOf, profOf, tablesOf, presInfoOf, presGroup, presGroupView, presKind, presSubgroups, PRES_GROUPS, FORM_LABELS } from './drugbody.js';
 import { saveFile, compressImage, fileUrl } from './files.js';
 import { FLUIDS, typeSlug } from './chuletario.js';
@@ -228,6 +229,13 @@ export async function editPres(id, { addNew = false } = {}) {
     });
     if (ch) patch.regimens = regs;
     if (cur.infusion?.pres && ren.get(cur.infusion.pres)) patch.infusion = { ...cur.infusion, pres: ren.get(cur.infusion.pres) };
+  }
+  // v2.33.0: las fichas técnicas por presentación siguen a su presentación (borrada → se quita; renombrada → la sigue si
+  // es la misma dosis y forma)
+  const curFt = (store.drugs.get(id) || d).presFt;
+  if (Array.isArray(curFt) && curFt.length) {
+    const nf = syncPresFt(curFt, ren, presentations);
+    if (nf.length !== curFt.length || nf.some((x, i) => x.p !== curFt[i].p)) patch.presFt = nf;
   }
   saveFields(id, patch);
 }
