@@ -18,3 +18,5 @@ tools/package-lock.json
 
 # Listas de teléfonos de un hospital (números internos): no se publican, se le pasan a Adrián para importarlas
 tools/telefonos/*.json
+tools/regupdate/cache/
+tools/regupdate/*.json

@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.38.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.39.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1013,3 +1013,11 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Hoja de la ficha técnica más sutil: apartados en lista (icono pequeño de color, nombre, nº, flecha; 2 columnas ≥ 640 px), cabecera gris con «Versión mm/aaaa». La lectura del apartado como en v2.36.0.
 - Marcas bajo cada pauta: como mucho 3 + «+N».
 - Pruebas: `drugft.test.mjs` (ftDates, ftDiff, ftCheckDue, cleanFtInfo).
+
+### Actualizar indicaciones desde Chuletario · CIMA · Guía de Aragón (v2.39.0, `drugregup.js` + `tools/regupdate/`)
+- **Datos** (nada de esto se sube: `tools/regupdate/*.json` y `cache/` en `.gitignore`; el archivo final se le pasa a Adrián):
+  - Chuletario de Urgencias (CC BY-NC-SA 4.0): se descarga `farmacos.html` y sus js de `https://chuletariodeurgencias.es` (sin www: es el dominio permitido), se sirven en local y Playwright abre cada fármaco y lee `#cajafarmacoseleccionado` (`.ficha-indicacion` → `.ficha-ind-titulo`, `.ficha-ind-linea.ficha-ind-bolo|perfusion` con `.ficha-ind-etiqueta` + `.ficha-ind-dosis`, `.ficha-ind-nota`) → `chuletario.json` (133 fármacos). El script estuvo en el scratchpad (`/home/claude/chu/scrape2.py`), no en el repo.
+  - CIMA: `NODE_USE_ENV_PROXY=1 node --import ./tools/cima/stub-loader.mjs tools/regupdate/cima.mjs` (fichas adultas de la plantilla; `findFtAll` + apartados 4.1/4.2, con caché) → `cima-data.json`.
+  - Guía de Aragón: `pautas.txt` con `build.load_pautas` + `build.mk_reg` (presentación preferida = la del texto; la app la casa con la de la ficha) → `ped.json`.
+  - `node --import ./tools/cima/stub-loader.mjs tools/regupdate/build.mjs` → `indicaciones-actualizadas.json` (`regUpdate: 1`). Adulto: pautas del Chuletario (cada línea «IV: …» / «IM: …» / «Inhalador …: …» se separa en su vía; las notas van con su pauta; títulos > 90 caracteres se recortan) + de la ficha técnica solo las vías que el Chuletario no tiene (VO, rectal, tópica…, máx. 3); sin Chuletario, solo ficha técnica (`proposeFromFt` + `simplifyFt`: títulos limpios, sin insuficiencia renal/hepática ni ancianos, misma dosis = una pauta con los títulos juntos, «General» primero, máx. 6). Todo pasa por `planUnify`. Los del Chuletario que no están en la plantilla van con `extra: true` (se aplican si tienes una ficha con ese nombre). Resultado dic 2026: 40 solo Chuletario, 43 Chuletario + CIMA, 177 solo CIMA, 57 sin fuente (se quedan como están), 89 pediátricas.
+- **App** (Vademécum → Herramientas → Importar ese archivo; `runImport` → `runRegUpdate`): casa cada ficha por nombre y perfil; `planRegs` sustituye solo `regimens` (ids nuevos, `indOrig`, presentación preferida casada con las de la ficha o quitada), y las tablas por peso con `regId` pasan a la indicación del mismo nombre (si no, quedan sin indicación; nunca se borran). Lista con casillas (todas marcadas), antes/después y fuentes; copia de seguridad descargada; lotes sin `updatedAt`; `reviewed: false`; `source.text` + «Indicaciones: Chuletario · CIMA (AAAA-MM)»; «Deshacer» 20 s.

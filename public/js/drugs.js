@@ -44,6 +44,7 @@ import { proposeFromFt, typeOfGroup } from './drugftfill.js';
 import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftCheckDue, ftDiff, ftForget } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
+import { isRegUpdate, runRegUpdate } from './drugregup.js';
 
 const str = (x) => (x == null ? '' : String(x));
 let ctx = null;          // ayudas de app.js
@@ -509,7 +510,8 @@ export const TEMPLATE_URL = './plantillas/vademecum-ap-urgencias-montana.json';
 export const TEMPLATE_VERSION = 4; // v4 (v1.25.0): revisada con el Chuletario y fichas técnicas
 async function runImport(text, fileName, folderId, { template = false } = {}) {
   // v1.41.0: archivo «Actualizar presentaciones» (CIMA): solo presentaciones, marcas, vía y forma
-  if (!template) { let raw = null; try { raw = JSON.parse(text); } catch { /* lo dice parseDrugImport */ } if (isPresUpdate(raw)) { await runPresUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) fillForm(store.drugs.get(curId)); ctx.renderList(); } }); return; } }
+  if (!template) { let raw = null; try { raw = JSON.parse(text); } catch { /* lo dice parseDrugImport */ } if (isPresUpdate(raw)) { await runPresUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) fillForm(store.drugs.get(curId)); ctx.renderList(); } }); return; }
+    if (isRegUpdate(raw)) { await runRegUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) setTimeout(() => { const d = store.drugs.get(curId); if (d) fillForm(d); }, 300); ctx.renderList(); } }); return; } }
   {
     let items;
     try { items = parseDrugImport(text, regId); } catch (e) { toast(e.message, 'error', 6000); return; }

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.38.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.39.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5086,3 +5086,11 @@ input[type=search] { box-shadow: var(--lift); }
 .ftq-modal .ftq-tile .ftq-go .i { width: 16px; height: 16px; }
 .ftq-modal .ftq-rhead { background: color-mix(in srgb, var(--t) 7%, var(--panel)) !important; border: 1px solid color-mix(in srgb, var(--t) 20%, var(--border)); }
 .ftq-modal .ftq-rhead .ftq-ic { width: 30px; height: 30px; color: var(--t); background: color-mix(in srgb, var(--t) 14%, transparent); }
+
+/* ---------- v2.39.0 · Actualizar indicaciones ---------- */
+.ru-modal .ru-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+.ru-modal .ru-src { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 4px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.ru-modal .ru-src.s-chu { background: color-mix(in srgb, #dc2626 12%, transparent); color: #b91c1c; }
+.ru-modal .ru-src.s-cima { background: color-mix(in srgb, #0d9488 14%, transparent); color: #0f766e; }
+.ru-modal .ru-src.s-aragon { background: color-mix(in srgb, #db2777 12%, transparent); color: #be185d; }
