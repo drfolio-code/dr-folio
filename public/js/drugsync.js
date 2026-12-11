@@ -26,7 +26,7 @@ const key = (s) => nrm(s).replace(/[^a-z0-9%]+/g, ' ').trim();
 const num = (s) => Number(String(s).replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
 const fmtN = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',');
 export const LIST_FIELDS = ['contraindications', 'observations', 'fluids', 'compat'];
-export const SYNC_V = 4;
+export const SYNC_V = 5;
 /** v2.48.0: ámbito de una pauta del adulto: 'urg' (Chuletario y vías parenterales) o 'ap' (consulta) */
 export const PAREN_T = new Set(['Bolo', 'IV', 'IO', 'IM', 'SC', 'Intranasal', 'Perfusión', 'Nebulizado']);
 export const regScope = (r) => r?.scope || (r?.src === 'chu' ? 'urg' : '');
@@ -726,6 +726,41 @@ export const untouchedDrug = (d) => d?.reviewed === false && !!d.importedAt && (
  * keep = Set de textos (o firmas de pauta) quitados que quieres conservar como tuyos.
  */
 
+
+/** v2.52.0: indicaciones de urgencias con un nombre corto y común (así se agrupan las que son lo mismo) */
+const CONCEPTS = [
+  [/push.?dose/i, 'Push-dose en hipotensión'], [/coadyuvante.*anafil/i, 'Anafilaxia: coadyuvante'], [/anafila|reacciones? al[eé]rgic|angioedema/i, 'Anafilaxia'],
+  [/\bparo\b|\bpcr\b|\brcp\b|parada card/i, 'Parada cardiaca'], [/bradicard|bradiarr|bloqueo av/i, 'Bradicardia'],
+  [/taquicardia ventric|\bfv\b|fibrilaci[oó]n ventric/i, 'TV / FV'], [/supraventric|\btpsv\b/i, 'Taquicardia supraventricular'],
+  [/fibrilaci[oó]n auric|flutter|control de (la )?frecuencia|digitaliz|control de la fc|^fc$/i, 'FA / control de frecuencia'], [/antiarr[ií]tm/i, 'Arritmias'],
+  [/revertir a rs|conversi[oó]n de la fa|cardioversi/i, 'Cardioversión de FA'],
+  [/preeclampsia|eclampsia|hipertensi[oó]n del embarazo/i, 'Preeclampsia / HTA del embarazo'],
+  [/disecci[oó]n a[oó]rt/i, 'Disección aórtica'], [/\btep\b|tromboembol/i, 'TEP'], [/crisis hipertens|emergencias? hipertens|\bhta\b|antihipertens|^hipertensi[oó]n/i, 'Crisis hipertensiva'],
+  [/scasest|angor|angina/i, 'SCASEST / angor'], [/scacest|scaest|\biam\b|elevaci[oó]n del st|trombol[ií]t|fibrinol/i, 'SCACEST'],
+  [/edema agudo|\beap\b|insuficiencia card|\bicc\b|descompensaci/i, 'EAP / insuficiencia cardiaca'], [/\bsca\b/i, 'SCA'], [/shock s[eé]ptico|hipotensi[oó]n refractaria|vasopl[eé]j/i, 'Shock séptico'],
+  [/inotrop|bajo gasto/i, 'Bajo gasto cardiaco'], [/\bshock\b|hipotensi[oó]n/i, 'Shock / hipotensión'],
+  [/broncoesp|\basma\b|asm[aá]tic|\bepoc\b|bronquial/i, 'Broncoespasmo / asma'], [/convuls|status|estatus|epil[eé]p|anticonvuls/i, 'Convulsiones'], [/agitaci|psicomotriz|delirium/i, 'Agitación'],
+  [/inducci[oó]n.*anest|anestesia.*inducci|\biot\b|intubaci|inductor|secuencia r[aá]pida|anestesia general/i, 'Intubación / ISR'],
+  [/revers.*(bloqueo|relajante)/i, 'Reversión del bloqueo NM'], [/bloque(o|ante) (neuro)?muscular|relajante/i, 'Bloqueo neuromuscular'],
+  [/premedicaci/i, 'Premedicación'], [/anestesia local|infiltraci/i, 'Anestesia local'], [/revert.*sedaci|benzodiacep/i, 'Reversión de benzodiacepinas'],
+  [/sedaci/i, 'Sedación'], [/revers.*opi|heroin|morfina.*revers|intoxicaci[oó]n por opi/i, 'Intoxicación por opiáceos'],
+  [/organofosf|colin[eé]rgic/i, 'Organofosforados'], [/intoxicaci[oó]n et[ií]lica|alcoh[oó]lica/i, 'Intoxicación etílica'],
+  [/cianuro/i, 'Intoxicación por cianuro'], [/etilenglicol|metanol/i, 'Intox. etilenglicol / metanol'], [/isoniazid/i, 'Intoxicación por isoniazida'],
+  [/neutraliz|revers.*heparina/i, 'Reversión de heparina'], [/encefalopat|wernicke/i, 'Encefalopatía de Wernicke'],
+  [/acidosis/i, 'Acidosis metabólica'], [/hiponatrem/i, 'Hiponatremia'], [/hemorragias? extern/i, 'Hemorragia externa'], [/laringitis/i, 'Laringitis'],
+  [/hiperpotas/i, 'Hiperpotasemia'], [/hipopotas/i, 'Hipopotasemia'], [/hipomagnes/i, 'Hipomagnesemia'], [/hipocalcem/i, 'Hipocalcemia'],
+  [/hipogluc/i, 'Hipoglucemia'], [/broncoesp|\basma\b|\bepoc\b|bronquial/i, 'Broncoespasmo / asma'],
+  [/n[aá]use|v[oó]mit|antiem[eé]t/i, 'Náuseas y vómitos'], [/v[eé]rtigo/i, 'Vértigo'],
+  [/hemorragia digest|\bhda\b|varices/i, 'Hemorragia digestiva'], [/ep[ií]stax/i, 'Epistaxis'],
+  [/sangrado uterino|aton[ií]a|hemorragia post?parto/i, 'Hemorragia posparto'], [/inducci[oó]n al? parto/i, 'Inducción del parto'],
+  [/hipertensi[oó]n intracraneal|\bpic\b|\bhic\b/i, 'Hipertensión intracraneal'], [/\bictus\b/i, 'Ictus'],
+  [/extrapiramidal|distoni/i, 'Síntomas extrapiramidales'], [/espasmo|c[oó]lico/i, 'Espasmo / cólico'],
+  [/fractura/i, 'Profilaxis en fractura abierta'], [/mordedura/i, 'Mordeduras'], [/lesi[oó]n (de )?m[eé]dula/i, 'Lesión medular'],
+  [/analg.*antipir|antipir.*analg/i, 'Dolor y fiebre'], [/antipir|fiebre/i, 'Fiebre'], [/analg|dolor|opi[aá]ceo/i, 'Analgesia'], [/ansiedad|p[aá]nico|angustia/i, 'Ansiedad / pánico'],
+  [/neumon|meningit|infecci/i, 'Infecciones']
+];
+export const urgTitle = (t) => (CONCEPTS.find(([re]) => re.test(str(t))) || [])[1] || '';
+
 // ---------- v2.49.0: todo esquemático (para ver de un vistazo) ----------
 const cutAt = (t, n) => { t = sp(t); if (t.length <= n) return t; const c = t.slice(0, n + 1).replace(/\s+\S*$/, '').replace(/[\s,;:·(-]+$/, ''); return `${c}…`; };
 /** «Sedación para procedimientos diagnósticos (endoscopia, …)» → «Sedación para procedimientos» */
@@ -744,7 +779,7 @@ export function tinyDose(t0, n = 60) {
   let first = t.split(/\.\s+(?=[A-ZÁÉÍÓÚ¿(])|;\s+|\s+·\s+/)[0].replace(/[.;\s]+$/, '');
   first = first.replace(/^(dosis|dosis inicial|dosis de carga|adultos?)\s*:?\s*/i, '');
   // sin la preparación: «diluido en 100 mL…», «a pasar en…», «con O2…», «hasta…»
-  first = first.replace(/,?\s+(?:diluid[oa]s?|a pasar|administrad[oa]s?|durante|con O2|con ox[ií]geno|hasta|en \d+\s*m[lL]\b|repetir|pudiendo|si no)\b.*$/i, '').replace(/[,\s]+$/, '');
+  first = first.replace(/,?\s+(?:diluid[oa]s?|seguid[oa]s?|a pasar|administrad[oa]s?|durante|con O2|con ox[ií]geno|hasta|en \d+\s*m[lL]\b|repetir|pudiendo|si no)\b.*$/i, '').replace(/[,\s]+$/, '');
   if (max && !first.toLowerCase().includes(max.toLowerCase().slice(0, 6)) && first.length + max.length + 3 <= n) first += ` · ${max.replace(/^m[aá]x(?:\.|imo|ima)?\s*:?\s*/i, 'máx ')}`;
   return cutAt(first, n);
 }
@@ -847,9 +882,24 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
       ftR = g.length ? g : (pre.ftRegs || []).slice(0, 4).map((r) => withCalc(tinyReg({ ...r, src: 'ft' })));
     } else {
       // v2.49.0: cada pauta en una línea; como mucho 4 de urgencias y 2 de consulta
-      const cr0 = (chu?.regs || []).map((r) => { const { id, src, ...x } = r; return withCalc({ ...tinyReg(x), src: 'chu', scope: 'urg' }); });
+      // v2.52.0: indicación con nombre corto y común (las que son lo mismo, en una tarjeta); máx. 4 indicaciones, 2 vías cada una, 7 pautas
+      const cr0 = (chu?.regs || []).map((r) => {
+        const { id, src, ...x } = r;
+        const t = tinyReg(x), u = urgTitle(r.indication);
+        if (u) { t.indication = u; if (!t.indOrig) t.indOrig = r.indication; }
+        return withCalc({ ...t, src: 'chu', scope: 'urg' });
+      });
       const cr = [], seenI = new Map();
-      for (const r of cr0) { const k = indKey(r.indication); if (!seenI.has(k) && seenI.size >= 3) continue; if ((seenI.get(k) || 0) >= 2) continue; seenI.set(k, (seenI.get(k) || 0) + 1); if (cr.length < 5) cr.push(r); }
+      for (const r of cr0) {
+        const k = indKey(r.indication);
+        if (cr.some((x) => indKey(x.indication) === k && x.type === r.type && key(x.text) === key(r.text))) continue;
+        if (!seenI.has(k) && seenI.size >= 4) continue;
+        if ((seenI.get(k) || 0) >= 2) continue;
+        seenI.set(k, (seenI.get(k) || 0) + 1);
+        if (cr.length < 7) cr.push(r);
+      }
+      // las de la misma indicación juntas
+      cr.sort((a, b) => [...seenI.keys()].indexOf(indKey(a.indication)) - [...seenI.keys()].indexOf(indKey(b.indication)));
       let fr = (pre.ftRegs || []).map((r) => tinyReg({ ...r, src: 'ft', scope: PAREN_T.has(r.type) ? 'urg' : 'ap' }));
       if (cr.length) fr = fr.filter((r) => r.scope === 'ap').slice(0, 2);
       else fr = [...fr.filter((r) => r.scope === 'ap').slice(0, 2), ...fr.filter((r) => r.scope === 'urg').slice(0, 2)];

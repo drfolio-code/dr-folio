@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.51.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.52.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1100,3 +1100,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **La ficha ya no se mueve**: la comprobación en segundo plano (`startFtAutoUpdate`) espera mientras hay una ficha abierta (`curId`); `autoFtCheck` al abrir una ficha ya no hace nada (lo hace el segundo plano); y cuando cambian **otras** fichas, la abierta no se repinta (`onDrugsChange`: `changed` sin `curId` → nada; antes `renderChrome`).
 - **Ficha técnica por presentación** (`matchPresFt`, drugft.js): «polvo para suspensión oral» (frasco) es líquido, no sobre; sobre ↔ suspensión oral son compatibles (`LIQ`); un texto sin forma («Dalsy 20 mg/ml») vale con la misma dosis; mg/g (pomadas) = mg/ml (= %). En `refreshFt`, si cambian las presentaciones, se vuelve a casar cada una con su ficha técnica (`presFt`). Con los datos de CIMA: 1.277 de 1.309 presentaciones con su ficha técnica (antes 1.264; las que quedan son sobre todo enoxaparina en UI y pomadas sin dosis en el nombre).
 - **Volver a comprobar todo una vez**: `ftInfo.v` (`FT_INFO_V = 2`, saneado en `cleanFtInfo`); `ftCheckDue` da por pendiente cualquier ficha con `v` < 2, así el segundo plano rehace los enlaces de todas.
+
+### Indicaciones de urgencias con nombre corto y agrupadas (v2.52.0, drugsync.js)
+- `CONCEPTS` + `urgTitle(t)`: cada indicación del Chuletario pasa a un nombre corto y común («Anafilaxia/Reacciones Alérgicas» → «Anafilaxia», «Broncoespasmo, agudizaciones y estatus asmático» → «Broncoespasmo / asma», «Control de la FC» → «FA / control de frecuencia», «Inducción anestesia», «IOT» → «Intubación / ISR», «Analgésico/Antipirético» → «Dolor y fiebre»…; sin paréntesis, que `planUnify` convertiría en detalle). Las que son lo mismo quedan en una sola tarjeta. El orden de `CONCEPTS` importa (lo más concreto primero: shock séptico antes que shock, broncoespasmo antes que «estatus» de convulsiones). 202 de 235 títulos del Chuletario tienen nombre común; el resto, `tinyTitle`.
+- Urgencias: máx. 4 indicaciones, 2 vías cada una, 7 pautas; sin repetir la misma vía y dosis; las de una indicación seguidas. `tinyDose` también corta «seguido de…». `SYNC_V = 5`; archivo `ficha-tecnica-actualizada.json` rehecho (reset).
