@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.40.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.41.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5181,3 +5181,66 @@ input[type=search] { box-shadow: var(--lift); }
 #drug-wrap .ft-box-t { min-width: 130px; }
 #drug-wrap .ft-box-head .ft-upd { margin-left: auto; white-space: nowrap; }
 @media (min-width: 1100px) { #app[data-side="1"]:not(.side-closed) .dv-quick { display: none; } }
+
+/* ---------- v2.41.0 · Lectura de la ficha técnica más pulida ---------- */
+.ftq-modal .ftq-body { padding: 0 4px; font-size: 15px; line-height: 1.55; }
+.ftq-modal .ftq-body p { margin: .5em 0; }
+/* Índice del apartado: una sola fila que se desliza */
+.ftq-modal .ftq-toc { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px 12px; padding: 0 4px 10px; mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.ftq-modal .ftq-toc::-webkit-scrollbar { display: none; }
+.ftq-modal .ftq-tocb { flex: 0 0 auto; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+/* Subapartados de CIMA (4.2.1 Posología…) */
+.ftq-modal .ftq-seg { display: flex; align-items: baseline; gap: 8px; margin: 1.4em 0 .5em; padding-bottom: 5px; border-bottom: 2px solid color-mix(in srgb, var(--t, var(--muted)) 35%, var(--border));
+  font-size: 15.5px; font-weight: 750; color: var(--text); scroll-margin-top: 12px; }
+.ftq-modal .ftq-body > .ftq-seg:first-child, .ftq-modal .ftq-toc + .ftq-seg { margin-top: .2em; }
+.ftq-modal .ftq-segn { font-size: 11.5px; font-weight: 700; color: var(--t, var(--muted)); font-variant-numeric: tabular-nums; }
+.ftq-modal .ftq-sub { margin: 1em 0 .3em; padding: 4px 9px 4px 8px; font-size: 14px; }
+.ftq-modal .ftq-sub + p, .ftq-modal .ftq-seg + p, .ftq-modal .ftq-sub + ul { margin-top: .25em; }
+/* Dosis: solo negrita verde (sin «píldora»); avisos en rojo */
+.ftq-modal mark.ftq-dose { background: none; padding: 0; border: 0; box-shadow: none; color: #15803d; font-weight: 700; }
+:root[data-theme=dark] .ftq-modal mark.ftq-dose { color: #4ade80; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .ftq-modal mark.ftq-dose { color: #4ade80; } }
+.ftq-modal strong.ftq-warn { background: color-mix(in srgb, #dc2626 9%, transparent); border-radius: 4px; padding: 0 2px; }
+/* Contraindicaciones (rojo): viñetas en rojo y cada punto separado por una raya fina */
+.ftq-modal .ftq-body.t-red ul > li { padding: 3px 0; }
+.ftq-modal .ftq-body.t-red ul > li + li { border-top: 1px solid color-mix(in srgb, #dc2626 12%, var(--border)); }
+.ftq-modal .ftq-body ul > li::before { top: .7em; }
+/* Tablas en tarjetas */
+.ftq-modal .ftq-tbltog { display: inline-flex; align-items: center; gap: 5px; margin: 8px 0 -2px; border: 0; background: none; padding: 2px 0; font: inherit;
+  font-size: 12.5px; font-weight: 650; color: var(--accent); cursor: pointer; }
+.ftq-modal .ftq-tbltog .i { width: 14px; height: 14px; }
+.ftq-modal .ftq-tbl.as-cards { border: 0; overflow: visible; }
+.ftq-modal .ftq-tbl.as-cards > table { display: none; }
+.ftq-modal .ftq-tbl:not(.as-cards) > .ftq-cards { display: none; }
+.ftq-modal .ftq-tbl:not(.as-cards) { overflow-x: auto; }
+.ftq-modal .ftq-cards { display: flex; flex-direction: column; gap: 8px; }
+.ftq-modal .ftq-card { border: 1px solid var(--border); border-left: 3px solid var(--t, var(--muted)); border-radius: 10px; background: var(--panel); padding: 8px 10px; font-size: 14px; line-height: 1.45; }
+.ftq-modal .ftq-card-t { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: var(--t, var(--text)); }
+.ftq-modal .ftq-crow { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 4px 0; }
+.ftq-modal .ftq-crow + .ftq-crow { border-top: 1px dashed var(--border); }
+.ftq-modal .ftq-ctag { flex: 0 0 auto; font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 1px 6px; }
+.ftq-modal .ftq-cval { flex: 1 1 100%; min-width: 0; }
+.ftq-modal .ftq-ctag + .ftq-cval { flex: 1 1 60%; }
+.ftq-modal .ftq-cval + .ftq-cval { margin-top: 2px; }
+.ftq-modal .ftq-clab { display: block; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+/* Selector Adulto | Pediátrico dentro de la ficha (solo si está en los dos) */
+.prof-mini { display: inline-flex; gap: 2px; padding: 2px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--panel); vertical-align: middle; }
+.prof-mini button { border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 650; color: var(--muted); padding: 3px 10px; border-radius: 999px; cursor: pointer; min-height: 26px; }
+.prof-mini button.on { background: var(--gc-soft, var(--accent-soft)); color: var(--gc, var(--accent)); cursor: default; }
+.prof-mini button.on.ped { background: rgba(217, 119, 6, .14); color: #b45309; }
+@media (prefers-color-scheme: dark) { .prof-mini button.on.ped { background: rgba(245, 158, 11, .18); color: #fbbf24; } }
+/* Dosis general: cabecera discreta con su lápiz */
+#drug-wrap .reading-regs .regg-head-gen .regg-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+/* Copiar y editar de una indicación separados: Copiar con fondo suave en su fila; el lápiz, más pequeño, en la cabecera */
+#drug-wrap .reading-regs .reg-copy.mini { margin-top: -6px; width: 34px; height: 34px; background: var(--accent-soft); color: var(--accent); opacity: 1; border-radius: 10px; }
+#drug-wrap .reading-regs .regg-head { margin-bottom: 4px; }
+#drug-wrap .reading-regs .regg-head .regg-ed { width: 28px; height: 28px; opacity: .7; }
+#drug-wrap .reading-regs .regg-head .regg-ed .i { width: 15px; height: 15px; }
+#drug-wrap .reading-regs .regg-ed-gen { display: none; }
+@media (max-width: 430px) { #drug-wrap #drug-calc-btn .lbl { display: none; } #drug-wrap #drug-calc-btn { padding: 0 9px; } }
+.ftq-modal .ftq-tbl:not(.as-cards) { border: 1px solid var(--border); border-radius: 10px; }
+.ftq-modal .ftq-tbl:not(.as-cards) table { border-collapse: collapse; }
+.ftq-modal .ftq-tbl:not(.as-cards) td { border-bottom: 1px solid var(--border); }
+.ftq-modal .ftq-tbl:not(.as-cards) td + td { border-left: 1px solid var(--border); }
+.ftq-modal .ftq-tbl:not(.as-cards) tr:nth-child(even) > td { background: color-mix(in srgb, var(--muted) 6%, transparent); }
+.ftq-modal .ftq-tbl:not(.as-cards) tr:first-child > td { font-weight: 650; background: color-mix(in srgb, var(--t, var(--muted)) 10%, var(--panel)); }

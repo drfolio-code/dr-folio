@@ -1021,6 +1021,13 @@ function renderChrome() {
   renderInfo(d);
 }
 
+/** v2.41.0: la misma ficha en el otro perfil (mismo principio activo) o null */
+function twinOf(d) {
+  const k = baseKey(d.name) || drugKey(d.name);
+  if (!k) return null;
+  const p = profOf(d);
+  return liveDrugs('all').find((x) => x.id !== d.id && !x.trashed && profOf(x) !== p && (baseKey(x.name) || drugKey(x.name)) === k) || null;
+}
 // ---------- Etiquetas (v1.31.0; antes «ámbito»): chips de color bajo el nombre ----------
 function renderScopes() {
   const d = store.drugs.get(curId);
@@ -1031,8 +1038,14 @@ function renderScopes() {
   const kgChip = validKg(kg) ? el('span', { class: 'kg-chip' },
     el('button', { class: 'kg-chip-main', type: 'button', 'data-calc': 'open', title: kgAuto ? 'Peso predeterminado del adulto. Toca para cambiarlo' : 'Peso del paciente (para todas las fichas). Toca para calcular' }, `Peso ${kgFmt(kg)} kg${kgAuto ? ' (adulto)' : ''}`),
     el('button', { class: 'kg-chip-x', type: 'button', 'data-calc': 'kg-clear', title: 'Borrar el peso', 'aria-label': 'Borrar el peso' }, '×')) : null;
+  // v2.41.0: si el mismo fármaco está en adulto y en pediátrico, un selector para pasar de una ficha a la otra
+  const tw = d.trashed ? null : twinOf(d);
+  const ped = profOf(d) === 'ped';
+  const profSw = tw ? el('span', { class: 'prof-mini', role: 'group', 'aria-label': 'Ver esta ficha en adulto o pediátrico' },
+    el('button', { type: 'button', class: ped ? '' : 'on', 'aria-pressed': String(!ped), onclick: () => { if (ped) openDrug(tw.id, { push: true }); } }, 'Adulto'),
+    el('button', { type: 'button', class: ped ? 'on ped' : '', 'aria-pressed': String(ped), onclick: () => { if (!ped) openDrug(tw.id, { push: true }); } }, 'Pediátrico')) : null;
   // v1.39.0: ficha idéntica en adulto y pediátrico (sin etiqueta «Pediátrico»: solo cambia el selector Adulto/Pediátrico)
-  box.replaceChildren(...[kgChip, ...cur.map((t) => tagChip(t)),
+  box.replaceChildren(...[profSw, kgChip, ...cur.map((t) => tagChip(t)),
     d.trashed ? null : el('button', { class: `chip scope-ed ${isRd() ? 'sec-ed' : ''}`, type: 'button', 'data-ed': 'tags', title: 'Editar las etiquetas', 'aria-label': 'Editar las etiquetas' }, icon('pencil'), cur.length ? null : ' Etiquetas')].filter(Boolean));
 }
 
@@ -1405,10 +1418,10 @@ function regGroupView(name, g) {
   const gen = !g.title || isGeneralInd(g.title); // v1.42.1: la dosis general no es una indicación: sin título
   const first = g.items[0]?.id || '';
   return el('div', { class: `regg ${gen ? 'regg-gen' : ''}`, 'data-ind': g.key },
-    gen ? null : el('div', { class: 'regg-head' },
-      el('div', { class: 'regg-title' }, g.title),
-      el('button', { class: 'icon-btn sec-ed regg-ed', type: 'button', 'data-ed': `indm:${first}`, title: `Editar «${g.title}»`, 'aria-label': `Editar «${g.title}»` }, icon('pencil'))),
-    gen ? el('button', { class: 'icon-btn sec-ed regg-ed regg-ed-gen', type: 'button', 'data-ed': `indm:${first}`, title: 'Editar', 'aria-label': 'Editar estas dosis' }, icon('pencil')) : null,
+    // v2.41.0: la dosis general también lleva su cabecera (antes el lápiz flotaba encima del botón Copiar)
+    el('div', { class: `regg-head ${gen ? 'regg-head-gen' : ''}` },
+      el('div', { class: 'regg-title' }, gen ? 'Dosis' : g.title),
+      el('button', { class: 'icon-btn sec-ed regg-ed', type: 'button', 'data-ed': `indm:${first}`, title: gen ? 'Editar estas dosis' : `Editar «${g.title}»`, 'aria-label': gen ? 'Editar estas dosis' : `Editar «${g.title}»` }, icon('pencil'))),
     ...catBlocks(name, g.items));
 }
 /** v1.54.0: dentro de la indicación, una fila por pauta ordenadas por vía (bolo IV, IM, SC, IN, VO… perfusión al final).
@@ -3173,6 +3186,20 @@ function renderRes() {
  * v2.38.0: apartado «Ficha técnica» dentro de «Enlaces y bibliografía»: cabecera con «Actualizar», el medicamento principal
  * (versión de la AEMPS y nº de registro), Leer aquí · Completa · Prospecto, estado de la comprobación y «Por presentación».
  */
+/** v2.41.0: un solo botón «Abrir en CIMA» con su menú (antes «Completa» y «Prospecto» por separado: los dos llevaban a la web de CIMA) */
+const prUrlOf = (n, pr) => pr || (n ? `https://cima.aemps.es/cima/dochtml/p/${n}/P_${n}.html` : '');
+function cimaBtn(ft, cls = 'ft-act') {
+  const n = ft.n || nregOf(ft.url);
+  const pr = prUrlOf(n, ft.pr);
+  const go = (u) => window.open(u, '_blank', 'noopener');
+  return el('button', { class: cls, type: 'button', title: 'Abrir en la web de CIMA', onclick: (e) => menu(e.currentTarget, [
+    ft.url ? { icon: 'file-text', label: 'Ficha técnica completa', onClick: () => go(ft.url) } : null,
+    pr ? { icon: 'file-heart', label: 'Prospecto (para el paciente)', onClick: () => go(pr) } : null,
+    ft.url ? '-' : null,
+    ft.url ? { icon: 'copy', label: 'Copiar enlace de la ficha técnica', onClick: () => copyLine(ft.url) } : null,
+    pr ? { icon: 'copy', label: 'Copiar enlace del prospecto', onClick: () => copyLine(pr) } : null
+  ].filter(Boolean)) }, icon('external-link'), cls === 'ft-act' ? 'CIMA' : ' Abrir en CIMA', icon('chevron-down'));
+}
 function ftBox(d, items) {
   const upd = el('button', { class: 'ft-upd', type: 'button', title: 'Comprobar en CIMA si hay una versión nueva', 'aria-label': 'Actualizar la ficha técnica desde CIMA',
     onclick: (e) => (items.length ? refreshFt(d.id, { btn: e.currentTarget }) : lookupFt(d.id, e.currentTarget)) },
@@ -3194,10 +3221,8 @@ function ftBox(d, items) {
         gone.has(n) ? el('span', { class: 'ft-med-warn' }, icon('triangle-alert'), 'Ya no figura como comercializado') : null),
       el('div', { class: 'ft-med-acts' },
         n ? el('button', { class: 'ft-act', type: 'button', onclick: () => presFtSheet(d, ft, d.name) }, icon('book-open'), 'Leer aquí') : null,
-        r.url ? el('a', { class: 'ft-act', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), 'Completa') : null,
-        !r.url && isPdfRes(r) ? el('button', { class: 'ft-act', type: 'button', onclick: () => openRes(r) }, icon('file-text'), 'Abrir PDF') : null,
-        ft.pr ? el('a', { class: 'ft-act', href: ft.pr, target: '_blank', rel: 'noopener noreferrer' }, icon('file-heart'), 'Prospecto') : null,
-        r.url ? el('button', { class: 'ft-act icon', type: 'button', title: 'Copiar enlace', 'aria-label': 'Copiar el enlace de la ficha técnica', onclick: (e) => copyLine(r.url, e.currentTarget) }, icon('copy')) : null));
+        r.url && n ? cimaBtn(ft) : r.url ? el('a', { class: 'ft-act', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), 'Abrir') : null,
+        !r.url && isPdfRes(r) ? el('button', { class: 'ft-act', type: 'button', onclick: () => openRes(r) }, icon('file-text'), 'Abrir PDF') : null));
   });
   const chk = d.ftInfo?.chk;
   return el('div', { class: 'ft-box' }, head, ...moreItems('ftmain', mains, 2), presFtList(d),
@@ -3231,47 +3256,79 @@ function presFtList(d) {
  * Devuelve los subtítulos (para el índice del apartado).
  */
 function ftPretty(doc, secName, goSec) {
-  const txt = (n) => n.textContent.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+  const txt = (n) => n.textContent.replace(/[ ​]/g, ' ').replace(/\s+/g, ' ').trim();
   const nk = (t) => norm(t).replace(/[^a-z0-9 ]/g, '').trim();
-  doc.querySelectorAll('[style],[class],[align],[width],[height],[valign],[lang]').forEach((x) => ['style', 'class', 'align', 'width', 'height', 'valign', 'lang'].forEach((a) => x.removeAttribute(a)));
+  // v2.41.0: títulos de los subapartados de CIMA (4.2.1 Posología…) marcados antes de quitar atributos
+  doc.querySelectorAll('h3[title^="seg:"]').forEach((h) => { h.dataset.seg = h.title.slice(4); h.removeAttribute('title'); });
+  doc.querySelectorAll('[style],[class],[align],[width],[height],[valign],[lang],[cellspacing],[cellpadding],[border]').forEach((x) => ['style', 'class', 'align', 'width', 'height', 'valign', 'lang', 'cellspacing', 'cellpadding', 'border'].forEach((a) => x.removeAttribute(a)));
+  doc.querySelectorAll('col, colgroup').forEach((x) => x.remove());
   doc.querySelectorAll('a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
-  doc.querySelectorAll('span, font').forEach((x) => x.replaceWith(...x.childNodes));
-  doc.querySelectorAll('p, div, li').forEach((p) => { if (!txt(p) && !p.querySelector('img, table')) p.remove(); });
+  doc.querySelectorAll('span, font, o\\:p').forEach((x) => x.replaceWith(...x.childNodes));
   doc.querySelectorAll('div').forEach((x) => x.replaceWith(...x.childNodes));
+  // Espacios en blanco: párrafos vacíos fuera, y <br> sobrantes al principio y al final de cada párrafo
+  const emptyish = (n) => !txt(n) && !n.querySelector?.('img, table');
+  doc.querySelectorAll('p, li, td > p').forEach((p) => {
+    while (p.firstChild && ((p.firstChild.nodeType === 3 && !p.firstChild.nodeValue.replace(/[ \s]/g, '')) || p.firstChild.nodeName === 'BR')) p.firstChild.remove();
+    while (p.lastChild && ((p.lastChild.nodeType === 3 && !p.lastChild.nodeValue.replace(/[ \s]/g, '')) || p.lastChild.nodeName === 'BR')) p.lastChild.remove();
+    p.innerHTML = p.innerHTML.replace(/(<br\s*\/?>\s*){2,}/gi, '<br>');
+  });
+  doc.querySelectorAll('p, li, ul, ol, h1, h2, h3, h4, h5, h6').forEach((p) => { if (emptyish(p) && !p.dataset.seg) p.remove(); });
+  [...doc.childNodes].forEach((n) => { if (n.nodeType === 3 && !n.nodeValue.trim()) n.remove(); });
+  // Párrafos seguidos que empiezan por «•», «-», «–», «·» o «o» de viñeta → lista
+  const BUL = /^\s*[•·▪◦\-–—]\s+|^\s*o\s{2,}/;
+  let list = null;
+  [...doc.querySelectorAll('p')].forEach((p) => {
+    if (p.closest('table, li')) { list = null; return; }
+    const first = p.firstChild;
+    if (first && first.nodeType === 3 && BUL.test(first.nodeValue)) {
+      first.nodeValue = first.nodeValue.replace(BUL, '');
+      if (!list || list.nextElementSibling !== p) { list = document.createElement('ul'); p.before(list); }
+      const li = document.createElement('li'); li.append(...p.childNodes); p.remove(); list.append(li);
+    } else list = null;
+  });
   const subs = [];
   const mkSub = (t, node) => {
     const tone = ftLabelTone(t);
-    const h = el('h4', { class: `ftq-sub${tone ? ` t-${tone}` : ''}` }, icon(tone === 'pink' ? 'baby' : tone === 'amber' ? 'triangle-alert' : 'chevron-right'), t);
+    const h = el('h4', { class: `ftq-sub${tone ? ` t-${tone}` : ''}` }, icon(tone === 'pink' ? 'baby' : tone === 'amber' ? 'triangle-alert' : tone === 'violet' ? 'heart' : 'chevron-right'), t);
     if (tone) h.dataset.tone = tone;
     node.replaceWith(h);
     subs.push(h);
   };
-  // Títulos de Word (h1…h6): fuera el que repite el nombre del apartado
+  // Títulos de los subapartados (CIMA) y de Word: fuera los que repiten el nombre del apartado
   doc.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h, i) => {
     const t = txt(h);
     const a = nk(t), b = nk(secName);
     const first = !i && a.split(' ')[0] === b.split(' ')[0];
-    if (!t || first || a === b || b.startsWith(a) || a.startsWith(b)) h.remove(); else mkSub(t, h);
+    if (!t || first || a === b || b.startsWith(a) || a.startsWith(b)) { h.remove(); return; }
+    if (h.dataset.seg) { const g = el('div', { class: 'ftq-seg' }, el('span', { class: 'ftq-segn' }, h.dataset.seg), t); h.replaceWith(g); subs.push(g); return; }
+    mkSub(t, h);
   });
-  // Párrafos que son solo una etiqueta en cursiva o negrita (≤ 90 caracteres) → subtítulo; si la etiqueta va delante del texto, en negrita de color
+  // Párrafos que son solo una etiqueta en cursiva, negrita o subrayado (≤ 90 caracteres) → subtítulo; si va delante del texto, en negrita de color
   doc.querySelectorAll('p').forEach((p) => {
     const t = txt(p);
     if (!t || p.closest('table')) return;
-    const styled = [...p.querySelectorAll('em, i, strong, b')].map(txt).join(' ').replace(/\s+/g, ' ').trim();
-    if (t.length <= 90 && styled && nk(styled).replace(/ /g, '') === nk(t).replace(/ /g, '') && !/[.;]$/.test(t.replace(/[:*]$/, ''))) { mkSub(t.replace(/:$/, ''), p); return; }
+    const styled = [...p.querySelectorAll('em, i, strong, b, u')].map(txt).join(' ').replace(/\s+/g, ' ').trim();
+    if (t.length <= 90 && styled && nk(styled).replace(/ /g, '').includes(nk(t).replace(/ /g, '')) && !/[.;]$/.test(t.replace(/[:*]$/, ''))) { mkSub(t.replace(/:$/, ''), p); return; }
     const f = p.firstElementChild;
-    if (f && /^(EM|I|STRONG|B)$/.test(f.tagName) && !txt(p).indexOf(txt(f)) && txt(f).length <= 80 && txt(f).length < t.length) f.classList.add('ftq-lead');
+    if (f && /^(EM|I|STRONG|B|U)$/.test(f.tagName) && !txt(p).indexOf(txt(f)) && txt(f).length <= 80 && txt(f).length < t.length) f.classList.add('ftq-lead');
   });
-  // Tablas: envueltas para deslizar de lado; la primera fila como cabecera si va toda en negrita o es corta
+  // Tablas: de 3 o más columnas, en tarjetas (la primera columna = título) con «Ver como tabla»; las demás, con cabecera
   doc.querySelectorAll('table').forEach((t) => {
     const w = document.createElement('div'); w.className = 'ftq-tbl'; t.before(w); w.append(t);
     const r0 = t.querySelector('tr');
-    if (r0 && [...r0.cells].length > 1 && [...r0.cells].every((c) => { const s = txt(c); const b = [...c.querySelectorAll('strong, b')].map(txt).join(''); return !s || (b && nk(b) === nk(s)) || s.length <= 24; })) r0.classList.add('ftq-th');
+    const isHead = r0 && [...r0.cells].length > 1 && [...r0.cells].every((c) => { const s = txt(c); const b = [...c.querySelectorAll('strong, b')].map(txt).join(''); return !s || (b && nk(b) === nk(s)) || s.length <= 24; });
+    if (isHead) r0.classList.add('ftq-th');
+    const cards = ftCards(t, isHead, txt);
+    if (cards) {
+      w.classList.add('as-cards');
+      const tog = el('button', { type: 'button', class: 'ftq-tbltog', onclick: () => { const on = w.classList.toggle('as-cards'); tog.lastChild.textContent = on ? 'Ver como tabla' : 'Ver en tarjetas'; } }, icon('table'), el('span', {}, 'Ver como tabla'));
+      w.before(tog); w.prepend(cards);
+    }
   });
   // Dosis, frecuencias, avisos y «sección X.Y»
   const walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
   const nodes = [];
-  while (walker.nextNode()) { const n = walker.currentNode; if (n.nodeValue.trim() && !n.parentElement.closest('a, h4, .ftq-lead')) nodes.push(n); }
+  while (walker.nextNode()) { const n = walker.currentNode; if (n.nodeValue.trim() && !n.parentElement.closest('a, h4, .ftq-seg, .ftq-lead, .ftq-card-t')) nodes.push(n); }
   for (const n of nodes) {
     const parts = ftTokens(n.nodeValue);
     if (!parts.some((x) => x.k)) continue;
@@ -3280,6 +3337,58 @@ function ftPretty(doc, secName, goSec) {
         : el(x.k === 'warn' ? 'strong' : 'mark', { class: `ftq-${x.k}` }, x.t)));
   }
   return subs.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+}
+/** v2.41.0: tabla de 3 o más columnas (p. ej. «Órgano | Frecuencia | Reacción» del 4.8) como tarjetas: una por valor de la
+ *  primera columna (con sus filas debajo, «Frecuencia · Reacción»). Resuelve rowspan/colspan. null si no merece la pena. */
+function ftCards(t, isHead, txt) {
+  const rows = [...t.rows];
+  const grid = [];
+  rows.forEach((tr, r) => {
+    grid[r] ||= [];
+    let c = 0;
+    for (const cell of tr.cells) {
+      while (grid[r][c]) c++;
+      const rs = Math.max(1, +cell.getAttribute('rowspan') || 1), cs = Math.max(1, +cell.getAttribute('colspan') || 1);
+      for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) { (grid[r + i] ||= [])[c + j] = cell; }
+      c += cs;
+    }
+  });
+  const ncol = Math.max(0, ...grid.map((g) => g.length));
+  if (ncol < 3 || grid.length < 3) return null;
+  // Cabecera: la marcada o una primera fila corta y sin cifras («Clase de órgano… | Frecuencia | Reacción adversa»)
+  const r0 = grid[0];
+  const hd = isHead || (r0.every((c, j) => c && (j === 0 || c !== r0[j - 1] ? txt(c).length <= 50 && !/\d/.test(txt(c)) : true)) && r0.every((c) => +c.getAttribute('rowspan') <= 1));
+  const head = hd ? r0 : null;
+  const body = grid.slice(hd ? 1 : 0).filter((g) => g.some((c) => c && txt(c)));
+  // Solo tablas de texto largo: las numéricas (dosis por peso…) o de celdas cortas se ven mejor como tabla
+  const all = [...new Set(body.flat().filter(Boolean))].map(txt).filter(Boolean);
+  const numeric = all.filter((x) => /^[\d\s.,–\-<>≥≤%/()+x×]+(mg|ml|kg|g|µg|mcg|ui)?[\s.,()]*$/i.test(x)).length;
+  if (numeric > all.length * 0.35 || !all.some((x) => x.length > 60)) return null;
+  const box = el('div', { class: 'ftq-cards' });
+  let card = null, prev0 = null;
+  const clone = (c) => { const s = el('span'); s.append(...[...c.childNodes].map((x) => x.cloneNode(true))); s.querySelectorAll('p').forEach((p, i) => { if (i) p.before(document.createElement('br')); p.replaceWith(...p.childNodes); }); return s; };
+  for (const g of body) {
+    const c0 = g[0];
+    if (!card || (c0 !== prev0 && c0 && txt(c0))) {
+      card = el('div', { class: 'ftq-card' }, c0 && txt(c0) ? el('div', { class: 'ftq-card-t' }, clone(c0)) : null);
+      box.append(card); prev0 = c0;
+    }
+    const cells = [];
+    for (let j = 1; j < ncol; j++) { const c = g[j]; if (c && c !== g[j - 1] && txt(c)) cells.push([j, c]); }
+    if (!cells.length) continue;
+    // Si la 2.ª columna es corta (frecuencia, dosis…), va como etiqueta delante del resto
+    const [j1, c1] = cells[0];
+    const short = j1 === 1 && txt(c1).length <= 28 && cells.length > 1;
+    const vals = () => cells.slice(short ? 1 : 0).map(([j, c]) => el('div', { class: 'ftq-cval' },
+      head && head[j] && txt(head[j]) && !short ? el('span', { class: 'ftq-clab' }, txt(head[j])) : null, clone(c)));
+    if (short && card.lastChild?._c1 === c1) { card.lastChild.append(...vals()); continue; } // misma frecuencia (celda que abarca varias filas)
+    const line = el('div', { class: 'ftq-crow' },
+      short ? el('span', { class: 'ftq-ctag' }, txt(c1)) : null,
+      ...vals());
+    line._c1 = short ? c1 : null;
+    card.append(line);
+  }
+  return box.childElementCount ? box : null;
 }
 /**
  * v2.32.0 → v2.33.0: ficha técnica de un medicamento: cabecera, «Completa», «Prospecto» y los apartados importantes en
@@ -3301,9 +3410,7 @@ function presFtSheet(d, ft, label, start) {
         el('b', { class: 'ftq-name' }, ft.name || 'Ficha técnica'),
         el('span', { class: 'ft-reg' }, [label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
     el('div', { class: 'ftq-acts' },
-      el('a', { class: 'btn sm', href: ft.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), ' Ficha completa'),
-      ft.pr ? el('a', { class: 'btn sm', href: ft.pr, target: '_blank', rel: 'noopener noreferrer' }, icon('file-heart'), ' Prospecto') : null,
-      el('button', { class: 'btn sm', type: 'button', onclick: (e) => copyLine(ft.url, e.currentTarget) }, icon('copy'), ' Copiar enlace')),
+      cimaBtn(ft, 'btn sm')),
     el('div', { class: 'ftq-lab' }, icon('book-open'), ' Leer aquí'),
     el('div', { class: 'ftq-grid' }, ...tiles),
     el('p', { class: 'muted small ftq-note' }, 'Texto de la ficha técnica autorizada (AEMPS), tal cual. Se lee de CIMA al abrir cada apartado; necesita conexión.'));
@@ -3330,7 +3437,7 @@ function presFtSheet(d, ft, label, start) {
     read.classList.remove('hidden');
     scrollTop();
     try {
-      const html = await ftSection(n, sec);
+      const html = await ftSection(n, sec, fetch, { titles: true });
       const doc = new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body;
       if (!doc.textContent.trim()) { body.replaceChildren(el('p', { class: 'muted small' }, 'Este apartado está vacío en la ficha técnica.')); return; }
       const subs = ftPretty(doc, name, (s) => { const j = FT_SECTIONS.findIndex((x) => x[0] === s); if (j >= 0) show(j); else window.open(ft.url, '_blank', 'noopener'); });

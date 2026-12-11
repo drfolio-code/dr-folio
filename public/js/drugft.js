@@ -297,13 +297,16 @@ export const FT_SEC_STYLE = {
 };
 const secCache = new Map();
 /** HTML de un apartado de la ficha técnica (CIMA docSegmentado) → texto HTML sin sanear (sanear antes de pintar) */
-export async function ftSection(nreg, sec, fetchFn = fetch) {
-  const k = `${nreg}|${sec}`;
+export async function ftSection(nreg, sec, fetchFn = fetch, { titles = false } = {}) {
+  const k = `${nreg}|${sec}${titles ? '|t' : ''}`;
   if (secCache.has(k)) return secCache.get(k);
   const r = await fetchFn(`https://cima.aemps.es/cima/rest/docSegmentado/contenido/1?${new URLSearchParams({ nregistro: nreg, seccion: sec })}`);
   if (!r.ok) throw new Error(`CIMA respondió ${r.status}`);
   const j = await r.json();
-  const html = (Array.isArray(j) ? j : [j]).map((x) => x?.contenido || '').join('');
+  // v2.41.0: con `titles`, cada subapartado (4.2.1 Posología, 4.2.2 Forma de administración…) lleva su título delante
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = (Array.isArray(j) ? j : [j]).map((x) => (titles && x?.seccion && x.seccion !== sec && x.titulo
+    ? `<h3 title="seg:${esc(x.seccion)}">${esc(x.titulo)}</h3>` : '') + (x?.contenido || '')).join('');
   secCache.set(k, html);
   return html;
 }
@@ -314,7 +317,7 @@ const UNIT = String.raw`(?:mg|g|µg|μg|mcg|microgramos?|miligramos?|gramos?|ng|
 const PER = String.raw`(?:\s*\/\s*(?:kg|m2|m²|día|dia|24\s*h|h|hora|min|minuto|ml|mL|dosis|toma|semana))*`;
 const DOSE = String.raw`(?:${NUM})(?:\s*(?:-|–|a|y)\s*(?:${NUM}))?\s*${UNIT}${PER}(?![\wáéíóú])`;
 const FREQ = String.raw`cada\s+(?:${NUM})(?:\s*(?:-|–|a|ó|o)\s*(?:${NUM}))?\s*(?:horas?|h|días?|semanas?|meses|minutos?|min)\b|(?:una|dos|tres|cuatro|\d)\s+(?:veces|vez)\s+(?:al|por|a la)\s+(?:día|semana)`;
-const WARN = String.raw`contraindicad[oa]s?|no se recomienda|no se debe|no debe(?:n|ría)?\s+(?:utilizarse|usarse|administrarse|utilizar|usar|administrar|exceder|superar|sobrepasar)|dosis máxima(?: diaria)?|no exceder|sin superar|riesgo de muerte|potencialmente mortal|mortal(?:es)?`;
+const WARN = String.raw`contraindicad[oa]s?|no se recomienda|no se deben?(?![a-záéíóúñ])|no debe(?:n|ría)?\s+(?:utilizarse|usarse|administrarse|utilizar|usar|administrar|exceder|superar|sobrepasar)|dosis máxima(?: diaria)?|no exceder|sin superar|riesgo de muerte|potencialmente mortal|mortal(?:es)?`;
 const REF = String.raw`secci(?:ón|ones)\s+(\d\.\d{1,2})`;
 const TOK = new RegExp(`(${DOSE})|(${FREQ})|(${WARN})|(${REF})`, 'gi');
 /** Trozos de un texto de la ficha técnica: dosis y frecuencias (dose), avisos (warn) y «sección 4.4» (ref, con sec) */

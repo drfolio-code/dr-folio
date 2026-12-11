@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.40.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.41.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1027,3 +1027,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Sin los botones «＋ Fármaco · ＋ Carpeta · Añadir varios · Importar» en la raíz (están en ✎, ＋ Crear, ⋯ y Herramientas) ni el selector de orden (Herramientas). Dentro de una carpeta, todo como antes.
 - Notas y Prerredactados: los accesos de la raíz en una rejilla de botones iguales (`.fx-short.fx-uni`, 2 columnas en el móvil; Papelera y Etiquetas de Apuntes dentro de la rejilla, `.mob-only`).
 - Ficha técnica en una columna estrecha: el botón «Buscar en CIMA / Actualizar» baja de línea (`.ft-box-head` con `flex-wrap`).
+
+### Ficha técnica mejor leída · un botón «CIMA» · Copiar/editar separados · Adulto ↔ Pediátrico en la ficha (v2.41.0)
+- **Lectura de un apartado** (`ftPretty` + `ftCards` en drugs.js): `ftSection(n, sec, fetch, {titles: true})` (solo la hoja; la caché es aparte) pone delante de cada subapartado de CIMA su título (`<h3 title="seg:4.2.2">`) → `.ftq-seg` («4.2.2 Forma de administración», con raya; el que repite el nombre del apartado se quita). Fuera párrafos vacíos, `<br>` sobrantes, `col`/`colgroup` y atributos de Word. Párrafos seguidos que empiezan por «•», «-», «–», «·» → lista. Etiquetas en cursiva, negrita **o subrayado** → subtítulos. Dosis solo en negrita verde (sin píldora); avisos en rojo con fondo suave («no se debe» ya no corta «no se deben»). Contraindicaciones (4.3): viñetas rojas y una raya entre puntos. Índice del apartado en una fila que se desliza.
+- **Tablas**: de 3+ columnas con texto largo (p. ej. 4.8 «Órgano | Frecuencia | Reacción») → tarjetas (`ftCards`: resuelve rowspan/colspan, una tarjeta por órgano, la frecuencia como etiqueta y las filas con la misma frecuencia juntas; cabecera detectada) con «Ver como tabla». Las numéricas (dosis por peso) o de celdas cortas quedan como tabla, con bordes, cabecera y filas alternas.
+- **Un solo botón «CIMA ▾»** (`cimaBtn`) en el apartado «Ficha técnica» y en la hoja («Abrir en CIMA»): Ficha técnica completa · Prospecto · Copiar enlace de cada uno (el prospecto sale siempre, del nº de registro si no se guardó). Sustituye a «Completa», «Prospecto» y «Copiar enlace».
+- **Indicaciones**: la dosis general («General») tiene su cabecera «DOSIS» con el lápiz (antes flotaba encima del Copiar); Copiar con fondo suave en su fila y el lápiz de la cabecera más pequeño. < 430 px, el botón «Dosis/Calcular» de la sección solo con icono.
+- **Adulto | Pediátrico en la ficha** (`twinOf`, `.prof-mini` en `#drug-scopes`): si el mismo principio activo (`baseKey`) tiene ficha en el otro perfil, un selector pasa de una a otra (`openDrug(twin, {push: true})`, cambia el perfil; «atrás» vuelve).
