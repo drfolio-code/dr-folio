@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><title>cors</title><pre id="o">…</pre><script>
+fetch('https://cima.aemps.es/cima/rest/medicamentos?practiv1=midazolam&comerc=1').then(r=>r.json()).then(j=>{const m=j.resultados[0];document.getElementById('o').textContent='OK '+j.totalFilas+' '+m.nregistro+' '+m.nombre+' '+JSON.stringify(m.docs)}).catch(e=>document.getElementById('o').textContent='ERR '+e);
+</script>
