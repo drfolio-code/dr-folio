@@ -2531,6 +2531,7 @@ function renderDrugView(box, T) {
   const scopeBar = () => {
     const f = tagFilter();
     const tags = liveTags();
+    if (!tags.length && !f.length) return ''; // v2.40.0: sin etiquetas no hace falta la barra (Etiquetas en ⋯)
     return el('div', { class: 'scope-bar tag-bar', role: 'group', 'aria-label': 'Filtrar por etiquetas' },
       el('button', { type: 'button', class: `find-chip ${f.length ? '' : 'on'}`, 'aria-pressed': String(!f.length), onclick: () => { setTagFilter([]); renderList(); renderSidebar(); } }, 'Todas'),
       ...tags.map((t) => tagChip(t, { class: `find-chip ${f.includes(t.id) ? 'on' : ''}`, 'aria-pressed': String(f.includes(t.id)),
@@ -2543,7 +2544,8 @@ function renderDrugView(box, T) {
   if (S.search.trim() && v.type !== 'dtrash') { renderDrugSearch(box, T); return; }
   if (v.type === T.root || v.type === T.folder) {
     renderExplorer(box, T);
-    box.prepend(scopeBar());
+    const qk = box.querySelector('.dv-quick'), sb = scopeBar();
+    if (qk) qk.after(sb); else box.prepend(sb);
     const pedFolders = [...store.drugFolders.values()].some((f) => profOf(f) === 'ped');
     if (ped && v.type === T.root && !liveDrugs('ped').length && !pedFolders) {
       box.prepend(el('div', { class: 'tpl-banner' }, el('span', { class: 'tpl-ico' }, icon('pill')),
@@ -2732,30 +2734,18 @@ function renderExplorer(box, T) {
   const q = norm(S.search.trim());
 
   if (q) { renderExplorerSearch(wrap, folderId, q.split(/\s+/), totals, T); box.replaceChildren(wrap); return; }
+  if (T.id === 'drugs' && !folderId && (store.drugFolders.size || T.items().length)) { renderDrugHome(box, wrap, T, totals); return; } // v2.40.0
 
   if (!folderId) {
     if (T.id === 'notes' || T.id === 'snippets') { const tb = tagBar(T); if (tb) wrap.append(tb); } // v1.58.0
-    const tiles = T.shortcuts();
-    wrap.append(el('div', { class: `fx-short n${tiles.length}` }, tiles.map(([ico, label, count, type]) =>
-      el('button', { class: 'fx-tile', type: 'button', onclick: () => setView({ type, id: null }) },
-        el('span', { class: 'fx-tile-ico' }, iconOr(ico)), el('span', { class: 'fx-tile-lbl' }, label),
-        count != null ? el('span', { class: 'fx-tile-n' }, count) : null))));
-    // En el móvil no hay barra lateral: Papelera (Vademécum), aquí
-    if (T.id === 'drugs') {
-      const nTrash = [...store.drugs.values()].filter((d) => d.trashed && profOf(d) === drugProfile()).length;
-      wrap.append(el('div', { class: 'fx-extra' },
-        el('button', { class: 'fx-tile', type: 'button', onclick: () => setView({ type: 'dtrash', id: null }) },
-          el('span', { class: 'fx-tile-ico' }, icon('trash-2')), el('span', { class: 'fx-tile-lbl' }, 'Papelera'), el('span', { class: 'fx-tile-n' }, nTrash || ''))));
-    }
-    // En el móvil no hay barra lateral: Papelera y Etiquetas, aquí
-    if (T.id === 'notes') {
-      const nTrash = [...store.notes.values()].filter((n) => n.trashed).length;
-      wrap.append(el('div', { class: 'fx-extra' },
-        el('button', { class: 'fx-tile', type: 'button', onclick: () => setView({ type: 'trash', id: null }) },
-          el('span', { class: 'fx-tile-ico' }, icon('trash-2')), el('span', { class: 'fx-tile-lbl' }, 'Papelera'), el('span', { class: 'fx-tile-n' }, nTrash || '')),
-        el('button', { class: 'fx-tile', type: 'button', onclick: pickTag },
-          el('span', { class: 'fx-tile-ico' }, icon('tag')), el('span', { class: 'fx-tile-lbl' }, 'Etiquetas'), el('span', { class: 'fx-tile-n' }, store.tags.size || ''))));
-    }
+    // v2.40.0: todos los accesos en una sola rejilla igual (Papelera y Etiquetas, solo en el móvil: en el PC están en la barra lateral)
+    const tile = ([ico, label, count, act], mob) => el('button', { class: `fx-tile${mob ? ' mob-only' : ''}`, type: 'button', onclick: typeof act === 'function' ? act : () => setView({ type: act, id: null }) },
+      el('span', { class: 'fx-tile-ico' }, iconOr(ico)), el('span', { class: 'fx-tile-lbl' }, label),
+      count != null && count !== '' ? el('span', { class: 'fx-tile-n' }, count) : null);
+    const extra = [];
+    if (T.id === 'drugs') extra.push(['trash-2', 'Papelera', [...store.drugs.values()].filter((d) => d.trashed && profOf(d) === drugProfile()).length || '', 'dtrash']);
+    if (T.id === 'notes') extra.push(['trash-2', 'Papelera', [...store.notes.values()].filter((n) => n.trashed).length || '', 'trash'], ['tag', 'Etiquetas', store.tags.size || '', pickTag]);
+    wrap.append(el('div', { class: 'fx-short fx-uni' }, ...T.shortcuts().map((t) => tile(t)), ...extra.map((t) => tile(t, true))));
   }
 
   wrap.append(el('div', { class: `fx-actions ${T.extraActions ? 'n4' : ''}` },
@@ -2845,6 +2835,67 @@ function drugCardFor(d, { showPath = false } = {}) {
 }
 function drugsBlock(list, { showPath = false } = {}) {
   return lazyBlock('fx-notes', list, (d) => drugCardFor(d, { showPath }));
+}
+
+/* v2.40.0: portada del Vademécum como Escalas: una fila de accesos y los grupos (carpetas) como secciones
+   que se despliegan en el sitio con sus subcarpetas y fármacos. Lo abierto vive en memoria (DV_OPEN). */
+const DV_OPEN = new Set();
+function renderDrugHome(box, wrap, T, totals) {
+  const nTrash = [...store.drugs.values()].filter((d) => d.trashed && profOf(d) === drugProfile()).length;
+  const chips = [...T.shortcuts(), ['trash-2', 'Papelera', nTrash || null, 'dtrash']];
+  wrap.append(el('div', { class: 'dv-quick', role: 'group', 'aria-label': 'Accesos' }, chips.map(([ico, label, count, type]) =>
+    el('button', { class: `dv-chip ${type === 'dreview' ? 'warn' : ''}`, type: 'button', onclick: () => setView({ type, id: null }) },
+      el('span', { class: 'dv-ct' }, el('span', { class: 'dv-ci' }, iconOr(ico)), count ? el('span', { class: 'dv-n' }, count) : null),
+      el('span', { class: 'dv-cl', title: label }, label === 'Por revisar' ? 'Revisar' : label)))));
+  const folders = sortedChildren(null, T);
+  const loose = T.sortItems(T.items().filter((d) => !d.folderId));
+  if (folders.length) {
+    const anyOpen = folders.some((f) => DV_OPEN.has(f.id));
+    wrap.append(el('div', { class: 'dv-head' }, el('span', {}, `Grupos · ${folders.length}`),
+      el('button', { class: 'dv-fold', type: 'button', hidden: !anyOpen, onclick: () => { DV_OPEN.clear(); renderList(); } }, icon('chevrons-down-up'), ' Plegar')),
+      el('div', { class: 'dv-secs' }, folders.map((f) => dvSection(f, T, totals, 0))));
+  }
+  if (loose.length) wrap.append(el('div', { class: 'dv-head' }, el('span', {}, `Sin carpeta · ${loose.length}`)),
+    el('div', { class: 'dv-secs dv-loose' }, loose.map(dvDrug)));
+  box.replaceChildren(wrap);
+}
+function dvSection(f, T, totals, depth) {
+  const n = totals.get(f.id) || 0;
+  const body = el('div', { class: 'dv-body' });
+  const fill = () => {
+    if (body.childElementCount) return;
+    const subs = sortedChildren(f.id, T);
+    const items = T.sortItems(T.items().filter((d) => d.folderId === f.id));
+    body.append(...subs.map((x) => dvSection(x, T, totals, depth + 1)), ...items.map(dvDrug));
+    if (!subs.length && !items.length) body.append(el('div', { class: 'dv-empty' }, 'Carpeta vacía'));
+    body.append(el('button', { class: 'dv-open', type: 'button', onclick: () => setView({ type: T.folder, id: f.id }) }, icon('folder-open'), ` Abrir «${f.name}»`));
+  };
+  const sum = el('summary', { style: f.color ? { '--fc': f.color } : {},
+    onclick: (e) => { if (longPressed(sum)) e.preventDefault(); } },
+    el('span', { class: 'dv-fi' }, icon('folder')), el('span', { class: 'dv-fn' }, f.name),
+    el('span', { class: 'dv-n' }, n), el('span', { class: 'dv-chev' }, icon('chevron-down')));
+  const det = el('details', { class: `dv-sec lv${Math.min(depth, 2)}` }, sum, body);
+  if (DV_OPEN.has(f.id)) { det.open = true; fill(); }
+  det.addEventListener('toggle', () => {
+    if (det.open) { DV_OPEN.add(f.id); fill(); } else DV_OPEN.delete(f.id);
+    const fb = det.closest('.fx')?.querySelector('.dv-head .dv-fold');
+    if (fb) fb.hidden = !DV_OPEN.size;
+  });
+  bindContext(sum, (a) => folderMenu(a, f, { T }));
+  dropTarget(sum, f.id, T);
+  return det;
+}
+function dvDrug(d) {
+  const brands = (d.brands || []).slice(0, 3).join(' · ');
+  const r = el('div', { class: `dv-drug ${d.id === currentDrug() ? 'active' : ''}`, role: 'button', tabindex: '0',
+    onclick: () => { if (!longPressed(r)) openDrug(d.id, { push: true }); },
+    onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDrug(d.id, { push: true }); } },
+    el('span', { class: 'dv-dt' }, el('span', { class: 'dv-dn' }, d.name || 'Sin nombre'), brands ? el('span', { class: 'dv-db' }, brands) : null),
+    d.favorite ? el('span', { class: 'dv-fav', title: 'Favorito' }, icon('star')) : null,
+    el('span', { class: 'dv-go' }, icon('chevron-right')));
+  bindContext(r, (a) => drugItemMenu(a, d), { touch: !canDrag() });
+  if (!d.trashed) makeDraggable(r, 'item', d.id, TREES.drugs);
+  return r;
 }
 
 /** Tarjeta / fila de carpeta: tocar = abrir; mantener pulsado, clic derecho o ⋯ = opciones; soltar = mover */
@@ -4367,7 +4418,7 @@ function clearTransient() {
   const si = $('#search'), fi = $('#find-input');
   if (si) si.value = '';
   if (fi) fi.value = '';
-  setTagFilter([]);
+  setTagFilter([]); DV_OPEN.clear();
   setDrugProfile('adult');
   resetDrugCalc();
   clearScales();

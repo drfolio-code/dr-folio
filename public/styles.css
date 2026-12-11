@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.39.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.40.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5094,3 +5094,90 @@ input[type=search] { box-shadow: var(--lift); }
 .ru-modal .ru-src.s-chu { background: color-mix(in srgb, #dc2626 12%, transparent); color: #b91c1c; }
 .ru-modal .ru-src.s-cima { background: color-mix(in srgb, #0d9488 14%, transparent); color: #0f766e; }
 .ru-modal .ru-src.s-aragon { background: color-mix(in srgb, #db2777 12%, transparent); color: #be185d; }
+
+/* ---------- v2.40.0 · Accesos de la lista (Favoritos, Recientes, A-Z…) en una rejilla igual ---------- */
+.fx-short.fx-uni { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.fx-short.fx-uni .fx-tile { display: flex; flex-direction: row !important; align-items: center; justify-content: flex-start; gap: 9px;
+  height: 46px; min-height: 46px; padding: 0 12px !important; border-radius: 13px; border: 1.5px solid var(--border); background: var(--panel);
+  flex: none; width: auto; min-width: 0; position: relative; }
+.fx-short.fx-uni .fx-tile:hover { border-color: var(--gc-line, var(--accent)); }
+.fx-short.fx-uni .fx-tile-ico { flex: 0 0 auto; display: inline-flex; color: var(--gc, var(--accent)); }
+.fx-short.fx-uni .fx-tile-ico .i { width: 18px; height: 18px; }
+.fx-short.fx-uni .fx-tile-lbl { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; padding: 0; }
+.fx-short.fx-uni .fx-tile-n { position: static !important; flex: 0 0 auto; margin: 0; font-size: 12.5px; font-weight: 600; color: var(--muted);
+  font-variant-numeric: tabular-nums; }
+.fx-short.fx-uni .mob-only { display: none; }
+@media (max-width: 639px), (max-height: 520px) and (orientation: landscape) and (max-width: 1099px) {
+  .fx-short.fx-uni { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fx-short.fx-uni .mob-only { display: flex; }
+}
+
+/* ---------- v2.40.0 · Portada del Vademécum como Escalas ---------- */
+/* Adulto | Pediátrico: segmento discreto (como «Por aparato | Por tipo») */
+.prof-switch { gap: 4px; padding: 3px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--panel); overflow: visible; }
+.prof-switch button { min-height: 32px; border-radius: 9px; background: none; font-size: 13.5px; font-weight: 650; }
+.prof-switch button.on { background: var(--gc-soft, var(--accent-soft)); color: var(--gc, var(--accent)); }
+.prof-switch button.on.ped { background: rgba(217, 119, 6, .14); color: #b45309; }
+@media (prefers-color-scheme: dark) { .prof-switch button.on.ped { background: rgba(245, 158, 11, .18); color: #fbbf24; } }
+/* Accesos: una sola fila de chips iguales que se desliza */
+.dv-quick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px 10px; padding: 0 2px 2px; }
+.dv-quick::-webkit-scrollbar { display: none; }
+.dv-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1.5px solid var(--border);
+  border-radius: 999px; background: var(--panel); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.dv-chip:hover { border-color: var(--gc-line, var(--accent)); }
+.dv-chip .dv-ci { display: inline-flex; color: var(--gc, var(--accent)); }
+.dv-chip .dv-ci .i { width: 16px; height: 16px; }
+.dv-chip .dv-n, .dv-sec > summary .dv-n { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--bg); border-radius: 999px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
+.dv-chip.warn .dv-ci { color: var(--amber, #d97706); }
+.dv-chip.warn .dv-n { color: var(--amber, #b45309); background: rgba(217, 119, 6, .12); }
+/* Grupos (carpetas) en una sola tarjeta con filas que se despliegan */
+.dv-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.dv-fold { border: 0; background: none; color: var(--gc, var(--accent)); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; }
+.dv-fold[hidden] { display: none; }
+.dv-secs { border: 1.5px solid var(--border); border-radius: 16px; background: var(--panel); overflow: hidden; margin-bottom: 14px; box-shadow: var(--lift); }
+.dv-sec { border-bottom: 1px solid var(--border); }
+.dv-sec:last-child { border-bottom: 0; }
+.dv-sec > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 14.5px; min-height: 44px; }
+.dv-sec > summary::-webkit-details-marker { display: none; }
+.dv-sec > summary .dv-fi { display: inline-flex; color: var(--fc, var(--gc, var(--accent))); }
+.dv-sec > summary .dv-fi .i { width: 18px; height: 18px; }
+.dv-sec > summary .dv-fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-sec > summary .dv-chev { display: inline-flex; color: var(--muted); transition: transform .18s; }
+.dv-sec[open] > summary .dv-chev { transform: rotate(180deg); }
+.dv-sec[open] > summary { background: var(--panel); }
+.dv-sec[open] { background: var(--bg); }
+.dv-sec > summary.drop-over { background: var(--gc-soft, var(--accent-soft)); }
+.dv-body { padding: 2px 0 6px; }
+.dv-body .dv-sec { border: 0; margin: 0 8px; }
+.dv-body .dv-sec > summary { min-height: 40px; padding: 8px 10px; font-size: 14px; border-radius: 10px; }
+.dv-body .dv-sec[open] { background: none; }
+.dv-body .dv-sec .dv-body { margin-left: 14px; border-left: 2px solid var(--border); }
+.dv-drug { display: flex; align-items: center; gap: 8px; margin: 2px 8px; padding: 8px 10px; border-radius: 10px; background: var(--panel);
+  border: 1px solid var(--border); cursor: pointer; min-height: 42px; }
+.dv-loose .dv-drug { margin: 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--border); }
+.dv-loose .dv-drug:last-child { border-bottom: 0; }
+.dv-drug:hover { border-color: var(--gc-line, var(--accent)); }
+.dv-drug.active { border-color: var(--gc, var(--accent)); background: var(--gc-soft, var(--accent-soft)); }
+.dv-dt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dv-dn { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-db { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-fav { display: inline-flex; color: #f5b301; }
+.dv-fav .i { width: 15px; height: 15px; fill: currentColor; }
+.dv-go { display: inline-flex; color: var(--muted); }
+.dv-go .i { width: 16px; height: 16px; }
+.dv-empty { padding: 8px 14px; font-size: 13px; color: var(--muted); }
+.dv-open { display: inline-flex; align-items: center; gap: 6px; margin: 6px 12px 2px; border: 0; background: none; color: var(--gc, var(--accent));
+  font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; padding: 4px 0; }
+/* Accesos: 5 botones iguales en una fila (icono + nº arriba, nombre debajo) */
+.dv-quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; overflow: visible; margin: 0 0 12px; padding: 0; }
+.dv-chip { height: auto; min-height: 56px; flex-direction: column; justify-content: center; gap: 3px; padding: 7px 4px; border-radius: 14px; min-width: 0; }
+.dv-chip .dv-ct { display: inline-flex; align-items: center; gap: 5px; }
+.dv-chip .dv-ci .i { width: 18px; height: 18px; }
+.dv-chip .dv-cl { font-size: 11.5px; font-weight: 600; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-chip .dv-n { padding: 0 6px; font-size: 11.5px; }
+@media (min-width: 640px) { .dv-chip .dv-cl { font-size: 12px; } }
+/* Ficha técnica en columna estrecha: el botón baja de línea en vez de aplastar el título */
+#drug-wrap .ft-box-head { flex-wrap: wrap; }
+#drug-wrap .ft-box-t { min-width: 130px; }
+#drug-wrap .ft-box-head .ft-upd { margin-left: auto; white-space: nowrap; }
+@media (min-width: 1100px) { #app[data-side="1"]:not(.side-closed) .dv-quick { display: none; } }
