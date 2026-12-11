@@ -53,7 +53,7 @@ const d = { id: 'x', name: 'Farmacox', reviewed: true, importedAt: 1, updatedAt:
   regimens: [{ id: 'a', indication: 'Congelaciones', type: 'VO', text: '400 mg' }, { id: 'b', indication: 'Mi pauta', type: 'VO', text: '1 g' }] };
 const r = S.syncDrug(d, { pre, tpl, now: 1000 });
 assert.ok(r.first && r.changed);
-assert.deepEqual(r.patch.contraindications, ['Hipersensibilidad.', 'Mi contraindicación']);
+assert.deepEqual(r.patch.contraindications, ['Hipersensibilidad', 'Mi contraindicación']);
 assert.deepEqual(r.patch.regimens.map((x) => `${x.src || 'tuya'}:${x.indication}`), ['ft:Dolor', 'tuya:Mi pauta']);
 assert.deepEqual(r.patch.presentations, ['400 mg comp', '1 g sobres (mío)', '600 mg comp.', '10 mg/ml sol. inyectable']); // 200 mg ya no se comercializa; v2.48.0: también las de otras vías
 assert.deepEqual(r.removed.map((x) => x.kind).sort(), ['contraindications', 'pres', 'reg']);

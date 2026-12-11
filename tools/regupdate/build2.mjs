@@ -156,7 +156,7 @@ for (const name of pedNames) {
   items.push({ name, profile: 'ped', pre, ...(guia.length ? { chu: { regs: guia, at: now } } : {}) });
   rep.push([name, 'pediátrico', `${guia.length ? 'Guía + ' : ''}CIMA: ${pre.main?.nombre || '—'}`, `${pre.lists.contraindications.length} CI · ${pre.lists.observations.length} obs · ${pre.ftRegs.length} pautas FT · ${pre.cima.length} pres.`]);
 }
-const doc = { format: 'drfolio-vademecum', ftSync: 1, made: new Date().toISOString().slice(0, 10),
+const doc = { format: 'drfolio-vademecum', ftSync: 1, reset: true, made: new Date().toISOString().slice(0, 10),
   sources: { chu: 'Chuletario de Urgencias (C. M. Prados Arredondo, CC BY-NC-SA 4.0)', cima: 'Ficha técnica (CIMA, AEMPS)' }, drugs: items };
 fs.writeFileSync(new URL('./ficha-tecnica-actualizada.json', import.meta.url), JSON.stringify(doc));
 fs.writeFileSync(new URL('./informe2.md', import.meta.url), ['| Ficha | Perfil | Fuente | Qué trae |', '|---|---|---|---|', ...rep.map((r) => `| ${r.join(' | ')} |`)].join('\n') + '\n');

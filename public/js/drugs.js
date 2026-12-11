@@ -214,7 +214,6 @@ export function drugItemMenu(anchor, d, { inList = true } = {}) {
       : { icon: 'triangle-alert', label: 'Marcar «Pendiente de revisar»', onClick: () => setReviewed(d.id, false) },
     { icon: 'folder-input', label: 'Mover a carpeta…', onClick: () => moveDrug(d.id) },
     !isPed(d) ? { icon: 'copy-plus', label: 'Crear ficha pediátrica a partir de esta', onClick: () => pedFromAdult(d.id) } : null,
-    !d.trashed ? { icon: 'book-open', label: 'Completar indicaciones desde la ficha técnica…', onClick: () => openFtFill({ only: d.id }) } : null,
     { icon: 'copy-plus', label: 'Duplicar', onClick: () => duplicateDrug(d.id) },
     '-',
     { icon: 'trash-2', label: 'Mover a la papelera', danger: true, onClick: () => trashDrug(d.id) }
@@ -1100,7 +1099,7 @@ function renderLists() {
   for (const k of ['contraindications', 'compat']) {
     const ul = document.querySelector(`#drug-wrap ul.dlist[data-list="${k}"]`);
     let f = ul.nextElementSibling?.classList.contains('src-foot') ? ul.nextElementSibling : null;
-    const nf = rd ? srcFoot(d) : null;
+    const nf = null; // v2.49.0
     if (f) f.remove();
     if (nf && (k === 'compat' ? (d.compat || []).length || (d.fluids || []).length : (d.observations || []).length || (d.contraindications || []).length)) ul.after(nf);
   }
@@ -1408,7 +1407,7 @@ function renderRegs() {
   // v1.42.1: ficha pediátrica con las indicaciones antiguas de la Guía de Aragón (párrafos): aviso para importar las nuevas
   const old = rd && profOf(d) === 'ped' && regs.some((r) => /^Dosis \(Gu[ií]a de Arag[oó]n\)$/.test(str(r.indication).trim()) || str(r.text).length > 160);
   const oldBox = old ? el('p', { class: 'reg-oldguide small' }, icon('triangle-alert'), ' Indicaciones antiguas de la Guía de Aragón. Importa «guia-aragon-indicaciones.json» (Vademécum ⋯ → Importar) para verlas resumidas, con su dosis en la calculadora.') : null;
-  const uni = rd ? unifyBanner(d) : null;
+  const uni = null; // v2.49.0: sin aviso «Unificar indicaciones»
   // v2.48.0: Urgencias (Chuletario) · AP (consulta) · Todas, recordado en el dispositivo; las tuyas sin ámbito salen siempre
   let shown = regs, bar = null;
   if (rd && profOf(d) !== 'ped') {
@@ -1428,7 +1427,7 @@ function renderRegs() {
     const n = nregOf(ftm.url);
     presFtSheet(d, { n, name: ftm.note || ftm.title, url: ftm.url, pr: (d.presFt || []).find((x) => x.n === n)?.pr || '' }, d.name, '4.1');
   } }, icon('book-open'), 'Todas las indicaciones y posología (ficha técnica)') : null;
-  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(bar ? [bar] : []), ...(rd ? groupRegs(shown).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))), ...(allInd ? [allInd] : []), ...(rd && d.auto ? [srcFoot(d)] : []));
+  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(bar ? [bar] : []), ...(rd ? groupRegs(shown).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))), ...(allInd ? [allInd] : []));
 }
 
 /** Lectura (v1.44.0, como el Chuletario): una tarjeta por indicación (aunque sus pautas no estén seguidas) y dentro una
@@ -1546,10 +1545,9 @@ function srcTag(d, r) {
   if (!d?.auto && r.src !== 'ft' && !r.scope) return null;
   const sc = regScope(r);
   if (sc) return el('span', { class: `src-tag sc-${sc} s-${r.src || 'mine'}`, title: `${sc === 'urg' ? 'Urgencias' : 'Atención Primaria'} · ${(SRC_TAGS[r.src] || ['', 'tuya'])[1]}` }, SCOPE_TAG[sc]);
-  const [t, title] = SRC_TAGS[r.src] || ['Tuya', 'La has añadido o cambiado tú: «Actualizar» no la toca'];
-  return el('span', { class: `src-tag s-${r.src || 'mine'}`, title }, t);
+  return null; // v2.49.0: solo la etiqueta del ámbito
 }
-const mineTag = () => el('span', { class: 'src-tag s-mine', title: 'Lo has añadido tú: «Actualizar» no lo toca' }, 'Tuya');
+const mineTag = () => null; // v2.49.0: sin «Tuya» (más limpio)
 /** Pie de una sección actualizada: de dónde sale */
 function srcFoot(d) {
   if (!d?.auto) return null;
@@ -3260,7 +3258,7 @@ function cimaBtn(ft, cls = 'ft-act') {
 function ftBox(d, items) {
   const upd = el('button', { class: 'ft-upd', type: 'button', title: 'Comprobar en CIMA si hay una versión nueva', 'aria-label': 'Actualizar la ficha técnica desde CIMA',
     // v2.45.0: «Actualizar» rehace con la ficha técnica toda la ficha (presentaciones, indicaciones, listas…)
-    onclick: (e) => (items.length || d.chu ? syncOne(store.drugs.get(d.id), { templateUrl: TEMPLATE_URL, onDone: syncDone, btn: e.currentTarget }) : lookupFt(d.id, e.currentTarget)) },
+    onclick: (e) => (items.length ? refreshFt(d.id, { btn: e.currentTarget }) : lookupFt(d.id, e.currentTarget)) }, // v2.49.0: solo comprueba la ficha técnica (no rehace la ficha)
   icon(items.length ? 'rotate-ccw' : (ftSearchable(d.name) ? 'search' : 'plus')), items.length ? 'Actualizar' : ftSearchable(d.name) ? 'Buscar en CIMA' : 'Añadir');
   const head = el('div', { class: 'ft-box-head' },
     el('span', { class: 'ft-box-ic' }, icon('file-text')),

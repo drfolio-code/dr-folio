@@ -26,7 +26,7 @@ const key = (s) => nrm(s).replace(/[^a-z0-9%]+/g, ' ').trim();
 const num = (s) => Number(String(s).replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
 const fmtN = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',');
 export const LIST_FIELDS = ['contraindications', 'observations', 'fluids', 'compat'];
-export const SYNC_V = 3;
+export const SYNC_V = 4;
 /** v2.48.0: ámbito de una pauta del adulto: 'urg' (Chuletario y vías parenterales) o 'ap' (consulta) */
 export const PAREN_T = new Set(['Bolo', 'IV', 'IO', 'IM', 'SC', 'Intranasal', 'Perfusión', 'Nebulizado']);
 export const regScope = (r) => r?.scope || (r?.src === 'chu' ? 'urg' : '');
@@ -725,6 +725,49 @@ export const untouchedDrug = (d) => d?.reviewed === false && !!d.importedAt && (
  * → { patch, info: { regs: {add, del, keep}, lists: {campo: {add, del}}, pres: {add, del}, removed: [{kind, text}] }, changed }
  * keep = Set de textos (o firmas de pauta) quitados que quieres conservar como tuyos.
  */
+
+// ---------- v2.49.0: todo esquemático (para ver de un vistazo) ----------
+const cutAt = (t, n) => { t = sp(t); if (t.length <= n) return t; const c = t.slice(0, n + 1).replace(/\s+\S*$/, '').replace(/[\s,;:·(-]+$/, ''); return `${c}…`; };
+/** «Sedación para procedimientos diagnósticos (endoscopia, …)» → «Sedación para procedimientos» */
+export function tinyTitle(t0) {
+  let t = sp(str(t0).replace(/\([^)]*\)/g, '').split(/\s*[·:;]\s*|,\s+(?=[a-záéíóú])/)[0]);
+  t = t.replace(/^(tratamiento|manejo|control)\s+(sintom[aá]tico\s+)?(de(l)?|en)\s+(la |el |los |las )?/i, '').replace(/[.\s]+$/, '');
+  // «Anafilaxia/Reacciones Alérgicas» → «Anafilaxia/reacciones alérgicas» (las siglas se quedan)
+  t = t.replace(/(?<=\S[\s/])([A-ZÁÉÍÓÚ])([a-záéíóúñü]+)/g, (m, a, b) => a.toLowerCase() + b);
+  if (t.length > 32) { t = t.slice(0, 33).replace(/\s+\S*$/, ''); t = trimEnd(t); }
+  return cap(t) || 'General';
+}
+/** Dosis en una línea: lo primero que dice (hasta el primer punto), sin explicaciones; el máximo si cabe */
+export function tinyDose(t0, n = 60) {
+  let t = sp(str(t0).replace(/\s*\((?:ver|véase|equivale|aprox|=)[^)]*\)/gi, ''));
+  const max = (t.match(/\bm[aá]x(?:\.|imo|ima)?\s*:?\s*[\d.,]+\s*(?:mg|g|µg|mcg|UI|ml|mL)(?:\/(?:d[ií]a|24 ?h|dosis|toma|h))?(?![\w/])/i) || [''])[0]; // nunca «máx 10 mg» de «máx 10 mg/kg»
+  let first = t.split(/\.\s+(?=[A-ZÁÉÍÓÚ¿(])|;\s+|\s+·\s+/)[0].replace(/[.;\s]+$/, '');
+  first = first.replace(/^(dosis|dosis inicial|dosis de carga|adultos?)\s*:?\s*/i, '');
+  // sin la preparación: «diluido en 100 mL…», «a pasar en…», «con O2…», «hasta…»
+  first = first.replace(/,?\s+(?:diluid[oa]s?|a pasar|administrad[oa]s?|durante|con O2|con ox[ií]geno|hasta|en \d+\s*m[lL]\b|repetir|pudiendo|si no)\b.*$/i, '').replace(/[,\s]+$/, '');
+  if (max && !first.toLowerCase().includes(max.toLowerCase().slice(0, 6)) && first.length + max.length + 3 <= n) first += ` · ${max.replace(/^m[aá]x(?:\.|imo|ima)?\s*:?\s*/i, 'máx ')}`;
+  return cutAt(first, n);
+}
+const tinyNote = (x) => (x ? cutAt(str(x).replace(/\([^)]*\)/g, ''), 28) : '');
+function tinyReg(r) {
+  const x = { ...r, indication: tinyTitle(r.indication), text: tinyDose(r.text || r.dose || '') };
+  if (r.indication && x.indication !== r.indication && !r.indOrig) x.indOrig = r.indication;
+  const par = (str(r.indication).match(/\(([^)]{1,30})\)/) || [])[1]; // «OMA (< 2 años)» → detalle «< 2 años»
+  if (r.note) x.note = tinyNote(r.note); else if (par) x.note = tinyNote(par); else delete x.note;
+  return x;
+}
+/** Listas cortas: 4 contraindicaciones, 3 observaciones (antídoto, embarazo, el aviso más importante) */
+export function tinyLists(l) {
+  const o = { ...l };
+  o.contraindications = (l.contraindications || []).map((x) => cutAt(briefItem(x, 60), 60)).slice(0, 4);
+  const obs = l.observations || [];
+  const anti = obs.find((x) => /^Ant[ií]doto/i.test(x)), preg = obs.find((x) => /^(Embarazo|Lactancia)/i.test(x));
+  const warn = obs.find((x) => !/^(Ant[ií]doto|Embarazo|Lactancia|Administraci|RAM)/i.test(x) && x.length <= 90);
+  o.observations = [warn, preg, anti].filter(Boolean).map((x) => cutAt(x, 70));
+  o.fluids = (l.fluids || []).slice(0, 5);
+  o.compat = (l.compat || []).map((x) => cutAt(x, 60)).slice(0, 2);
+  return o;
+}
 /** Lo que sale de la ficha técnica, ya calculado (se puede guardar en un archivo): { main, presFt, dates, lists, ftRegs, cima } */
 export function prepareFt(d, ft, chu = null) {
   return {
@@ -734,13 +777,15 @@ export function prepareFt(d, ft, chu = null) {
     cima: cimaPres(ft?.all || [], d.name).map(({ inj, ...c }) => ({ ...c, keys: [...c.keys] }))
   };
 }
-export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now = Date.now(), keep = new Set(), restoreHidden = false } = {}) {
+export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now = Date.now(), keep = new Set(), restoreHidden = false, reset = false } = {}) {
   if (!pre) pre = prepareFt(d, ft, chu);
   ft = { main: pre.main };
   const ped = d.profile === 'ped';
   const first = !d.auto;
   const untouched = untouchedDrug(d);
   const fromGuide = ped && first && !!d.guideUpdate; // v2.47.0: lo del pediátrico venía de la Guía de Aragón
+  // v2.49.0 «rehacer»: si no has tocado la ficha desde lo último automático, todo se rehace
+  const untouchedNow = reset && (d.updatedAt || 0) <= Math.max(d.auto?.at || 0, d.importedAt || 0, d.createdAt || 0) + 5000;
   const auto0 = d.auto || {};
   const hide = new Set(restoreHidden ? [] : auto0.hide || []);
   const tplSet = (arr) => new Set((arr || []).map((x) => key(typeof x === 'string' ? x : x?.text)));
@@ -760,14 +805,14 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
     } else info.notes = 'mine';
   }
   // ---------- Listas (contraindicaciones, observaciones, sueros, compatibilidad) ----------
-  const na = { ...(pre.lists || {}) };
+  const na = tinyLists(pre.lists || {});
   const autoNew = {};
   for (const f of LIST_FIELDS) {
     const cur = Array.isArray(d[f]) ? d[f].filter(Boolean) : [];
     const was = new Set((auto0.lists?.[f] || []).map(key));
     const tset = tplSet(tpl?.[f]);
     const chuSet = tplSet(f === 'contraindications' ? chu?.ci : f === 'observations' ? chu?.obs : f === 'fluids' ? chu?.fluids : []);
-    const isOld = (x) => (first ? untouched || fromGuide || tset.has(key(x)) || chuSet.has(key(x)) : was.has(key(x)) || chuSet.has(key(x)));
+    const isOld = (x) => untouchedNow || (first ? untouched || fromGuide || tset.has(key(x)) || chuSet.has(key(x)) : was.has(key(x)) || chuSet.has(key(x)));
     const fresh = (na[f] || []).filter((x) => !hide.has(hideKey(f, x)));
     const hasNew = fresh.length > 0; // si la ficha técnica no dice nada (o no se entiende), lo de antes se queda
     const mine = [], gone = [];
@@ -798,18 +843,21 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
     // v2.48.0: urgencias = Chuletario; AP = la pauta habitual de la ficha técnica (pocas); pediátrico = Guía de Aragón
     let ftR;
     if (ped) {
-      const g = (chu?.regs || []).map((r) => { const { id, src, scope, ...x } = r; return { ...x, src: 'aragon' }; });
-      ftR = g.length ? g : (pre.ftRegs || []).map((r) => withCalc({ ...r, src: 'ft' }));
+      const g = (chu?.regs || []).map((r) => { const { id, src, scope, ...x } = r; const par = (str(x.indication).match(/\(([^)]{1,30})\)/) || [])[1]; return { ...x, indication: tinyTitle(x.indication), ...(!x.note && par ? { note: par } : {}), src: 'aragon' }; });
+      ftR = g.length ? g : (pre.ftRegs || []).slice(0, 4).map((r) => withCalc(tinyReg({ ...r, src: 'ft' })));
     } else {
-      const cr = (chu?.regs || []).map((r) => { const { id, src, ...x } = briefChuReg(r); x.text = cap(str(x.text).replace(/^dosis(?: de)?(?: inicial| inicio| de carga)?\s*:?\s*/i, '')); return withCalc({ ...x, src: 'chu', scope: 'urg' }); });
-      let fr = (pre.ftRegs || []).map((r) => ({ ...r, src: 'ft', scope: PAREN_T.has(r.type) ? 'urg' : 'ap' }));
+      // v2.49.0: cada pauta en una línea; como mucho 4 de urgencias y 2 de consulta
+      const cr0 = (chu?.regs || []).map((r) => { const { id, src, ...x } = r; return withCalc({ ...tinyReg(x), src: 'chu', scope: 'urg' }); });
+      const cr = [], seenI = new Map();
+      for (const r of cr0) { const k = indKey(r.indication); if (!seenI.has(k) && seenI.size >= 3) continue; if ((seenI.get(k) || 0) >= 2) continue; seenI.set(k, (seenI.get(k) || 0) + 1); if (cr.length < 5) cr.push(r); }
+      let fr = (pre.ftRegs || []).map((r) => tinyReg({ ...r, src: 'ft', scope: PAREN_T.has(r.type) ? 'urg' : 'ap' }));
       if (cr.length) fr = fr.filter((r) => r.scope === 'ap').slice(0, 2);
-      else fr = [...fr.filter((r) => r.scope === 'ap').slice(0, 3), ...fr.filter((r) => r.scope === 'urg').slice(0, 2)];
+      else fr = [...fr.filter((r) => r.scope === 'ap').slice(0, 2), ...fr.filter((r) => r.scope === 'urg').slice(0, 2)];
       ftR = [...cr, ...fr.map(withCalc)];
     }
     let fresh = ftR.filter((r) => !hide.has(hideKey('reg', regSig(r))));
     const tplK = new Set((tpl?.regimens || []).map(regSig));
-    const isOld = (r) => !!r.src || (first && (untouched || fromGuide || tplK.has(regSig(r)) || /^u[a-z0-9]{6,}/.test(str(r.id))));
+    const isOld = (r) => !!r.src || untouchedNow || (first && (untouched || fromGuide || tplK.has(regSig(r)) || /^u[a-z0-9]{6,}/.test(str(r.id))));
     if (fresh.length) {
       // se conserva el id (tablas por peso, dosis «recordada») si la pauta es la misma indicación y vía
       const olds = regs0.filter(isOld);

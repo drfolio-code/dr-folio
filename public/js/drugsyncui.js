@@ -236,7 +236,22 @@ export async function runSyncFile(raw, { templateUrl, onDone } = {}) {
     seen.add(d.id);
     const chu = it.chu || d.chu || null;
     // lo de la ficha técnica viene calculado con la plantilla: las pautas se recalculan con tus presentaciones si hace falta
-    plans.push(makePlan(d, it.pre || prepareFt(d, null, chu), chu, tplFor(map, d), now));
+    plans.push(makePlan(d, it.pre || prepareFt(d, null, chu), chu, tplFor(map, d), now, raw.reset ? { reset: true } : {}));
+  }
+  // v2.49.0 «rehacer de cero»: un solo aviso, sin lista ficha a ficha
+  if (raw.reset) {
+    const todo = plans.filter((p) => p.res.changed || Object.keys(p.extra).length > 1);
+    if (!todo.length) { toast('Todo al día', 'ok'); return; }
+    const ok = await modal({ title: 'Rehacer el Vademécum', cls: 'dsheet sy-modal',
+      body: [el('p', {}, `Se rehacen ${todo.length} fichas con el formato corto:`),
+        el('ul', {}, el('li', {}, 'Presentaciones: todas las comercializadas, por vía y forma.'),
+          el('li', {}, 'Indicaciones: una línea cada una. Urgencias del Chuletario, AP de la ficha técnica, pediatría de la Guía de Aragón.'),
+          el('li', {}, 'Contraindicaciones (4) y observaciones (3), cortas.'),
+          el('li', {}, 'Las explicaciones largas del Chuletario, en «Mis notas» (si estaba vacía).')),
+        el('p', { class: 'muted small' }, `Se conservan tus tablas por peso, tus «Mis notas» y lo que hayas cambiado a mano en las fichas que tocaste. Antes se descarga una copia de seguridad y después puedes deshacer.${missing ? ` ${missing} fichas del archivo no están en tu Vademécum.` : ''}`)],
+      actions: [{ label: 'Cancelar' }, { label: 'Rehacer', primary: true, value: true }] });
+    if (ok) await apply(todo, { onDone });
+    return;
   }
   await review(plans, { title: 'Actualizar desde la ficha técnica', onDone,
     intro: `Presentaciones, indicaciones, observaciones, contraindicaciones, sueros y compatibilidad de la ficha técnica oficial (CIMA, AEMPS), en adulto y en pediátrico. ${missing ? `${missing} fichas del archivo no están en tu Vademécum.` : ''}` });
