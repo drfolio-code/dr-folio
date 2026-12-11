@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.47.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.48.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5409,3 +5409,15 @@ input[type=search] { box-shadow: var(--lift); }
 .sy-item .sy-detail { padding: 4px 0 8px 24px; }
 .sy-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin: 8px 0; }
 .sy-bar > span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+
+/* v2.48.0 · Indicaciones por ámbito (Urgencias · AP) */
+.reg-scope { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.reg-scope .chip { font-size: 13px; }
+.reg-scope .sc-cn { margin-left: 5px; opacity: .65; font-size: 11.5px; }
+.src-tag.sc-urg { color: #b91c1c; background: rgba(220, 38, 38, .09); }
+.src-tag.sc-ap { color: #0f766e; background: rgba(13, 148, 136, .10); }
+@media (prefers-color-scheme: dark) { .src-tag.sc-urg { color: #fca5a5; background: rgba(248, 113, 113, .14); } .src-tag.sc-ap { color: #5eead4; background: rgba(45, 212, 191, .13); } }
+.reg-allft { display: flex; align-items: center; gap: 8px; width: 100%; margin: 8px 0 2px; padding: 9px 12px; border: 1.5px dashed var(--line); border-radius: 12px;
+  background: none; color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; }
+.reg-allft:hover { border-color: var(--accent); background: var(--accent-soft); }
+.reg-allft .i { width: 17px; height: 17px; flex: none; }

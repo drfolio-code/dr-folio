@@ -13,7 +13,7 @@ import { liveTags, tagChip, newTag, EXAMPLES } from './drugtags.js';
 import { normCalc, calcOf, calcFromReg, calcText, calcPlainLine, fmt, parseNum, freqHours, hasPerKg, CALC_UNITS, presParse, showUnit } from './drugped.js';
 import { fixRegIds, resFileIds } from './drugres.js';
 import { indGroups, indKey } from './drugind.js';
-import { manualEditPatch } from './drugsync.js';
+import { manualEditPatch, regScope } from './drugsync.js';
 
 let api = null; // { ctx, cur, refresh, regId, write, resEditor, cleanResList, purgeNew }
 export function initDrugEdit(a) { api = a; }
@@ -344,6 +344,10 @@ export async function editReg(id, regIdx = null, opts = {}) {
   if (!r) return;
   const name = d.name || '';
   const f = regForm(r);
+  // v2.48.0: ámbito de la pauta (adulto): Urgencias · AP · los dos
+  const adultD = profOf(d) !== 'ped';
+  f.scope = regScope(r) || (isNew ? ((() => { try { const v = localStorage.getItem('drfolio.regScope'); return v === 'urg' || v === 'ap' ? v : ''; } catch { return ''; } })()) : '');
+  const scBox = el('div', { class: 'dc-chips rform-chips' });
   f.textManual = !!one(f.text) && one(f.text) !== regBuild(f, d).text;
   const tables = tablesOf(d).map((t) => ({ id: t.id, title: t.title, on: t.regId === r.id }));
   const preview = el('div', { class: 'line-preview', 'aria-live': 'polite' });
@@ -425,6 +429,8 @@ export async function editReg(id, regIdx = null, opts = {}) {
       tables.length ? row('Tablas por peso de esta indicación', ...tables.map((t) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: t.on || null, onchange: (e) => { t.on = e.target.checked; } }), ` ${t.title}`))) : null,
       f.per === 'dosis fija' || f.per === 'tramos' ? null : row('Dosis predeterminada (la que usa la calculadora)', el('div', { class: 'ped-row' }, num('def', ph('85')), el('span', { class: 'muted' }, `${f.unit}/${f.per}`)))].filter(Boolean));
   };
+  const drawSc = () => scBox.replaceChildren(...[['urg', 'Urgencias'], ['ap', 'Atención Primaria'], ['', 'Los dos']].map(([k, l]) => chipBtn(l, f.scope === k, () => { f.scope = k; drawSc(); })));
+  drawSc();
   drawFq(); drawDur(); drawAdm(); drawMore();
   sync();
   // v1.44.0: las indicaciones que ya tiene la ficha, para elegir una y que la pauta vaya dentro
@@ -435,6 +441,7 @@ export async function editReg(id, regIdx = null, opts = {}) {
       row('Indicación', inp('ind', ph('OMA'), { maxlength: 200, list: 'reg-ind-dl' }), indList,
         inInd ? el('span', { class: 'muted small' }, 'Otra vía o dosis dentro de esta indicación.') : null),
       row('Detalle (opcional)', inp('note', ph('< 2 años · sin vía · fuera de ficha'), { maxlength: 160 })),
+      adultD ? row('Ámbito', scBox) : null,
       row('Administración', admBox),
       row('Presentación', presSel),
       row('Dosis', el('div', { class: 'rform-dose' }, num('lo', ph('80')), el('span', { class: 'muted' }, '–'), num('hi', ph('90')), unitSel, perSel)),
@@ -464,6 +471,7 @@ export async function editReg(id, regIdx = null, opts = {}) {
   delete out.perKg; delete out.perKgUnit;
   if (b.c) delete out.calcAuto; else { delete out.calc; out.calcAuto = false; }
   for (const k of ['dose', 'freq', 'duration', 'max', 'note']) if (!out[k]) delete out[k];
+  if (adultD && f.scope) out.scope = f.scope; else delete out.scope;
   const dv = n2(f.def);
   if (b.c && dv && b.c.per !== 'dosis fija' && b.c.per !== 'tramos') out.calcDef = { 0: dv }; else delete out.calcDef;
   const i = regs.findIndex((x) => x.id === r.id);

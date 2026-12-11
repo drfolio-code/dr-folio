@@ -46,7 +46,7 @@ import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll } from './drugsyncui.js';
-import { isAutoItem } from './drugsync.js';
+import { isAutoItem, regScope } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
 let ctx = null;          // ayudas de app.js
@@ -1409,7 +1409,26 @@ function renderRegs() {
   const old = rd && profOf(d) === 'ped' && regs.some((r) => /^Dosis \(Gu[ií]a de Arag[oó]n\)$/.test(str(r.indication).trim()) || str(r.text).length > 160);
   const oldBox = old ? el('p', { class: 'reg-oldguide small' }, icon('triangle-alert'), ' Indicaciones antiguas de la Guía de Aragón. Importa «guia-aragon-indicaciones.json» (Vademécum ⋯ → Importar) para verlas resumidas, con su dosis en la calculadora.') : null;
   const uni = rd ? unifyBanner(d) : null;
-  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))), ...(rd && d.auto ? [srcFoot(d)] : []));
+  // v2.48.0: Urgencias (Chuletario) · AP (consulta) · Todas, recordado en el dispositivo; las tuyas sin ámbito salen siempre
+  let shown = regs, bar = null;
+  if (rd && profOf(d) !== 'ped') {
+    const has = new Set(regs.map(regScope).filter(Boolean));
+    if (has.size) {
+      let v = regScopeView();
+      if (v !== 'all' && !has.has(v)) v = 'all';
+      const n = (s) => regs.filter((r) => !regScope(r) || regScope(r) === s).length;
+      const chip = (k, label, cnt) => el('button', { type: 'button', class: `chip toggle ${v === k ? 'on' : ''}`, 'aria-pressed': String(v === k),
+        onclick: () => { try { localStorage.setItem('drfolio.regScope', k); } catch {} renderRegs(); } }, label, cnt != null ? el('span', { class: 'sc-cn' }, String(cnt)) : null);
+      bar = el('div', { class: 'reg-scope' }, chip('all', 'Todas'), has.has('urg') ? chip('urg', 'Urgencias', n('urg')) : null, has.has('ap') ? chip('ap', 'AP', n('ap')) : null);
+      if (v !== 'all') shown = regs.filter((r) => !regScope(r) || regScope(r) === v);
+    }
+  }
+  const ftm = rd ? ftOf(d)[0] : null;
+  const allInd = ftm ? el('button', { type: 'button', class: 'reg-allft', onclick: () => {
+    const n = nregOf(ftm.url);
+    presFtSheet(d, { n, name: ftm.note || ftm.title, url: ftm.url, pr: (d.presFt || []).find((x) => x.n === n)?.pr || '' }, d.name, '4.1');
+  } }, icon('book-open'), 'Todas las indicaciones y posología (ficha técnica)') : null;
+  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(bar ? [bar] : []), ...(rd ? groupRegs(shown).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))), ...(allInd ? [allInd] : []), ...(rd && d.auto ? [srcFoot(d)] : []));
 }
 
 /** Lectura (v1.44.0, como el Chuletario): una tarjeta por indicación (aunque sus pautas no estén seguidas) y dentro una
@@ -1521,8 +1540,12 @@ function regView(name, r, cat = regCat(r)) {
 }
 /** v2.45.0: de dónde sale una pauta, en una etiqueta muy pequeña al final de la fila (solo en fichas ya actualizadas) */
 const SRC_TAGS = { ft: ['FT', 'De la ficha técnica (CIMA)'], chu: ['Chuletario', 'Del Chuletario de Urgencias'], aragon: ['Guía', 'De la Guía de Aragón'] };
+const SCOPE_TAG = { urg: 'Urg', ap: 'AP' };
+const regScopeView = () => { try { return localStorage.getItem('drfolio.regScope') || 'all'; } catch { return 'all'; } };
 function srcTag(d, r) {
-  if (!d?.auto && r.src !== 'ft') return null;
+  if (!d?.auto && r.src !== 'ft' && !r.scope) return null;
+  const sc = regScope(r);
+  if (sc) return el('span', { class: `src-tag sc-${sc} s-${r.src || 'mine'}`, title: `${sc === 'urg' ? 'Urgencias' : 'Atención Primaria'} · ${(SRC_TAGS[r.src] || ['', 'tuya'])[1]}` }, SCOPE_TAG[sc]);
   const [t, title] = SRC_TAGS[r.src] || ['Tuya', 'La has añadido o cambiado tú: «Actualizar» no la toca'];
   return el('span', { class: `src-tag s-${r.src || 'mine'}`, title }, t);
 }

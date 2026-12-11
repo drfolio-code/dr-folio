@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.47.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.48.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1079,3 +1079,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Arreglo de seguridad** (drugped.js `kgMatches`): «8-16 mg/kg dosis única» se leía como **por día** («dosis» empezaba por «d»); ahora es por dosis.
 - **Gotas en la calculadora** (`dropsPerMl`, `presOptions` → `drops`; `doseCalc` → `drops`, `dropMl`, `dropMg`): con una presentación en gotas el resultado es «Dar 8 gotas cada 8 h · 200 mg/toma (0,4 ml)» (20 gotas = 1 ml si no dice otra cosa; nunca por encima del máximo); una dosis escrita en gotas («20-40 gotas», «1 gota/kg») da gotas enteras con sus ml y mg y solo ofrece presentaciones en gotas (`unitOk`). Copiar: «Metamizol 500 mg/ml gotas orales: 8 gotas VO cada 8 h».
 - Archivo nuevo `ficha-tecnica-actualizada.json` (cima2.mjs incluye los nombres de `pautas.txt` y las fichas pediátricas; build2.mjs). Pruebas: `drugsync.test.mjs` (pediátrico, agrupar), `drugped.test.mjs` (gotas).
+
+### Vademécum por ámbitos: Urgencias · AP · Pediatría (v2.48.0)
+- **Criterio** (decisión de Adrián): la ficha resumen = lo que se usa; la ficha técnica completa queda a un toque. Tres ámbitos: **Urgencias** (Chuletario; montaña va aquí), **AP** (pauta habitual de la ficha técnica, pocas) y **Pediatría** (Guía de Aragón). Presentaciones de CIMA en **todas las vías comercializadas**, clasificadas por vía y forma.
+- **Pauta**: campo nuevo `scope` ('urg' | 'ap'; sin él = sale siempre). `regScope(r)` (drugsync.js) = `scope` o 'urg' si `src: 'chu'`. `PAREN_T` = tipos de urgencias (Bolo, IV, IO, IM, SC, Intranasal, Perfusión, Nebulizado).
+- **syncDrug** (`SYNC_V = 3`): adulto = pautas del Chuletario (`src: 'chu'`, `scope: 'urg'`, sin «Dosis …» delante, con `calc` si se entiende) + de la ficha técnica: con Chuletario solo 2 de consulta (`scope: 'ap'`); sin Chuletario 3 de consulta + 2 parenterales (`urg`). Pediátrico = pautas de la Guía de Aragón (`src: 'aragon'`, con su `calc`), que llegan en `chu.regs` del archivo (se guardan en `d.chu`, `cleanChu` conserva `calc`, `duration`, `max`); sin guía, las de la ficha técnica como en v2.47.0. Contraindicaciones máx. 6; observaciones con embarazo y antídoto antes que las RAM. Presentaciones: ya no se limita a las vías que tenía la ficha.
+- **Ficha** (`renderRegs`): en adulto, chips **Todas · Urgencias · AP** (con nº; `drfolio.regScope`, por dispositivo) que filtran las pautas; etiqueta de cada pauta «Urg»/«AP» (`srcTag`, `.src-tag.sc-*`); al final, botón «Todas las indicaciones y posología (ficha técnica)» (`.reg-allft` → `presFtSheet(…, '4.1')`). Editor de la pauta (adulto): fila «Ámbito» Urgencias · Atención Primaria · Los dos (la nueva toma el ámbito que estés viendo).
+- Archivo `ficha-tecnica-actualizada.json` rehecho con `build2.mjs` (436 fichas; pediátricas con `chu.regs` de `ped.json`). Auditoría: 0 errores, idempotente.

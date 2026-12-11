@@ -150,10 +150,11 @@ for (const { ch, tname } of byChu.values()) {
 const pedNames = [...new Set([...Object.keys(ped), ...fs.readFileSync(new URL('../guia_aragon/pautas.txt', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('@')).map((l) => l.slice(1).trim())])];
 for (const name of pedNames) {
   const ft = cima[name];
-  if (!ft?.main) { rep.push([name, 'pediátrico', 'sin ficha técnica']); continue; }
-  const pre = prepareFt({ name, profile: 'ped', presentations: [] }, ft, null);
-  items.push({ name, profile: 'ped', pre });
-  rep.push([name, 'pediátrico', `CIMA: ${pre.main.nombre}`, `${pre.lists.contraindications.length} CI · ${pre.lists.observations.length} obs · ${pre.ftRegs.length} pautas FT · ${pre.cima.length} pres.`]);
+  const guia = (ped[name] || []).map((r) => ({ ...r })); // v2.48.0: el pediátrico, con la Guía de Aragón
+  if (!ft?.main && !guia.length) { rep.push([name, 'pediátrico', 'sin ficha técnica ni guía']); continue; }
+  const pre = prepareFt({ name, profile: 'ped', presentations: [] }, ft?.main ? ft : null, null);
+  items.push({ name, profile: 'ped', pre, ...(guia.length ? { chu: { regs: guia, at: now } } : {}) });
+  rep.push([name, 'pediátrico', `${guia.length ? 'Guía + ' : ''}CIMA: ${pre.main?.nombre || '—'}`, `${pre.lists.contraindications.length} CI · ${pre.lists.observations.length} obs · ${pre.ftRegs.length} pautas FT · ${pre.cima.length} pres.`]);
 }
 const doc = { format: 'drfolio-vademecum', ftSync: 1, made: new Date().toISOString().slice(0, 10),
   sources: { chu: 'Chuletario de Urgencias (C. M. Prados Arredondo, CC BY-NC-SA 4.0)', cima: 'Ficha técnica (CIMA, AEMPS)' }, drugs: items };

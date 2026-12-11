@@ -26,7 +26,10 @@ const key = (s) => nrm(s).replace(/[^a-z0-9%]+/g, ' ').trim();
 const num = (s) => Number(String(s).replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
 const fmtN = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',');
 export const LIST_FIELDS = ['contraindications', 'observations', 'fluids', 'compat'];
-export const SYNC_V = 2;
+export const SYNC_V = 3;
+/** v2.48.0: ámbito de una pauta del adulto: 'urg' (Chuletario y vías parenterales) o 'ap' (consulta) */
+export const PAREN_T = new Set(['Bolo', 'IV', 'IO', 'IM', 'SC', 'Intranasal', 'Perfusión', 'Nebulizado']);
+export const regScope = (r) => r?.scope || (r?.src === 'chu' ? 'urg' : '');
 
 // ======================================================================================================
 // 1. Presentaciones comercializadas de CIMA (lo mismo que tools/cima/build.mjs, v1.41.0)
@@ -651,7 +654,7 @@ export function autoLists(d, ft, chu) {
   const uniq = (arr, n) => { const o = []; for (const x of arr) if (x && !o.some((y) => key(y) === key(x))) o.push(x); return o.slice(0, n); };
   // v2.46.0: todo corto. Contraindicaciones: las del Chuletario (si las hay) o las de la ficha técnica, en una línea cada una
   void chu; // v2.47.0: solo la ficha técnica
-  const contra = uniq(ftContra(s['4.3']).map((x) => briefItem(x, 85)), 8);
+  const contra = uniq(ftContra(s['4.3']).map((x) => briefItem(x, 85)), 6); // v2.48.0: claves, no la lista entera
   // Observaciones: cómo se administra, 2 avisos, reacciones frecuentes, embarazo y antídoto (lo del Chuletario va a «Mis notas»)
   const obs = [];
   const prod = str(ft?.main?.nombre).split(/\s\d/)[0].trim();
@@ -659,10 +662,10 @@ export function autoLists(d, ft, chu) {
   const adm = ftAdmin(s42)[0];
   if (adm) obs.push(`Administración: ${briefItem(adm, 75).replace(/^./, (c) => c.toLowerCase())}`);
   for (const x of ftWarnings(s['4.4'], 2, { adult: d.profile !== 'ped' })) obs.push(briefItem(x, 90));
-  const ae = cleanAE(ftFrequentAE(s['4.8']));
-  if (ae.length) obs.push(`RAM frecuentes: ${ae.join(', ')}`);
   const preg = ftPregnancy(s['4.6'], s['4.3']); if (preg) obs.push(preg);
   const anti = ftAntidote(s['4.9'], d.name); if (anti) obs.push(`Antídoto: ${anti}`);
+  const ae = cleanAE(ftFrequentAE(s['4.8']));
+  if (ae.length) obs.push(`RAM frecuentes: ${ae.join(', ')}`);
   const inj = isInjectableFt(ft?.all);
   const fluids = inj ? ftFluids(s['6.6'], s42) : [];
   const compat = inj ? ftCompat(s['6.2']).map((x) => briefItem(x, 90)) : [];
@@ -786,12 +789,24 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
   // ---------- Indicaciones (v2.47.0: de la ficha técnica en los dos perfiles; el pediátrico con la posología de niños) ----------
   const regs0 = (d.regimens || []).filter(Boolean);
   {
-    const ftR = (pre.ftRegs || []).map((r) => {
-      const x = { ...r, src: 'ft' };
+    const withCalc = (x) => {
+      if (x.calc) return x;
       const cf = calcFromText(x.text); // la calculadora: si el texto se entiende (en pediátrico, aunque falte la frecuencia: se elige)
       if (cf?.calc && (cf.sure || ped)) { x.calc = cf.calc; x.calcAuto = true; }
       return x;
-    });
+    };
+    // v2.48.0: urgencias = Chuletario; AP = la pauta habitual de la ficha técnica (pocas); pediátrico = Guía de Aragón
+    let ftR;
+    if (ped) {
+      const g = (chu?.regs || []).map((r) => { const { id, src, scope, ...x } = r; return { ...x, src: 'aragon' }; });
+      ftR = g.length ? g : (pre.ftRegs || []).map((r) => withCalc({ ...r, src: 'ft' }));
+    } else {
+      const cr = (chu?.regs || []).map((r) => { const { id, src, ...x } = briefChuReg(r); x.text = cap(str(x.text).replace(/^dosis(?: de)?(?: inicial| inicio| de carga)?\s*:?\s*/i, '')); return withCalc({ ...x, src: 'chu', scope: 'urg' }); });
+      let fr = (pre.ftRegs || []).map((r) => ({ ...r, src: 'ft', scope: PAREN_T.has(r.type) ? 'urg' : 'ap' }));
+      if (cr.length) fr = fr.filter((r) => r.scope === 'ap').slice(0, 2);
+      else fr = [...fr.filter((r) => r.scope === 'ap').slice(0, 3), ...fr.filter((r) => r.scope === 'urg').slice(0, 2)];
+      ftR = [...cr, ...fr.map(withCalc)];
+    }
     let fresh = ftR.filter((r) => !hide.has(hideKey('reg', regSig(r))));
     const tplK = new Set((tpl?.regimens || []).map(regSig));
     const isOld = (r) => !!r.src || (first && (untouched || fromGuide || tplK.has(regSig(r)) || /^u[a-z0-9]{6,}/.test(str(r.id))));
@@ -878,11 +893,10 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
       }
       // se añaden las comercializadas de las vías que ya tiene la ficha (todas, si no tiene ninguna)
       const view2 = { ...d, presentations: final, presInfo };
-      const routes = new Set(final.map((p) => presGroup(view2, p)).filter((g) => g && g !== 'Otras')); // de las que quedan
-      for (const c of cima) if (used.has(c)) routes.add(c.group);
+      void view2;
       for (const c of cima) {
         if (used.has(c) || hide.has(hideKey('pres', c.text))) continue;
-        if (routes.size && !routes.has(c.group)) continue;
+        // v2.48.0: todas las vías comercializadas (clasificadas por vía y forma)
         // ya está con otro texto (misma dosis y forma)
         if (final.some((p) => key(p) === key(c.text) || ([...exKeys(p)].some((k) => k === c.key || c.keys.has(k)) && (sameFam(presKind(p).label, c.label) || presGroup(view, p) === c.group) && variant(p) === variant(c.form)))) continue;
         final.push(c.text); autoPres.push(c.text); info.pres.add++;
@@ -917,7 +931,7 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
   }
 
   // ---------- Lo automático y la fuente ----------
-  const srcs = [ft?.main ? `ficha técnica (CIMA, AEMPS) ${new Date(now).toISOString().slice(0, 7)}` : ''].filter(Boolean);
+  const srcs = [ped && chu?.regs?.length ? 'Guía de Aragón' : '', !ped && chu?.regs?.length ? 'Chuletario de Urgencias' : '', ft?.main ? `ficha técnica (CIMA, AEMPS) ${new Date(now).toISOString().slice(0, 7)}` : ''].filter(Boolean);
   const auto = { v: SYNC_V, at: now, n: ft?.main?.nregistro || auto0.n || '', lists: autoNew, pres: autoPres, hide: [...hide], src: srcs,
     ...(notesAt ? { notesAt, notesText: (body ? body.text : auto0.notesText || '').slice(0, 4000) } : {}) };
   patch.auto = auto;
@@ -997,7 +1011,8 @@ export function cleanChu(c) {
   if (!c || typeof c !== 'object') return null;
   const regs = (Array.isArray(c.regs) ? c.regs : []).filter((r) => r && typeof r === 'object').slice(0, 80).map((r) => {
     const o = {};
-    for (const k of ['id', 'indication', 'type', 'route', 'text', 'note', 'dose', 'freq', 'pres', 'indOrig']) if (typeof r[k] === 'string') o[k] = r[k].slice(0, 800);
+    for (const k of ['id', 'indication', 'type', 'route', 'text', 'note', 'dose', 'freq', 'pres', 'indOrig', 'duration', 'max']) if (typeof r[k] === 'string') o[k] = r[k].slice(0, 800);
+    if (r.calc && typeof r.calc === 'object') o.calc = JSON.parse(JSON.stringify(r.calc)); // v2.48.0: pautas de la Guía de Aragón
     return o;
   });
   const notes = (Array.isArray(c.notes) ? c.notes : []).filter((g) => g && typeof g === 'object').slice(0, 20).map((g) => ({ h: str(g.h).slice(0, 120), items: sArr(g.items, 20, 400) }));

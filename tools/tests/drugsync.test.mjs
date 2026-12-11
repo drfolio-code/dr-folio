@@ -55,7 +55,7 @@ const r = S.syncDrug(d, { pre, tpl, now: 1000 });
 assert.ok(r.first && r.changed);
 assert.deepEqual(r.patch.contraindications, ['Hipersensibilidad.', 'Mi contraindicación']);
 assert.deepEqual(r.patch.regimens.map((x) => `${x.src || 'tuya'}:${x.indication}`), ['ft:Dolor', 'tuya:Mi pauta']);
-assert.deepEqual(r.patch.presentations, ['400 mg comp', '1 g sobres (mío)', '600 mg comp.']); // 200 mg ya no se comercializa; las de otra vía no se añaden
+assert.deepEqual(r.patch.presentations, ['400 mg comp', '1 g sobres (mío)', '600 mg comp.', '10 mg/ml sol. inyectable']); // 200 mg ya no se comercializa; v2.48.0: también las de otras vías
 assert.deepEqual(r.removed.map((x) => x.kind).sort(), ['contraindications', 'pres', 'reg']);
 assert.equal(r.patch.reviewed, false);
 // conservar lo que se quitaba
