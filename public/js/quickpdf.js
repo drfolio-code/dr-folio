@@ -1,0 +1,536 @@
+// v2.21.0: PDF de las hojas de ataque (una, las de una carpeta o todas), hecho en el dispositivo con jsPDF + Fira Sans.
+// No se guarda en ningún sitio: se crea al pedirlo, así siempre sale con lo último.
+// Diseño A4: cabecera (etiqueta, título, dónde está, fecha) y un recuadro de color por bloque (Claves, Algoritmo,
+// Alarma, Tratamiento…), como la hoja en lectura. Con varias hojas: portada, índice por carpetas con enlaces y
+// marcadores (hoja › bloques). Cada hoja intenta caber en una página (baja un poco la letra si le falta poco).
+import { sanitize } from './editor.js';
+
+// Colores por bloque: [fondo, raya y título, texto destacado] (los de la hoja en lectura, modo claro)
+const COLORS = {
+  key: ['#fff7e0', '#d97706', '#7a4a05'], algo: ['#eef6f8', '#0e7490', '#0b4f61'], alarm: ['#fdeeee', '#dc2626', '#991b1b'],
+  tests: ['#edf3fc', '#2563eb', '#1e4f86'], treat: ['#eef7e8', '#16a34a', '#2f5b10'], dest: ['#f1effd', '#7c3aed', '#3c3489'],
+  forget: ['#fdf0f6', '#db2777', '#8a1650'], susp: ['#f6f3ec', '#a16207', '#6b4204'], gen: ['#f3f5f7', '#64748b', '#1f2937']
+};
+const INK = '#1f2937', MUTED = '#6b7280', AMBER = '#d97706', AMBER_INK = '#78350f';
+const PAGE = { w: 210, h: 297, ml: 14, mr: 14, mt: 14, mb: 17 };
+const CW = PAGE.w - PAGE.ml - PAGE.mr;          // ancho útil
+const BOTTOM = PAGE.h - PAGE.mb;                 // límite de abajo del contenido
+const PT = 0.3528;                               // 1 pt en mm
+const PAD = { l: 6, r: 5, t: 3.2, b: 3.4 };      // relleno de los recuadros (la raya va dentro del relleno izquierdo)
+const F = { r: ['Fira', 'normal'], b: ['Fira', 'bold'], i: ['Fira', 'italic'], sb: ['FiraSB', 'normal'] };
+
+let libP = null;
+const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+function loadLib() {
+  libP ||= (async () => {
+    const { jsPDF } = await import('../vendor/jspdf.js');
+    const files = { Regular: '', Bold: '', SemiBold: '', Italic: '' };
+    await Promise.all(Object.keys(files).map(async (k) => {
+      const r = await fetch(new URL(`../vendor/fonts/FiraSans-${k}.ttf`, import.meta.url));
+      if (!r.ok) throw new Error('font');
+      files[k] = b64(await r.arrayBuffer());
+    }));
+    return { jsPDF, files };
+  })().catch((e) => { libP = null; throw e; });
+  return libP;
+}
+function newDoc({ jsPDF, files }) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  for (const [k, fam, st] of [['Regular', 'Fira', 'normal'], ['Bold', 'Fira', 'bold'], ['Italic', 'Fira', 'italic'], ['SemiBold', 'FiraSB', 'normal']]) {
+    doc.addFileToVFS(`FiraSans-${k}.ttf`, files[k]);
+    doc.addFont(`FiraSans-${k}.ttf`, fam, st);
+  }
+  return doc;
+}
+
+// ---------- utilidades ----------
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Los mismos bloques que la hoja en lectura (QA_KEYS de app.js) */
+const KEYS = [['key', /^(clave|perla|resumen|lo esencial|en una linea|en 1 linea|imprescind|idea)/], ['algo', /algoritm|esquema|flujo|diagrama|pasos|secuencia|abordaje/],
+  ['forget', /no olvid|errores|error frecuente|trampa|ojo|evitar|cuidado/],
+  ['alarm', /grav|alarma|inestab|criterio|riesgo|signos de|red flag|bandera/], ['tests', /prueba|explor|diagnost|ecg|analit|imagen|complementar/],
+  ['treat', /tratam|farmac|manejo|dosis|actuaci|medidas/], ['dest', /destin|deriv|ingres|alta|seguim|observaci|criterios de ingreso/], ['susp', /sospech|clinic|reconoc|defin|cuando|sintom/]];
+export const blockKey = (t) => (KEYS.find(([, re]) => re.test(norm(t))) || ['gen'])[0];
+const mix = (hex, w) => { // mezcla con blanco (w = 0..1 de blanco)
+  const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * w));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+};
+const fmtDate = (ms) => { try { return new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; } };
+const lh = (size) => size * PT * 1.34;           // alto de línea (mm)
+
+// ---------- texto: trozos con estilo y partir en líneas ----------
+/** Trozos de texto con estilo de un elemento: [{t, f}] (f = r|b|i|sb) y {br} para los saltos */
+function runsOf(node, f = 'r', out = []) {
+  for (const c of node.childNodes) {
+    if (c.nodeType === 3) { out.push({ t: c.textContent.replace(/\s+/g, ' '), f }); continue; }
+    if (c.nodeType !== 1) continue;
+    const tag = c.tagName;
+    if (tag === 'BR') { out.push({ br: true }); continue; }
+    if (tag === 'IMG' || tag === 'UL' || tag === 'OL' || tag === 'TABLE' || c.matches('.se-ui, .img-cap, .note-toc, .sec-copy, button')) continue;
+    const g = (tag === 'B' || tag === 'STRONG') ? (f === 'i' ? 'b' : 'b') : (tag === 'I' || tag === 'EM') ? (f === 'b' || f === 'sb' ? f : 'i') : f;
+    runsOf(c, g, out);
+  }
+  return out;
+}
+const hasText = (runs) => runs.some((r) => r.t && r.t.trim());
+
+function makeMeasure(doc) {
+  const cache = new Map();
+  return (t, f, size) => {
+    const k = `${f}|${size}|${t}`;
+    let w = cache.get(k);
+    if (w === undefined) { doc.setFont(...F[f]); doc.setFontSize(size); w = doc.getTextWidth(t); cache.set(k, w); }
+    return w;
+  };
+}
+/** Parte los trozos en líneas de como mucho «width» mm. Cada línea = [{t, f, w}] */
+function wrapRuns(runs, width, size, measure) {
+  const lines = [];
+  let line = [], x = 0;
+  const push = () => { while (line.length && !line[line.length - 1].t.trim()) { x -= line.pop().w; } lines.push(line); line = []; x = 0; };
+  for (const r of runs) {
+    if (r.br) { push(); continue; }
+    for (const tok of r.t.split(/(\s+)/)) {
+      if (!tok) continue;
+      const sp = /^\s+$/.test(tok);
+      if (sp && !line.length) continue;
+      const t = sp ? ' ' : tok;
+      let w = measure(t, r.f, size);
+      if (!sp && x + w > width && line.length) push();
+      if (!sp && w > width) { // palabra más larga que la línea: se corta
+        let part = '';
+        for (const ch of t) {
+          const pw = measure(part + ch, r.f, size);
+          if (pw > width && part) { line.push({ t: part, f: r.f, w: measure(part, r.f, size) }); push(); part = ch; } else part += ch;
+        }
+        w = measure(part, r.f, size);
+        line.push({ t: part, f: r.f, w }); x += w; continue;
+      }
+      // une con el trozo anterior si tiene el mismo estilo (menos llamadas a text())
+      const last = line[line.length - 1];
+      if (last && last.f === r.f) { last.t += t; last.w = measure(last.t, r.f, size); } else line.push({ t, f: r.f, w });
+      x += w;
+    }
+  }
+  if (line.length) push();
+  return lines.filter((l, i) => l.length || i < lines.length - 1);
+}
+function drawLine(doc, segs, x, y, size, colors) {
+  let cx = x;
+  for (const s of segs) {
+    doc.setFont(...F[s.f]); doc.setFontSize(size);
+    doc.setTextColor((s.f === 'b' || s.f === 'sb') && colors.strong ? colors.strong : colors.text);
+    doc.text(s.t, cx, y + size * PT * 0.98, { baseline: 'alphabetic' });
+    cx += s.w;
+  }
+}
+
+// ---------- maquetar una hoja en «elementos» con alto ----------
+/**
+ * Convierte el HTML de la hoja en { pre: [elementos], blocks: [{k, title, items}] }.
+ * Cada elemento: { h, draw(doc, x, y, w, ctx) }; los textos ya vienen partidos en líneas.
+ */
+function layoutSheet(html, { size, measure, images, snippet, imgK = 1 }) {
+  const d = new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body;
+  // Prerredactados incrustados: su texto en su sitio (con una línea pequeña «Prerredactado: …»)
+  for (const e of [...d.querySelectorAll('.snip-embed')]) {
+    const s = snippet?.(e.dataset.snip);
+    const frag = d.ownerDocument.createDocumentFragment();
+    if (s) {
+      const cap = d.ownerDocument.createElement('p'); cap.className = 'pdf-cap'; cap.textContent = `Prerredactado: ${s.title || 'Sin título'}`;
+      frag.append(cap, ...new DOMParser().parseFromString(sanitize(s.html || ''), 'text/html').body.childNodes);
+    }
+    e.replaceWith(frag);
+  }
+  d.querySelectorAll('.note-toc, .se-ui, .sec-copy, .nocopy-tag').forEach((x) => x.remove());
+  const innerW = CW - PAD.l - PAD.r;
+  const L = lh(size);
+  const blocks = [];
+  const pre = [];
+  let cur = null;
+  const target = () => (cur ? cur.items : pre);
+  const textItems = (runs, { width = innerW, indent = 0, f, sz = size, gapAfter = 1.3, marker = null, colorsKey = null } = {}) => {
+    const rr = f ? runs.map((r) => (r.br ? r : { ...r, f: r.f === 'r' ? f : r.f })) : runs;
+    const lines = wrapRuns(rr, width - indent, sz, measure);
+    const out = lines.map((segs, i) => ({
+      h: lh(sz),
+      draw: (doc, x, y, w, ctx) => {
+        if (i === 0 && marker) {
+          doc.setFont(...F[marker.f || 'r']); doc.setFontSize(sz); doc.setTextColor(ctx.colors.mark);
+          doc.text(marker.t, x + indent - marker.w, y + sz * PT * 0.98, { baseline: 'alphabetic' });
+        }
+        drawLine(doc, segs, x + indent, y, sz, colorsKey ? { text: ctx.colors.strongText, strong: ctx.colors.strongText } : ctx.colors);
+      }
+    }));
+    if (out.length && gapAfter) out[out.length - 1] = { ...out[out.length - 1], h: out[out.length - 1].h + gapAfter };
+    return out;
+  };
+  const gap = (h) => ({ h, draw: () => {} });
+  const rule = (h = 2.6) => ({ h, draw: (doc, x, y, w, ctx) => { doc.setDrawColor(ctx.colors.rule); doc.setLineWidth(0.2); doc.line(x, y + h / 2, x + w, y + h / 2); } });
+  const imageItem = (fid, cap, inBlock) => {
+    const im = images.get(fid);
+    if (!im) return [];
+    const maxW = inBlock ? innerW : CW;
+    const maxH = (BOTTOM - PAGE.mt) - 30;
+    let w = maxW, h = (im.h / im.w) * w;
+    if (h > maxH) { h = maxH; w = (im.w / im.h) * h; }
+    if (imgK < 1) { h *= imgK; w *= imgK; } // para que la hoja quepa en una página
+    const nat = im.ow * 0.3; // fotos pequeñas: sin estirar (≈ 85 ppp)
+    if (w > nat) { w = nat; h = (im.h / im.w) * w; }
+    const out = [{ h: h + 1.6, draw: (doc, x, y, aw) => {
+      const ox = x + (aw - w) / 2;
+      doc.setFillColor('#ffffff'); doc.rect(ox - 0.6, y - 0.6, w + 1.2, h + 1.2, 'F');
+      doc.addImage(im.data, 'JPEG', ox, y, w, h, fid, 'FAST');
+    } }];
+    if (cap) out.push(...textItems([{ t: cap, f: 'i' }], { sz: size - 1.5, gapAfter: 1.2 }).map((it) => ({ ...it, draw: (doc, x, y, w, ctx) => it.draw(doc, x, y, w, { ...ctx, colors: { ...ctx.colors, text: MUTED } }) })));
+    return out;
+  };
+  const listItems = (listEl, level, key) => {
+    const out = [];
+    const ordered = listEl.tagName === 'OL';
+    const plain = key === 'treat' && level === 0 && !ordered; // tratamiento: una línea por fármaco, sin viñetas, con raya entre medias
+    const lis = [...listEl.children].filter((li) => li.tagName === 'LI');
+    const indentBase = level * 4.5;
+    lis.forEach((li, i) => {
+      const runs = runsOf(li);
+      if (li.querySelector(':scope > img') || li.querySelector(':scope img')) for (const img of li.querySelectorAll('img[data-file]')) out.push(...imageItem(img.dataset.file, img.alt, true));
+      if (hasText(runs)) {
+        const mt = ordered ? `${i + 1}.` : (level ? '–' : '•');
+        const indent = plain ? indentBase : indentBase + 4.2;
+        const marker = plain ? null : { t: mt, f: ordered ? 'sb' : 'r', w: measure(mt, ordered ? 'sb' : 'r', size) + 1.4 };
+        out.push(...textItems(runs, { indent, marker, gapAfter: plain ? 0.6 : 0.9, sz: level ? size - 0.6 : size }));
+      }
+      for (const sub of li.querySelectorAll(':scope > ul, :scope > ol')) out.push(...listItems(sub, level + 1, key));
+      if (plain && i < lis.length - 1) out.push(rule(2.2));
+    });
+    if (out.length) out[out.length - 1] = { ...out[out.length - 1], h: out[out.length - 1].h + 0.8 };
+    return out;
+  };
+  const tableItems = (t) => {
+    const rows = [...t.querySelectorAll('tr')].map((tr) => ({ head: !!tr.querySelector('th') && !tr.querySelector('td'), cells: [...tr.children].map((c) => runsOf(c)) }))
+      .filter((r) => r.cells.some(hasText));
+    if (!rows.length) return [];
+    const n = Math.max(...rows.map((r) => r.cells.length));
+    const cp = 1.6;
+    const natural = Array.from({ length: n }, (_, j) => Math.max(8, ...rows.map((r) => (r.cells[j] || []).reduce((a, s) => a + (s.t ? measure(s.t, r.head ? 'sb' : s.f, size - 0.5) : 0), 0) + cp * 2)));
+    const tot = natural.reduce((a, b) => a + b, 0);
+    let ws = tot <= innerW ? natural.map((w) => w * (innerW / tot)) : natural.map((w) => Math.max(innerW * 0.12, w * (innerW / tot)));
+    const sc = innerW / ws.reduce((a, b) => a + b, 0); ws = ws.map((w) => w * sc);
+    const out = rows.map((r, ri) => {
+      const cl = ws.map((w, j) => wrapRuns((r.cells[j] || []).map((s) => (s.br ? s : { ...s, f: r.head ? 'sb' : (j === 0 && s.f === 'r' ? 'sb' : s.f) })), w - cp * 2, size - 0.5, measure));
+      const h = Math.max(1, ...cl.map((l) => l.length)) * lh(size - 0.5) + cp * 1.6;
+      return { h, draw: (doc, x, y, w, ctx) => {
+        if (r.head) { doc.setFillColor(mix(ctx.c, 0.78)); doc.rect(x, y, innerW, h, 'F'); }
+        else if (ri % 2 === 0) { doc.setFillColor('#ffffff'); doc.rect(x, y, innerW, h, 'F'); }
+        doc.setDrawColor(mix(ctx.c, 0.6)); doc.setLineWidth(0.15);
+        doc.line(x, y + h, x + innerW, y + h);
+        let cx = x;
+        ws.forEach((cw, j) => {
+          cl[j].forEach((segs, li) => drawLine(doc, segs, cx + cp, y + cp * 0.8 + li * lh(size - 0.5), size - 0.5, { text: INK, strong: r.head ? ctx.colors.strongText : INK }));
+          cx += cw;
+        });
+      } };
+    });
+    out.push(gap(1.6));
+    return out;
+  };
+  const addNode = (e) => {
+    const T = target();
+    const tag = e.tagName;
+    const key = cur?.k || 'gen';
+    if (tag === 'H1' || tag === 'H2') return;
+    if (e.classList.contains('pdf-cap')) { T.push(...textItems([{ t: e.textContent, f: 'i' }], { sz: size - 1.8, gapAfter: 0.6 }).map((it) => ({ ...it, draw: (doc, x, y, w, ctx) => it.draw(doc, x, y, w, { ...ctx, colors: { ...ctx.colors, text: MUTED } }) }))); return; }
+    if (tag === 'H3' || tag === 'H4' || tag === 'H5') {
+      const runs = runsOf(e);
+      if (hasText(runs)) { if (T.length) T.push(gap(0.8)); T.push(...textItems(runs, { f: 'sb', sz: size + (tag === 'H3' ? 0.6 : 0), gapAfter: 0.8, colorsKey: true })); }
+      return;
+    }
+    if (tag === 'UL' || tag === 'OL') { T.push(...listItems(e, 0, key)); return; }
+    if (tag === 'TABLE') { T.push(...tableItems(e)); return; }
+    if (tag === 'HR') { T.push(rule(3)); return; }
+    if (tag === 'DIV' && !e.querySelector(':scope > p, :scope > ul, :scope > ol, :scope > table')) { /* div con texto: como párrafo */ }
+    else if (tag === 'DIV' || tag === 'SECTION') { for (const c of e.children) addNode(c); return; }
+    for (const img of e.querySelectorAll('img[data-file]')) T.push(...imageItem(img.dataset.file, img.alt, !!cur));
+    const runs = runsOf(e);
+    if (!hasText(runs)) return;
+    const isQuote = tag === 'BLOCKQUOTE';
+    const items = textItems(runs, { indent: isQuote ? 3.5 : 0, f: key === 'key' ? 'sb' : undefined, colorsKey: key === 'key', gapAfter: 1.6 });
+    if (isQuote && items.length) {
+      const hTot = items.reduce((a, b) => a + b.h, 0);
+      const first = items[0];
+      items[0] = { ...first, draw: (doc, x, y, w, ctx) => { doc.setFillColor(mix(ctx.c, 0.5)); doc.rect(x + 0.4, y, 0.8, hTot - 1.6, 'F'); first.draw(doc, x, y, w, ctx); } };
+    }
+    T.push(...items);
+  };
+  for (const e of d.children) {
+    if (e.tagName === 'H1' || e.tagName === 'H2') {
+      const title = e.textContent.replace(/\s+/g, ' ').trim();
+      cur = { k: blockKey(title), title, items: [] };
+      blocks.push(cur);
+      continue;
+    }
+    addNode(e);
+  }
+  // fuera los bloques vacíos y los huecos del final
+  const trim = (items) => { while (items.length && !items[items.length - 1].draw.length) items.pop(); if (items.length) { const l = items[items.length - 1]; items[items.length - 1] = { ...l, h: Math.max(lh(size), l.h - 1.2) }; } return items; };
+  return { pre: trim(pre), blocks: blocks.filter((b) => b.items.length).map((b) => ({ ...b, items: trim(b.items) })), L };
+}
+
+// ---------- paginar y dibujar una hoja ----------
+const HEAD_H = (size) => lh(size - 0.4) + 2.6;   // título del recuadro
+function sheetHeader(doc, sheet, y0, measure, draw) {
+  // etiqueta · título (puede ocupar 2-3 líneas) · dónde está y fecha · raya
+  const tsz = 19;
+  const tl = wrapRuns([{ t: sheet.title || 'Sin título', f: 'b' }], CW, tsz, measure);
+  let y = y0;
+  const pill = 'HOJA DE ATAQUE';
+  if (draw) {
+    doc.setFont(...F.b); doc.setFontSize(7.2);
+    const pw = doc.getTextWidth(pill) + 0.45 * pill.length + 5;
+    doc.setFillColor(AMBER); doc.roundedRect(PAGE.ml, y, pw, 5, 2.5, 2.5, 'F');
+    doc.setTextColor('#ffffff'); doc.text(pill, PAGE.ml + 2.5, y + 3.5, { charSpace: 0.45 });
+    if (sheet.updatedAt) { doc.setFont(...F.r); doc.setFontSize(8); doc.setTextColor(MUTED); doc.text(`Actualizada: ${fmtDate(sheet.updatedAt)}`, PAGE.w - PAGE.mr, y + 3.5, { align: 'right' }); }
+  }
+  y += 7.4;
+  for (const segs of tl) { if (draw) drawLine(doc, segs, PAGE.ml, y, tsz, { text: '#111827', strong: '#111827' }); y += lh(tsz) * 0.96; }
+  if (sheet.where) {
+    const wl = wrapRuns([{ t: sheet.where, f: 'r' }], CW, 9.5, measure).slice(0, 2);
+    for (const segs of wl) { if (draw) drawLine(doc, segs, PAGE.ml, y + 0.4, 9.5, { text: MUTED }); y += lh(9.5); }
+  }
+  y += 2;
+  if (draw) { doc.setDrawColor(AMBER); doc.setLineWidth(0.7); doc.line(PAGE.ml, y, PAGE.ml + 26, y); doc.setDrawColor('#e5e7eb'); doc.setLineWidth(0.25); doc.line(PAGE.ml + 26, y, PAGE.w - PAGE.mr, y); }
+  return y + 4.5;
+}
+/**
+ * Coloca la hoja en páginas. Con draw = false solo cuenta las páginas (para elegir la letra).
+ * Devuelve { pages, starts: [{title, k, page}] }.
+ */
+function placeSheet(doc, sheet, lay, { size, measure, draw, firstPage }) {
+  let page = firstPage;
+  let y = sheetHeader(doc, sheet, PAGE.mt, measure, draw);
+  const starts = [];
+  const newPage = () => { page++; if (draw) doc.addPage(); y = PAGE.mt + 2; };
+  const ctxPre = { c: COLORS.gen[1], colors: { text: INK, strong: INK, strongText: INK, mark: MUTED, rule: '#e5e7eb' } };
+  for (const it of lay.pre) {
+    if (y + it.h > BOTTOM) newPage();
+    if (draw) it.draw(doc, PAGE.ml, y, CW, ctxPre);
+    y += it.h;
+  }
+  if (lay.pre.length) y += 2;
+  const avail = BOTTOM - PAGE.mt - 2;
+  for (const b of lay.blocks) {
+    const [bg, c, strongText] = COLORS[b.k] || COLORS.gen;
+    const ctx = { c, colors: { text: INK, strong: b.k === 'treat' ? strongText : INK, strongText, mark: c, rule: mix(c, 0.72) } };
+    const headH = HEAD_H(size);
+    const total = PAD.t + headH + b.items.reduce((a, x) => a + x.h, 0) + PAD.b;
+    const room = BOTTOM - y;
+    // sin cortar un bloque si cabe entero en la página siguiente (y no es enorme); nunca el título solo al final
+    if (total > room && (total <= avail * 0.62 || room < PAD.t + headH + (b.items[0]?.h || 0) + PAD.b + 2)) newPage();
+    starts.push({ title: b.title, k: b.k, page });
+    // segmentos: trozos del bloque en cada página
+    let segStart = y, first = true, i = 0;
+    const items = b.items;
+    while (i < items.length || first) {
+      const segTop = y;
+      const placed = [];
+      let yy = y + PAD.t + (first ? headH : 0);
+      while (i < items.length && (yy + items[i].h <= BOTTOM - PAD.b || !placed.length && yy + items[i].h > BOTTOM - PAD.b && yy <= PAGE.mt + 2 + PAD.t + headH + 0.1)) { placed.push([items[i], yy]); yy += items[i].h; i++; }
+      if (!placed.length && i < items.length) { newPage(); continue; } // no cabe ni uno: a la página siguiente
+      const segH = yy + PAD.b - segTop;
+      if (draw) {
+        doc.setFillColor(bg); doc.roundedRect(PAGE.ml, segTop, CW, segH, 2.2, 2.2, 'F');
+        doc.setFillColor(c); doc.roundedRect(PAGE.ml, segTop, 1.6, segH, 0.8, 0.8, 'F');
+        if (first) {
+          const ty = segTop + PAD.t;
+          doc.setFillColor(c); doc.circle(PAGE.ml + PAD.l + 1.1, ty + lh(size - 0.4) * 0.5, 1.05, 'F');
+          doc.setFont(...F.b); doc.setFontSize(size - 0.4); doc.setTextColor(c);
+          doc.text(b.title.toUpperCase(), PAGE.ml + PAD.l + 3.6, ty + (size - 0.4) * PT * 0.98, { charSpace: 0.25, baseline: 'alphabetic' });
+        } else {
+          doc.setFont(...F.i); doc.setFontSize(7.5); doc.setTextColor(mix(c, 0.25));
+          doc.text(`${b.title} (sigue)`, PAGE.w - PAGE.mr - PAD.r, segTop + 2.6, { align: 'right' });
+        }
+        for (const [it, iy] of placed) it.draw(doc, PAGE.ml + PAD.l, iy, CW - PAD.l - PAD.r, ctx);
+      }
+      y = segTop + segH + 2.8;
+      first = false;
+      if (i < items.length) newPage();
+      void segStart;
+    }
+  }
+  return { pages: page - firstPage + 1, starts };
+}
+
+// ---------- imágenes: a JPEG (fondo blanco) para el PDF ----------
+async function prepImages(htmls, getImage) {
+  const ids = new Set();
+  for (const h of htmls) for (const m of String(h || '').matchAll(/data-file="([^"]+)"/g)) ids.add(m[1]);
+  const out = new Map();
+  for (const id of ids) {
+    try {
+      const blob = await getImage(id);
+      if (!blob || !/^image\//.test(blob.type || 'image/')) continue;
+      const bmp = await createImageBitmap(blob);
+      const k = Math.min(1, 1800 / bmp.width);
+      const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h);
+      const ow = bmp.width;
+      bmp.close?.();
+      out.set(id, { data: cv.toDataURL('image/jpeg', 0.86), w, h, ow });
+    } catch (e) { console.warn('PDF: imagen', id, e); }
+  }
+  return out;
+}
+
+// ---------- portada e índice (varias hojas) ----------
+function drawCover(doc, { title, scope, count, groups }) {
+  doc.setFillColor(AMBER); doc.rect(0, 0, PAGE.w, 92, 'F');
+  doc.setFillColor('#b45309'); doc.rect(0, 92, PAGE.w, 2.2, 'F');
+  doc.setTextColor('#ffffff');
+  doc.setFont(...F.b); doc.setFontSize(8.5); doc.text('DR.FOLIO', PAGE.ml + 4, 24, { charSpace: 1.2 });
+  doc.setFontSize(32); doc.text(title, PAGE.ml + 4, 52);
+  if (scope) { doc.setFont(...F.sb); doc.setFontSize(15); doc.text(doc.splitTextToSize(scope, CW - 8).slice(0, 2), PAGE.ml + 4, 66); }
+  doc.setTextColor(INK); doc.setFont(...F.sb); doc.setFontSize(13);
+  doc.text(`${count} hoja${count === 1 ? '' : 's'} de ataque`, PAGE.ml + 4, 112);
+  doc.setFont(...F.r); doc.setFontSize(10); doc.setTextColor(MUTED);
+  doc.text(`Creado el ${fmtDate(Date.now())} · Toca una hoja del índice para ir a ella`, PAGE.ml + 4, 119);
+  let y = 134;
+  doc.setFont(...F.b); doc.setFontSize(8); doc.setTextColor(AMBER_INK); doc.text('CONTENIDO', PAGE.ml + 4, y, { charSpace: 0.8 }); y += 6;
+  for (const g of groups.slice(0, 22)) {
+    doc.setFont(...F.r); doc.setFontSize(10.5); doc.setTextColor(INK);
+    doc.text(doc.splitTextToSize(g.name, CW - 30)[0], PAGE.ml + 4, y);
+    doc.setTextColor(MUTED); doc.text(String(g.items.length), PAGE.w - PAGE.mr - 4, y, { align: 'right' });
+    doc.setDrawColor('#eef0f3'); doc.setLineWidth(0.2); doc.line(PAGE.ml + 4, y + 2.4, PAGE.w - PAGE.mr - 4, y + 2.4);
+    y += 7.2;
+  }
+  if (groups.length > 22) { doc.setTextColor(MUTED); doc.setFontSize(9.5); doc.text(`y ${groups.length - 22} carpetas más`, PAGE.ml + 4, y); }
+}
+const IDX = { title: 22, group: 9.6, row: 7.4, top: PAGE.mt + 4 };
+function indexPages(groups) {
+  let pages = 1, y = IDX.top + IDX.title;
+  for (const g of groups) {
+    if (y + IDX.group + IDX.row > BOTTOM) { pages++; y = IDX.top; }
+    y += IDX.group;
+    for (let i = 0; i < g.items.length; i++) { if (y + IDX.row > BOTTOM) { pages++; y = IDX.top; } y += IDX.row; }
+  }
+  return pages;
+}
+function drawIndex(doc, groups, firstPage, measure) {
+  let page = firstPage, y = IDX.top;
+  doc.setPage(page);
+  doc.setFont(...F.b); doc.setFontSize(20); doc.setTextColor('#111827'); doc.text('Índice', PAGE.ml, y + 8);
+  doc.setDrawColor(AMBER); doc.setLineWidth(0.7); doc.line(PAGE.ml, y + 12.5, PAGE.ml + 26, y + 12.5);
+  y += IDX.title;
+  const next = () => { page++; doc.setPage(page); y = IDX.top; };
+  for (const g of groups) {
+    if (y + IDX.group + IDX.row > BOTTOM) next();
+    doc.setFont(...F.sb); doc.setFontSize(10); doc.setTextColor(AMBER_INK);
+    doc.text(doc.splitTextToSize(g.name, CW)[0], PAGE.ml, y + 5.6);
+    doc.link(PAGE.ml, y + 1, CW, 6, { pageNumber: g.items[0].page });
+    y += IDX.group;
+    for (const it of g.items) {
+      if (y + IDX.row > BOTTOM) next();
+      const pn = String(it.page);
+      doc.setFont(...F.r); doc.setFontSize(10.5);
+      const pw = doc.getTextWidth(pn);
+      let t = it.title || 'Sin título';
+      const maxW = CW - 4 - pw - 12;
+      if (measure(t, 'r', 10.5) > maxW) { while (t.length > 3 && measure(`${t}…`, 'r', 10.5) > maxW) t = t.slice(0, -1); t += '…'; }
+      const tw = measure(t, 'r', 10.5);
+      doc.setTextColor(INK); doc.text(t, PAGE.ml + 4, y + 4.8);
+      if (it.host) { /* hoja unida a un apunte: nada más, el título ya lo dice */ }
+      doc.setDrawColor('#c7ccd3'); doc.setLineWidth(0.25); doc.setLineDashPattern([0.3, 1.1], 0);
+      doc.line(PAGE.ml + 4 + tw + 2, y + 4.6, PAGE.w - PAGE.mr - pw - 2, y + 4.6);
+      doc.setLineDashPattern([], 0);
+      doc.setFont(...F.sb); doc.setTextColor(AMBER_INK); doc.text(pn, PAGE.w - PAGE.mr, y + 4.8, { align: 'right' });
+      doc.link(PAGE.ml, y, CW, IDX.row, { pageNumber: it.page });
+      y += IDX.row;
+    }
+    y += 1.6;
+  }
+}
+
+/**
+ * Crea el PDF.
+ * sheets: [{ id, title, where, group, updatedAt, html }] (en el orden del índice)
+ * opts: { title, scope, getImage(fileId) → Blob, snippet(id) → {title, html} }
+ * Devuelve un Blob application/pdf.
+ */
+export async function buildQuickPdf(sheets, { title = 'Hojas de ataque', scope = '', getImage, snippet } = {}) {
+  const lib = await loadLib();
+  const doc = newDoc(lib);
+  const measure = makeMeasure(doc);
+  const images = await prepImages(sheets.map((s) => s.html), getImage || (async () => null));
+  const multi = sheets.length > 1;
+  doc.setProperties({ title: multi ? `${title}${scope ? ` · ${scope}` : ''}` : `${sheets[0]?.title || 'Hoja de ataque'} · Hoja de ataque`, creator: 'Dr.Folio', subject: 'Hoja de ataque' });
+
+  // grupos del índice (por carpeta, en el orden en que llegan)
+  const groups = [];
+  for (const s of sheets) {
+    const name = s.group || 'Sin carpeta';
+    let g = groups.find((x) => x.name === name);
+    if (!g) groups.push(g = { name, items: [] });
+    g.items.push(s);
+  }
+  let page = 1;
+  const meta = {}; // página → título de la hoja (pie)
+  let idxFirst = 0;
+  if (multi) {
+    drawCover(doc, { title, scope, count: sheets.length, groups });
+    meta[1] = { cover: true };
+    const ip = indexPages(groups);
+    idxFirst = 2;
+    for (let i = 0; i < ip; i++) { doc.addPage(); meta[2 + i] = { index: true }; }
+    page = 1 + ip;
+  }
+  const outlineIdx = multi ? doc.outline.add(null, 'Índice', { pageNumber: idxFirst }) : null;
+  void outlineIdx;
+  const groupNodes = new Map();
+  for (const s of sheets) {
+    // la letra: 10 pt; si le falta poco para caber en una página, un poco más pequeña
+    // letra 10 pt e imágenes a todo el ancho; si le falta poco para caber en una página, un poco más pequeñas
+    let size = 10, lay = layoutSheet(s.html, { size, measure, images, snippet });
+    if (placeSheet(doc, s, lay, { size, measure, draw: false, firstPage: 1 }).pages > 1) {
+      for (const [sz, k] of [[9.6, 0.85], [9.3, 0.72], [9, 0.6]]) {
+        const l2 = layoutSheet(s.html, { size: sz, measure, images, snippet, imgK: k });
+        if (placeSheet(doc, s, l2, { size: sz, measure, draw: false, firstPage: 1 }).pages === 1) { size = sz; lay = l2; break; }
+      }
+    }
+    if (multi || page > 1) { doc.addPage(); page++; }
+    s.page = page;
+    const res = placeSheet(doc, s, lay, { size, measure, draw: true, firstPage: page });
+    for (let p = page; p < page + res.pages; p++) meta[p] = { title: s.title };
+    // marcadores: (carpeta ›) hoja › bloques
+    let parent = null;
+    if (multi) {
+      const gname = s.group || 'Sin carpeta';
+      if (!groupNodes.has(gname)) groupNodes.set(gname, doc.outline.add(null, gname, { pageNumber: page }));
+      parent = doc.outline.add(groupNodes.get(gname), s.title || 'Sin título', { pageNumber: page });
+    }
+    for (const st of res.starts) doc.outline.add(parent, st.title, { pageNumber: st.page });
+    page += res.pages - 1;
+  }
+  if (multi) drawIndex(doc, groups, idxFirst, measure);
+
+  // pie de página: «Dr.Folio · hoja» · «Índice» (enlace) · nº de página
+  const total = doc.getNumberOfPages();
+  for (let p = 1; p <= total; p++) {
+    doc.setPage(p);
+    const m = meta[p] || {};
+    if (m.cover) continue;
+    const y = PAGE.h - 9;
+    doc.setDrawColor('#eceef1'); doc.setLineWidth(0.2); doc.line(PAGE.ml, y - 4, PAGE.w - PAGE.mr, y - 4);
+    doc.setFont(...F.r); doc.setFontSize(7.6); doc.setTextColor('#9ca3af');
+    const left = m.index ? 'Dr.Folio · Índice' : `Dr.Folio · ${m.title || 'Hoja de ataque'}`;
+    doc.text(doc.splitTextToSize(left, CW - 50)[0], PAGE.ml, y);
+    doc.text(multi ? `${p} / ${total}` : `${p} / ${total}`, PAGE.w - PAGE.mr, y, { align: 'right' });
+    if (multi && !m.index) {
+      doc.setFont(...F.sb); doc.setTextColor(AMBER);
+      const t = '↑ Índice', tw = doc.getTextWidth(t);
+      const x = PAGE.w - PAGE.mr - 22 - tw;
+      doc.text(t, x, y);
+      doc.link(x - 1, y - 3.5, tw + 2, 5, { pageNumber: idxFirst });
+    }
+  }
+  return doc.output('blob');
+}

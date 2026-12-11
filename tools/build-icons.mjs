@@ -19,7 +19,7 @@ const USED = [
   // Ficha ampliada del Vademécum (v1.22.0)
   'clipboard-paste', 'droplet',
   // Acciones y menús
-  'pencil', 'check', 'copy', 'copy-plus', 'printer', 'book-open', 'undo-2', 'x', 'file-text', 'file-plus', 'palette',
+  'pencil', 'file-down', 'check', 'copy', 'copy-plus', 'printer', 'book-open', 'undo-2', 'x', 'file-text', 'file-plus', 'palette',
   'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right', 'square-pen', 'layout-grid', 'list', 'ellipsis', 'save',
   // Barra de formato
   'highlighter', 'image', 'link', 'list-checks', 'bold', 'italic', 'underline', 'strikethrough', 'baseline', 'list-ordered',

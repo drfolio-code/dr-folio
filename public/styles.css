@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.20.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.21.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4752,3 +4752,10 @@ input[type=search] { box-shadow: var(--lift); }
 .snip-hosts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 6px; }
 .snip-hosts.hidden { display: none; }
 .snip-hosts .muted .i { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* v2.21.0 · PDF de las hojas de ataque */
+.qa-pdf-btn { border-color: var(--qa) !important; color: var(--qa-ink) !important; background: var(--qa-soft) !important; gap: 5px; }
+.qa-pdf-btn .i { color: var(--qa); }
+.qa-pdf-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 12px; }
+.qa-pdf-row .muted { flex: 1; min-width: 180px; }
+@media (max-width: 639px) { .qa-pdf-btn .lbl { display: none; } .qa-pdf-btn { padding: 0 9px; } }
