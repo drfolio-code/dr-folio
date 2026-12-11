@@ -45,6 +45,8 @@ import { findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, 
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
+import { isSyncFile, runSyncFile, syncOne, openSyncAll } from './drugsyncui.js';
+import { isAutoItem } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
 let ctx = null;          // ayudas de app.js
@@ -508,9 +510,15 @@ export function importDrugs(folderId = null) {
 export const TEMPLATE_URL = './plantillas/vademecum-ap-urgencias-montana.json';
 // v1.43.0: el botón y el aviso «Plantilla de carpetas / Cargar» se eliminaron; la URL la sigue usando la reorganización (drugreorg.js)
 export const TEMPLATE_VERSION = 4; // v4 (v1.25.0): revisada con el Chuletario y fichas técnicas
+/** v2.45.0: tras actualizar desde la ficha técnica, repinta la ficha abierta y la lista */
+const syncDone = (ids) => { if (curId && ids.includes(curId)) setTimeout(() => { const d = store.drugs.get(curId); if (d) fillForm(d); }, 200); ctx.renderList(); };
+/** Herramientas → «Actualizar todo desde la ficha técnica» */
+export const openFtSyncAll = (profile) => { flushDrug(); openSyncAll({ templateUrl: TEMPLATE_URL, onDone: syncDone, profile }); };
 async function runImport(text, fileName, folderId, { template = false } = {}) {
   // v1.41.0: archivo «Actualizar presentaciones» (CIMA): solo presentaciones, marcas, vía y forma
   if (!template) { let raw = null; try { raw = JSON.parse(text); } catch { /* lo dice parseDrugImport */ } if (isPresUpdate(raw)) { await runPresUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) fillForm(store.drugs.get(curId)); ctx.renderList(); } }); return; }
+    // v2.45.0: «Actualizar desde la ficha técnica» (Chuletario + CIMA)
+    if (isSyncFile(raw)) { await runSyncFile(raw, { templateUrl: TEMPLATE_URL, onDone: syncDone }); return; }
     if (isRegUpdate(raw)) { await runRegUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) setTimeout(() => { const d = store.drugs.get(curId); if (d) fillForm(d); }, 300); ctx.renderList(); } }); return; } }
   {
     let items;
@@ -1056,7 +1064,7 @@ function renderFluids() {
   const rd = isRd();
   const cur = rd ? (d.fluids || []) : form.fluids;
   box.classList.toggle('hidden', rd && !cur.length);
-  const chips = cur.map((f, i) => el('span', { class: 'fluid-chip' }, icon('droplet'), f,
+  const chips = cur.map((f, i) => el('span', { class: 'fluid-chip' }, icon('droplet'), f, rd && isAutoItem(d, 'fluids', f) === false ? mineTag() : null,
     rd ? null : el('button', { class: 'x', type: 'button', 'aria-label': `Quitar ${f}`, onclick: () => { form.fluids.splice(i, 1); changedLight(); renderFluids(); } }, '×')));
   let input = null;
   if (!rd) {
@@ -1080,7 +1088,8 @@ function renderLists() {
   for (const k of LISTS) {
     const items = d[k] || [];
     const ul = document.querySelector(`#drug-wrap ul.dlist[data-list="${k}"]`);
-    ul.replaceChildren(...items.map((x) => el('li', {}, x)));
+    // v2.45.0: lo que has añadido tú (no viene de la ficha técnica ni del Chuletario) lleva «Tuya»
+    ul.replaceChildren(...items.map((x) => el('li', {}, x, isAutoItem(d, k, x) === false ? mineTag() : null)));
     ul.classList.toggle('hidden', !rd);
     listBox(k).classList.toggle('hidden', rd);
     // v1.36.0: observaciones y contraindicaciones van en la misma sección (cada una con su subtítulo)
@@ -1088,6 +1097,13 @@ function renderLists() {
     if (sub) sub.classList.toggle('hidden', rd && !items.length);
   }
   $('#drug-compat-lbl').classList.toggle('hidden', rd && (!(d.compat || []).length || !(d.fluids || []).length));
+  for (const k of ['contraindications', 'compat']) {
+    const ul = document.querySelector(`#drug-wrap ul.dlist[data-list="${k}"]`);
+    let f = ul.nextElementSibling?.classList.contains('src-foot') ? ul.nextElementSibling : null;
+    const nf = rd ? srcFoot(d) : null;
+    if (f) f.remove();
+    if (nf && (k === 'compat' ? (d.compat || []).length || (d.fluids || []).length : (d.observations || []).length || (d.contraindications || []).length)) ul.after(nf);
+  }
 }
 
 // ---------- Fuente ----------
@@ -1257,7 +1273,8 @@ function renderPres() {
     const kids = [el('span', {}, x.p, x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
       x.b.length ? el('span', { class: 'pres-brands', title: x.b.join(' · ') }, x.b.slice(0, 3).join(' · '),
         x.b.length > 3 ? el('span', { class: 'pb-more' }, ` +${x.b.length - 3}`) : null) : null,
-      ft ? el('span', { class: 'pc-ft', 'aria-hidden': 'true' }, icon('file-text')) : null];
+      ft ? el('span', { class: 'pc-ft', 'aria-hidden': 'true' }, icon('file-text')) : null,
+      x.full.every((o) => isAutoItem(d, 'pres', o) === false) ? mineTag() : null];
     return ft ? el('button', { type: 'button', class: `pres-chip has-ft ${x.b.length ? 'has-brands' : ''}`, title: `Ficha técnica: ${ft.name}`,
       onclick: () => presFtSheet(d, ft, x.p + (x.sub ? ` · ${x.sub}` : '')) }, ...kids)
       : el('span', { class: `pres-chip ${x.b.length ? 'has-brands' : ''}`, title: x.full.join('\n') }, ...kids);
@@ -1392,7 +1409,7 @@ function renderRegs() {
   const old = rd && profOf(d) === 'ped' && regs.some((r) => /^Dosis \(Gu[ií]a de Arag[oó]n\)$/.test(str(r.indication).trim()) || str(r.text).length > 160);
   const oldBox = old ? el('p', { class: 'reg-oldguide small' }, icon('triangle-alert'), ' Indicaciones antiguas de la Guía de Aragón. Importa «guia-aragon-indicaciones.json» (Vademécum ⋯ → Importar) para verlas resumidas, con su dosis en la calculadora.') : null;
   const uni = rd ? unifyBanner(d) : null;
-  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))));
+  box.replaceChildren(...(oldBox ? [oldBox] : []), ...(uni ? [uni] : []), ...(rd ? groupRegs(regs).map((g) => regGroupView(name, g)) : regs.map((r, i) => regForm(r, i, regs.length))), ...(rd && d.auto ? [srcFoot(d)] : []));
 }
 
 /** Lectura (v1.44.0, como el Chuletario): una tarjeta por indicación (aunque sus pautas no estén seguidas) y dentro una
@@ -1479,7 +1496,7 @@ function regView(name, r, cat = regCat(r)) {
   const tag = routeTag(cat);
   const extra = routeExtra(route);
   const max = gen ? [sc.maxDose ? `${sc.maxDose}/toma` : '', sc.maxDay ? `${sc.maxDay}/día` : ''].filter(Boolean).join(' · ') : maxText(r, main);
-  const meta = [extra, brands.length ? `${r.pres}: ${brands.slice(0, 3).join(' · ')}${brands.length > 3 ? ` +${brands.length - 3}` : ''}` : '', r.src === 'ft' ? 'De la ficha técnica' : ''].filter(Boolean);
+  const meta = [extra, brands.length ? `${r.pres}: ${brands.slice(0, 3).join(' · ')}${brands.length > 3 ? ` +${brands.length - 3}` : ''}` : ''].filter(Boolean);
   const note = str(r.note).trim();
   const tabs = !calcs.length && tableOnly(r) ? tablesOf(dd).filter((t) => !t.regId || t.regId === r.id) : [];
   const tabLine = tabs.length ? el('button', { class: 'reg-tabline', type: 'button', onclick: () => ctx.openImage(tabs[0].fileId, tabs[0].title) },
@@ -1489,7 +1506,7 @@ function regView(name, r, cat = regCat(r)) {
       note ? el('div', { class: 'reg-note' }, note) : null,
       el('div', { class: 'reg-main' },
         tag ? rtTag(tag) : null,
-        el('span', { class: 'reg-text' }, markMax(main || line))),
+        el('span', { class: 'reg-text' }, markMax(main || line)), srcTag(dd, r)),
       max ? el('div', { class: 'reg-max' }, icon('triangle-alert'), ` Máx. ${max}`) : null,
       tabLine,
       meta.length ? el('div', { class: 'reg-meta' }, meta.join(' · ')) : null,
@@ -1501,6 +1518,20 @@ function regView(name, r, cat = regCat(r)) {
           onclick: (e) => (needW() ? askWeight(calcs[0].key) : copyLine(copyTxt(), e.currentTarget))
         }, icon('copy'))),
       ...regResLinks(r)));
+}
+/** v2.45.0: de dónde sale una pauta, en una etiqueta muy pequeña al final de la fila (solo en fichas ya actualizadas) */
+const SRC_TAGS = { ft: ['FT', 'De la ficha técnica (CIMA)'], chu: ['Chuletario', 'Del Chuletario de Urgencias'], aragon: ['Guía', 'De la Guía de Aragón'] };
+function srcTag(d, r) {
+  if (!d?.auto && r.src !== 'ft') return null;
+  const [t, title] = SRC_TAGS[r.src] || ['Tuya', 'La has añadido o cambiado tú: «Actualizar» no la toca'];
+  return el('span', { class: `src-tag s-${r.src || 'mine'}`, title }, t);
+}
+const mineTag = () => el('span', { class: 'src-tag s-mine', title: 'Lo has añadido tú: «Actualizar» no lo toca' }, 'Tuya');
+/** Pie de una sección actualizada: de dónde sale */
+function srcFoot(d) {
+  if (!d?.auto) return null;
+  const when = d.auto.at ? new Date(d.auto.at).toLocaleDateString('es-ES', { month: '2-digit', year: 'numeric' }) : '';
+  return el('p', { class: 'src-foot' }, icon('file-check'), ` Según ${(d.auto.src || ['la ficha técnica']).join(' y ').replace(/ \d{4}-\d{2}$/, '')}${when ? ` · ${when}` : ''} · «Tuya» = añadido por ti`);
 }
 /** v1.40.1: dosis que usará la calculadora por defecto: «85 mg/kg/día» (☆ si es la tuya); nada en tramos */
 function defDose(c) {
@@ -3202,7 +3233,8 @@ function cimaBtn(ft, cls = 'ft-act') {
 }
 function ftBox(d, items) {
   const upd = el('button', { class: 'ft-upd', type: 'button', title: 'Comprobar en CIMA si hay una versión nueva', 'aria-label': 'Actualizar la ficha técnica desde CIMA',
-    onclick: (e) => (items.length ? refreshFt(d.id, { btn: e.currentTarget }) : lookupFt(d.id, e.currentTarget)) },
+    // v2.45.0: «Actualizar» rehace con la ficha técnica toda la ficha (presentaciones, indicaciones, listas…)
+    onclick: (e) => (items.length || d.chu ? syncOne(store.drugs.get(d.id), { templateUrl: TEMPLATE_URL, onDone: syncDone, btn: e.currentTarget }) : lookupFt(d.id, e.currentTarget)) },
   icon(items.length ? 'rotate-ccw' : (ftSearchable(d.name) ? 'search' : 'plus')), items.length ? 'Actualizar' : ftSearchable(d.name) ? 'Buscar en CIMA' : 'Añadir');
   const head = el('div', { class: 'ft-box-head' },
     el('span', { class: 'ft-box-ic' }, icon('file-text')),

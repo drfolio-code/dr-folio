@@ -30,6 +30,7 @@ import { condList, condOf } from './kittemplates.js';
 import { cleanDoc, DOC_TYPES, docLine, isOld, libKind, cleanSheet } from './docs.js';
 import { cleanContact, cleanPlace, groupContacts, placeKind, fmtNum, telHref } from './phones.js';
 import { cleanPresFt, cleanFtInfo } from './drugft.js';
+import { cleanAuto, cleanChu } from './drugsync.js';
 import { SCOPES, STATUSES, PEND_KINDS, VITALS, validDay, statusOf, pendKind, vitalText, patientLine, cleanListIds, cleanLists } from './patients.js';
 
 export const BACKUP_FORMAT = 'drfolio-backup';
@@ -772,6 +773,8 @@ function fixDoc(c, d) {
     for (const f of ['fluids', 'observations', 'contraindications', 'compat', 'scopes', 'tags']) if (f in x) x[f] = strs(x[f]); // v1.22.0 · tags v1.31.0
     if ('presFt' in x) x.presFt = cleanPresFt(x.presFt); // v2.32.0
     if ('ftInfo' in x) x.ftInfo = cleanFtInfo(x.ftInfo); // v2.38.0
+    if ('auto' in x) x.auto = cleanAuto(x.auto); // v2.45.0: qué vino de la ficha técnica
+    if ('chu' in x) x.chu = cleanChu(x.chu); // v2.45.0: lo del Chuletario
     if ('presBrands' in x) x.presBrands = Array.isArray(x.presBrands) ? x.presBrands.filter((v) => isObj(v) && typeof v.p === 'string').map((v) => ({ p: v.p, b: strs(v.b) })) : [];
     if ('presInfo' in x) x.presInfo = Array.isArray(x.presInfo) ? x.presInfo.filter((v) => isObj(v) && typeof v.p === 'string').map((v) => ({ p: v.p, g: String(v.g || '').slice(0, 40), f: String(v.f || '').slice(0, 40) })) : []; // v1.39.2
     if ('mergedInto' in x) x.mergedInto = typeof x.mergedInto === 'string' && ID_RE.test(x.mergedInto) ? x.mergedInto : null; // v1.24.0

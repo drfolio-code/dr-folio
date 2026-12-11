@@ -13,6 +13,7 @@ import { liveTags, tagChip, newTag, EXAMPLES } from './drugtags.js';
 import { normCalc, calcOf, calcFromReg, calcText, calcPlainLine, fmt, parseNum, freqHours, hasPerKg, CALC_UNITS, presParse, showUnit } from './drugped.js';
 import { fixRegIds, resFileIds } from './drugres.js';
 import { indGroups, indKey } from './drugind.js';
+import { manualEditPatch } from './drugsync.js';
 
 let api = null; // { ctx, cur, refresh, regId, write, resEditor, cleanResList, purgeNew }
 export function initDrugEdit(a) { api = a; }
@@ -30,6 +31,8 @@ const csv = (t) => str(t).split(/[,;\n]+/).map((v) => one(v.replace(/[®™]/g, 
 export function saveFields(id, patch, msg = 'Guardado ✓', { dropLater = [] } = {}) {
   const d = store.drugs.get(id);
   if (!d) return;
+  // v2.45.0: lo automático (ficha técnica, Chuletario) que quitas o cambias a mano pasa a ser tuyo
+  patch = { ...patch, ...manualEditPatch(d, patch) };
   const before = {};
   for (const k of Object.keys(patch)) before[k] = d[k] === undefined ? null : clone(d[k]);
   api.write(id, { ...patch, updatedAt: Date.now() });

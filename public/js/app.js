@@ -44,7 +44,7 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
@@ -235,6 +235,7 @@ function drugTools() {
   const cur = T.sortValue();
   const body = el('div', { class: 'dtools' },
     group('Ficha técnica (CIMA)',
+      row('rotate-ccw', 'Actualizar todo desde la ficha técnica', 'Presentaciones, indicaciones, contraindicaciones, observaciones y sueros de la ficha oficial (lo tuyo se queda)', () => openFtSyncAll(ped ? 'ped' : 'adult')),
       row('file-text', 'Fichas técnicas', 'Cuáles tienen ficha técnica y buscar las que faltan', () => openFtAudit()),
       row('book-open', 'Completar indicaciones', 'Propone indicaciones y dosis sacadas de la ficha técnica', () => openFtFill())),
     group('Revisar fichas',
