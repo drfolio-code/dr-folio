@@ -94,7 +94,7 @@ function addedBox(p) {
 }
 
 /** Escribe (sin updatedAt), con copia de seguridad antes si son varias y «Deshacer» */
-async function apply(todo, { backup = todo.length > 1, onDone } = {}) {
+async function apply(todo, { backup = todo.length > 1, onDone, msg = '' } = {}) {
   if (!todo.length) { toast('No se ha cambiado nada', 'ok'); return false; }
   if (budget().w < todo.length * 2 + 10) { toast('Hoy ya casi no quedan escrituras del plan gratuito. Inténtalo mañana.', 'error', 6000); return false; }
   if (backup) {
@@ -131,12 +131,22 @@ async function apply(todo, { backup = todo.length > 1, onDone } = {}) {
   const n = await write(todo.map((p) => ({ id: p.d.id, light: p.light, body: p.body })));
   onDone?.(todo.map((p) => p.d.id));
   const changed = todo.filter((p) => p.res.changed).length;
-  undoToast(todo.length === 1 ? (changed ? 'Ficha actualizada con la ficha técnica ✓' : 'Ficha al día ✓') : `Actualizadas ${changed} de ${n} ficha(s)`, async () => {
+  undoToast(msg || (todo.length === 1 ? (changed ? 'Ficha actualizada con la ficha técnica ✓' : 'Ficha al día ✓') : `Actualizadas ${changed} de ${n} ficha(s)`), async () => {
     await write(undo);
     toast('Devuelto como estaba', 'ok');
     onDone?.(undo.map((x) => x.id));
   }, 20000);
   return true;
+}
+
+// ---------- Ficha nueva desde CIMA (v2.66.0) ----------
+/** Rellena una ficha recién creada con todo lo de la ficha técnica (sin preguntar: no hay nada tuyo que perder) */
+export async function fillNew(d, { templateUrl, onDone } = {}) {
+  if (!d || !ftSearchable(d.name) || !navigator.onLine) return false;
+  const [map, ft] = await Promise.all([tplMap(templateUrl), fetchSyncData(d, liveFetchers(d))]);
+  if (!ft?.main && !(ft?.all || []).length) return false;
+  const pre = prepareFt(d, ft, null);
+  return apply([makePlan(d, pre, null, tplFor(map, d), Date.now())], { backup: false, onDone, msg: `«${d.name}» rellenado desde la ficha técnica ✓` });
 }
 
 // ---------- Una ficha (en línea) ----------

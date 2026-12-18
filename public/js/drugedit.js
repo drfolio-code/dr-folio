@@ -79,8 +79,46 @@ export async function editHead(id, { isNew = false } = {}) {
     // si el fármaco ya está en el otro perfil (o con otro nombre comercial), se propone la misma carpeta
     name.addEventListener('change', () => { if (touched) return; const f = api.suggestFolder?.(name.value); if (f) folderSel.value = f; });
   }
+  // v2.66.0: al crear, sugerencias de CIMA al escribir (principio activo o marca) y «Rellenar desde la ficha técnica»
+  let sugBox = null, dupBox = null, fillChk = null;
+  if (isNew) {
+    sugBox = el('div', { class: 'cs-sug', hidden: true });
+    dupBox = el('div', { class: 'cs-dup', hidden: true });
+    fillChk = el('input', { type: 'checkbox', checked: navigator.onLine });
+    let tmr = 0, seq = 0;
+    const dup = () => {
+      const x = one(name.value) && api.findExisting?.(name.value);
+      dupBox.hidden = !x;
+      if (x) dupBox.replaceChildren(icon('circle-alert'), el('span', {}, ` Ya tienes «${x.name}» `),
+        el('button', { type: 'button', class: 'btn sm', onclick: (ev) => { ev.currentTarget.closest('.modal')?.querySelector('.modal-foot .btn')?.click(); setTimeout(() => api.openExisting?.(x.id), 120); } }, 'Abrir'));
+    };
+    const pick = (e) => {
+      name.value = e.name;
+      const cur = csv(brands.value);
+      brands.value = [...cur, ...e.brands.filter((b) => !cur.some((c) => c.toLowerCase() === b.toLowerCase()))].join(', ');
+      sugBox.hidden = true; dup();
+      name.dispatchEvent(new Event('change'));
+    };
+    name.addEventListener('input', () => {
+      dup();
+      clearTimeout(tmr);
+      const q = name.value.trim();
+      if (q.length < 3 || !navigator.onLine || !api.cimaSuggest) { sugBox.hidden = true; return; }
+      const my = ++seq;
+      tmr = setTimeout(async () => {
+        const list = await api.cimaSuggest(q);
+        if (my !== seq) return;
+        sugBox.hidden = !list.length;
+        sugBox.replaceChildren(el('div', { class: 'cs-h' }, 'En CIMA (AEMPS)'), ...list.map((e) => el('button', { type: 'button', class: 'cs-item', onclick: () => pick(e) },
+          el('b', {}, e.name), el('span', { class: 'cs-sub' }, [e.brands.slice(0, 4).join(', '), `${e.n} medicamento${e.n === 1 ? '' : 's'}`].filter(Boolean).join(' · ')))));
+      }, 400);
+    });
+  }
   const r = await sheet(isNew ? 'Nuevo fármaco' : 'Nombre y nombres comerciales', [
     el('label', { class: 'rf' }, 'Principio activo', name),
+    sugBox, dupBox,
+    fillChk ? el('label', { class: 'cs-fill' }, fillChk, el('span', {}, el('b', {}, 'Rellenar desde la ficha técnica (CIMA)'),
+      el('small', {}, 'Presentaciones, marcas, indicaciones y dosis, contraindicaciones, sueros y ficha técnica. Sin carpeta: va sola a su grupo farmacológico.'))) : null,
     folderSel ? el('label', { class: 'rf' }, 'Carpeta', folderSel) : null,
     el('label', { class: 'rf' }, 'Nombres comerciales', brands),
     el('details', { class: 'reg-more', open: !!(d.source?.text || d.source?.url) }, el('summary', {}, 'Fuente (opcional)'),
@@ -94,7 +132,12 @@ export async function editHead(id, { isNew = false } = {}) {
   // marcas quitadas: dejan de estar asignadas a sus presentaciones
   if ((d.presBrands || []).length) patch.presBrands = d.presBrands.map((e) => ({ p: e.p, b: e.b.filter((b) => next.includes(b)) })).filter((e) => e.b.length);
   if (folderSel) patch.folderId = folderSel.value || null;
-  if (isNew) { api.write(id, { ...patch, updatedAt: Date.now() }); api.refresh(id); toast(`Ficha «${patch.name}» creada ✓`, 'ok'); return; }
+  if (isNew) {
+    api.write(id, { ...patch, updatedAt: Date.now() }); api.refresh(id);
+    if (fillChk?.checked && api.fillFromCima) api.fillFromCima(id, { autoFolder: !patch.folderId });
+    else toast(`Ficha «${patch.name}» creada ✓`, 'ok');
+    return;
+  }
   saveFields(id, patch);
 }
 

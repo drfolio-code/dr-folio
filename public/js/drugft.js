@@ -419,3 +419,37 @@ export function ftLabelTone(text) {
   if (/embaraz|lactancia|fertilidad/.test(s)) return 'violet';
   return '';
 }
+
+/**
+ * v2.66.0: sugerencias de CIMA al escribir el nombre de un fármaco nuevo (principio activo o marca).
+ * → [{name: principio activo, brands: [marcas], n: nº de medicamentos comercializados}]
+ */
+export async function cimaSuggest(q, fetchFn = fetch) {
+  const t = String(q || '').trim();
+  if (t.length < 3) return [];
+  const get = async (k) => {
+    try {
+      const r = await fetchFn(`${CIMA_API}?${new URLSearchParams({ [k]: t, comerc: 1, pagina: 1 })}`);
+      return r.ok ? (await r.json()).resultados || [] : [];
+    } catch { return []; }
+  };
+  const [a, b] = await Promise.all([get('practiv1'), get('nombre')]);
+  const map = new Map();
+  const deacc = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  for (const m of [...b, ...a]) {
+    const v = String(m?.vtm?.nombre || '').trim();
+    if (!v) continue;
+    const key = deacc(v);
+    const e = map.get(key) || { name: (v.charAt(0).toUpperCase() + v.slice(1)).replace(/\s*\+\s*/g, '/'), brands: new Set(), n: 0, ids: new Set() };
+    if (e.ids.has(m.nregistro)) continue;
+    e.ids.add(m.nregistro); e.n++;
+    const first = String(m.nombre || '').split(/\s+\d|\s+(?:comprimid|capsul|solucion|suspension|polvo|gotas|crema|pomada|gel|inyectable)/i)[0].trim();
+    const fw = deacc(first.split(/\s+/)[0] || '');
+    if (first && !key.startsWith(fw) && !fw.startsWith(key.split(/\s+/)[0]) && first.length < 40) e.brands.add(first.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()));
+    map.set(key, e);
+  }
+  const k = deacc(t);
+  return [...map.values()]
+    .map((e) => ({ name: e.name, brands: [...e.brands].slice(0, 12), n: e.n, s: (deacc(e.name).startsWith(k) ? 2 : 0) + ([...e.brands].some((x) => deacc(x).startsWith(k)) ? 1 : 0) }))
+    .sort((x, y) => y.s - x.s || y.n - x.n).slice(0, 6).map(({ s, ...e }) => e);
+}

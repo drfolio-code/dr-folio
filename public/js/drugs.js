@@ -42,13 +42,14 @@ import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
 import { dedupePres, presTidy } from './drugbody.js';
-import { matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget } from './drugft.js';
+import { matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget, cimaSuggest } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isInjectablePres } from './drugperf.js';
 import { fetchAtc } from './drugatc.js';
-import { isSyncFile, runSyncFile, syncOne, openSyncAll } from './drugsyncui.js';
+import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew } from './drugsyncui.js';
+import { atcFolderFor } from './drugreorg.js';
 import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
@@ -515,6 +516,32 @@ export const TEMPLATE_VERSION = 4; // v4 (v1.25.0): revisada con el Chuletario y
 /** v2.45.0: tras actualizar desde la ficha técnica, repinta la ficha abierta y la lista */
 const syncDone = (ids) => { if (curId && ids.includes(curId)) setTimeout(() => { const d = store.drugs.get(curId); if (d) fillForm(d); }, 200); ctx.renderList(); };
 /** Herramientas → «Actualizar todo desde la ficha técnica» */
+/**
+ * v2.66.0: ficha nueva rellenada desde CIMA: presentaciones, marcas, indicaciones y dosis, contraindicaciones,
+ * observaciones, sueros, ficha técnica (y la de cada presentación), grupo ATC y, si no elegiste carpeta, la de su grupo.
+ */
+export async function fillFromCima(id, { autoFolder = true } = {}) {
+  let d = store.drugs.get(id);
+  if (!d) return;
+  if (!navigator.onLine) { toast('Sin conexión: la ficha se rellenará sola con CIMA cuando vuelvas a tener conexión', '', 5000); return; }
+  const t = el('div', { class: 'toast' }, `Leyendo la ficha técnica de ${d.name} en CIMA…`);
+  $('#toast-root')?.append(t);
+  try {
+    // primero presentaciones, ficha técnica de cada una, versión y ATC; después indicaciones y listas (necesitan las presentaciones)
+    await refreshFt(id, { auto: true, bg: true });
+    d = store.drugs.get(id);
+    const ok = await fillNew(d, { templateUrl: TEMPLATE_URL, onDone: syncDone });
+    if (!ok && !(d.presentations || []).length) { toast(`No se ha encontrado «${d.name}» en CIMA. Puedes rellenar la ficha a mano.`, 'error', 6000); return; }
+    d = store.drugs.get(id);
+    if (autoFolder && d && !d.folderId) {
+      const f = await atcFolderFor(d);
+      if (f) { patch('drugs', id, { folderId: f }); d.folderId = f; }
+    }
+    if (curId === id) fillForm(store.drugs.get(id));
+    ctx.renderList(); ctx.renderSidebar();
+  } catch (e) { console.warn('CIMA', e); toast('No se pudo leer CIMA. Toca «Actualizar» en Presentaciones más tarde.', 'error', 6000); }
+  finally { t.remove(); }
+}
 export const openFtSyncAll = (profile) => { flushDrug(); openSyncAll({ templateUrl: TEMPLATE_URL, onDone: syncDone, profile }); };
 async function runImport(text, fileName, folderId, { template = false } = {}) {
   // v1.41.0: archivo «Actualizar presentaciones» (CIMA): solo presentaciones, marcas, vía y forma
@@ -3083,6 +3110,10 @@ export function initDrugs(appCtx) {
     },
     write: (id, light) => writeDrug(id, light),
     refresh: refreshDrug,
+    cimaSuggest: (q) => cimaSuggest(q),
+    findExisting: (nm) => { const k = drugKey(nm), b = baseKey(nm); return liveDrugs().find((x) => drugKey(x.name) === k || (b && baseKey(x.name) === b)) || null; },
+    openExisting: (eid) => openDrug(eid, { push: true }),
+    fillFromCima,
     purgeNew: (id) => {
       const d = store.drugs.get(id);
       if (!d || d.name || (d.regimens || []).length) return;

@@ -498,3 +498,24 @@ async function writeAtc(map) {
   if (n) await commitBatch(batch);
   addQuota(map.size, 0);
 }
+
+/**
+ * v2.66.0: carpeta de una ficha nueva por su ATC (crea las que falten). La familia (3.er nivel) solo si ya existe
+ * su carpeta o hay otro fármaco de esa familia; si no, el subgrupo. → id de carpeta | null
+ */
+export async function atcFolderFor(d) {
+  const path = atcPath(atcOf(d));
+  if (!path) return null;
+  const prof = d.profile === 'ped' ? 'ped' : 'adult';
+  let p = path;
+  if (p.length > 2) {
+    const fam = [...store.drugs.values()].some((x) => x.id !== d.id && !x.trashed && (x.profile === 'ped' ? 'ped' : 'adult') === prof && (atcPath(atcOf(x)) || []).join(SEP) === p.join(SEP));
+    let par = null, exists = true;
+    for (const n of p) { const f = childOf(prof, par, n); if (!f) { exists = false; break; } par = f.id; }
+    if (!fam && !exists) p = p.slice(0, 2);
+  }
+  const batch = writeBatch(db), created = [];
+  const id = ensureAtcPath(p, prof, batch, created);
+  if (created.length) await commitBatch(batch);
+  return id;
+}
