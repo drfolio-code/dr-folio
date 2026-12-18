@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.55.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.56.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1124,3 +1124,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Accesos del Vademécum**: rejilla `auto-fit` y el nº en una esquina (`.dv-n` absoluto): ya no se salen al girar la tablet.
 - **«Aparece en…»** plegado por defecto (`drfolio.blClosed` ≠ '0').
 - **Amoxicilina-clavulánico** (v2.54.1, `comboSplit` en drugft.js): «Amoxicilina-clavulánico», «Amoxicilina clavulánico» o «Amoxicilina y ácido clavulánico» se buscan en CIMA como combinación (antes solo «A/B»). `COMBO_2ND` = segundos componentes conocidos.
+
+### Vademécum definitivo: presentaciones, ficha técnica, anotaciones (v2.56.0)
+- **Ficha en lectura** (los dos perfiles): Presentaciones · Ficha técnica · **Mis anotaciones** (antes «Mis notas», ahora en la primera columna, abierta) · Tablas por peso · Sueros y compatibilidad (plegada) · Enlaces (plegada) · Aparece en (plegada). «Indicaciones y dosis» y «Observaciones y contraindicaciones» ya no salen nunca en lectura (CSS); sus datos siguen para la **Calculadora** (pestaña) y se editan con «Editar todo».
+- **Presentaciones** (`renderPres`): una fila por dosis (`.pres-line`: dosis a la izquierda, formas en chips con borde; `presTidy` abrevia «eferv.», «bucodisp.», «dispers.», «mastic.») y debajo las **marcas de esa fila** (`.pl-brands`: 3 + «+N más» que se despliega, estado `pb:<dosis>` en `secState`). Tocar un chip → `presDetail`: nombre, vía, todas las marcas, **la ficha técnica de esa presentación** (11 apartados en botones → `presFtSheet`) y «Marcar como «la uso»». Fuera el modo «Elegir» y el botón «Marcas»; «Las que uso / Todas» solo si hay alguna marcada.
+- **Ficha técnica** (`renderFtSec`): solo la general del fármaco (sin repetir las presentaciones; aviso «las presentaciones con 📄 tienen su propia ficha técnica»).
+- **Otros ordenadores** (fichas técnicas que no abrían en el centro): `ftSection` con tiempo máximo de 15 s y un reintento (`AbortController`, `credentials: 'omit'`); si falla, recuadro «Este ordenador no deja leer la ficha técnica dentro de la app» con Reintentar · «Ficha técnica (web)» · «En PDF» como enlaces de verdad (`<a target=_blank>`). Todos los `window.open` del Vademécum pasan a `openExt(url)` (crea y pulsa un enlace: los bloqueadores de ventanas de algunos equipos no lo frenan). CIMA permite CORS solo en la API REST (`docSegmentado`), no en `dochtml`.

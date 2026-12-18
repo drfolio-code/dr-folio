@@ -334,6 +334,12 @@
                   <summary><h3>Ficha técnica</h3><span class="dsec-n" data-n="ft"></span></summary>
                   <div class="dsec-body"><div id="drug-ft" class="drug-ft"></div></div>
                 </details>
+                <details class="dsec drug-notes" data-sec="notes">
+                  <summary><h3>Mis anotaciones</h3><span class="dsec-n" data-n="notes"></span><button class="btn sm sec-add if-empty" type="button" data-add="notes" title="Escribir mis anotaciones" aria-label="Escribir mis anotaciones">＋</button><button class="icon-btn sec-ed" type="button" data-ed="notes" title="Editar mis notas" aria-label="Editar mis notas"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
+                  <div class="dsec-body">
+                    <div id="drug-content" class="content drug-content" contenteditable="true" spellcheck="true" data-placeholder="Tus anotaciones: trucos, pautas propias, lo que te enseñaron…"></div>
+                  </div>
+                </details>
                 <details class="dsec" data-sec="regs">
                   <summary><h3>Indicaciones y dosis</h3><span class="dsec-n" data-n="regs"></span><button class="btn sm calc-toggle hidden" id="drug-calc-btn" type="button" data-calc="tab:dosis" title="Ir a la calculadora"><svg class="i" aria-hidden="true"><use href="#i-calculator"/></svg><span class="lbl">Calculadora</span></button><button class="btn sm sec-add" type="button" data-add="regs" title="Añadir indicación" aria-label="Añadir indicación">＋</button><button class="icon-btn sec-ed" type="button" data-ed="regs" title="Editar las indicaciones" aria-label="Editar las indicaciones"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
                   <div class="dsec-body">
@@ -368,12 +374,6 @@
                 <details class="dsec" data-sec="res" id="drug-res-sec">
                   <summary><h3>Enlaces y bibliografía</h3><span class="dsec-n" data-n="res"></span><button class="btn sm sec-add if-empty" type="button" data-add="res" title="Añadir enlace o PDF" aria-label="Añadir enlace o PDF">＋</button><button class="icon-btn sec-ed" type="button" data-ed="res" title="Editar los enlaces" aria-label="Editar los enlaces"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
                   <div class="dsec-body"><div id="drug-res" class="drug-res"></div></div>
-                </details>
-                <details class="dsec drug-notes" data-sec="notes">
-                  <summary><h3>Mis notas</h3><span class="dsec-n" data-n="notes"></span><button class="btn sm sec-add if-empty" type="button" data-add="notes" title="Escribir mis notas" aria-label="Escribir mis notas">＋</button><button class="icon-btn sec-ed" type="button" data-ed="notes" title="Editar mis notas" aria-label="Editar mis notas"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
-                  <div class="dsec-body">
-                    <div id="drug-content" class="content drug-content" contenteditable="true" spellcheck="true" data-placeholder="Tus notas"></div>
-                  </div>
                 </details>
               </div>
             </div>

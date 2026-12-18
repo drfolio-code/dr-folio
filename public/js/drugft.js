@@ -353,7 +353,15 @@ const secCache = new Map();
 export async function ftSection(nreg, sec, fetchFn = fetch, { titles = false } = {}) {
   const k = `${nreg}|${sec}${titles ? '|t' : ''}`;
   if (secCache.has(k)) return secCache.get(k);
-  const r = await fetchFn(`https://cima.aemps.es/cima/rest/docSegmentado/contenido/1?${new URLSearchParams({ nregistro: nreg, seccion: sec })}`);
+  // v2.56.0: con tiempo máximo (en redes que se quedan colgadas) y un reintento
+  const url = `https://cima.aemps.es/cima/rest/docSegmentado/contenido/1?${new URLSearchParams({ nregistro: nreg, seccion: sec })}`;
+  const once = async () => {
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
+    try { return await fetchFn(url, ac ? { signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer' } : undefined); } finally { clearTimeout(t); }
+  };
+  let r;
+  try { r = await once(); } catch { r = await once(); }
   if (!r.ok) throw new Error(`CIMA respondió ${r.status}`);
   const j = await r.json();
   // v2.41.0: con `titles`, cada subapartado (4.2.1 Posología, 4.2.2 Forma de administración…) lleva su título delante

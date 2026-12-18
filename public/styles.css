@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.55.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.56.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -4735,7 +4735,7 @@ input[type=search] { box-shadow: var(--lift); }
 .snip-embed .se-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .snip-embed .se-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snip-embed .se-t small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snip-embed .se-btn { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 34px; min-width: 34px; justify-content: center; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel, #fff); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.snip-embed .se-btn { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 34px; min-width: 34px; justify-content: center; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--panel, #fff); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .snip-embed .se-btn .i { width: 16px; height: 16px; }
 .snip-embed .se-copy { background: var(--g-texts, #2e9d5b); border-color: transparent; color: #fff; font-weight: 600; }
 .snip-embed .se-body { padding: 8px 14px 10px; }
@@ -4748,7 +4748,7 @@ input[type=search] { box-shadow: var(--lift); }
 @media (max-width: 639px) { .snip-embed .se-copy span { display: none; } }
 .se-modal .se-where { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 14px; }
 .se-modal .se-where > span { flex: 1; min-width: 0; }
-.se-modal .se-prev { max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.se-modal .se-prev { max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
 .snip-hosts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 6px; }
 .snip-hosts.hidden { display: none; }
 .snip-hosts .muted .i { width: 14px; height: 14px; vertical-align: -2px; }
@@ -5417,7 +5417,7 @@ input[type=search] { box-shadow: var(--lift); }
 .src-tag.sc-urg { color: #b91c1c; background: rgba(220, 38, 38, .09); }
 .src-tag.sc-ap { color: #0f766e; background: rgba(13, 148, 136, .10); }
 @media (prefers-color-scheme: dark) { .src-tag.sc-urg { color: #fca5a5; background: rgba(248, 113, 113, .14); } .src-tag.sc-ap { color: #5eead4; background: rgba(45, 212, 191, .13); } }
-.reg-allft { display: flex; align-items: center; gap: 8px; width: 100%; margin: 8px 0 2px; padding: 9px 12px; border: 1.5px dashed var(--line); border-radius: 12px;
+.reg-allft { display: flex; align-items: center; gap: 8px; width: 100%; margin: 8px 0 2px; padding: 9px 12px; border: 1.5px dashed var(--border); border-radius: 12px;
   background: none; color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; }
 .reg-allft:hover { border-color: var(--accent); background: var(--accent-soft); }
 .reg-allft .i { width: 17px; height: 17px; flex: none; }
@@ -5435,19 +5435,19 @@ input[type=search] { box-shadow: var(--lift); }
 
 /* ---------- v2.55.0 · Vademécum más simple ---------- */
 /* La ficha técnica sustituye a Indicaciones (adulto) y a Observaciones/contraindicaciones (las dos). Los datos siguen (calculadora) */
-#drug-wrap.reading:not(.prof-ped) details.dsec[data-sec="regs"], #drug-wrap.reading details.dsec[data-sec="obs"] { display: none; }
+#drug-wrap.reading details.dsec[data-sec="regs"], #drug-wrap.reading details.dsec[data-sec="obs"] { display: none; }
 #drug-wrap:not(.reading) details.dsec[data-sec="ft"] { display: none; }
 .drug-ft { display: flex; flex-direction: column; gap: 10px; }
 .ftx-pick { display: flex; flex-direction: column; gap: 6px; }
 .ftx-lab { font-size: 12px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .ftx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ftx-chips .chip { max-width: 100%; white-space: normal; text-align: left; font-size: 13px; }
-.ftx-med { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel, var(--bg)); }
+.ftx-med { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel, var(--bg)); }
 .ftx-med-t { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; min-width: 0; }
 .ftx-med-t b { font-size: 14.5px; line-height: 1.3; }
 .ftx-med-a { display: flex; gap: 6px; flex-wrap: wrap; }
 .ftx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
-.ftx-tile { --tc: #64748b; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--tc);
+.ftx-tile { --tc: #64748b; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-left: 4px solid var(--tc);
   border-radius: 10px; background: var(--panel, var(--bg)); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ftx-tile:hover { border-color: var(--tc); }
 .ftx-tile:active { transform: scale(.98); }
@@ -5467,7 +5467,7 @@ input[type=search] { box-shadow: var(--lift); }
 
 /* Presentaciones: una fila por dosis, de menor a mayor, con sus formas al lado */
 #drug-pres-list .pres-gitems { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; }
-#drug-pres-list .pres-line { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+#drug-pres-list .pres-line { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--border); }
 #drug-pres-list .pres-line:last-child { border-bottom: 0; }
 #drug-pres-list .pl-dose { flex: 0 0 auto; min-width: 82px; font-weight: 700; font-variant-numeric: tabular-nums; font-size: var(--dtxt, 15px); }
 #drug-pres-list .pl-vars { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
@@ -5488,3 +5488,41 @@ input[type=search] { box-shadow: var(--lift); }
 .dc-topdose .td-s { font-size: 12.5px; color: var(--muted); }
 @media (prefers-color-scheme: dark) { .dc-topdose { background: #0f2a1a; border-color: #22c55e; } .dc-topdose .td-l { color: #4ade80; } }
 .dc-wcard.min > .dc-topdose { display: flex !important; }
+
+/* ---------- v2.56.0 · Vademécum definitivo: presentaciones claras, ficha técnica, anotaciones ---------- */
+#drug-pres-list .pres-line { align-items: flex-start; padding: 7px 0; }
+#drug-pres-list .pl-dose { padding-top: 4px; min-width: 92px; }
+#drug-pres-list .pl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+#drug-pres-list .pres-chip { cursor: pointer; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--border); background: var(--panel, var(--bg)); border-radius: 999px; }
+#drug-pres-list .pres-chip:hover { border-color: var(--gc, var(--accent)); }
+#drug-pres-list .pres-chip .pc-ft { display: inline-flex; color: var(--muted); }
+#drug-pres-list .pres-chip .pc-ft .i { width: 13px; height: 13px; }
+#drug-pres-list .pl-brands { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+#drug-pres-list .pl-brands > .i { width: 12px; height: 12px; align-self: center; }
+#drug-pres-list .pl-brands > span { color: var(--ink, inherit); opacity: .8; }
+#drug-pres-list .pl-more { border: 0; background: none; padding: 0; font: inherit; font-weight: 650; color: var(--gc, var(--accent)); cursor: pointer; }
+#drug-pres-list.no-brands .pres-brands { display: inline; }
+.pdx-modal .pdx-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.pdx-modal .pdx-name { font-size: 18px; }
+.pdx-modal .pdx-sec { margin: 12px 0; }
+.pdx-modal .pdx-lab { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 6px; }
+.pdx-modal .pdx-lab .i { width: 14px; height: 14px; }
+.pdx-modal .pdx-brands { display: flex; flex-wrap: wrap; gap: 6px; }
+.pdx-modal .pdx-ft { display: flex; flex-direction: column; margin-bottom: 8px; }
+.pdx-modal .pdx-acts { margin-top: 8px; }
+.ftx-hint { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ftx-hint .i { width: 14px; height: 14px; }
+.ftq-err { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; border: 1px solid #f59e0b; background: #fffbeb; }
+.ftq-err p { margin: 4px 0 8px; }
+.ftq-err-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (prefers-color-scheme: dark) { .ftq-err { background: #2e2210; border-color: #a16207; } }
+details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
+#drug-wrap #drug-pres-list .pl-vars .pres-chip { border: 1.5px solid var(--border); background: var(--panel, #fff); border-radius: 999px; padding: 4px 11px; box-shadow: none; }
+#drug-wrap #drug-pres-list .pl-vars .pres-chip.has-ft { border-color: color-mix(in srgb, var(--gc, var(--accent)) 45%, var(--border)); }
+#drug-wrap #drug-pres-list .pl-vars .pres-chip.used { border-color: var(--gc, var(--accent)); background: color-mix(in srgb, var(--gc, var(--accent)) 10%, transparent); }
+#drug-wrap #drug-pres-list .pl-vars .pres-chip.has-ft { padding-right: 9px; }
+#drug-wrap #drug-pres-list .pl-vars .pres-chip .pc-ft { position: static; transform: none; margin-left: 2px; }
+#drug-wrap #drug-pres-list .pl-vars { gap: 5px; }
+#drug-wrap #drug-pres-list .pl-vars .pres-chip { font-size: calc(var(--dtxt, 15px) * .9); padding: 3px 10px; }
+#drug-wrap #drug-pres-list .pl-dose { min-width: 74px; }
