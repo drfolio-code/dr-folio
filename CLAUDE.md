@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.57.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.58.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1137,3 +1137,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Favoritas**: presentaciones (`presUse`, como antes «las que uso») y marcas (`drugs.brandFav [nombres]`, saneado en `fixDoc`); se marcan con la estrella en la hoja de la presentación. «★ Favoritas (N)» / «Todas» (`drfolio.presOnly`): favoritas = marcadas o con una marca favorita; en favoritas solo salen sus marcas favoritas (+N más); en Todas, las favoritas primero en negrita.
 - **«Mis anotaciones e imágenes»**: un solo apartado con el texto (editor, admite imágenes pegadas) y debajo «Imágenes» (`tables`, `#drug-tables-sec` dentro de la sección; botón de imagen = `editTables`, «Imágenes (tablas por peso, algoritmos, fotos…)»). Sin texto y con imágenes se oculta el texto vacío (`.empty-text`).
 - **Sueros y compatibilidad** siempre abierto y sin recorte. `build2.mjs` (`withChuFluids`): sueros primero del Chuletario y luego los de la ficha técnica (también en el pediátrico) → 126 de 436 fichas con sueros (antes 28). Compatibilidad: incompatibilidades de la ficha técnica (6.2).
+
+### Favoritas sin esconder el resto · marcas con su ficha técnica (v2.58.0)
+- Con «★ Mis favoritas» activo, al final de Presentaciones sale el botón `.pres-rest` «Ver las otras N presentaciones» (pasa a «Todas las presentaciones»); antes parecía que la ficha solo tenía la favorita.
+- Las marcas de la cabecera se tocan (`button.brand-link`, con ★ si es favorita) → `brandDetail(d, marca)`: favorita, sus presentaciones (tocar = `presDetail`) y su ficha técnica (la de una de sus presentaciones o la de `presFt` cuyo nombre empieza por la marca; si no, la del principio activo con aviso).
