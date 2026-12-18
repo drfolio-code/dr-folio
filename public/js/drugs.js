@@ -1297,7 +1297,7 @@ function renderPres() {
     for (const x of ps) { parts.push(x); origOf.set(x, p); if (x !== p && ov.g) partInfo.push({ p: x, g: ov.g }); }
   }
   const view = { ...d, presentations: parts, presInfo: [...(d.presInfo || []), ...partInfo] };
-  const chips = (items) => {
+  const chips = (items, gk = '') => {
     const out = [];
     for (const x0 of items) {
       const p = x0, o = origOf.get(x0) || x0;
@@ -1336,11 +1336,21 @@ function renderPres() {
       return el('div', { class: 'pl-brands' }, icon('tag'), el('span', {}, ...shown.map((b, i) => (bFav.has(b) ? el('b', { class: 'pl-bfav' }, sep(i), '★ ', b) : `${sep(i)}${b}`))),
         bs.length > lim ? el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: (e) => { e.stopPropagation(); st[k] = !open; renderPres(); applyClip(); } }, open ? 'ver menos' : `+${bs.length - lim} más`) : null);
     };
-    return rows.map((r) => el('div', { class: 'pres-line' },
+    // v2.59.0: en cada grupo, las favoritas primero; si hay muchas dosis, solo las primeras y «Ver N más»
+    const favRow = (r) => r.xs.some((x) => x.full.some(isFav));
+    rows.sort((a, b) => favRow(b) - favRow(a));
+    const LIM = 4;
+    const nFavRows = rows.filter(favRow).length;
+    const lim = Math.max(LIM, nFavRows);
+    const pk = `pg:${gk}`, pst = secState(), pOpen = !!pst[pk];
+    const shownRows = pOpen || rows.length <= lim + 1 ? rows : rows.slice(0, lim);
+    const moreBtn = rows.length > lim + 1 ? el('button', { type: 'button', class: 'pg-more', 'aria-expanded': String(pOpen),
+      onclick: () => { pst[pk] = !pOpen; renderPres(); applyClip(); } }, icon(pOpen ? 'chevron-up' : 'chevron-down'), pOpen ? ' Ver menos' : ` Ver ${rows.length - lim} dosis más`) : null;
+    return [...shownRows.map((r) => el('div', { class: `pres-line ${favRow(r) ? 'fav' : ''}` },
       r.dose ? el('span', { class: 'pl-dose' }, r.dose) : null,
       el('div', { class: 'pl-main' },
         el('div', { class: 'pl-vars' }, ...r.xs.map((x) => (r.dose ? chip({ ...x, show: x.rest || x.sub || 'ver', sub: x.rest ? x.sub : '' }) : chip(x)))),
-        brandLine(r))));
+        brandLine(r)))), moreBtn].filter(Boolean);
   };
   if (rd) {
     const groups = presByGroup(view);
@@ -1368,8 +1378,8 @@ function renderPres() {
       return el('div', { class: 'pres-group' }, bare ? null : el('div', { class: 'pres-glabel' }, g.group),
         // v1.39.2: el subtítulo de la forma sale siempre que se sabe (p. ej. Rectal → Supositorios)
         ...(!bare && (subs.length > 1 || (subs[0] && subs[0].label !== 'Otras'))
-          ? subs.map((sg) => el('div', { class: 'pres-sub' }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items))))
-          : [el('div', { class: 'pres-gitems' }, ...chips(subs[0]?.items || g.items))]));
+          ? subs.map((sg) => el('div', { class: 'pres-sub' }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items, `${g.group}|${sg.label}`))))
+          : [el('div', { class: 'pres-gitems' }, ...chips(subs[0]?.items || g.items, g.group))]));
     }), restBtn || '');
   }
   else $('#drug-pres-rows').replaceChildren(...form.pres.map(presRow));

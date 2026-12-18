@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.58.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.59.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5557,3 +5557,6 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-pres-list .pres-rest .i { width: 16px; height: 16px; }
 #drug-brand-chips .brand-link { cursor: pointer; font: inherit; }
 #drug-brand-chips .brand-link .i { width: 13px; height: 13px; fill: #f5b400; stroke: #d99a00; margin-right: 3px; }
+#drug-pres-list .pg-more { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 2px; padding: 4px 10px; border: 1px dashed var(--border); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+#drug-pres-list .pg-more .i { width: 14px; height: 14px; }
+#drug-pres-list .pres-line.fav .pl-dose::before { content: '★ '; color: #e0a100; }
