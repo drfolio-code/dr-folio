@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.54.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.55.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1115,3 +1115,12 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Orden dentro de cada forma: ampollas, viales, jeringas y plumas por cantidad total (`tot` en `presSubgroups`); el resto de menor a mayor dosis.
 - **Las que uso**: campo `drugs.presUse [textos]` (saneado en `fixDoc`). Barra `.pres-bar` arriba de Presentaciones: «Marcar las que uso / Elegir» (`presPick`: tocar un chip marca/desmarca, `togglePresUse` → `saveFields` con «Deshacer») · «Las que uso (N)» / «Todas (N)» (`drfolio.presOnly`, por defecto las que uso si hay) · «Marcas». Chips marcados con ✓ y raya de color.
 - **Marcas plegadas** por defecto en los chips (`#drug-pres-list.no-brands`); el botón «Marcas» las enseña (`drfolio.presBrands`).
+
+### Vademécum más simple: ficha técnica en lugar de indicaciones (v2.55.0)
+- **Ficha**: en lectura se ocultan «Indicaciones y dosis» (adulto; en pediátrico se quedan: son las de la Guía de Aragón) y «Observaciones y contraindicaciones» (las dos), por CSS (`#drug-wrap.reading:not(.prof-ped)`). **Los datos no se borran**: las pautas siguen alimentando la Calculadora y se ven con «Editar todo». En su lugar, sección **«Ficha técnica»** (`data-sec="ft"`, `renderFtSec` en drugs.js): chips «Presentación» (General = la principal + un medicamento por presentación, `presFtGroups`; elegido en `secState().ftSel`), medicamento (nombre, nº, versión, «ya no comercializado»), «CIMA ▾» y «Actualizar», y los 11 apartados en botones de color (`FT_SECTIONS`/`FT_SEC_STYLE`) que abren `presFtSheet` en ese apartado. Sin ficha técnica: el aviso de siempre (`ftBox(d, [])`). «Enlaces y bibliografía» ya no lleva la ficha técnica (vacía = fila fina).
+- **Presentaciones**: `presTidy` (drugbody.js) acorta y unifica el texto («comprimidos recubiertos con película EFG» → «comp.», µg, mL…); en lectura una **fila por dosis** (`DOSE_RE`, `.pres-line`: dosis en negrita a la izquierda y sus formas en chips: «500 mg · comp. · comp. efervescentes»), en el orden de menor a mayor. **Repetidas**: `presCanon`/`dedupePres` (drugbody.js) + `migrateDupPres` (drugs.js, al llegar los fármacos del servidor, sin `updatedAt`): junta las iguales escritas distinto con sus marcas, vía/forma, «las que uso», ficha técnica y lo que apuntaba a ellas.
+- **Calculadora**: la pestaña «Dosis» se llama **Calculadora** (adulto y pediátrico). Lo que hay que dar sale también arriba, dentro del recuadro del peso (`topDose` → `.dc-topdose`, verde «Administrar 17 ml cada 12 h» + presentación; también minimizado).
+- **Buscar**: si lo escrito (≥ 3 letras) es el principio de un fármaco o de una marca, se elige solo el filtro Vademécum (`S.findManual` = elegido a mano, se respeta).
+- **Accesos del Vademécum**: rejilla `auto-fit` y el nº en una esquina (`.dv-n` absoluto): ya no se salen al girar la tablet.
+- **«Aparece en…»** plegado por defecto (`drfolio.blClosed` ≠ '0').
+- **Amoxicilina-clavulánico** (v2.54.1, `comboSplit` en drugft.js): «Amoxicilina-clavulánico», «Amoxicilina clavulánico» o «Amoxicilina y ácido clavulánico» se buscan en CIMA como combinación (antes solo «A/B»). `COMBO_2ND` = segundos componentes conocidos.

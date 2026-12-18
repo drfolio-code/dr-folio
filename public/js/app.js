@@ -44,7 +44,7 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
@@ -636,6 +636,7 @@ function onData(name, changed) {
     if (isSnipView()) renderListSoon();
   } else if (name === 'drugs') {
     migrateDrugTags();
+    migrateDupPres(); // v2.55.0: presentaciones repetidas
     migrateDrugCalc(); // v1.36.0: cálculo por peso desde el texto (solo si se entiende sin duda)
     setTimeout(() => startFtAutoUpdate({ isPublic: getMode() === 'public' }), 8000); // v2.50.0: ficha técnica y presentaciones de CIMA, cada 30 días
     onDrugsChange(changed);
@@ -1366,7 +1367,7 @@ function useWeightInVademecum(v) {
   if (drugProfile() !== 'ped') setDrugProfile('ped');
   S.search = ''; $('#search').value = '';
   setView({ type: 'drugs', id: null });
-  toast(`Peso ${String(v).replace('.', ',')} kg puesto: abre un fármaco y toca «Dosis»`, 'ok', 4000);
+  toast(`Peso ${String(v).replace('.', ',')} kg puesto: abre un fármaco y toca «Calculadora»`, 'ok', 4000);
 }
 
 // ---------- Escalas clínicas (#/escalas, #/escalas/ID; v1.59.0, scaleui.js) ----------
@@ -1763,9 +1764,17 @@ function renderFind() {
   const res = SEARCH_SOURCES.filter((src) => !src.hide?.()).map((src) => ({ src, list: words.length && src.loaded() ? src.run(words) : [] }));
   const total = res.reduce((t, r) => t + r.list.length, 0);
   if (S.findFilter !== 'all' && !SEARCH_SOURCES.some((x) => x.id === S.findFilter)) S.findFilter = 'all';
+  // v2.55.0: si lo escrito es un fármaco (nombre o marca), se elige solo «Vademécum» (salvo que elijas otro filtro a mano)
+  if (!words.length) S.findManual = false;
+  if (!S.findManual) {
+    const qn = norm(q.trim());
+    const dl = res.find((r) => r.src.id === 'drugs')?.list || [];
+    const hit = qn.length >= 3 && dl.some((d) => [d.name, ...(d.brands || [])].some((n) => norm(String(n || '')).startsWith(qn)));
+    if (hit) S.findFilter = 'drugs'; else if (S.findFilter === 'drugs') S.findFilter = 'all';
+  }
   const chip = (id, label, n) => el('button', {
     class: `find-chip ${S.findFilter === id ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(S.findFilter === id),
-    onclick: () => { S.findFilter = id; renderFind(); $('#find-scroll').scrollTop = 0; }
+    onclick: () => { S.findFilter = id; S.findManual = true; renderFind(); $('#find-scroll').scrollTop = 0; }
   }, label, words.length ? el('span', { class: 'n' }, n) : null);
   $('#find-filters').replaceChildren(chip('all', 'Todo', total), ...res.map((r) => chip(r.src.id, [icon(r.src.icon), ` ${r.src.name}`], r.list.length)));
 
@@ -4412,7 +4421,7 @@ function busyEditing() {
 }
 /** Lo que se olvida (memoria y localStorage de navegación). No toca la ruta. */
 function clearTransient() {
-  S.search = ''; S.searchAll = false; S.find = ''; S.findFilter = 'all'; S.drugBoth = false; S.contentSearch = false;
+  S.search = ''; S.searchAll = false; S.find = ''; S.findFilter = 'all'; S.findManual = false; S.drugBoth = false; S.contentSearch = false;
   const si = $('#search'), fi = $('#find-input');
   if (si) si.value = '';
   if (fi) fi.value = '';

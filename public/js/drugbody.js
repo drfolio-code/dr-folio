@@ -680,3 +680,47 @@ export function presByGroup(d) {
   if (m.has('Otras') && m.size === 2) { const g = [...m.keys()].find((x) => x !== 'Otras'); m.get(g).push(...m.get('Otras')); m.delete('Otras'); }
   return PRES_GROUPS.filter((g) => m.has(g)).map((g) => ({ group: g, items: m.get(g) }));
 }
+
+// ---------- v2.55.0: presentaciones iguales con distinto texto ----------
+/** Texto corto y uniforme de una presentación (solo para ver y comparar):
+ *  «500 mg comprimidos recubiertos con película EFG» → «500 mg comp.» */
+export function presTidy(p) {
+  let t = str(p).replace(/\s*®\s*/g, ' ').replace(/\bEFG\b/gi, '').replace(/\s+/g, ' ').trim();
+  const R = [
+    [/\bcomprimidos?\s+recubiertos?(\s+con\s+pel[ií]cula)?\b/gi, 'comp.'], [/\bcomprimidos?\s+con\s+cubierta\s+pelicular\b/gi, 'comp.'],
+    [/\bcomprimidos?\b\.?/gi, 'comp.'], [/\bcomp\b\.?/gi, 'comp.'],
+    [/\bc[aá]psulas?\s+(duras|blandas)\b/gi, 'cáps.'], [/\bc[aá]psulas?\b\.?/gi, 'cáps.'], [/\bcaps\b\.?/gi, 'cáps.'],
+    [/\bsoluci[oó]n\s+oral\b/gi, 'sol. oral'], [/\bsuspensi[oó]n\s+oral\b/gi, 'susp. oral'], [/\bsoluci[oó]n\s+inyectable\b/gi, 'sol. inyectable'],
+    [/\bliberaci[oó]n\s+prolongada\b/gi, 'lib. prolongada'], [/\bliberaci[oó]n\s+modificada\b/gi, 'lib. modificada'],
+    [/\bgastrorresistentes?\b/gi, 'gastrorresist.'], [/\bmicrogramos?\b/gi, 'µg'], [/\bmcg\b/gi, 'µg'],
+    [/(\d)\s*ml\b/gi, '$1 mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
+  ];
+  for (const [a, b] of R) t = t.replace(a, b);
+  return t.replace(/\s+/g, ' ').trim();
+}
+/** Clave para saber si dos presentaciones son la misma */
+export const presCanon = (p) => norm(presTidy(p)).replace(/[.,;:()]/g, ' ').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\s+/g, ' ').trim();
+/** Una presentación repetida (mismo texto corto) se junta con la primera: marcas, vía/forma, «las que uso», ficha técnica,
+ *  y lo que apuntaba a ella (pautas, presentación preferida, dilución). → parche o null */
+export function dedupePres(d) {
+  const list = arr(d?.presentations);
+  const keep = new Map(), map = new Map();
+  for (const p of list) { const k = presCanon(p); if (!k) continue; if (keep.has(k)) map.set(p, keep.get(k)); else keep.set(k, p); }
+  if (!map.size) return null;
+  const to = (p) => map.get(p) || p;
+  const patch = { presentations: list.filter((p) => !map.has(p)) };
+  if (Array.isArray(d.presBrands)) {
+    const m = new Map();
+    for (const x of d.presBrands) { if (!x) continue; const p = to(x.p); const b = m.get(p) || []; for (const y of arr(x.b)) if (!b.includes(y)) b.push(y); m.set(p, b); }
+    patch.presBrands = [...m].map(([p, b]) => ({ p, b }));
+  }
+  if (Array.isArray(d.presInfo)) { const seen = new Set(); patch.presInfo = d.presInfo.filter(Boolean).map((x) => ({ ...x, p: to(x.p) })).filter((x) => !seen.has(x.p) && seen.add(x.p)); }
+  if (Array.isArray(d.presFt)) { const seen = new Set(); patch.presFt = d.presFt.filter(Boolean).map((x) => ({ ...x, p: to(x.p) })).filter((x) => !seen.has(x.p) && seen.add(x.p)); }
+  if (Array.isArray(d.presUse)) patch.presUse = [...new Set(d.presUse.map(to))];
+  if (Array.isArray(d.regimens) && d.regimens.some((r) => map.has(r?.pres) || map.has(r?.calc?.presPref))) {
+    patch.regimens = d.regimens.map((r) => (!r ? r : { ...r, ...(map.has(r.pres) ? { pres: to(r.pres) } : {}), ...(r.calc && map.has(r.calc.presPref) ? { calc: { ...r.calc, presPref: to(r.calc.presPref) } } : {}) }));
+  }
+  if (d.infusion && map.has(d.infusion.pres)) patch.infusion = { ...d.infusion, pres: to(d.infusion.pres) };
+  if (d.auto && Array.isArray(d.auto.pres)) patch.auto = { ...d.auto, pres: [...new Set(d.auto.pres.map(to))] };
+  return patch;
+}

@@ -26,11 +26,22 @@ const FORMW = /\b(colirio|retard|transd[eé]rmic[oa]|rectal|oral|pomada oft[aá]
 export const ftSearchable = (name) => !!String(name || '').trim() && !FT_SKIP.test(name);
 
 /** Término de búsqueda (principio activo) a partir del nombre de la ficha */
+/** v2.54.1: «Amoxicilina-clavulánico», «Amoxicilina y ácido clavulánico», «Amoxicilina clavulánico» → ['Amoxicilina', 'ácido clavulánico'] */
+const COMBO_2ND = /^(?:[aá]cido\s+)?(clavul[aá]nico|tazobact\w*|sulbact\w*|trimetoprim\w*|paracetamol|code[ií]na|tramadol|hidroclorotiazida|clortalidona|amlodipino|ezetimiba|salmeterol|formoterol|vilanterol|levodopa|carbidopa|avibactam|cilastatina|naloxona|fluticasona|budesonida|indacaterol|olodaterol|glicopirronio)$/i;
+function comboSplit(name) {
+  const n = String(name || '').replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+  let parts = n.split(/\s*[/+]\s*/);
+  if (parts.length < 2) {
+    const m = /^(.{4,}?)(?:\s*-\s*|\s+y\s+|\s+con\s+|\s+)((?:[aá]cido\s+)?\S{4,})$/i.exec(n);
+    if (m && COMBO_2ND.test(m[2].trim())) parts = [m[1], m[2]];
+  }
+  return parts.map((x) => x.trim()).filter(Boolean);
+}
 export function ftTerm(name) {
   let n = String(name || '').replace(/\(.*?\)/g, ' ').replace(FORMW, ' ').replace(/\s+/g, ' ').trim();
   const k = norm(name);
   for (const [a, b] of SYN) if (k.includes(a)) return b;
-  return n.split(/\s*[/+]\s*/)[0].trim();
+  return comboSplit(n)[0] || n;
 }
 
 // Vías de CIMA que encajan con cada grupo de presentaciones (presGroup de drugbody.js)
@@ -53,7 +64,7 @@ const viaRe = (group) => VIA_OF.find(([g]) => g.test(group || ''))?.[1] || null;
 export function comboParts(name) {
   const k = norm(name);
   if (/cotrimoxazol/.test(k)) return ['sulfametoxazol', 'trimetoprima'];
-  const parts = String(name || '').replace(/\(.*?\)/g, ' ').split(/\s*[/+]\s*/).map((x) => norm(x).replace(/\b(acido|de|sodico|potasico)\b/g, ' ').trim()).filter(Boolean);
+  const parts = comboSplit(name).map((x) => norm(x).replace(/\b(acido|de|sodico|potasico)\b/g, ' ').trim()).filter(Boolean);
   return parts.length > 1 ? parts.map((p) => p.split(/\s+/).sort((a, b) => b.length - a.length)[0]) : [];
 }
 function single(m, term, combo = []) {
