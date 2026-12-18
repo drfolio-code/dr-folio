@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.61.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.62.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1154,3 +1154,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Estado inicial**: al cambiar de pestaña Ficha ↔ Calculadora se borra lo abierto (`secMem`) y se vuelve arriba. Abiertas por defecto solo Presentaciones y Sueros (`SEC_OPEN`); el resto plegado.
 - **Menos texto**: en lectura no salen la fuente ni el aviso «Pendiente de revisar»; la línea de fechas solo «Creada … · Modificada …». Una sola línea: marcas de cada dosis (con «…» y «+N más»), marcas de la cabecera (se deslizan), títulos de sección.
 - **Sueros automáticos**: `refreshFt` (comprobación de cada 30 días y botón ↻) rellena `fluids` desde los apartados 6.6 y 4.2 de la ficha técnica (`ftFluids`) si la ficha no tiene ninguno y hay presentaciones inyectables (una vez por sesión y ficha).
+
+### Marcas y favoritas más sencillas (v2.62.0, drugs.js)
+- **Cabecera**: solo las marcas favoritas (★, se deslizan de lado) + botón «Marcas · N ›» → `brandsSheet`: todas las marcas, favoritas arriba, cada fila con su estrella (toca = favorita al momento), el nombre (toca = `brandDetail`) y sus presentaciones en gris en una línea; buscador si hay > 10.
+- **Presentaciones**: bajo cada dosis solo las marcas favoritas (todas están en «Marcas»). Botón «Elegir favoritas» / «Elegir» al principio de la barra (`secState().pick`): cada chip lleva su estrella y tocarlo marca o quita (`togglePresUse`), sin reordenar; «Listo» para terminar.
+- Hoja de una presentación: «Marcas (N)» sin la frase larga.
+- «Aparece en» y el plegado de cada documento en memoria (`secState().bl`, `.blf`): siempre plegado al abrir una ficha o cambiar de pestaña (se dejan de usar `drfolio.blClosed`/`drfolio.blFold`).

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.61.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.62.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5589,3 +5589,37 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
   #drug-wrap #drug-brand-chips .chip { flex: none; white-space: nowrap; }
   #drug-wrap .drug-tabs button { white-space: nowrap; }
 }
+
+/* v2.62.0 · Marcas y favoritas */
+#drug-brand-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; }
+#drug-brand-chips::-webkit-scrollbar { display: none; }
+#drug-brand-chips .chip { flex: none; white-space: nowrap; }
+#drug-brand-chips .brand-link.fav .i { color: #e0a100; fill: #e0a100; width: 13px; height: 13px; }
+#drug-brand-chips .brand-all { color: var(--accent); gap: 4px; }
+#drug-brand-chips .brand-all .i { width: 13px; height: 13px; }
+.bs-modal .bs-hint { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; }
+.bs-modal .bs-hint .i { width: 13px; height: 13px; color: #e0a100; }
+.bs-modal .bs-q { width: 100%; margin-bottom: 8px; }
+.bs-list { display: flex; flex-direction: column; }
+.bs-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); min-height: 48px; }
+.bs-row:last-child { border-bottom: 0; }
+.bs-star { flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.bs-star .i { width: 20px; height: 20px; }
+.bs-star.on { color: #e0a100; }
+.bs-star.on .i { fill: #e0a100; }
+.bs-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; padding: 8px 0; cursor: pointer; }
+.bs-main b { flex: none; font-weight: 600; }
+.bs-main .bs-p { flex: 1; min-width: 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-row > .i { flex: none; width: 16px; height: 16px; color: var(--muted); }
+#drug-pres-list .pick-btn { color: #b07800; border-color: color-mix(in srgb, #e0a100 45%, var(--border)); }
+#drug-pres-list .pick-btn.on { background: #e0a100; color: #1b1b1b; border-color: #e0a100; }
+#drug-pres-list .pick-btn .i { width: 14px; height: 14px; }
+#drug-pres-list .pick-hint { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+#drug-pres-list .pick-hint .i { width: 13px; height: 13px; color: #e0a100; }
+#drug-pres-list .pres-chip.picking { border-style: dashed; }
+#drug-pres-list .pres-chip.picking.used { border-style: solid; }
+#drug-pres-list .pc-pick { display: inline-flex; margin-right: 4px; color: var(--muted); }
+#drug-pres-list .pc-pick .i { width: 14px; height: 14px; }
+#drug-pres-list .pc-pick.on { color: #e0a100; }
+#drug-pres-list .pc-pick.on .i { fill: #e0a100; }
+.pdx-lab { white-space: nowrap; }
