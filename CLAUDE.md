@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.59.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.60.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1144,3 +1144,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Presentaciones recogidas por grupo (v2.59.0)
 - En «Todas las presentaciones», dentro de cada vía › forma (Oral › Comprimidos, Transdérmica › Parches…), las filas de dosis con alguna favorita van primero (★ delante de la dosis, `.pres-line.fav`) y, si hay más de 5 filas, se ven 4 (o todas las favoritas) + `.pg-more` «Ver N dosis más» / «Ver menos» (estado `pg:<vía>|<forma>` en `secState`, por ficha). `chips(items, gk)` en `renderPres`.
+
+### «Actualizar» en el título de Presentaciones (v2.60.0)
+- El botón de CIMA ya no va en una línea al final de Presentaciones: es una píldora pequeña `.ft-mini` («↻ Actualizar», o «Buscar FT» sin ficha técnica; < 420 px solo el icono) en el título de la sección (`#drug-ft.pres-ftbtn`, dentro del `summary`, a la derecha, antes de ＋ y el lápiz; no pliega la sección). «Comprobadas hace…» va en el `title`. Gira mientras comprueba.

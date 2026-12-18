@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.59.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.60.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5529,11 +5529,6 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 
 /* ===== v2.57.0 · Vademécum: ficha técnica al tocar cada presentación, favoritas, anotaciones e imágenes ===== */
 #drug-wrap.reading:not(.in-trash) details.dsec.empty .sec-ed.keep { display: inline-flex !important; }
-#drug-wrap .pres-ftline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12.5px; color: var(--muted); }
-#drug-wrap .pres-ftline > .i { width: 15px; height: 15px; flex: none; }
-#drug-wrap .pres-ftline > span { flex: 1 1 180px; min-width: 0; }
-#drug-wrap .pres-ftline .ft-act { margin-left: auto; }
-#drug-wrap .pres-ftline.hidden { display: none; }
 #drug-pres-list .pres-chip.used { border-color: #e0a100; background: color-mix(in srgb, #f5b400 12%, var(--panel)); }
 #drug-pres-list .pres-chip .pc-use { color: #d99a00; }
 #drug-pres-list .pl-bfav { color: var(--text); font-weight: 600; }
@@ -5549,9 +5544,6 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-wrap .notes-imgs { margin-top: 14px; }
 #drug-wrap .notes-imgs.hidden { display: none; }
 #drug-wrap details[data-sec="notes"].empty-text #drug-content { display: none; }
-#drug-wrap #drug-ft.pres-ftline { display: flex; flex-direction: row; align-items: center; min-height: 0; height: auto; text-align: left; gap: 8px; }
-#drug-wrap #drug-ft.pres-ftline.hidden { display: none; }
-#drug-wrap #drug-ft.pres-ftline .ft-act { flex: none; }
 #drug-pres-list .pres-chip .pc-use .i { fill: #f5b400; stroke: #d99a00; }
 #drug-pres-list .pres-rest { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 10px; padding: 10px; border: 1.5px dashed var(--border); border-radius: 12px; background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 #drug-pres-list .pres-rest .i { width: 16px; height: 16px; }
@@ -5560,3 +5552,13 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-pres-list .pg-more { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 2px; padding: 4px 10px; border: 1px dashed var(--border); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 #drug-pres-list .pg-more .i { width: 14px; height: 14px; }
 #drug-pres-list .pres-line.fav .pl-dose::before { content: '★ '; color: #e0a100; }
+
+/* v2.60.0 · Actualizar desde CIMA en el título de Presentaciones */
+#drug-wrap .pres-ftbtn { margin-left: auto; display: inline-flex; }
+#drug-wrap .pres-ftbtn.hidden { display: none; }
+#drug-wrap .ft-mini { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1.5px solid var(--border); background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+#drug-wrap .ft-mini .i { width: 14px; height: 14px; }
+#drug-wrap .ft-mini.busy .i { animation: ftspin 1s linear infinite; }
+#drug-wrap .ft-mini:disabled { opacity: .6; }
+@keyframes ftspin { to { transform: rotate(360deg); } }
+@media (max-width: 420px) { #drug-wrap .ft-mini { width: 30px; padding: 0; justify-content: center; } #drug-wrap .ft-mini > span { display: none; } }

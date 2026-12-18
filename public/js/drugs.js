@@ -3502,17 +3502,17 @@ function cimaBtn(ft, cls = 'ft-act') {
 /** v2.57.0: ya no hay sección «Ficha técnica»: se abre tocando cada presentación. Aquí solo una línea al pie de
  *  Presentaciones con el estado de la comprobación en CIMA y «Actualizar» (o «Buscar en CIMA» si no hay ninguna) */
 function renderFtSec(d, items) {
+  // v2.60.0: botón pequeño en el título de Presentaciones (antes una línea al final)
   const box = $('#drug-ft');
   if (!box) return;
   box.classList.toggle('hidden', !isRd() || !!d.trashed);
   const has = items.some(({ r }) => nregOf(r.url)) || (d.presFt || []).length > 0;
   const chk = d.ftInfo?.chk;
-  const btn = el('button', { class: 'ft-act', type: 'button', title: has ? 'Comprobar en CIMA las fichas técnicas y las presentaciones' : 'Buscar la ficha técnica en CIMA',
-    onclick: (e) => (has ? refreshFt(d.id, { btn: e.currentTarget }) : lookupFt(d.id, e.currentTarget)) },
-  icon(has ? 'rotate-ccw' : (ftSearchable(d.name) ? 'search' : 'plus')), has ? 'Actualizar' : ftSearchable(d.name) ? 'Buscar en CIMA' : 'Añadir');
-  box.replaceChildren(icon('file-text'),
-    el('span', {}, has ? (chk ? `Fichas técnicas: toca una presentación · comprobadas en CIMA ${ago(chk)}` : 'Fichas técnicas: toca una presentación')
-      : ftSearchable(d.name) ? 'Sin ficha técnica enlazada' : 'Agrupa varios productos: añade la ficha técnica a mano'), btn);
+  const tip = has ? `Actualizar fichas técnicas y presentaciones desde CIMA${chk ? ` · comprobadas ${ago(chk)}` : ''}` : (ftSearchable(d.name) ? 'Buscar la ficha técnica en CIMA' : 'Añadir la ficha técnica a mano');
+  const btn = el('button', { class: 'ft-mini', type: 'button', title: tip, 'aria-label': tip,
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); const t = e.currentTarget; has ? refreshFt(d.id, { btn: t }) : lookupFt(d.id, t); } },
+  icon(has ? 'rotate-ccw' : (ftSearchable(d.name) ? 'search' : 'plus')), el('span', {}, has ? 'Actualizar' : 'Buscar FT'));
+  box.replaceChildren(btn);
 }
 /** La ficha técnica general del fármaco (la del principio activo) */
 function generalFt(d) {
