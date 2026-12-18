@@ -126,6 +126,12 @@ const chuOf = (ch, at) => {
   return { regs, ci: ch.ci || [], obs: ch.obs || [], notes: groups, fluids: (ch.sueros || []).map((s) => FLUID[String(s).toLowerCase().replace(/\s+/g, '')] || FLUID[String(s).toLowerCase()] || s), at };
 };
 const now = Date.now();
+/** v2.57.0: sueros: primero los del Chuletario de Urgencias, luego los de la ficha técnica que falten */
+function withChuFluids(pre, chuD) {
+  const ok = (chuD?.fluids || []).filter((f) => /^(SSF|SG|SGS|Ringer)/.test(f));
+  if (ok.length) pre.lists.fluids = [...new Set([...ok, ...(pre.lists.fluids || [])])];
+  return pre;
+}
 const items = [], rep = [];
 const seen = new Set();
 const chuFor = (name) => [...byChu.values()].find((x) => nrm(x.tname) === nrm(name));
@@ -135,6 +141,7 @@ for (const d of adult) {
   const chuD = chuOf(c?.ch, now);
   const ft = cima[d.name];
   const pre = prepareFt(d, ft?.main ? ft : null, chuD);
+  withChuFluids(pre, chuD);
   if (!pre.main && !chuD) { rep.push([d.name, 'adulto', 'sin ficha técnica ni Chuletario']); continue; }
   items.push({ name: d.name, profile: 'adult', ...(chuD ? { chu: chuD } : {}), pre });
   rep.push([d.name, 'adulto', [chuD ? 'Chuletario' : '', pre.main ? `CIMA: ${pre.main.nombre}` : ''].filter(Boolean).join(' + '),
@@ -145,7 +152,7 @@ for (const { ch, tname } of byChu.values()) {
   const d = { name: tname, presentations: [] };
   const chuD = chuOf(ch, now);
   const ft = cima[tname];
-  items.push({ name: tname, profile: 'adult', chu: chuD, pre: prepareFt(d, ft?.main ? ft : null, chuD), extra: true });
+  items.push({ name: tname, profile: 'adult', chu: chuD, pre: withChuFluids(prepareFt(d, ft?.main ? ft : null, chuD), chuD), extra: true });
 }
 const pedNames = [...new Set([...Object.keys(ped), ...fs.readFileSync(new URL('../guia_aragon/pautas.txt', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('@')).map((l) => l.slice(1).trim())])];
 for (const name of pedNames) {
@@ -153,6 +160,7 @@ for (const name of pedNames) {
   const guia = (ped[name] || []).map((r) => ({ ...r })); // v2.48.0: el pediátrico, con la Guía de Aragón
   if (!ft?.main && !guia.length) { rep.push([name, 'pediátrico', 'sin ficha técnica ni guía']); continue; }
   const pre = prepareFt({ name, profile: 'ped', presentations: [] }, ft?.main ? ft : null, null);
+  { const c = chuFor(name); withChuFluids(pre, c ? chuOf(c.ch, now) : null); } // v2.57.0: los sueros del Chuletario también en el pediátrico
   items.push({ name, profile: 'ped', pre, ...(guia.length ? { chu: { regs: guia, at: now } } : {}) });
   rep.push([name, 'pediátrico', `${guia.length ? 'Guía + ' : ''}CIMA: ${pre.main?.nombre || '—'}`, `${pre.lists.contraindications.length} CI · ${pre.lists.observations.length} obs · ${pre.ftRegs.length} pautas FT · ${pre.cima.length} pres.`]);
 }

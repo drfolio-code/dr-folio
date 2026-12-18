@@ -654,7 +654,7 @@ export async function editTables(id) {
     } catch (e) { toast(e.message, 'error', 5000); }
   });
   render();
-  const r = await sheet('Tablas por peso', [box, fileIn, el('button', { class: 'btn sm', type: 'button', onclick: () => fileIn.click() }, '＋ Añadir imagen')]);
+  const r = await sheet('Imágenes (tablas por peso, algoritmos, fotos…)', [box, fileIn, el('button', { class: 'btn sm', type: 'button', onclick: () => fileIn.click() }, '＋ Añadir imagen')]);
   if (r !== 'ok') { api.ctx.dropFiles(added); return; }
   const ids = new Set((store.drugs.get(id)?.regimens || []).map((r) => r.id));
   const out = list.map((t) => { const x = { ...t, title: one(t.title) }; if (!ids.has(x.regId)) delete x.regId; return x; });

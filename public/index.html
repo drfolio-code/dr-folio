@@ -326,18 +326,15 @@
                     <div id="drug-pres-list" class="dchips"></div>
                     <div id="drug-pres-rows" class="pres-rows"></div>
                     <button class="btn sm" id="drug-add-pres" type="button">＋ Añadir presentación</button>
+                    <div id="drug-ft" class="drug-ft pres-ftline"></div>
                   </div>
                 </details>
-                <!-- v2.55.0: «Ficha técnica» sustituye en la ficha a Indicaciones y a Observaciones/contraindicaciones: se elige el medicamento
-                     (por presentación) y se lee cada apartado dentro de la app -->
-                <details class="dsec" data-sec="ft" id="drug-ft-sec">
-                  <summary><h3>Ficha técnica</h3><span class="dsec-n" data-n="ft"></span></summary>
-                  <div class="dsec-body"><div id="drug-ft" class="drug-ft"></div></div>
-                </details>
+                <!-- v2.57.0: un solo apartado para lo tuyo: texto (con imágenes) e imágenes sueltas (p. ej. tablas por peso) -->
                 <details class="dsec drug-notes" data-sec="notes">
-                  <summary><h3>Mis anotaciones</h3><span class="dsec-n" data-n="notes"></span><button class="btn sm sec-add if-empty" type="button" data-add="notes" title="Escribir mis anotaciones" aria-label="Escribir mis anotaciones">＋</button><button class="icon-btn sec-ed" type="button" data-ed="notes" title="Editar mis notas" aria-label="Editar mis notas"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
+                  <summary><h3>Mis anotaciones e imágenes</h3><span class="dsec-n" data-n="notes"></span><button class="btn sm sec-add if-empty" type="button" data-add="notes" title="Escribir mis anotaciones" aria-label="Escribir mis anotaciones">＋</button><button class="icon-btn sec-ed keep" type="button" data-ed="tables" title="Añadir o editar imágenes" aria-label="Añadir o editar imágenes"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg></button><button class="icon-btn sec-ed" type="button" data-ed="notes" title="Escribir mis anotaciones" aria-label="Escribir mis anotaciones"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
                   <div class="dsec-body">
-                    <div id="drug-content" class="content drug-content" contenteditable="true" spellcheck="true" data-placeholder="Tus anotaciones: trucos, pautas propias, lo que te enseñaron…"></div>
+                    <div id="drug-content" class="content drug-content" contenteditable="true" spellcheck="true" data-placeholder="Tus anotaciones: trucos, pautas propias, lo que te enseñaron… (también puedes pegar imágenes)"></div>
+                    <div id="drug-tables-sec" class="notes-imgs"><div class="dsub">Imágenes</div><div id="drug-tables" class="drug-tables"></div></div>
                   </div>
                 </details>
                 <details class="dsec" data-sec="regs">
@@ -346,11 +343,6 @@
                     <div id="drug-regs" class="drug-regs"></div>
                     <button class="btn sm" id="drug-add-reg" type="button">＋ Añadir indicación</button>
                   </div>
-                </details>
-                <!-- v1.33.0: tablas por peso (imágenes, p. ej. de la Guía pediátrica de Aragón): tocar = ampliar -->
-                <details class="dsec" data-sec="tables" id="drug-tables-sec">
-                  <summary><h3>Tablas por peso</h3><span class="dsec-n" data-n="tables"></span><button class="btn sm sec-add if-empty" type="button" data-add="tables" title="Añadir una tabla por peso" aria-label="Añadir una tabla por peso">＋</button><button class="icon-btn sec-ed" type="button" data-ed="tables" title="Editar las tablas" aria-label="Editar las tablas"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
-                  <div class="dsec-body"><div id="drug-tables" class="drug-tables"></div></div>
                 </details>
               </div>
               <div class="drug-col-b">
@@ -367,7 +359,7 @@
                   <summary><h3>Sueros y compatibilidad</h3><span class="dsec-n" data-n="compat"></span><button class="btn sm sec-add if-empty" type="button" data-add="compat" title="Añadir sueros o compatibilidad" aria-label="Añadir sueros o compatibilidad">＋</button><button class="icon-btn sec-ed" type="button" data-ed="compat" title="Editar sueros y compatibilidad" aria-label="Editar sueros y compatibilidad"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
                   <div class="dsec-body">
                     <div id="drug-fluids" class="drug-fluids"></div>
-                    <div class="dsub" id="drug-compat-lbl">Compatibilidad en Y</div>
+                    <div class="dsub" id="drug-compat-lbl">Compatibilidad e incompatibilidades</div>
                     <ul class="dlist" data-list="compat"></ul><textarea class="drug-pres dlist-edit" data-list="compat" rows="3" placeholder="Fármacos compatibles en Y (uno por línea o separados por comas)"></textarea>
                   </div>
                 </details>

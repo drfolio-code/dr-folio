@@ -1,68 +1,68 @@
 | Ficha | Perfil | Fuente | Qué trae |
 |---|---|---|---|
-| Paracetamol | adulto | Chuletario + CIMA: Paracetamol Aurovitas Spain 650 mg comprimidos EFG | 1 CI · 1 obs · 0 sueros · 3 pautas FT · 21 pres. |
-| Metamizol | adulto | Chuletario + CIMA: Metamizol Cinfa 575 mg capsulas duras EFG | 6 CI · 4 obs · 0 sueros · 1 pautas FT · 6 pres. |
+| Paracetamol | adulto | Chuletario + CIMA: Paracetamol Aurovitas Spain 650 mg comprimidos EFG | 1 CI · 1 obs · 2 sueros · 3 pautas FT · 21 pres. |
+| Metamizol | adulto | Chuletario + CIMA: Metamizol Cinfa 575 mg capsulas duras EFG | 6 CI · 4 obs · 2 sueros · 1 pautas FT · 6 pres. |
 | Ibuprofeno | adulto | CIMA: Ibuprofeno Aurovitas Pharma 400 mg comprimidos recubiertos con pelicula EFG | 6 CI · 5 obs · 0 sueros · 5 pautas FT · 22 pres. |
 | Dexketoprofeno | adulto | Chuletario + CIMA: Dexketoprofeno Aurovitas 25 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 0 sueros · 4 pautas FT · 6 pres. |
-| Tramadol | adulto | Chuletario + CIMA: Tramadol Aurovitas 50 mg capsulas duras EFG | 5 CI · 5 obs · 0 sueros · 1 pautas FT · 16 pres. |
-| Morfina | adulto | Chuletario + CIMA: Sevredol 10 mg comprimidos recubiertos con pelicula | 6 CI · 5 obs · 0 sueros · 4 pautas FT · 17 pres. |
-| Lidocaína | adulto | Chuletario + CIMA: Lidocaina Normon 10 mg/ml solucion inyectable EFG | 2 CI · 2 obs · 0 sueros · 3 pautas FT · 10 pres. |
-| Ketamina | adulto | Chuletario + CIMA: Ketolar 50 mg/ml solucion inyectable | 3 CI · 5 obs · 1 sueros · 3 pautas FT · 1 pres. |
+| Tramadol | adulto | Chuletario + CIMA: Tramadol Aurovitas 50 mg capsulas duras EFG | 5 CI · 5 obs · 1 sueros · 1 pautas FT · 16 pres. |
+| Morfina | adulto | Chuletario + CIMA: Sevredol 10 mg comprimidos recubiertos con pelicula | 6 CI · 5 obs · 2 sueros · 4 pautas FT · 17 pres. |
+| Lidocaína | adulto | Chuletario + CIMA: Lidocaina Normon 10 mg/ml solucion inyectable EFG | 2 CI · 2 obs · 2 sueros · 3 pautas FT · 10 pres. |
+| Ketamina | adulto | Chuletario + CIMA: Ketolar 50 mg/ml solucion inyectable | 3 CI · 5 obs · 2 sueros · 3 pautas FT · 1 pres. |
 | Midazolam | adulto | Chuletario + CIMA: Midazolam Normon 1 mg/ml solución inyectable y para perfusión EFG | 2 CI · 4 obs · 4 sueros · 7 pautas FT · 7 pres. |
 | Enalapril | adulto | CIMA: Enalapril Aurovitas 5 mg comprimidos EFG | 6 CI · 4 obs · 0 sueros · 0 pautas FT · 5 pres. |
 | Amlodipino | adulto | CIMA: Amlodipino Aurovitas 5 mg comprimidos EFG | 5 CI · 5 obs · 0 sueros · 1 pautas FT · 4 pres. |
-| Furosemida | adulto | Chuletario + CIMA: Furosemida Aurovitas 40 mg comprimidos EFG | 6 CI · 3 obs · 0 sueros · 4 pautas FT · 3 pres. |
+| Furosemida | adulto | Chuletario + CIMA: Furosemida Aurovitas 40 mg comprimidos EFG | 6 CI · 3 obs · 1 sueros · 4 pautas FT · 3 pres. |
 | Hidroclorotiazida | adulto | CIMA: Hidroclorotiazida Aurovitas 25 mg comprimidos EFG | 3 CI · 4 obs · 0 sueros · 3 pautas FT · 3 pres. |
 | Bisoprolol | adulto | CIMA: Bisoprolol Aurovitas 2,5 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 0 sueros · 2 pautas FT · 4 pres. |
 | Amiodarona | adulto | Chuletario + CIMA: Trangorex 150 mg / 3 ml solucion inyectable | 6 CI · 4 obs · 1 sueros · 5 pautas FT · 2 pres. |
-| Nitroglicerina | adulto | Chuletario + CIMA: Trinispray 0,4 mg / 0,05 ml solucion para pulverizacion sublingual | 6 CI · 3 obs · 0 sueros · 1 pautas FT · 10 pres. |
+| Nitroglicerina | adulto | Chuletario + CIMA: Trinispray 0,4 mg / 0,05 ml solucion para pulverizacion sublingual | 6 CI · 3 obs · 2 sueros · 1 pautas FT · 10 pres. |
 | Ácido acetilsalicílico | adulto | Chuletario + CIMA: Acido Acetilsalicilico Aurovitas Spain 100 mg comprimidos gastrorresistentes | 6 CI · 4 obs · 0 sueros · 2 pautas FT · 8 pres. |
 | Clopidogrel | adulto | Chuletario + CIMA: Clopidogrel Aurovitas 75 mg comprimidos recubiertos con pelicula EFG | 3 CI · 5 obs · 0 sueros · 3 pautas FT · 2 pres. |
-| Enoxaparina | adulto | Chuletario + CIMA: Enoxaparina Ledraxen 10.000 ui (100 mg)/1 ml solucion inyectable en jeringa precargada | 5 CI · 5 obs · 1 sueros · 3 pautas FT · 7 pres. |
+| Enoxaparina | adulto | Chuletario + CIMA: Enoxaparina Ledraxen 10.000 ui (100 mg)/1 ml solucion inyectable en jeringa precargada | 5 CI · 5 obs · 2 sueros · 3 pautas FT · 7 pres. |
 | Apixabán | adulto | CIMA: Apixaban Aurovitas 2,5 mg comprimidos recubiertos con pelicula EFG | 5 CI · 5 obs · 0 sueros · 3 pautas FT · 4 pres. |
 | Atorvastatina | adulto | CIMA: Atorvastatina Aurovitas Pharma 10 mg comprimidos recubiertos con pelicula EFG | 4 CI · 5 obs · 0 sueros · 3 pautas FT · 8 pres. |
-| Salbutamol | adulto | Chuletario + CIMA: Salbutamol Aldo-Union 100 microgramos/dosis suspension para inhalacion en envase a presion | 1 CI · 2 obs · 0 sueros · 2 pautas FT · 6 pres. |
+| Salbutamol | adulto | Chuletario + CIMA: Salbutamol Aldo-Union 100 microgramos/dosis suspension para inhalacion en envase a presion | 1 CI · 2 obs · 2 sueros · 2 pautas FT · 6 pres. |
 | Bromuro de ipratropio | adulto | Chuletario + CIMA: Bromuro De Ipratropio Aldo-Union 250 microgramos/ml solucion para inhalacion por nebulizador | 0 CI · 0 obs · 0 sueros · 1 pautas FT · 6 pres. |
 | Budesonida/formoterol | adulto | CIMA: Budesonida/Formoterol Cipla 160 microgramos/4,5 microgramos/inhalacion polvo para inhalacion (unidosis) | 1 CI · 3 obs · 0 sueros · 1 pautas FT · 7 pres. |
 | Tiotropio | adulto | CIMA: Spiriva 18 microgramos polvo para inhalacion | 1 CI · 4 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | Prednisona | adulto | CIMA: Prednisona Cinfa 5 mg comprimidos EFG | 6 CI · 4 obs · 0 sueros · 3 pautas FT · 4 pres. |
-| Metilprednisolona | adulto | Chuletario + CIMA: Metilprednisolona Normon 40 mg polvo y disolvente para solucion inyectable EFG | 6 CI · 4 obs · 0 sueros · 8 pautas FT · 13 pres. |
+| Metilprednisolona | adulto | Chuletario + CIMA: Metilprednisolona Normon 40 mg polvo y disolvente para solucion inyectable EFG | 6 CI · 4 obs · 2 sueros · 8 pautas FT · 13 pres. |
 | Dextrometorfano | adulto | CIMA: Dextrometorfano Farmalider 10 mg solucion oral | 6 CI · 3 obs · 0 sueros · 2 pautas FT · 15 pres. |
-| Amoxicilina/ácido clavulánico | adulto | Chuletario + CIMA: Amoxicilina/ Acido Clavulanico Viatris 875/125 mg comprimidos recubiertos con pelicula EFG | 3 CI · 5 obs · 0 sueros · 4 pautas FT · 13 pres. |
+| Amoxicilina/ácido clavulánico | adulto | Chuletario + CIMA: Amoxicilina/ Acido Clavulanico Viatris 875/125 mg comprimidos recubiertos con pelicula EFG | 3 CI · 5 obs · 1 sueros · 4 pautas FT · 13 pres. |
 | Amoxicilina | adulto | CIMA: Amoxicilina Aurovitas 500 mg comprimidos recubiertos con pelicula EFG | 2 CI · 3 obs · 0 sueros · 6 pautas FT · 12 pres. |
 | Azitromicina | adulto | CIMA: Azitromicina Aurovitas 500 mg comprimidos recubiertos con pelicula EFG | 1 CI · 3 obs · 0 sueros · 3 pautas FT · 11 pres. |
-| Ceftriaxona | adulto | Chuletario + CIMA: Ceftriaxona Normon 1000 mg polvo y disolvente para solución inyectable y para perfusion EFG | 6 CI · 4 obs · 1 sueros · 7 pautas FT · 4 pres. |
+| Ceftriaxona | adulto | Chuletario + CIMA: Ceftriaxona Normon 1000 mg polvo y disolvente para solución inyectable y para perfusion EFG | 6 CI · 4 obs · 3 sueros · 7 pautas FT · 4 pres. |
 | Levofloxacino | adulto | Chuletario + CIMA: Levofloxacino Aurovitas 500 mg comprimidos recubiertos con pelicula EFG | 6 CI · 5 obs · 0 sueros · 2 pautas FT · 5 pres. |
 | Fosfomicina trometamol | adulto | sin ficha técnica ni Chuletario |
 | Nitrofurantoína | adulto | CIMA: Furantoina 50 mg comprimidos | 6 CI · 2 obs · 0 sueros · 1 pautas FT · 2 pres. |
 | Valaciclovir | adulto | CIMA: Valaciclovir Aurovitas 500 mg comprimidos recubiertos con pelicula EFG | 1 CI · 4 obs · 0 sueros · 8 pautas FT · 2 pres. |
 | Fluconazol | adulto | CIMA: Fluconazol Aurovitas 50 mg capsulas duras EFG | 3 CI · 4 obs · 0 sueros · 8 pautas FT · 7 pres. |
 | Mebendazol | adulto | CIMA: Lomper 100 mg comprimidos | 1 CI · 2 obs · 0 sueros · 1 pautas FT · 2 pres. |
-| Omeprazol | adulto | Chuletario + CIMA: Omeprazol Aurovitas Pharma 20 mg capsulas duras gastrorresistentes EFG | 2 CI · 2 obs · 0 sueros · 7 pautas FT · 4 pres. |
-| Ondansetrón | adulto | Chuletario + CIMA: Ondansetron Normon 4 mg comprimidos recubiertos con pelicula EFG | 4 CI · 4 obs · 0 sueros · 5 pautas FT · 8 pres. |
-| Metoclopramida | adulto | Chuletario + CIMA: Metoclopramida Accord 10 mg comprimidos EFG | 6 CI · 3 obs · 0 sueros · 2 pautas FT · 3 pres. |
+| Omeprazol | adulto | Chuletario + CIMA: Omeprazol Aurovitas Pharma 20 mg capsulas duras gastrorresistentes EFG | 2 CI · 2 obs · 1 sueros · 7 pautas FT · 4 pres. |
+| Ondansetrón | adulto | Chuletario + CIMA: Ondansetron Normon 4 mg comprimidos recubiertos con pelicula EFG | 4 CI · 4 obs · 2 sueros · 5 pautas FT · 8 pres. |
+| Metoclopramida | adulto | Chuletario + CIMA: Metoclopramida Accord 10 mg comprimidos EFG | 6 CI · 3 obs · 2 sueros · 2 pautas FT · 3 pres. |
 | Loperamida | adulto | CIMA: Loperamida Aurovitas 2 mg capsulas duras | 6 CI · 6 obs · 0 sueros · 1 pautas FT · 4 pres. |
 | Sales de rehidratación oral | adulto | sin ficha técnica ni Chuletario |
 | Macrogol | adulto | CIMA: Macrogol Aurovitas 10 g polvo para solucion oral en sobre | 5 CI · 3 obs · 0 sueros · 1 pautas FT · 3 pres. |
-| Butilescopolamina | adulto | Chuletario + CIMA: Butilescopolamina Aurovitas 10 mg comprimidos recubiertos EFG | 6 CI · 2 obs · 0 sueros · 2 pautas FT · 3 pres. |
+| Butilescopolamina | adulto | Chuletario + CIMA: Butilescopolamina Aurovitas 10 mg comprimidos recubiertos EFG | 6 CI · 2 obs · 1 sueros · 2 pautas FT · 3 pres. |
 | Metformina | adulto | CIMA: Metformina Aurovitas 850 mg comprimidos recubiertos con pelicula EFG | 6 CI · 3 obs · 0 sueros · 2 pautas FT · 2 pres. |
 | Empagliflozina | adulto | CIMA: Jardiance 10 mg comprimidos recubiertos con pelicula | 1 CI · 3 obs · 0 sueros · 1 pautas FT · 2 pres. |
 | Insulina glargina | adulto | CIMA: Abasaglar 100 unidades/ml kwikpen solucion inyectable en pluma precargada | 1 CI · 3 obs · 0 sueros · 0 pautas FT · 0 pres. |
 | Glucagón | adulto | Chuletario + CIMA: Glucagen Hypokit 1 mg polvo y disolvente para solucion inyectable | 2 CI · 1 obs · 0 sueros · 2 pautas FT · 2 pres. |
 | Glucosa | adulto | Chuletario + CIMA: Glucosa 5% mein solucion para perfusion | 6 CI · 1 obs · 1 sueros · 0 pautas FT · 14 pres. |
 | Levotiroxina | adulto | CIMA: Levotiroxina Aristo 25 microgramos comprimidos EFG | 6 CI · 2 obs · 0 sueros · 0 pautas FT · 14 pres. |
-| Diazepam | adulto | Chuletario + CIMA: Diazepam Aurovitas 5 mg comprimidos EFG | 5 CI · 4 obs · 0 sueros · 8 pautas FT · 9 pres. |
-| Levetiracetam | adulto | Chuletario + CIMA: Levetiracetam Aurovitas 500 mg comprimidos recubiertos con pelicula EFG | 1 CI · 4 obs · 0 sueros · 2 pautas FT · 14 pres. |
+| Diazepam | adulto | Chuletario + CIMA: Diazepam Aurovitas 5 mg comprimidos EFG | 5 CI · 4 obs · 1 sueros · 8 pautas FT · 9 pres. |
+| Levetiracetam | adulto | Chuletario + CIMA: Levetiracetam Aurovitas 500 mg comprimidos recubiertos con pelicula EFG | 1 CI · 4 obs · 2 sueros · 2 pautas FT · 14 pres. |
 | Sumatriptán | adulto | CIMA: Sumatriptan Aurovitas 50 mg comprimidos EFG | 6 CI · 4 obs · 0 sueros · 3 pautas FT · 5 pres. |
 | Dimenhidrinato | adulto | CIMA: Biodramina 50 mg comprimidos | 3 CI · 2 obs · 0 sueros · 1 pautas FT · 5 pres. |
 | Sulpirida | adulto | Chuletario + CIMA: Sulpirida Kern Pharma 50 mg capsulas EFG | 6 CI · 3 obs · 0 sueros · 3 pautas FT · 3 pres. |
 | Lorazepam | adulto | CIMA: Lorazepam Aurovitas 1 mg comprimidos EFG | 6 CI · 6 obs · 0 sueros · 3 pautas FT · 5 pres. |
 | Sertralina | adulto | CIMA: Sertralina Aurovitas 50 mg comprimidos recubiertos con pelicula EFG | 3 CI · 5 obs · 0 sueros · 2 pautas FT · 5 pres. |
-| Haloperidol | adulto | Chuletario + CIMA: Haloperidol Esteve 5 mg/ml solucion inyectable | 6 CI · 4 obs · 0 sueros · 8 pautas FT · 4 pres. |
+| Haloperidol | adulto | Chuletario + CIMA: Haloperidol Esteve 5 mg/ml solucion inyectable | 6 CI · 4 obs · 2 sueros · 8 pautas FT · 4 pres. |
 | Olanzapina | adulto | CIMA: Olanzapina Aurovitas 5 mg comprimidos bucodispersables EFG | 2 CI · 3 obs · 0 sueros · 3 pautas FT · 18 pres. |
-| Dexclorfeniramina | adulto | Chuletario + CIMA: Polaramine 2 mg comprimidos | 2 CI · 1 obs · 0 sueros · 1 pautas FT · 3 pres. |
+| Dexclorfeniramina | adulto | Chuletario + CIMA: Polaramine 2 mg comprimidos | 2 CI · 1 obs · 1 sueros · 1 pautas FT · 3 pres. |
 | Cetirizina | adulto | CIMA: Cetirizina Aurovitas 10 mg comprimidos recubiertos con pelicula EFG | 2 CI · 1 obs · 0 sueros · 5 pautas FT · 3 pres. |
-| Ácido tranexámico | adulto | Chuletario + CIMA: Acido Tranexamico Zentiva 500 mg comprimidos recubiertos con pelicula EFG | 6 CI · 2 obs · 0 sueros · 8 pautas FT · 3 pres. |
+| Ácido tranexámico | adulto | Chuletario + CIMA: Acido Tranexamico Zentiva 500 mg comprimidos recubiertos con pelicula EFG | 6 CI · 2 obs · 2 sueros · 8 pautas FT · 3 pres. |
 | Fitomenadiona (vitamina K) | adulto | CIMA: Konakion 10 mg/ml solucion oral/solucion inyectable | 2 CI · 1 obs · 1 sueros · 6 pautas FT · 2 pres. |
 | Sulfato ferroso | adulto | sin ficha técnica ni Chuletario |
 | Colchicina | adulto | CIMA: Colchicina Seid 1 mg comprimidos | 6 CI · 4 obs · 0 sueros · 4 pautas FT · 2 pres. |
@@ -77,20 +77,20 @@
 | Ciprofloxacino | adulto | Chuletario + CIMA: Ciprofloxacino Aurovitas 250 mg comprimidos recubiertos con pelicula EFG | 2 CI · 4 obs · 0 sueros · 5 pautas FT · 9 pres. |
 | Levonorgestrel | adulto | CIMA: Levonorgestrel Aurovitas 1,5 mg comprimido EFG | 1 CI · 3 obs · 0 sueros · 0 pautas FT · 5 pres. |
 | Naloxona | adulto | Chuletario + CIMA: Naloxona Kern Pharma 0,4 mg/ml solucion inyectable y para perfusion | 1 CI · 4 obs · 2 sueros · 1 pautas FT · 2 pres. |
-| Flumazenilo | adulto | Chuletario | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
+| Flumazenilo | adulto | Chuletario | 0 CI · 0 obs · 2 sueros · 0 pautas FT · 0 pres. |
 | Carbón activado | adulto | Chuletario + CIMA: Carbon Ultra Adsorbente Lainco 125 mg/ml granulado para suspensión oral | 2 CI · 2 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | N-acetilcisteína | adulto | Chuletario + CIMA: Acetilcisteina Kern Pharma 100 mg/ml solucion inyectable EFG | 2 CI · 3 obs · 2 sueros · 5 pautas FT · 11 pres. |
-| Adrenalina | adulto | Chuletario + CIMA: Adrenalina Aguettant 0,1 mg/ml solucion inyectable en jeringa precargada | 1 CI · 2 obs · 0 sueros · 2 pautas FT · 7 pres. |
-| Atropina | adulto | Chuletario + CIMA: Atropina B. Braun 1 mg/ml solucion inyectable | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 5 pres. |
+| Adrenalina | adulto | Chuletario + CIMA: Adrenalina Aguettant 0,1 mg/ml solucion inyectable en jeringa precargada | 1 CI · 2 obs · 1 sueros · 2 pautas FT · 7 pres. |
+| Atropina | adulto | Chuletario + CIMA: Atropina B. Braun 1 mg/ml solucion inyectable | 0 CI · 0 obs · 1 sueros · 0 pautas FT · 5 pres. |
 | Noradrenalina | adulto | Chuletario + CIMA: Noradrenalina Aguettant 1 mg/ml concentrado para solucion para perfusion | 3 CI · 1 obs · 2 sueros · 0 pautas FT · 4 pres. |
-| Rocuronio | adulto | Chuletario + CIMA: Rocuronio Aguettant 10 mg/ml solucion inyectable en jeringa precargada | 1 CI · 4 obs · 0 sueros · 2 pautas FT · 2 pres. |
-| Etomidato | adulto | Chuletario + CIMA: Etomidato -Lipuro 2 mg/ml emulsion inyectable | 2 CI · 1 obs · 0 sueros · 1 pautas FT · 2 pres. |
+| Rocuronio | adulto | Chuletario + CIMA: Rocuronio Aguettant 10 mg/ml solucion inyectable en jeringa precargada | 1 CI · 4 obs · 2 sueros · 2 pautas FT · 2 pres. |
+| Etomidato | adulto | Chuletario + CIMA: Etomidato -Lipuro 2 mg/ml emulsion inyectable | 2 CI · 1 obs · 1 sueros · 1 pautas FT · 2 pres. |
 | Cloruro sódico | adulto | CIMA: Cloruro De Sodio B. Braun 20% concentrado para solucion para perfusion | 3 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
 | Acetazolamida | adulto | CIMA: Edemox 250 mg comprimidos | 6 CI · 4 obs · 0 sueros · 3 pautas FT · 1 pres. |
-| Dexametasona | adulto | Chuletario + CIMA: Dexametasona Abdrug 4 mg comprimidos | 4 CI · 3 obs · 0 sueros · 8 pautas FT · 11 pres. |
+| Dexametasona | adulto | Chuletario + CIMA: Dexametasona Abdrug 4 mg comprimidos | 4 CI · 3 obs · 2 sueros · 8 pautas FT · 11 pres. |
 | Nifedipino retard | adulto | CIMA: Adalat Oros 30 mg, comprimidos de liberacion prolongada | 4 CI · 5 obs · 0 sueros · 2 pautas FT · 2 pres. |
 | Metoxiflurano | adulto | sin ficha técnica ni Chuletario |
-| Fentanilo | adulto | Chuletario + CIMA: Fentanilo Matrix Ratiopharm 12 microgramos/hora parches transdermicos EFG | 3 CI · 4 obs · 0 sueros · 5 pautas FT · 38 pres. |
+| Fentanilo | adulto | Chuletario + CIMA: Fentanilo Matrix Ratiopharm 12 microgramos/hora parches transdermicos EFG | 3 CI · 4 obs · 1 sueros · 5 pautas FT · 38 pres. |
 | Iloprost | adulto | CIMA: Ilomedin 50 microgramos/0,5 ml, concentrado para solucion para perfusion | 6 CI · 2 obs · 2 sueros · 1 pautas FT · 2 pres. |
 | Naproxeno | adulto | CIMA: Naproxeno Aurovitas 500 mg comprimidos EFG | 6 CI · 4 obs · 0 sueros · 6 pautas FT · 4 pres. |
 | Diclofenaco | adulto | CIMA: Diclofenaco Cinfa 50 mg comprimidos gastrorresistentes EFG | 6 CI · 5 obs · 0 sueros · 2 pautas FT · 15 pres. |
@@ -102,7 +102,7 @@
 | Codeína/paracetamol | adulto | CIMA: Cod-Efferalgan 500 mg/ 30 mg comprimidos efervescentes | 6 CI · 4 obs · 0 sueros · 1 pautas FT · 5 pres. |
 | Tapentadol | adulto | CIMA: Tapentadol Retard Sandoz 50 mg comprimidos de liberación prolongada EFG | 4 CI · 5 obs · 0 sueros · 1 pautas FT · 11 pres. |
 | Oxicodona/naloxona | adulto | CIMA: Oxicodona/Naloxona Cinfa 10 mg/5 mg comprimidos de liberacion prolongada EFG | 6 CI · 5 obs · 0 sueros · 1 pautas FT · 5 pres. |
-| Petidina | adulto | Chuletario + CIMA: Petidina Basi 50 mg/ml solucion inyectable EFG | 6 CI · 3 obs · 3 sueros · 4 pautas FT · 1 pres. |
+| Petidina | adulto | Chuletario + CIMA: Petidina Basi 50 mg/ml solucion inyectable EFG | 6 CI · 3 obs · 4 sueros · 4 pautas FT · 1 pres. |
 | Buprenorfina transdérmica | adulto | CIMA: Buprenorfina Stada 35 microgramos/hora parche transdermico 96 horas EFG | 6 CI · 5 obs · 0 sueros · 0 pautas FT · 14 pres. |
 | Mepivacaína | adulto | Chuletario + CIMA: Mepivacaina Normon 10 mg/ml solucion inyectable EFG | 6 CI · 4 obs · 0 sueros · 4 pautas FT · 6 pres. |
 | Bupivacaína | adulto | CIMA: Bupivacaina Physan 2,5 mg/ml solucion inyectable | 6 CI · 3 obs · 0 sueros · 1 pautas FT · 3 pres. |
@@ -122,20 +122,20 @@
 | Doxazosina | adulto | CIMA: Doxazosina Aurovitas 4 mg comprimidos EFG | 6 CI · 3 obs · 0 sueros · 4 pautas FT · 4 pres. |
 | Nebivolol | adulto | CIMA: Nebivolol Aurovitas 5 mg comprimidos EFG | 6 CI · 5 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | Captopril | adulto | Chuletario + CIMA: Captopril Cinfa 25 mg comprimidos EFG | 5 CI · 5 obs · 0 sueros · 3 pautas FT · 2 pres. |
-| Labetalol | adulto | Chuletario + CIMA: Trandate 100 mg, comprimidos recubiertos | 3 CI · 1 obs · 1 sueros · 8 pautas FT · 3 pres. |
-| Urapidil | adulto | Chuletario + CIMA: Urapidil Accord 5 mg/ml solucion inyectable y para perfusion EFG | 2 CI · 2 obs · 0 sueros · 1 pautas FT · 1 pres. |
+| Labetalol | adulto | Chuletario + CIMA: Trandate 100 mg, comprimidos recubiertos | 3 CI · 1 obs · 2 sueros · 8 pautas FT · 3 pres. |
+| Urapidil | adulto | Chuletario + CIMA: Urapidil Accord 5 mg/ml solucion inyectable y para perfusion EFG | 2 CI · 2 obs · 2 sueros · 1 pautas FT · 1 pres. |
 | Torasemida | adulto | CIMA: Torasemida Aurovitas 5 mg comprimidos EFG | 3 CI · 5 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | Espironolactona | adulto | CIMA: Espironolactona Accord 25 mg comprimidos recubiertos con pelicula EFG | 6 CI · 5 obs · 0 sueros · 2 pautas FT · 2 pres. |
 | Indapamida | adulto | CIMA: Indapamida Retard Cinfa 1,5 mg comprimidos de liberacion prolongada EFG | 4 CI · 4 obs · 0 sueros · 0 pautas FT · 2 pres. |
 | Clortalidona | adulto | CIMA: Higrotona 50 mg comprimidos | 6 CI · 2 obs · 0 sueros · 2 pautas FT · 1 pres. |
-| Atenolol | adulto | Chuletario + CIMA: Atenolol Aurovitas 50 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 0 sueros · 4 pautas FT · 3 pres. |
-| Metoprolol | adulto | Chuletario + CIMA: Metoprolol Aurovitas 100 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 0 sueros · 5 pautas FT · 2 pres. |
+| Atenolol | adulto | Chuletario + CIMA: Atenolol Aurovitas 50 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 2 sueros · 4 pautas FT · 3 pres. |
+| Metoprolol | adulto | Chuletario + CIMA: Metoprolol Aurovitas 100 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 1 sueros · 5 pautas FT · 2 pres. |
 | Carvedilol | adulto | CIMA: Carvedilol Aurovitas 6,25 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 0 sueros · 1 pautas FT · 2 pres. |
 | Diltiazem | adulto | CIMA: Diltiazem Sandoz 60 mg comprimidos EFG | 6 CI · 4 obs · 0 sueros · 4 pautas FT · 9 pres. |
-| Verapamilo | adulto | Chuletario + CIMA: Manidon 80 mg comprimidos con cubierta pelicular | 6 CI · 3 obs · 0 sueros · 3 pautas FT · 5 pres. |
-| Digoxina | adulto | Chuletario + CIMA: Digoxina Kern Pharma 0,25 mg comprimidos | 6 CI · 2 obs · 0 sueros · 4 pautas FT · 2 pres. |
+| Verapamilo | adulto | Chuletario + CIMA: Manidon 80 mg comprimidos con cubierta pelicular | 6 CI · 3 obs · 2 sueros · 3 pautas FT · 5 pres. |
+| Digoxina | adulto | Chuletario + CIMA: Digoxina Kern Pharma 0,25 mg comprimidos | 6 CI · 2 obs · 1 sueros · 4 pautas FT · 2 pres. |
 | Adenosina | adulto | Chuletario + CIMA: Adenosina Hikma 6 mg/2ml solucion inyectable EFG | 6 CI · 5 obs · 0 sueros · 3 pautas FT · 4 pres. |
-| Flecainida | adulto | Chuletario + CIMA: Flecainida Aurovitas 100 mg comprimidos EFG | 6 CI · 4 obs · 0 sueros · 2 pautas FT · 2 pres. |
+| Flecainida | adulto | Chuletario + CIMA: Flecainida Aurovitas 100 mg comprimidos EFG | 6 CI · 4 obs · 1 sueros · 2 pautas FT · 2 pres. |
 | Mononitrato de isosorbida | adulto | CIMA: Uniket Retard 50 mg comprimidos de liberacion prolongada | 6 CI · 2 obs · 0 sueros · 1 pautas FT · 5 pres. |
 | Ranolazina | adulto | CIMA: Ranolazina Cinfa 375 mg comprimidos de liberacion prolongada EFG | 3 CI · 5 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | Ivabradina | adulto | CIMA: Ivabradina Aurovitas 5 mg comprimidos recubiertos con pelicula EFG | 6 CI · 5 obs · 0 sueros · 2 pautas FT · 2 pres. |
@@ -147,7 +147,7 @@
 | Acenocumarol | adulto | CIMA: Acenocumarol Aurovitas 1 mg comprimidos EFG | 6 CI · 6 obs · 0 sueros · 2 pautas FT · 2 pres. |
 | Bemiparina | adulto | CIMA: Hibor 2.500 ui anti-xa/0,2 ml solución inyectable en jeringas precargadas | 6 CI · 4 obs · 0 sueros · 3 pautas FT · 6 pres. |
 | Tinzaparina | adulto | CIMA: Innohep 3.500 ui anti-xa/0,35 ml solucion inyectable en jeringas | 6 CI · 6 obs · 0 sueros · 7 pautas FT · 8 pres. |
-| Heparina sódica | adulto | Chuletario | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
+| Heparina sódica | adulto | Chuletario | 0 CI · 0 obs · 1 sueros · 0 pautas FT · 0 pres. |
 | Rosuvastatina | adulto | CIMA: Rosuvastatina Aurovitas 5 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 0 sueros · 2 pautas FT · 6 pres. |
 | Simvastatina | adulto | CIMA: Simvastatina Aurovitas 20 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 0 sueros · 5 pautas FT · 3 pres. |
 | Ezetimiba | adulto | CIMA: Ezetimiba Aurovitas 10 mg comprimidos EFG | 4 CI · 5 obs · 0 sueros · 1 pautas FT · 1 pres. |
@@ -161,9 +161,9 @@
 | Umeclidinio/vilanterol | adulto | CIMA: Anoro Ellipta 55 mcg/22 mcg polvo para inhalacion (unidosis) | 1 CI · 5 obs · 0 sueros · 0 pautas FT · 1 pres. |
 | Indacaterol/glicopirronio | adulto | CIMA: Ultibro Breezhaler 85mcg/43mcg polvo para inhalacion (capsula dura) | 1 CI · 4 obs · 0 sueros · 0 pautas FT · 1 pres. |
 | Fluticasona furoato/umeclidinio/vilanterol | adulto | CIMA: Trelegy Ellipta 92 microgramos/55 microgramos/22 microgramos polvo para inhalacion (unidosis) | 1 CI · 5 obs · 0 sueros · 0 pautas FT · 1 pres. |
-| Budesonida | adulto | Chuletario + CIMA: Budesonida Aldo-Union 200 microgramos/pulsación suspensión para inhalación en envase a presión | 1 CI · 1 obs · 0 sueros · 2 pautas FT · 23 pres. |
+| Budesonida | adulto | Chuletario + CIMA: Budesonida Aldo-Union 200 microgramos/pulsación suspensión para inhalación en envase a presión | 1 CI · 1 obs · 1 sueros · 2 pautas FT · 23 pres. |
 | Montelukast | adulto | CIMA: Montelukast Aurovitas 10 mg comprimidos recubiertos con pelicula EFG | 1 CI · 2 obs · 0 sueros · 1 pautas FT · 5 pres. |
-| Hidrocortisona | adulto | Chuletario + CIMA: Hidrocortisona Normon 100 mg polvo y disolvente para solucion inyectable y para perfusion EFG | 4 CI · 3 obs · 1 sueros · 3 pautas FT · 13 pres. |
+| Hidrocortisona | adulto | Chuletario + CIMA: Hidrocortisona Normon 100 mg polvo y disolvente para solucion inyectable y para perfusion EFG | 4 CI · 3 obs · 2 sueros · 3 pautas FT · 13 pres. |
 | Deflazacort | adulto | CIMA: Deflazacort Cinfa 6 mg comprimidos EFG | 2 CI · 1 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | Cloperastina | adulto | CIMA: Cloperastina Kern Pharma 3,54 mg/ml jarabe | 5 CI · 1 obs · 0 sueros · 0 pautas FT · 4 pres. |
 | Codeína | adulto | CIMA: Codeisan 28,7 mg comprimidos | 6 CI · 4 obs · 0 sueros · 0 pautas FT · 4 pres. |
@@ -183,9 +183,9 @@
 | Moxifloxacino | adulto | CIMA: Moxifloxacino Aurovitas 400 mg comprimidos recubiertos con pelicula EFG | 6 CI · 4 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | Doxiciclina | adulto | CIMA: Doxiciclina Normon 100 mg comprimidos recubiertos | 1 CI · 0 obs · 0 sueros · 8 pautas FT · 7 pres. |
 | Cotrimoxazol | adulto | CIMA: Septrin Forte 160 mg/800 mg comprimidos | 4 CI · 5 obs · 0 sueros · 2 pautas FT · 5 pres. |
-| Clindamicina | adulto | Chuletario + CIMA: Clindamicina Qualigen 150 mg capsulas duras EFG | 2 CI · 4 obs · 0 sueros · 5 pautas FT · 7 pres. |
+| Clindamicina | adulto | Chuletario + CIMA: Clindamicina Qualigen 150 mg capsulas duras EFG | 2 CI · 4 obs · 1 sueros · 5 pautas FT · 7 pres. |
 | Metronidazol | adulto | CIMA: Metronidazol Aurovitas 250 mg comprimidos recubiertos con pelicula EFG | 2 CI · 3 obs · 0 sueros · 7 pautas FT · 6 pres. |
-| Gentamicina | adulto | Chuletario + CIMA: Gentamicina Braun 3 mg/ml solucion para perfusion | 3 CI · 5 obs · 0 sueros · 8 pautas FT · 4 pres. |
+| Gentamicina | adulto | Chuletario + CIMA: Gentamicina Braun 3 mg/ml solucion para perfusion | 3 CI · 5 obs · 2 sueros · 8 pautas FT · 4 pres. |
 | Aciclovir | adulto | CIMA: Aciclovir Aurovitas 200 mg comprimidos EFG | 1 CI · 3 obs · 0 sueros · 4 pautas FT · 13 pres. |
 | Famciclovir | adulto | CIMA: Famciclovir Normon 250 mg comprimidos recubiertos con pelicula EFG | 2 CI · 3 obs · 0 sueros · 5 pautas FT · 3 pres. |
 | Oseltamivir | adulto | CIMA: Tamiflu 75 mg capsulas duras | 1 CI · 1 obs · 0 sueros · 3 pautas FT · 4 pres. |
@@ -197,7 +197,7 @@
 | Ivermectina | adulto | CIMA: Ivermectina Stada 3 mg comprimidos EFG | 1 CI · 1 obs · 0 sueros · 2 pautas FT · 2 pres. |
 | Vacuna antitetánica-diftérica | adulto | sin ficha técnica ni Chuletario |
 | Inmunoglobulina antitetánica | adulto | CIMA: Gamma Anti-Tetanos Grifols 250 u.i. solucion inyectable en jeringa precargada | 2 CI · 4 obs · 0 sueros · 0 pautas FT · 2 pres. |
-| Pantoprazol | adulto | Chuletario + CIMA: Pantoprazol Aurovitas 20 mg comprimidos gastrorresistentes EFG | 1 CI · 4 obs · 0 sueros · 3 pautas FT · 3 pres. |
+| Pantoprazol | adulto | Chuletario + CIMA: Pantoprazol Aurovitas 20 mg comprimidos gastrorresistentes EFG | 1 CI · 4 obs · 1 sueros · 3 pautas FT · 3 pres. |
 | Esomeprazol | adulto | CIMA: Esomeprazol Aurovitas Spain 20 mg comprimidos gastrorresistentes EFG | 2 CI · 4 obs · 0 sueros · 5 pautas FT · 6 pres. |
 | Almagato | adulto | CIMA: Almagato Stadapharm 1,5 g suspension oral | 3 CI · 3 obs · 0 sueros · 1 pautas FT · 4 pres. |
 | Domperidona | adulto | CIMA: Domperidona Gamir 10 mg, cápsulas duras | 6 CI · 3 obs · 0 sueros · 1 pautas FT · 3 pres. |
@@ -223,19 +223,19 @@
 | Insulina NPH | adulto | sin ficha técnica ni Chuletario |
 | Insulina aspart | adulto | CIMA: Fiasp 100 unidades/ml flextouch solucion inyectable en pluma precargada | 1 CI · 5 obs · 1 sueros · 1 pautas FT · 0 pres. |
 | Insulina lispro | adulto | CIMA: Humalog Junior Kwikpen 100 unidades/ml solucion inyectable en pluma precargada | 1 CI · 3 obs · 2 sueros · 1 pautas FT · 0 pres. |
-| Insulina regular | adulto | Chuletario | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
+| Insulina regular | adulto | Chuletario | 0 CI · 0 obs · 2 sueros · 0 pautas FT · 0 pres. |
 | Tiamazol | adulto | CIMA: Tirodril 5mg comprimidos | 6 CI · 3 obs · 0 sueros · 2 pautas FT · 2 pres. |
-| Cloruro potásico | adulto | Chuletario | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
-| Gluconato cálcico 10% | adulto | Chuletario | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
-| Bicarbonato sódico 1 M | adulto | Chuletario + CIMA: Bicarbonato Sodico 1/6 m mein solucion para perfusion | 0 CI · 0 obs · 0 sueros · 0 pautas FT · 0 pres. |
+| Cloruro potásico | adulto | Chuletario | 0 CI · 0 obs · 2 sueros · 0 pautas FT · 0 pres. |
+| Gluconato cálcico 10% | adulto | Chuletario | 0 CI · 0 obs · 2 sueros · 0 pautas FT · 0 pres. |
+| Bicarbonato sódico 1 M | adulto | Chuletario + CIMA: Bicarbonato Sodico 1/6 m mein solucion para perfusion | 0 CI · 0 obs · 2 sueros · 0 pautas FT · 0 pres. |
 | Calcifediol | adulto | CIMA: Hidroferol 0,266 mg capsulas blandas | 4 CI · 1 obs · 0 sueros · 1 pautas FT · 5 pres. |
-| Valproato sódico | adulto | Chuletario + CIMA: Depakine 200 mg comprimidos gastrorresistentes | 6 CI · 4 obs · 0 sueros · 2 pautas FT · 8 pres. |
+| Valproato sódico | adulto | Chuletario + CIMA: Depakine 200 mg comprimidos gastrorresistentes | 6 CI · 4 obs · 2 sueros · 2 pautas FT · 8 pres. |
 | Lacosamida | adulto | Chuletario + CIMA: Lacosamida Aurovitas 50 mg comprimidos recubiertos con pelicula EFG | 2 CI · 5 obs · 0 sueros · 5 pautas FT · 6 pres. |
 | Clonazepam | adulto | CIMA: Clonazepam Neuraxpharm 0,5 mg comprimidos EFG | 5 CI · 5 obs · 0 sueros · 4 pautas FT · 5 pres. |
 | Rizatriptán | adulto | CIMA: Rizatriptan Aurovitas 10 mg comprimidos bucodispersables EFG | 6 CI · 2 obs · 0 sueros · 0 pautas FT · 2 pres. |
 | Zolmitriptán | adulto | CIMA: Zolmitriptan Flas Cinfa 2,5 mg comprimidos bucodispersables EFG | 6 CI · 3 obs · 0 sueros · 4 pautas FT · 4 pres. |
 | Almotriptán | adulto | CIMA: Almotriptan Cinfa 12,5 mg comprimidos recubiertos con pelicula EFG | 5 CI · 3 obs · 0 sueros · 0 pautas FT · 1 pres. |
-| Propranolol | adulto | Chuletario + CIMA: Propranolol Aurovitas 10 mg comprimidos recubiertos con pelicula EFG | 6 CI · 5 obs · 0 sueros · 4 pautas FT · 3 pres. |
+| Propranolol | adulto | Chuletario + CIMA: Propranolol Aurovitas 10 mg comprimidos recubiertos con pelicula EFG | 6 CI · 5 obs · 2 sueros · 4 pautas FT · 3 pres. |
 | Topiramato | adulto | CIMA: Topiramato Aurovitas 25 mg comprimidos recubiertos con pelicula EFG | 4 CI · 4 obs · 0 sueros · 3 pautas FT · 7 pres. |
 | Betahistina | adulto | CIMA: Betahistina Aurovitas 8 mg comprimidos EFG | 3 CI · 4 obs · 0 sueros · 1 pautas FT · 4 pres. |
 | Alprazolam | adulto | Chuletario + CIMA: Alprazolam Aurovitas 0,25 mg comprimidos EFG | 5 CI · 5 obs · 0 sueros · 1 pautas FT · 9 pres. |
@@ -253,7 +253,7 @@
 | Mirtazapina | adulto | CIMA: Mirtazapina Aurovitas 15 mg comprimidos recubiertos con pelicula EFG | 2 CI · 5 obs · 0 sueros · 1 pautas FT · 6 pres. |
 | Quetiapina | adulto | CIMA: Quetiapina Aurovitas 25 mg comprimidos recubiertos con pelicula EFG | 2 CI · 5 obs · 0 sueros · 0 pautas FT · 14 pres. |
 | Risperidona | adulto | CIMA: Risperidona Flas Teva-Ratiopharm 0,5 mg comprimidos bucodispersables EFG | 1 CI · 5 obs · 0 sueros · 4 pautas FT · 15 pres. |
-| Biperideno | adulto | Chuletario + CIMA: Akineton 2 mg comprimidos | 0 CI · 0 obs · 0 sueros · 1 pautas FT · 3 pres. |
+| Biperideno | adulto | Chuletario + CIMA: Akineton 2 mg comprimidos | 0 CI · 0 obs · 1 sueros · 1 pautas FT · 3 pres. |
 | Donepezilo | adulto | CIMA: Donepezilo Aurovitas 5 mg comprimidos recubiertos con pelicula EFG | 1 CI · 6 obs · 0 sueros · 1 pautas FT · 5 pres. |
 | Levodopa/carbidopa | adulto | CIMA: Sinemet 25 mg/250 mg comprimidos | 4 CI · 3 obs · 0 sueros · 3 pautas FT · 4 pres. |
 | Tiamina (vitamina B1) | adulto | Chuletario + CIMA: Benerva 300 mg comprimidos recubiertos con pelicula | 1 CI · 2 obs · 0 sueros · 4 pautas FT · 2 pres. |
@@ -266,7 +266,7 @@
 | Hidroxicina | adulto | CIMA: Hidroxizina Bluefish 25 mg comprimidos recubiertos con pelicula EFG | 5 CI · 5 obs · 0 sueros · 3 pautas FT · 2 pres. |
 | Complejo protrombínico | adulto | sin ficha técnica ni Chuletario |
 | Idarucizumab | adulto | CIMA: Praxbind 2.5 g/50 ml solucion inyectable y para perfusion | 1 CI · 2 obs · 1 sueros · 0 pautas FT · 1 pres. |
-| Protamina | adulto | Chuletario + CIMA: Protamina Sulfato Leo Pharma 1.400 ui anti-heparina (10mg)/ml solucion inyectable y para perfusion | 1 CI · 4 obs · 1 sueros · 0 pautas FT · 1 pres. |
+| Protamina | adulto | Chuletario + CIMA: Protamina Sulfato Leo Pharma 1.400 ui anti-heparina (10mg)/ml solucion inyectable y para perfusion | 1 CI · 4 obs · 2 sueros · 0 pautas FT · 1 pres. |
 | Ácido fólico | adulto | CIMA: Acido Folico Aristo 5 mg comprimidos | 1 CI · 1 obs · 0 sueros · 1 pautas FT · 3 pres. |
 | Cianocobalamina (vitamina B12) | adulto | CIMA: Optovite B12 1.000 microgramos solución inyectable | 1 CI · 0 obs · 0 sueros · 1 pautas FT · 4 pres. |
 | Hierro carboximaltosa | adulto | CIMA: Carboximaltosa Ferrica Sandoz 50 mg/ml dispersion inyectable y para perfusion EFG | 4 CI · 4 obs · 1 sueros · 2 pautas FT · 1 pres. |
@@ -310,10 +310,10 @@
 | Yoduro potásico | adulto | sin ficha técnica ni Chuletario |
 | Sulfato de magnesio | adulto | Chuletario + CIMA: Sulfato De Magnesio Altan 150 mg/ml solucion inyectable y para perfusion EFG | 6 CI · 4 obs · 2 sueros · 4 pautas FT · 0 pres. |
 | Oxitocina | adulto | Chuletario + CIMA: Oxitocina Grindeks 10 ui/ml solucion inyectable y para perfusion EFG | 6 CI · 5 obs · 3 sueros · 2 pautas FT · 1 pres. |
-| Hidroxocobalamina | adulto | Chuletario + CIMA: Hidroxocobalamina Basi 1 mg/ml solucion inyectable | 2 CI · 2 obs · 0 sueros · 4 pautas FT · 3 pres. |
+| Hidroxocobalamina | adulto | Chuletario + CIMA: Hidroxocobalamina Basi 1 mg/ml solucion inyectable | 2 CI · 2 obs · 1 sueros · 4 pautas FT · 3 pres. |
 | Dobutamina | adulto | Chuletario + CIMA: Dobutamina Hikma 12,5 mg/ml concentrado para solucion para perfusion EFG | 6 CI · 4 obs · 4 sueros · 2 pautas FT · 1 pres. |
 | Efedrina | adulto | CIMA: Efedrina Aguettant 3 mg/ml solucion inyectable | 4 CI · 3 obs · 0 sueros · 1 pautas FT · 5 pres. |
-| Succinilcolina | adulto | Chuletario + CIMA: Suxametonio Ethypharm 50 mg/ml solucion inyectable y para perfusión EFG | 6 CI · 5 obs · 1 sueros · 0 pautas FT · 2 pres. |
+| Succinilcolina | adulto | Chuletario + CIMA: Suxametonio Ethypharm 50 mg/ml solucion inyectable y para perfusión EFG | 6 CI · 5 obs · 2 sueros · 0 pautas FT · 2 pres. |
 | Sugammadex | adulto | Chuletario + CIMA: Sugammadex Normon 100 mg/ml solucion inyectable EFG | 1 CI · 4 obs · 3 sueros · 1 pautas FT · 1 pres. |
 | Ringer lactato | adulto | sin ficha técnica ni Chuletario |
 | Antiveneno de víbora | adulto | sin ficha técnica ni Chuletario |

@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.56.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.57.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1130,3 +1130,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Presentaciones** (`renderPres`): una fila por dosis (`.pres-line`: dosis a la izquierda, formas en chips con borde; `presTidy` abrevia «eferv.», «bucodisp.», «dispers.», «mastic.») y debajo las **marcas de esa fila** (`.pl-brands`: 3 + «+N más» que se despliega, estado `pb:<dosis>` en `secState`). Tocar un chip → `presDetail`: nombre, vía, todas las marcas, **la ficha técnica de esa presentación** (11 apartados en botones → `presFtSheet`) y «Marcar como «la uso»». Fuera el modo «Elegir» y el botón «Marcas»; «Las que uso / Todas» solo si hay alguna marcada.
 - **Ficha técnica** (`renderFtSec`): solo la general del fármaco (sin repetir las presentaciones; aviso «las presentaciones con 📄 tienen su propia ficha técnica»).
 - **Otros ordenadores** (fichas técnicas que no abrían en el centro): `ftSection` con tiempo máximo de 15 s y un reintento (`AbortController`, `credentials: 'omit'`); si falla, recuadro «Este ordenador no deja leer la ficha técnica dentro de la app» con Reintentar · «Ficha técnica (web)» · «En PDF» como enlaces de verdad (`<a target=_blank>`). Todos los `window.open` del Vademécum pasan a `openExt(url)` (crea y pulsa un enlace: los bloqueadores de ventanas de algunos equipos no lo frenan). CIMA permite CORS solo en la API REST (`docSegmentado`), no en `dochtml`.
+
+### Ficha técnica al tocar la presentación · favoritas · anotaciones e imágenes (v2.57.0)
+- **Sin sección «Ficha técnica»**: se lee tocando cada presentación (`presDetail`). Si la presentación no tiene la suya (`presFt`), sale la del principio activo (`generalFt`: el recurso `kind: 'ft'`) con «Buscar la suya en CIMA» (`refreshFt`); sin ninguna, «Buscar en CIMA» (`lookupFt`). Al pie de Presentaciones, línea `#drug-ft.pres-ftline` (`renderFtSec`) con la última comprobación y «Actualizar». La comprobación sola cada 30 días sigue (v2.50.0).
+- **«Online»** (`cimaBtn`) abre directamente la ficha técnica médica (sin menú ni prospecto).
+- **Favoritas**: presentaciones (`presUse`, como antes «las que uso») y marcas (`drugs.brandFav [nombres]`, saneado en `fixDoc`); se marcan con la estrella en la hoja de la presentación. «★ Favoritas (N)» / «Todas» (`drfolio.presOnly`): favoritas = marcadas o con una marca favorita; en favoritas solo salen sus marcas favoritas (+N más); en Todas, las favoritas primero en negrita.
+- **«Mis anotaciones e imágenes»**: un solo apartado con el texto (editor, admite imágenes pegadas) y debajo «Imágenes» (`tables`, `#drug-tables-sec` dentro de la sección; botón de imagen = `editTables`, «Imágenes (tablas por peso, algoritmos, fotos…)»). Sin texto y con imágenes se oculta el texto vacío (`.empty-text`).
+- **Sueros y compatibilidad** siempre abierto y sin recorte. `build2.mjs` (`withChuFluids`): sueros primero del Chuletario y luego los de la ficha técnica (también en el pediátrico) → 126 de 436 fichas con sueros (antes 28). Compatibilidad: incompatibilidades de la ficha técnica (6.2).
