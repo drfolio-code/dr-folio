@@ -1292,9 +1292,10 @@ function renderPres() {
   const useSet = new Set((d.presUse || []).filter((p) => (d.presentations || []).includes(p)));
   // v2.57.0: favoritas = presentaciones marcadas o con una marca favorita
   const bFav = new Set(d.brandFav || []);
-  const isFav = (p) => useSet.has(p) || presBrandsOf(d, p).some((b) => bFav.has(b));
+  const isFav = (p) => useSet.has(p); // v2.63.0: las marcas favoritas no hacen favorita la presentación
   const nFav = (d.presentations || []).filter(isFav).length;
-  const onlyUse = rd && nFav > 0 && secState().all !== true && !secState().pick;
+  const rSel = rd && !secState().pick ? secState().route || '' : ''; // v2.63.0: vía elegida en la barra (solo esa)
+  const onlyUse = rd && nFav > 0 && secState().all !== true && !secState().pick && !rSel;
   const origOf = new Map(), parts = [], partInfo = [];
   for (const p of (d.presentations || []).filter((p) => !onlyUse || isFav(p))) {
     const ov = presInfoOf(d, p);
@@ -1302,6 +1303,11 @@ function renderPres() {
     for (const x of ps) { parts.push(x); origOf.set(x, p); if (x !== p && ov.g) partInfo.push({ p: x, g: ov.g }); }
   }
   const view = { ...d, presentations: parts, presInfo: [...(d.presInfo || []), ...partInfo] };
+  const mkView = () => { // todas las presentaciones (para los botones de vía)
+    const ps = [], pi = [];
+    for (const p of d.presentations || []) { const ov = presInfoOf(d, p); for (const x of (ov.f ? [p] : presSplit(p))) { ps.push(x); if (!origOf.has(x)) origOf.set(x, p); if (x !== p && ov.g) pi.push({ p: x, g: ov.g }); } }
+    return { ...d, presentations: ps, presInfo: [...(d.presInfo || []), ...pi] };
+  };
   const chips = (items, gk = '') => {
     const out = [];
     for (const x0 of items) {
@@ -1359,7 +1365,10 @@ function renderPres() {
         brandLine(r)))), moreBtn].filter(Boolean);
   };
   if (rd) {
-    const groups = presByGroup(view);
+    const viewAll = onlyUse ? mkView() : view;
+    const groupsAll = presByGroup(viewAll);
+    const route = rSel && groupsAll.some((g) => g.group === rSel) ? rSel : '';
+    const groups = route ? groupsAll.filter((g) => g.group === route) : presByGroup(view);
     list.classList.toggle('grouped', groups.length > 0);
     // v1.47.0: las vías inyectables (IV, IM, SC…) van juntas en «Inyectable»; títulos solo si hay más de una vía o forma
     // v1.39.1: dentro de cada vía, por forma (jarabes, comprimidos, sobres…) y de menor a mayor dosis; el subtítulo
@@ -1367,18 +1376,24 @@ function renderPres() {
     // v2.56.0: «Las que uso / Todas» solo si has marcado alguna (se marca dentro de cada presentación)
     const nAll = (d.presentations || []).length;
     const seg = (on, txt, fn) => el('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick: fn }, txt);
-    const jumps = groups.length > 1 ? groups.map((g) => el('button', { type: 'button', class: 'chip pj', onclick: () => jumpTo(`v:${g.group}`) }, routeShort(g.group), el('span', { class: 'pj-n' }, String(g.items.length)))) : [];
+    const st0 = secState();
+    const setMode = (m) => keepTop(() => { st0.route = m.route || ''; st0.all = !!m.all; renderPres(); applyClip(); });
+    // v2.63.0: cada vía es un filtro (solo esa vía); «Todas» vuelve a enseñarlo todo
+    const jumps = groupsAll.length > 1 ? groupsAll.map((g) => el('button', { type: 'button', class: `chip pj ${route === g.group ? 'on' : ''}`, 'aria-pressed': String(route === g.group),
+      onclick: () => setMode(route === g.group ? { all: true } : { route: g.group, all: true }) }, routeShort(g.group), el('span', { class: 'pj-n' }, String(g.items.length)))) : [];
     const picking = !!secState().pick;
     const pickBtn = el('button', { type: 'button', class: `chip pick-btn ${picking ? 'on' : ''}`, 'aria-pressed': String(picking),
       onclick: () => { secState().pick = !picking; if (picking) secState().all = false; renderPres(); applyClip(); } }, icon(picking ? 'check' : 'star'), picking ? 'Listo' : nFav ? 'Elegir' : 'Elegir favoritas');
     const bar = nAll ? el('div', { class: 'pres-bar' }, pickBtn,
-      nFav ? seg(onlyUse, `★ ${nFav}`, () => { secState().all = false; renderPres(); applyClip(); }) : null,
-      nFav ? seg(!onlyUse, `Todas ${nAll}`, () => { secState().all = true; renderPres(); applyClip(); }) : null,
-      nFav && jumps.length ? el('span', { class: 'pj-sep', 'aria-hidden': 'true' }) : null,
+      nFav ? seg(onlyUse, `★ ${nFav}`, () => setMode({})) : null,
+      nFav || jumps.length ? seg(!onlyUse && !route, `Todas ${nAll}`, () => setMode({ all: true })) : null,
       ...jumps) : null;
     const rest = onlyUse ? nAll - nFav : 0;
     const restBtn = rest > 0 ? el('button', { type: 'button', class: 'pres-rest', onclick: () => { secState().all = true; renderPres(); applyClip(); } },
       icon('chevron-down'), ` Ver todas (+${rest})`) : null;
+    const nRoute = route ? groups[0].items.length : 0;
+    const routeBtn = route ? el('button', { type: 'button', class: 'pres-rest', onclick: () => setMode({ all: true }) },
+      icon('chevron-down'), ` Ver todas las vías (+${nAll - nRoute})`) : null;
     const pickHint = picking ? el('p', { class: 'pick-hint' }, icon('star'), ' Toca las que uses') : null;
     list.replaceChildren(bar || '', pickHint || '', ...groups.map((g) => {
       const subs0 = presSubgroups(g.items, view);
@@ -1393,7 +1408,7 @@ function renderPres() {
         ...(!bare && (subs.length > 1 || (subs[0] && subs[0].label !== 'Otras'))
           ? subs.map((sg) => el('div', { class: 'pres-sub', 'data-k': `g:${g.group}|${sg.label}` }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items, `${g.group}|${sg.label}`))))
           : [el('div', { class: 'pres-gitems', 'data-k': `g:${g.group}` }, ...chips(subs[0]?.items || g.items, g.group))]));
-    }), restBtn || '');
+    }), restBtn || routeBtn || '');
   }
   else $('#drug-pres-rows').replaceChildren(...form.pres.map(presRow));
   $('#drug-pres-dl').replaceChildren(...presList().map((p) => el('option', { value: p })));
@@ -1414,6 +1429,12 @@ function keepPos(key, fn) {
 }
 const ROUTE_SHORT = { Oral: 'Oral', Sublingual: 'Subling.', Bucal: 'Bucal', Inyectable: 'Inyect.', Transdérmica: 'Parches', Tópica: 'Tópica', Inhalada: 'Inhal.', Nebulizada: 'Nebul.', Intranasal: 'Nasal', Oftálmica: 'Ojos', Ótica: 'Oído', Vaginal: 'Vaginal', Rectal: 'Rectal', 'Gas medicinal': 'Gas', Otras: 'Otras' };
 const routeShort = (g) => ROUTE_SHORT[g] || (g.length > 9 ? `${g.slice(0, 7)}.` : g);
+/** v2.63.0: al cambiar de filtro, la barra se queda arriba a la vista (sin saltos) */
+function keepTop(fn) {
+  const sc = $('#drug-scroll'); const sec = document.querySelector('#drug-wrap details[data-sec="pres"]');
+  fn();
+  if (sc && sec) { const top = sec.getBoundingClientRect().top - sc.getBoundingClientRect().top; if (top < 0) sc.scrollTop += top - 4; }
+}
 /** v2.60.0: salta a un grupo de vía dentro de Presentaciones */
 function jumpTo(gk) {
   const sc = $('#drug-scroll'); const g = document.querySelector(`#drug-pres-list [data-k="${CSS.escape(gk)}"]`);

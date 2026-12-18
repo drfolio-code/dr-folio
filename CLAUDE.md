@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.62.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.63.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1160,3 +1160,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Presentaciones**: bajo cada dosis solo las marcas favoritas (todas están en «Marcas»). Botón «Elegir favoritas» / «Elegir» al principio de la barra (`secState().pick`): cada chip lleva su estrella y tocarlo marca o quita (`togglePresUse`), sin reordenar; «Listo» para terminar.
 - Hoja de una presentación: «Marcas (N)» sin la frase larga.
 - «Aparece en» y el plegado de cada documento en memoria (`secState().bl`, `.blf`): siempre plegado al abrir una ficha o cambiar de pestaña (se dejan de usar `drfolio.blClosed`/`drfolio.blFold`).
+
+### Favoritas independientes · filtro por vía (v2.63.0, drugs.js)
+- Marcar una marca como favorita ya **no** hace favorita su presentación (`isFav` = solo `presUse`); las marcas favoritas solo salen en la cabecera y bajo su dosis.
+- **Barra de Presentaciones** (una fila que se desliza entera, ya no se corta: `.pres-bar` con `flex: 1 1 100%; min-width: 0`, la sección con `overflow: clip`): Elegir · «★ N» · «Todas N» · un botón por vía (`ROUTE_SHORT`). Son filtros excluyentes: tocar una vía (`secState().route`) enseña **solo esa vía** con todas sus presentaciones (cada forma con su «Ver N dosis más») y al final «Ver todas las vías (+N)»; volver a tocarla o «Todas» quita el filtro. Al cambiar de filtro, la barra se queda a la vista (`keepTop`). Todo en memoria: vuelve a empezar al cambiar de pestaña o de ficha.
