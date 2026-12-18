@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.63.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.64.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1164,3 +1164,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Favoritas independientes · filtro por vía (v2.63.0, drugs.js)
 - Marcar una marca como favorita ya **no** hace favorita su presentación (`isFav` = solo `presUse`); las marcas favoritas solo salen en la cabecera y bajo su dosis.
 - **Barra de Presentaciones** (una fila que se desliza entera, ya no se corta: `.pres-bar` con `flex: 1 1 100%; min-width: 0`, la sección con `overflow: clip`): Elegir · «★ N» · «Todas N» · un botón por vía (`ROUTE_SHORT`). Son filtros excluyentes: tocar una vía (`secState().route`) enseña **solo esa vía** con todas sus presentaciones (cada forma con su «Ver N dosis más») y al final «Ver todas las vías (+N)»; volver a tocarla o «Todas» quita el filtro. Al cambiar de filtro, la barra se queda a la vista (`keepTop`). Todo en memoria: vuelve a empezar al cambiar de pestaña o de ficha.
+
+### Ficha técnica de tu marca favorita (v2.64.0)
+- `matchPresFt` (drugft.js): para cada presentación, el medicamento de una **marca favorita** de esa presentación (`d.brandFav` ∩ sus marcas) va primero (+45, por delante del que se llama como el principio activo). Al marcar/quitar una marca favorita (`toggleBrandFav`) se vuelve a consultar CIMA en silencio (`refreshFt(…, {auto, bg})`) para reelegir las fichas técnicas.
+- Hoja de la presentación (`presDetail`, `favNote`): «★ Ficha técnica de Dalsy, tu marca favorita» o «No es la de Dalsy: CIMA no tiene una propia o aún no se ha comprobado».

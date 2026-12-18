@@ -266,6 +266,7 @@ export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () 
   const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(d?.name)));
   const t = norm(term);
   const bks = (d?.brands || []).map(norm).filter((b) => b.length > 2);
+  const fav = (d?.brandFav || []).map(norm).filter((b) => b.length > 2);
   const out = [];
   for (const p of d?.presentations || []) {
     const pt = typeof p === 'string' ? p : p?.text || '';
@@ -285,7 +286,8 @@ export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () 
       // v2.51.0: sin forma en el texto («Dalsy 20 mg/ml») vale con la misma dosis (por ml = líquido oral)
       let s = (fam && mf && famOk ? (mf === fam ? 50 : 46) : !fam && sm && (!st?.perMl || mf === 'liq') ? 50 : 0) + (sm ? 40 : 0);
       const n1 = norm(d?.name || '').split(/\s+/)[0] || '';
-      if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 35; // v2.46.0: también por presentación, primero la del principio activo
+      if (fav.some((b) => pb.includes(b) && nm.startsWith(b))) s += 45; // v2.64.0: tu marca favorita de esta presentación, primero
+      else if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 35; // v2.46.0: también por presentación, primero la del principio activo
       else if (pb.some((b) => nm.startsWith(b))) s += 30;
       else if (bks.some((b) => nm.startsWith(b))) s += 12;
       else if (!m.generico) s += 4;

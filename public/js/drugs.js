@@ -1482,6 +1482,14 @@ function presDetail(d, x, ft0) {
     const nf = full.map((o) => presFtOf(d2, o)).find(Boolean);
     if (nf || generalFt(d2)) { close(); presDetail(d2, x, nf); }
   } }, icon(ft ? 'rotate-ccw' : 'search'), ft ? ' Buscar la suya en CIMA' : ' Buscar en CIMA');
+  // v2.64.0: ¿es la ficha técnica de tu marca favorita?
+  const favNote = () => {
+    const fb = brands.filter((b) => (d.brandFav || []).includes(b));
+    if (!fb.length || !ft) return null;
+    const mine = fb.find((b) => norm(ft.name || '').startsWith(norm(b)));
+    return mine ? el('div', { class: 'pdx-favft on' }, icon('star'), ` Ficha técnica de ${mine}, tu marca favorita`)
+      : el('div', { class: 'pdx-favft' }, icon('star'), ` No es la de ${fb.join(', ')}: CIMA no tiene una propia o aún no se ha comprobado (toca ↻ Actualizar)`);
+  };
   const body = [
     el('div', { class: 'pdx-head' },
       el('div', {}, el('b', { class: 'pdx-name' }, [x.p, x.sub].filter(Boolean).join(' · ')),
@@ -1493,6 +1501,7 @@ function presDetail(d, x, ft0) {
     el('div', { class: 'pdx-sec' }, el('div', { class: 'pdx-lab' }, icon('file-text'), ' Ficha técnica'),
       ft ? el('div', {},
         el('div', { class: 'pdx-ft' }, el('b', {}, ft.name), el('span', { class: 'muted small' }, [ft.n ? `Nº ${ft.n}` : '', ft0 ? 'de esta presentación' : 'del principio activo (no hay una propia de esta presentación)'].filter(Boolean).join(' · '))),
+        favNote(),
         tiles(ft),
         el('div', { class: 'pdx-acts' }, cimaBtn(ft, 'btn sm primary'), ft0 ? null : findBtn))
         : el('div', {}, el('p', { class: 'muted small' }, 'Sin ficha técnica enlazada.'), findBtn))
@@ -1565,6 +1574,8 @@ function toggleBrandFav(d, b, on) {
   if (on) cur.add(b); else cur.delete(b);
   const brandFav = [...cur];
   saveFields(d.id, { brandFav }, on ? `★ ${b} favorita` : 'Quitada de favoritas');
+  // v2.64.0: vuelve a elegir en CIMA la ficha técnica de cada presentación (tu marca favorita primero)
+  if (navigator.onLine && ftNregs(d).length) setTimeout(() => refreshFt(d.id, { auto: true, bg: true }), 1200);
 }
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
