@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.60.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.61.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1147,3 +1147,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### «Actualizar» en el título de Presentaciones (v2.60.0)
 - El botón de CIMA ya no va en una línea al final de Presentaciones: es una píldora pequeña `.ft-mini` («↻ Actualizar», o «Buscar FT» sin ficha técnica; < 420 px solo el icono) en el título de la sección (`#drug-ft.pres-ftbtn`, dentro del `summary`, a la derecha, antes de ＋ y el lápiz; no pliega la sección). «Comprobadas hace…» va en el `title`. Gira mientras comprueba.
+
+### Vademécum más compacto en el móvil (v2.61.0)
+- **Sin saltos**: «Ver N dosis más / menos» y «+N más» de las marcas repintan con `keepPos(clave, fn)` (el grupo `[data-k]` se queda en el mismo sitio de la pantalla). Presentaciones ya no se recorta con «Ver todo» (`SEC_CLIP` sin `pres`).
+- **Barra fija** arriba de Presentaciones (`.pres-bar`, sticky, una sola fila que se desliza): «★ N» · «Todas N» · | · un botón por vía con nombre corto (`ROUTE_SHORT`: Oral, Subling., Inyect., Parches, Inhal., Nasal, Ojos…) y su nº → `jumpTo` (salta a ese grupo, `data-k="v:<vía>"`). Favoritas/Todas ya no se recuerda en el dispositivo (`secState().all`).
+- **Estado inicial**: al cambiar de pestaña Ficha ↔ Calculadora se borra lo abierto (`secMem`) y se vuelve arriba. Abiertas por defecto solo Presentaciones y Sueros (`SEC_OPEN`); el resto plegado.
+- **Menos texto**: en lectura no salen la fuente ni el aviso «Pendiente de revisar»; la línea de fechas solo «Creada … · Modificada …». Una sola línea: marcas de cada dosis (con «…» y «+N más»), marcas de la cabecera (se deslizan), títulos de sección.
+- **Sueros automáticos**: `refreshFt` (comprobación de cada 30 días y botón ↻) rellena `fluids` desde los apartados 6.6 y 4.2 de la ficha técnica (`ftFluids`) si la ficha no tiene ninguno y hay presentaciones inyectables (una vez por sesión y ficha).

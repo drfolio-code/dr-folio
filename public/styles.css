@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.60.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.61.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5562,3 +5562,30 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-wrap .ft-mini:disabled { opacity: .6; }
 @keyframes ftspin { to { transform: rotate(360deg); } }
 @media (max-width: 420px) { #drug-wrap .ft-mini { width: 30px; padding: 0; justify-content: center; } #drug-wrap .ft-mini > span { display: none; } }
+
+/* v2.60.0 · Vademécum más compacto en el móvil */
+#drug-pres-list .pres-bar { position: sticky; top: 0; z-index: 3; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -2px -14px 8px; padding: 6px 14px; background: var(--panel); -webkit-mask: linear-gradient(90deg, #000 92%, transparent); mask: linear-gradient(90deg, #000 92%, transparent); }
+#drug-pres-list .pres-bar::-webkit-scrollbar { display: none; }
+#drug-pres-list .pres-bar .chip { flex: none; white-space: nowrap; min-height: 28px; padding: 3px 10px; }
+#drug-pres-list .pres-bar .pj { color: var(--accent); }
+#drug-pres-list .pj-n { font-size: 11px; opacity: .6; margin-left: 2px; }
+#drug-pres-list .pj-sep { flex: none; width: 1px; align-self: stretch; margin: 3px 2px; background: var(--border); }
+#drug-pres-list .pres-group { scroll-margin-top: 48px; }
+#drug-pres-list .pl-brands:not(:has(.pl-more[aria-expanded="true"])) { flex-wrap: nowrap; }
+#drug-pres-list .pl-brands:not(:has(.pl-more[aria-expanded="true"])) > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#drug-pres-list .pl-more, #drug-pres-list .pres-chip { white-space: nowrap; flex: none; }
+#drug-pres-list .pl-vars { flex-wrap: wrap; }
+#drug-wrap details.dsec > summary h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+#drug-wrap.reading #drug-review, #drug-wrap.reading #drug-source { display: none !important; }
+#drug-wrap #drug-info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  #drug-wrap details.dsec > summary { padding: 8px 12px; gap: 6px; }
+  #drug-wrap details.dsec > summary h3 { font-size: 15px; }
+  #drug-wrap .dsec-body { padding-left: 12px; padding-right: 12px; }
+  #drug-pres-list .pres-bar { margin-left: -12px; margin-right: -12px; padding-left: 12px; padding-right: 12px; }
+  #drug-pres-list .pres-line { gap: 8px; padding: 5px 0; }
+  #drug-pres-list .pres-glabel { margin-top: 6px; }
+  #drug-wrap #drug-brand-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #drug-wrap #drug-brand-chips .chip { flex: none; white-space: nowrap; }
+  #drug-wrap .drug-tabs button { white-space: nowrap; }
+}

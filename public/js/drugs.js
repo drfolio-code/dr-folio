@@ -46,8 +46,9 @@ import { matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftS
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
+import { isInjectablePres } from './drugperf.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll } from './drugsyncui.js';
-import { isAutoItem, regScope, syncDrug, cimaPres } from './drugsync.js';
+import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
 let ctx = null;          // ayudas de app.js
@@ -1112,9 +1113,7 @@ function renderSource() {
   const box = $('#drug-source');
   if (isRd()) {
     const s = d.source || {};
-    box.classList.toggle('hidden', !s.text && !s.url);
-    box.replaceChildren(...(s.text || s.url ? [el('span', { class: 'muted' }, 'Fuente: '),
-      s.url ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.text || s.url) : el('span', {}, s.text)] : []));
+    box.classList.add('hidden'); box.replaceChildren(); void s; // v2.60.0: la fuente no se muestra al leer (se ve con «Editar todo»)
     return;
   }
   box.classList.remove('hidden');
@@ -1169,9 +1168,9 @@ function applySections() {
 }
 // v2.30.0: lo importante abierto de un vistazo (antes, v1.91.0, solo «Indicaciones y dosis» y de una en una).
 // Las secciones largas se recortan con «Ver todo» (applyClip).
-const SEC_OPEN = { pres: true, regs: true, obs: true, compat: true, res: false, notes: true }; // v2.57.0: sueros y compatibilidad siempre abiertos
+const SEC_OPEN = { pres: true, regs: true, obs: false, compat: true, res: false, notes: false }; // v2.60.0: más plegado // v2.57.0: sueros y compatibilidad siempre abiertos
 // Alto máximo (px) antes de «Ver todo»
-const SEC_CLIP = { pres: 560, regs: 600, obs: 200, res: 640, notes: 520 };
+const SEC_CLIP = { regs: 600, obs: 200, res: 640, notes: 520 }; // v2.60.0: Presentaciones sin recorte (cada grupo tiene su «Ver más»)
 /** Recorta las secciones abiertas que pasan de su alto y pone «Ver todo (+N)» / «Ver menos» */
 function applyClip() {
   const st = secState();
@@ -1229,10 +1228,7 @@ function renderCounts(d) {
 
 function renderInfo(d) {
   $('#drug-info').textContent = [
-    `Creada: ${longDate(d.createdAt)}`, `Modificada: ${longDate(d.updatedAt)}`,
-    d.lastViewedAt ? `Consultada: ${longDate(d.lastViewedAt)}` : null,
-    d.importedAt ? `Importada: ${longDate(d.importedAt)}` : null,
-    d.reviewed !== false && d.reviewedAt ? `Revisada: ${longDate(d.reviewedAt)}` : null
+    `Creada ${longDate(d.createdAt)}`, `Modificada ${longDate(d.updatedAt)}` // v2.60.0: solo creada y modificada
   ].filter(Boolean).join(' · ');
 }
 
@@ -1289,7 +1285,7 @@ function renderPres() {
   const bFav = new Set(d.brandFav || []);
   const isFav = (p) => useSet.has(p) || presBrandsOf(d, p).some((b) => bFav.has(b));
   const nFav = (d.presentations || []).filter(isFav).length;
-  const onlyUse = rd && nFav > 0 && lsGet('drfolio.presOnly') !== '0';
+  const onlyUse = rd && nFav > 0 && secState().all !== true;
   const origOf = new Map(), parts = [], partInfo = [];
   for (const p of (d.presentations || []).filter((p) => !onlyUse || isFav(p))) {
     const ov = presInfoOf(d, p);
@@ -1334,7 +1330,7 @@ function renderPres() {
       const shown = open ? bs : bs.slice(0, lim);
       const sep = (i) => (i ? ' · ' : '');
       return el('div', { class: 'pl-brands' }, icon('tag'), el('span', {}, ...shown.map((b, i) => (bFav.has(b) ? el('b', { class: 'pl-bfav' }, sep(i), '★ ', b) : `${sep(i)}${b}`))),
-        bs.length > lim ? el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: (e) => { e.stopPropagation(); st[k] = !open; renderPres(); applyClip(); } }, open ? 'ver menos' : `+${bs.length - lim} más`) : null);
+        bs.length > lim ? el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[k] = !open; renderPres(); applyClip(); }); } }, open ? 'ver menos' : `+${bs.length - lim} más`) : null);
     };
     // v2.59.0: en cada grupo, las favoritas primero; si hay muchas dosis, solo las primeras y «Ver N más»
     const favRow = (r) => r.xs.some((x) => x.full.some(isFav));
@@ -1345,8 +1341,8 @@ function renderPres() {
     const pk = `pg:${gk}`, pst = secState(), pOpen = !!pst[pk];
     const shownRows = pOpen || rows.length <= lim + 1 ? rows : rows.slice(0, lim);
     const moreBtn = rows.length > lim + 1 ? el('button', { type: 'button', class: 'pg-more', 'aria-expanded': String(pOpen),
-      onclick: () => { pst[pk] = !pOpen; renderPres(); applyClip(); } }, icon(pOpen ? 'chevron-up' : 'chevron-down'), pOpen ? ' Ver menos' : ` Ver ${rows.length - lim} dosis más`) : null;
-    return [...shownRows.map((r) => el('div', { class: `pres-line ${favRow(r) ? 'fav' : ''}` },
+      onclick: () => keepPos(`g:${gk}`, () => { pst[pk] = !pOpen; renderPres(); applyClip(); }) }, icon(pOpen ? 'chevron-up' : 'chevron-down'), pOpen ? ' Ver menos' : ` Ver ${rows.length - lim} dosis más`) : null;
+    return [...shownRows.map((r) => el('div', { class: `pres-line ${favRow(r) ? 'fav' : ''}`, 'data-k': `r:${gk}|${r.k}` },
       r.dose ? el('span', { class: 'pl-dose' }, r.dose) : null,
       el('div', { class: 'pl-main' },
         el('div', { class: 'pl-vars' }, ...r.xs.map((x) => (r.dose ? chip({ ...x, show: x.rest || x.sub || 'ver', sub: x.rest ? x.sub : '' }) : chip(x)))),
@@ -1361,12 +1357,15 @@ function renderPres() {
     // v2.56.0: «Las que uso / Todas» solo si has marcado alguna (se marca dentro de cada presentación)
     const nAll = (d.presentations || []).length;
     const seg = (on, txt, fn) => el('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick: fn }, txt);
-    const bar = nFav ? el('div', { class: 'pres-bar' },
-      seg(onlyUse, `★ Mis favoritas (${nFav})`, () => { lsSet('drfolio.presOnly', '1'); renderPres(); applyClip(); }),
-      seg(!onlyUse, `Todas las presentaciones (${nAll})`, () => { lsSet('drfolio.presOnly', '0'); renderPres(); applyClip(); })) : null;
+    const jumps = groups.length > 1 ? groups.map((g) => el('button', { type: 'button', class: 'chip pj', onclick: () => jumpTo(`v:${g.group}`) }, routeShort(g.group), el('span', { class: 'pj-n' }, String(g.items.length)))) : [];
+    const bar = nFav || jumps.length ? el('div', { class: 'pres-bar' },
+      nFav ? seg(onlyUse, `★ ${nFav}`, () => { secState().all = false; renderPres(); applyClip(); }) : null,
+      nFav ? seg(!onlyUse, `Todas ${nAll}`, () => { secState().all = true; renderPres(); applyClip(); }) : null,
+      nFav && jumps.length ? el('span', { class: 'pj-sep', 'aria-hidden': 'true' }) : null,
+      ...jumps) : null;
     const rest = onlyUse ? nAll - nFav : 0;
-    const restBtn = rest > 0 ? el('button', { type: 'button', class: 'pres-rest', onclick: () => { lsSet('drfolio.presOnly', '0'); renderPres(); applyClip(); } },
-      icon('chevron-down'), rest === 1 ? ' Ver la otra presentación' : ` Ver las otras ${rest} presentaciones`) : null;
+    const restBtn = rest > 0 ? el('button', { type: 'button', class: 'pres-rest', onclick: () => { secState().all = true; renderPres(); applyClip(); } },
+      icon('chevron-down'), ` Ver todas (+${rest})`) : null;
     list.replaceChildren(bar || '', ...groups.map((g) => {
       const subs0 = presSubgroups(g.items, view);
       // v1.40.1: comprimidos y cápsulas juntos (a igual dosis se dan igual): un solo apartado, de menor a mayor dosis
@@ -1375,15 +1374,39 @@ function renderPres() {
         items: [...x.items, ...subs0[ki].items].map((p, j) => ({ p, j, a: presAmount(p) })).sort((u, v) => u.a - v.a || u.j - v.j).map((u) => u.p) } : x)) : subs0;
       // v1.47.0: con una sola vía y una sola forma (p. ej. solo ampollas) no hay títulos: los chips ya lo dicen
       const bare = groups.length === 1 && subs.length === 1;
-      return el('div', { class: 'pres-group' }, bare ? null : el('div', { class: 'pres-glabel' }, g.group),
+      return el('div', { class: 'pres-group', 'data-k': `v:${g.group}` }, bare ? null : el('div', { class: 'pres-glabel' }, g.group),
         // v1.39.2: el subtítulo de la forma sale siempre que se sabe (p. ej. Rectal → Supositorios)
         ...(!bare && (subs.length > 1 || (subs[0] && subs[0].label !== 'Otras'))
-          ? subs.map((sg) => el('div', { class: 'pres-sub' }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items, `${g.group}|${sg.label}`))))
-          : [el('div', { class: 'pres-gitems' }, ...chips(subs[0]?.items || g.items, g.group))]));
+          ? subs.map((sg) => el('div', { class: 'pres-sub', 'data-k': `g:${g.group}|${sg.label}` }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items, `${g.group}|${sg.label}`))))
+          : [el('div', { class: 'pres-gitems', 'data-k': `g:${g.group}` }, ...chips(subs[0]?.items || g.items, g.group))]));
     }), restBtn || '');
   }
   else $('#drug-pres-rows').replaceChildren(...form.pres.map(presRow));
   $('#drug-pres-dl').replaceChildren(...presList().map((p) => el('option', { value: p })));
+}
+/** v2.60.0: repinta Presentaciones sin que salte la pantalla: el elemento [data-k=key] se queda donde estaba */
+function keepPos(key, fn) {
+  const sc = $('#drug-scroll');
+  const q = () => document.querySelector(`#drug-pres-list [data-k="${CSS.escape(key)}"]`);
+  const a = q(); const t0 = a?.getBoundingClientRect().top;
+  fn();
+  const b = q();
+  if (sc && b && t0 != null) {
+    const t1 = b.getBoundingClientRect().top;
+    sc.scrollTop += t1 - t0;
+    const st = sc.getBoundingClientRect().top + 48;
+    if (b.getBoundingClientRect().top < st) sc.scrollTop -= st - b.getBoundingClientRect().top;
+  }
+}
+const ROUTE_SHORT = { Oral: 'Oral', Sublingual: 'Subling.', Bucal: 'Bucal', Inyectable: 'Inyect.', Transdérmica: 'Parches', Tópica: 'Tópica', Inhalada: 'Inhal.', Nebulizada: 'Nebul.', Intranasal: 'Nasal', Oftálmica: 'Ojos', Ótica: 'Oído', Vaginal: 'Vaginal', Rectal: 'Rectal', 'Gas medicinal': 'Gas', Otras: 'Otras' };
+const routeShort = (g) => ROUTE_SHORT[g] || (g.length > 9 ? `${g.slice(0, 7)}.` : g);
+/** v2.60.0: salta a un grupo de vía dentro de Presentaciones */
+function jumpTo(gk) {
+  const sc = $('#drug-scroll'); const g = document.querySelector(`#drug-pres-list [data-k="${CSS.escape(gk)}"]`);
+  if (!sc || !g) return;
+  const bar = document.querySelector('#drug-pres-list .pres-bar');
+  const off = (bar?.offsetHeight || 0) + 8;
+  sc.scrollTo({ top: sc.scrollTop + g.getBoundingClientRect().top - sc.getBoundingClientRect().top - off, behavior: 'smooth' });
 }
 const DOSE_RE = /^((?:\d[\d.,]*(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng)(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|dosis|h|pulsaci[oó]n))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i;
 let presPick = false;
@@ -1893,6 +1916,7 @@ function calcAction(a) {
   if (!d) return;
   if (a === 'kg-clear') { doseFirst = false; wMin = false; kg = 0; kgAuto = false; kgSrc = ''; kgNoAuto = true; refreshCalc(d); renderScopes(); return; }
   const was = calcOpen;
+  if (a === 'tab:ficha' || a === 'tab:dosis') { secMem = { id: null, st: {} }; requestAnimationFrame(() => { const sc = $('#drug-scroll'); if (sc) sc.scrollTop = 0; }); } // v2.60.0: cada pestaña vuelve a su estado inicial
   if (a === 'tab:ficha') calcOpen = false;
   else if (a === 'tab:dosis' || a === 'open') calcOpen = true;
   else if (a.startsWith('reg:')) { const k = a.slice(4); if (calcSel.key !== k) calcSel = { key: k }; doseMode = 'bolo'; calcOpen = true; }
@@ -3151,9 +3175,20 @@ async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
         } else if (sp.patch.auto) ch.auto = sp.patch.auto;
       } catch (e) { console.warn('presentaciones', e); }
     }
+    // v2.60.0: sueros desde la ficha técnica (6.6 y 4.2) si la ficha no tiene ninguno y hay presentaciones inyectables
+    const nd2 = { ...d, ...ch };
+    const mainN = ftNregs(nd2)[0];
+    if (mainN && !ftFluidTried.has(id) && !(nd2.fluids || []).length && (nd2.presentations || []).some(isInjectablePres)) {
+      ftFluidTried.add(id);
+      try {
+        const [h66, h42] = await Promise.all([ftSection(mainN, '6.6').catch(() => ''), ftSection(mainN, '4.2').catch(() => '')]);
+        const fl = ftFluids(h66 || '', h42 || '').slice(0, 5);
+        if (fl.length) { ch.fluids = fl; const au = ch.auto || d.auto; if (au) ch.auto = { ...au, lists: { ...(au.lists || {}), fluids: fl } }; }
+      } catch { /* nada */ }
+    }
     patch('drugs', id, ch);
     const cur = store.drugs.get(id); if (cur) Object.assign(cur, ch);
-    if (curId === id) { renderPres(); renderRes(); renderRegs(); applySections(); }
+    if (curId === id) { renderPres(); renderRes(); renderRegs(); renderFluids(); renderLists(); applySections(); }
     if (bg) return ch;
     const changedMed = before.join() !== after.join();
     if (presMsg && !(auto && bg)) toast(`${d.name}: ${presMsg} ✓`, 'ok', 4000);
@@ -3167,6 +3202,7 @@ async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
   } finally { ftChecking.delete(id); if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('busy'); } }
 }
 let ftAutoDone = new Set();
+const ftFluidTried = new Set();
 /**
  * v2.50.0: comprobación automática de todo el Vademécum en segundo plano: cada ficha que no se ha comprobado en 30 días
  * (o nunca) consulta CIMA (1 petición), actualiza la ficha técnica (enlace y versión) y las presentaciones comercializadas.
