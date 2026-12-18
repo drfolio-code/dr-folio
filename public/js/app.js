@@ -44,11 +44,11 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
-import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName } from './drugreorg.js';
+import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName, openAtcOrg } from './drugreorg.js';
 import { liveTags, tagFilter, setTagFilter, toggleTagFilter, tagChip, manageTags, migrateDrugTags } from './drugtags.js';
 import { drugMatches, rankDrugs, byName, liveDrugs, clearDrugBodies, drugProfile, setDrugProfile, profileView, profOf } from './drugbody.js';
 import {
@@ -240,6 +240,7 @@ function drugTools() {
       ped ? null : row('combine', 'Unir fichas repetidas', 'Junta las fichas del mismo principio activo', () => mergeDuplicates()),
       row('droplet', 'Presentaciones por completar', 'Ampollas y viales sin volumen', () => openPresAudit())),
     group('Carpetas',
+      row('folder-tree', 'Organizar por grupo farmacológico', 'Cada fármaco en su carpeta según la ficha técnica (ATC): grupo › subgrupo › familia', () => runAtcOrg()),
       row('folder-plus', 'Carpetas estándar', 'Crea las carpetas habituales, iguales en adulto y pediátrico', () => createStdFolders({ render }, drugProfile())),
       el('div', { class: 'dtool-sort' }, el('span', {}, 'Orden de las carpetas'),
         el('div', { class: 'wp-segs dtool-segs' }, ...T.sortOptions.map(([value, label]) => el('button', { type: 'button', class: `wp-seg${cur === value ? ' on' : ''}`,
@@ -247,6 +248,13 @@ function drugTools() {
     group('Importar',
       row('file-up', 'Importar fichas (JSON)', 'Añadir fichas desde un archivo', () => importDrugs(null))));
   modal({ title: 'Herramientas del Vademécum', cls: 'dsheet dtools-modal', autofocus: false, body: [body], actions: [], onOpen: (_box, close) => { closeIt = () => close(undefined); } });
+}
+/** v2.65.0: carpetas por grupo farmacológico (ATC). Con la organización hecha, las fichas sin carpeta se colocan solas */
+const atcCtx = () => ({ fetchAtc: (d) => fetchAtcFor(d), flush: () => flushDrug(), render: () => { renderList(); renderSidebar(); } });
+const runAtcOrg = () => openAtcOrg(atcCtx());
+function autoAtc() {
+  if (getMode() === 'public' || !store.settings?.get('vademecum')?.atcOrg) return;
+  openAtcOrg(atcCtx(), { auto: true }).catch(() => {});
 }
 const openTagAdmin = () => manageTags(() => { renderList(); renderSidebar(); flushDrug(); onDrugsChange(null); });
 /** v1.30.0: asistente «Nueva organización por carpetas» (drugreorg.js) */
@@ -638,7 +646,7 @@ function onData(name, changed) {
     migrateDrugTags();
     migrateDupPres(); // v2.55.0: presentaciones repetidas
     migrateDrugCalc(); // v1.36.0: cálculo por peso desde el texto (solo si se entiende sin duda)
-    setTimeout(() => startFtAutoUpdate({ isPublic: getMode() === 'public' }), 8000); // v2.50.0: ficha técnica y presentaciones de CIMA, cada 30 días
+    setTimeout(() => startFtAutoUpdate({ isPublic: getMode() === 'public' }).then(() => autoAtc()), 8000); // v2.50.0: ficha técnica y presentaciones de CIMA, cada 30 días; v2.65.0: y las nuevas a su carpeta
     onDrugsChange(changed);
     renderSidebarSoon();
     if (isDrugView()) renderListSoon();
@@ -2854,6 +2862,12 @@ function renderDrugHome(box, wrap, T, totals) {
     el('button', { class: `dv-chip ${type === 'dreview' ? 'warn' : ''}`, type: 'button', onclick: () => setView({ type, id: null }) },
       el('span', { class: 'dv-ct' }, el('span', { class: 'dv-ci' }, iconOr(ico)), count ? el('span', { class: 'dv-n' }, count) : null),
       el('span', { class: 'dv-cl', title: label }, label === 'Por revisar' ? 'Revisar' : label)))));
+  // v2.65.0: aviso hasta organizar las carpetas por grupo farmacológico (ATC)
+  const vs = store.settings?.get('vademecum') || {};
+  if (!vs.atcOrg && !vs.atcNo && getMode() !== 'public') wrap.append(el('div', { class: 'dv-atc' }, icon('folder-tree'),
+    el('span', {}, el('b', {}, 'Carpetas por grupo farmacológico'), el('span', {}, 'Según la ficha técnica (ATC), y las nuevas se colocan solas')),
+    el('button', { class: 'btn sm primary', type: 'button', onclick: () => runAtcOrg() }, 'Organizar'),
+    el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Ahora no', onclick: () => { put('settings', 'vademecum', { atcNo: 1, updatedAt: Date.now() }); renderList(); } }, icon('x'))));
   const folders = sortedChildren(null, T);
   const loose = T.sortItems(T.items().filter((d) => !d.folderId));
   if (folders.length) {

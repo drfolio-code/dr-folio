@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.64.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.65.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1168,3 +1168,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Ficha técnica de tu marca favorita (v2.64.0)
 - `matchPresFt` (drugft.js): para cada presentación, el medicamento de una **marca favorita** de esa presentación (`d.brandFav` ∩ sus marcas) va primero (+45, por delante del que se llama como el principio activo). Al marcar/quitar una marca favorita (`toggleBrandFav`) se vuelve a consultar CIMA en silencio (`refreshFt(…, {auto, bg})`) para reelegir las fichas técnicas.
 - Hoja de la presentación (`presDetail`, `favNote`): «★ Ficha técnica de Dalsy, tu marca favorita» o «No es la de Dalsy: CIMA no tiene una propia o aún no se ha comprobado».
+
+### Carpetas por grupo farmacológico según la ficha técnica (ATC) (v2.65.0, `drugatc.js` + `drugatcdata.js` + drugreorg.js)
+- **Raíz de conocimiento = la ficha técnica de CIMA** (decisión de Adrián): cada ficha guarda `drugs.atc` (código ATC de su ficha técnica principal; `fetchAtc(nreg)` lee `rest/medicamento?nregistro=` → `atcs`). Lo rellena solo `refreshFt` (comprobación de cada 30 días y ↻) si falta; mientras tanto vale `ATC_BY_NAME` (drugatcdata.js: 359 fichas de la plantilla y la Guía de Aragón, sacado de CIMA en dic 2026; `atcOf(d)` por `drugKey`/`baseKey`).
+- **Árbol** (`ATC_TREE` en drugatc.js, prefijo ATC → «Grupo › Subgrupo › Familia», gana el más largo; los grupos de primer nivel son los de `CATALOG`): p. ej. Cardiovascular › Antihipertensivos › IECA · ARA-II · Betabloqueantes · Calcioantagonistas; Diuréticos › De asa · Tiazidas · Ahorradores; Antiarrítmicos; Vasoactivos e inotrópicos; Antibacterianos › Penicilinas · Cefalosporinas · Macrólidos · Quinolonas…; Psiquiatría › Antidepresivos › ISRS… Midazolam (N05CD08) va a Anestesia y sedación. Para cambiar dónde va algo: una línea en `RAW`.
+- **Herramientas → «Organizar por grupo farmacológico»** (y aviso `.dv-atc` en la raíz del Vademécum hasta hacerlo o tocar ×; `settings/vademecum.atcOrg`/`.atcNo`): `openAtcOrg` busca en CIMA el ATC que falte (con progreso), `planAtc` decide (una familia con un solo fármaco no tiene carpeta: va en el subgrupo), enseña la lista, hace copia de seguridad y mueve (lotes ≤ 400, sin `updatedAt`, guarda `atc`). Solo mueve fichas sin carpeta o en carpetas estándar (`isStdFolder`: todo su camino está en `CATALOG` o en el árbol ATC, o en las antiguas `OLD_TOPS`/«Sin clasificar»); **las carpetas tuyas no se tocan**. Las fichas sin ATC se quedan donde están. Borra las carpetas estándar que quedan vacías (salvo las que son destino). Adulto y pediátrico, cada uno con sus carpetas.
+- **Automático después**: tras la comprobación en segundo plano (`startFtAutoUpdate(...).then(autoAtc)`), con la organización ya hecha, las fichas **sin carpeta** o en «Sin clasificar» se colocan solas en su grupo (`openAtcOrg(…, {auto: true})`, sin preguntar).

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.64.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.65.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5637,3 +5637,9 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .pdx-favft .i { width: 13px; height: 13px; flex: none; }
 .pdx-favft.on { color: #a06d00; font-weight: 600; }
 .pdx-favft.on .i { color: #e0a100; fill: #e0a100; }
+
+/* v2.65.0 · aviso «Carpetas por grupo farmacológico» */
+.dv-atc { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1.5px solid var(--gc-line, var(--border)); border-radius: 14px; background: var(--gc-soft, var(--panel)); }
+.dv-atc > .i { width: 20px; height: 20px; color: var(--gc, var(--accent)); flex: none; }
+.dv-atc > span { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.dv-atc > span > span { color: var(--muted); font-size: 12px; }

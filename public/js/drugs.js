@@ -47,6 +47,7 @@ import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isInjectablePres } from './drugperf.js';
+import { fetchAtc } from './drugatc.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll } from './drugsyncui.js';
 import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids } from './drugsync.js';
 
@@ -3225,6 +3226,8 @@ async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
     const dates = {};
     for (const n of after) if (r.dates[n] != null) dates[n] = r.dates[n];
     ch.ftInfo = { chk: Date.now(), v: FT_INFO_V, dates, gone };
+    // v2.65.0: grupo farmacológico (código ATC) de la ficha técnica principal, para colocarla en su carpeta
+    if (!d.atc) { const mn = r.main?.nregistro || generalFt(d)?.n || after[0]; if (mn) { const atc = await fetchAtc(mn); if (atc) ch.atc = atc; } }
     renewed.forEach(ftForget);
     // v2.50.0: también las presentaciones comercializadas (añade las nuevas, quita las automáticas que ya no se venden; las tuyas se quedan)
     let presMsg = '';
@@ -3617,6 +3620,12 @@ function renderFtSec(d, items) {
     onclick: (e) => { e.preventDefault(); e.stopPropagation(); const t = e.currentTarget; has ? refreshFt(d.id, { btn: t }) : lookupFt(d.id, t); } },
   icon(has ? 'rotate-ccw' : (ftSearchable(d.name) ? 'search' : 'plus')), el('span', {}, has ? 'Actualizar' : 'Buscar FT'));
   box.replaceChildren(btn);
+}
+/** v2.65.0: código ATC desde CIMA (por la ficha técnica que ya tiene; si no, busca la del principio activo) */
+export async function fetchAtcFor(d) {
+  let n = generalFt(d)?.n || ftNregs(d)[0];
+  if (!n && ftSearchable(d.name)) { try { const r = await searchFt(d); n = r?.main?.nregistro; } catch { /* sin conexión */ } }
+  return n ? fetchAtc(n) : '';
 }
 /** La ficha técnica general del fármaco (la del principio activo) */
 function generalFt(d) {
