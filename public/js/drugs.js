@@ -1425,7 +1425,7 @@ function renderPres() {
     const jumps = groupsAll.length > 1 ? groupsAll.map((g) => el('button', { type: 'button', class: `chip pj ${route === g.group ? 'on' : ''}`, 'aria-pressed': String(route === g.group),
       onclick: () => setMode(route === g.group ? { all: true } : { route: g.group, all: true }) }, routeShort(g.group), el('span', { class: 'pj-n' }, String(g.items.length)))) : [];
     const picking = !!secState().pick;
-    const pickBtn = el('button', { type: 'button', class: `chip pick-btn ${picking ? 'on' : ''}`, 'aria-pressed': String(picking),
+    void 0; const pickBtn0 = el('button', { type: 'button', class: `chip pick-btn ${picking ? 'on' : ''}`, 'aria-pressed': String(picking),
       onclick: () => { secState().pick = !picking; if (picking) secState().all = false; renderPres(); applyClip(); } }, icon(picking ? 'check' : 'star'), picking ? 'Listo' : nFav ? 'Elegir' : 'Elegir favoritas');
     const hasBrands = (d.brands || []).length > 0;
     const bm = brandMode();
@@ -1433,17 +1433,23 @@ function renderPres() {
     // v2.68.0: un solo botón de opciones (elegir favoritas y qué marcas ver) en lugar de dos chips con texto
     void BM;
     const setBm = (v) => { setBrandMode(v); renderPres(); applyClip(); };
-    const optBtn = picking ? pickBtn : el('button', { type: 'button', class: 'chip pres-opt', title: 'Favoritas y marcas', 'aria-label': 'Favoritas y marcas',
-      onclick: (e) => menu(e.currentTarget, [
+    // v2.69.0: el botón de opciones va en la cabecera de Presentaciones (junto a ↻); eligiendo, «Listo»
+    const optBtn = picking ? el('button', { type: 'button', class: 'ft-mini pres-opt on', title: 'Terminar de elegir', 'aria-label': 'Terminar de elegir favoritas',
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); secState().pick = false; secState().all = false; renderPres(); applyClip(); } }, icon('check'), el('span', {}, 'Listo'))
+      : el('button', { type: 'button', class: 'ft-mini pres-opt', title: 'Favoritas y marcas', 'aria-label': 'Favoritas y marcas',
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); menu(e.currentTarget, [
         { icon: 'star', label: hasBrands ? 'Elegir presentaciones y marcas favoritas' : 'Elegir presentaciones favoritas', onClick: () => { secState().pick = true; renderPres(); applyClip(); } },
         hasBrands ? '-' : null,
         hasBrands ? { icon: 'star', label: `Marcas: solo favoritas${bm === 'fav' ? '  ✓' : ''}`, onClick: () => setBm('fav') } : null,
         hasBrands ? { icon: 'tag', label: `Marcas: todas${bm === 'all' ? '  ✓' : ''}`, onClick: () => setBm('all') } : null,
-        hasBrands ? { icon: 'eye-off', label: `Marcas: ninguna${bm === 'none' ? '  ✓' : ''}`, onClick: () => setBm('none') } : null]) }, icon('sliders-horizontal'));
-    const bar = nAll ? el('div', { class: 'pres-bar' }, optBtn,
+        hasBrands ? { icon: 'eye-off', label: `Marcas: ninguna${bm === 'none' ? '  ✓' : ''}`, onClick: () => setBm('none') } : null]); } }, icon('sliders-horizontal'));
+    const optBox = $('#drug-presopt');
+    if (optBox) { optBox.replaceChildren(nAll && isRd() && !d.trashed ? optBtn : ''); }
+    const barChips = [
       nFav ? seg(onlyUse, `★ ${nFav}`, () => setMode({})) : null,
       nFav || jumps.length ? seg(!onlyUse && !route, `Todas ${nAll}`, () => setMode({ all: true })) : null,
-      ...jumps) : null;
+      ...jumps].filter(Boolean);
+    const bar = nAll && barChips.length ? el('div', { class: 'pres-bar' }, ...barChips) : null;
     const rest = onlyUse ? nAll - nFav : 0;
     const restBtn = rest > 0 ? el('button', { type: 'button', class: 'pres-rest', onclick: () => { secState().all = true; renderPres(); applyClip(); } },
       icon('chevron-down'), ` Ver todas (+${rest})`) : null;
