@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.90.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.91.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1289,3 +1289,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **El cálculo sin plegar** (`ol.dc-calc`, máx. ~5 líneas con desplazamiento): los pasos de `doseCalc` (ahora con la división «10 mg ÷ 5 mg/mL = 2 mL (15 mg/3 mL amp)», drugped.js) + redondeos, jeringa de 0,5 mL y «Sin dosis máxima» en cursiva. Avisos (tope, «no cuadra», falta concentración) en una línea roja dentro de la tarjeta. Tablas por peso y «leído del texto» van aparte, encima (`.dc-extra`).
 - **Dosis**: con rango, los chips Mín · Habitual · Máx ya dicen los valores (fuera la línea «Guía: …»); fuera de rango → «fuera de la ficha (…)» junto al campo. **Editable**: lápiz en el paso «Indicación» (`.dc-edit`, `data-ed="reg:ID"` → `editReg`) para corregir la pauta sin salir de la calculadora.
 - Probado con Firebase simulado + Playwright en 390×844 y 1366×860: midazolam bolo IV con tope, editor desde el lápiz, perfusión, amoxicilina pediátrica con peso; resultado visible sin desplazar.
+
+### Herramientas mínimas · «Analgésicos y AINE» · marcas a mano en su presentación (v2.91.0)
+- **Herramientas del Vademécum** (`drugTools` en app.js): solo Fichas técnicas · Unir fichas repetidas (no en pediátrico) · Importar fichas, sin grupos, y una nota «carpetas y presentaciones van solas». Fuera «Organizar por grupo farmacológico», «Carpetas estándar» y el orden de carpetas (la organización es automática desde v2.70.0; el código sigue: `runAtcOrg`, `createStdFolders`).
+- Carpeta «AINE y analgésicos-antipiréticos» → **«Analgésicos y AINE»** (drugatc.js; las rutas viejas en `OLD_ATC_PATHS`: la organización automática mueve las fichas y borra las carpetas viejas).
+- **Marcas**: `brandOf` (drugsync.js) ya no descarta los genéricos (EFG) con nombre propio («Erimpox», «Cloter»): `brandClean` sigue quitando los «principio activo + laboratorio». `FT_INFO_V = 6` (el segundo plano vuelve a comprobar todas y rellena esas marcas). `brandPlan(presentaciones, medicamentosCIMA, nombre, marcas)` (drugsync.js): presentación de la ficha con la misma dosis, forma, variante y envase, o la de CIMA como nueva. `linkBrands(id, marcas)` (drugs.js): al guardar marcas nuevas en el lápiz de la cabecera (`editHead` → `api.linkBrands`) y al abrir «Marcas comerciales» si alguna está «sin presentación asignada»: `refreshFt` (que ya aplica `brandPlan` a las marcas sueltas con lo que trae CIMA, `unlinkedBrands`/`brandsPatch`) y, si sigue suelta, CIMA por `nombre=`; si no aparece con ese principio activo, aviso para asignarla con el lápiz de Presentaciones.
+- Probado con Firebase simulado + CIMA simulado (apixabán): Erimpox → «2,5 mg cáps.» y «5 mg cáps.» (presentaciones nuevas de CIMA).

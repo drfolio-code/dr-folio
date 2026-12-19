@@ -12,9 +12,9 @@ const miss = Object.entries(ATC_BY_NAME).filter(([, c]) => !atcPath(c)).map(([n]
 assert.deepEqual(miss, []);
 // 4) casos que deben ir donde se decidió
 const at = (c) => atcPath(c).join(' › ');
-assert.equal(at('N02BB02'), 'Analgesia y anestesia › AINE y analgésicos-antipiréticos › Pirazolonas');
-assert.equal(at('N02BE01'), 'Analgesia y anestesia › AINE y analgésicos-antipiréticos › Paraaminofenoles');
-assert.equal(at('M01AE01'), 'Analgesia y anestesia › AINE y analgésicos-antipiréticos › Propiónicos');
+assert.equal(at('N02BB02'), 'Analgesia y anestesia › Analgésicos y AINE › Pirazolonas');
+assert.equal(at('N02BE01'), 'Analgesia y anestesia › Analgésicos y AINE › Paraaminofenoles');
+assert.equal(at('M01AE01'), 'Analgesia y anestesia › Analgésicos y AINE › Propiónicos');
 assert.equal(at('N02AX02'), 'Analgesia y anestesia › Opioides › Débiles');
 assert.equal(at('N02AX06'), 'Analgesia y anestesia › Opioides › Potentes');
 assert.equal(at('J01CR02'), 'Antibióticos › Betalactámicos › Penicilinas');

@@ -139,6 +139,9 @@ export async function editHead(id, { isNew = false } = {}) {
     return;
   }
   saveFields(id, patch);
+  // v2.91.0: las marcas nuevas se buscan en CIMA y van a su presentación
+  const added = next.filter((b) => !(d.brands || []).some((x) => x.toLowerCase() === b.toLowerCase()));
+  if (added.length) api.linkBrands?.(id, added);
 }
 
 // ====================== Etiquetas (v1.31.0) ======================

@@ -230,21 +230,12 @@ function drugTools() {
     el('span', { class: 'dtool-ic' }, icon(ic)),
     el('span', { class: 'dtool-txt' }, el('b', {}, label), el('span', {}, desc)),
     el('span', { class: 'dtool-go' }, icon('chevron-right')));
-  const group = (title, ...rows) => rows.some(Boolean) ? el('section', { class: 'dtool-g' }, el('h4', {}, title), ...rows.filter(Boolean)) : null;
-  const cur = T.sortValue();
-  const body = el('div', { class: 'dtools' },
-    group('Ficha técnica (CIMA)',
-      row('file-text', 'Fichas técnicas', 'Cuáles tienen ficha técnica y buscar las que faltan', () => openFtAudit())),
-    group('Revisar fichas',
-      ped ? null : row('combine', 'Unir fichas repetidas', 'Junta las fichas del mismo principio activo', () => mergeDuplicates())),
-    group('Carpetas',
-      row('folder-tree', 'Organizar por grupo farmacológico', 'Cada fármaco en su carpeta según la ficha técnica (ATC): grupo › subgrupo › familia', () => runAtcOrg()),
-      row('folder-plus', 'Carpetas estándar', 'Crea las carpetas habituales, iguales en adulto y pediátrico', () => createStdFolders({ render }, drugProfile())),
-      el('div', { class: 'dtool-sort' }, el('span', {}, 'Orden de las carpetas'),
-        el('div', { class: 'wp-segs dtool-segs' }, ...T.sortOptions.map(([value, label]) => el('button', { type: 'button', class: `wp-seg${cur === value ? ' on' : ''}`,
-          onclick: (e) => { setFolderSort(value, T); e.currentTarget.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); } }, label))))),
-    group('Importar',
-      row('file-up', 'Importar fichas (JSON)', 'Añadir fichas desde un archivo', () => importDrugs(null))));
+  // v2.91.0: solo lo que se usa a mano. Carpetas y presentaciones ya van solas (grupo farmacológico y CIMA)
+  const body = el('div', { class: 'dtools' }, el('section', { class: 'dtool-g' }, ...[
+    row('file-text', 'Fichas técnicas', 'Cuáles tienen ficha técnica y buscar las que faltan', () => openFtAudit()),
+    ped ? null : row('combine', 'Unir fichas repetidas', 'Junta las fichas del mismo principio activo', () => mergeDuplicates()),
+    row('file-up', 'Importar fichas', 'Desde un archivo (JSON)', () => importDrugs(null))].filter(Boolean)),
+    el('p', { class: 'muted small dtool-note' }, 'Las carpetas por grupo farmacológico y las presentaciones de CIMA se ordenan y actualizan solas.'));
   modal({ title: 'Herramientas del Vademécum', cls: 'dsheet dtools-modal', autofocus: false, body: [body], actions: [], onOpen: (_box, close) => { closeIt = () => close(undefined); } });
 }
 /** v2.65.0: carpetas por grupo farmacológico (ATC). Con la organización hecha, las fichas sin carpeta se colocan solas */

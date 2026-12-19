@@ -142,7 +142,7 @@ function viaOf(x, form) {
 }
 const title = (s) => s.toLowerCase().replace(/(^|[\s-])([a-záéíóúñü])/g, (m, a, b) => a + b.toUpperCase());
 function brandOf(x) {
-  if (x.generico) return '';
+  // v2.91.0: un genérico con nombre propio (ERIMPOX … EFG) también es marca; «Apixabán Cinfa» lo quita brandClean
   const m = DOSE_RE.exec(x.nombre);
   let b = (m ? x.nombre.slice(0, m.index) : x.nombre.split(/\s{2,}| \d/)[0]).replace(/\s+/g, ' ').trim();
   b = b.split(/[,\s]+(?=(?:COMPRIMIDOS?|C[AÁ]PSULAS?|SOLUCI[OÓ]N|SUSPENSI[OÓ]N|POLVO|JARABE|GOTAS|PARCHES?|CREMA|POMADA|GEL|GRANULADO|SOBRES?|SUPOSITORIOS?|COLIRIO|LIOFILIZADO|EMULSI[OÓ]N|AEROSOL|INHALADOR|GAS)\b)/i)[0].trim();
@@ -243,6 +243,25 @@ function exKeys(p, dd = parseDose(p)) {
 const FAM = { 'Gotas': 'liq', 'Jarabe, solución y suspensión': 'liq', 'Ampollas': 'iny', 'Viales': 'iny', 'Sueros y bolsas': 'iny', 'Jeringas y plumas': 'iny', 'Jeringas precargadas': 'iny', 'Plumas y autoinyectores': 'iny' };
 const sameFam = (a, b) => a === b || (FAM[a] && FAM[a] === FAM[b]);
 const variant = (s) => (nrm(s).match(/bucodispers|eferves|mastica|prolongad|retard|gastrorres|sublingual|chupar|vaginal|dispersable/) || [''])[0];
+
+/**
+ * v2.91.0: a qué presentación va cada marca escrita a mano. cimaList = medicamentos de CIMA de esas marcas.
+ * Misma dosis, forma y envase → esa presentación; si la ficha no la tiene, se propone la de CIMA como nueva.
+ * → [{ brand, p, isNew, group, label }]
+ */
+export function brandPlan(presentations, cimaList, name, brands) {
+  const out = [];
+  for (const b of brands) {
+    const nb = nrm(b);
+    const meds = cimaList.filter((m) => nrm(m.nombre).startsWith(nb));
+    if (!meds.length) continue;
+    for (const c of cimaPres(meds.map((m) => ({ ...m, generico: false })), name)) {
+      const hit = presentations.find((p) => [...exKeys(p)].some((k) => k === c.key || c.keys.has(k)) && sameFam(presKind(p).label, c.label) && variant(p) === variant(c.form) && sameBox(p, c.text) && sameAmt(p, c));
+      out.push({ brand: b, p: hit || c.text, isNew: !hit, group: c.group, label: c.label });
+    }
+  }
+  return out;
+}
 
 // ======================================================================================================
 // 2. Apartados de la ficha técnica → listas cortas

@@ -42,7 +42,7 @@ import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
 import { dedupePres, dedupeBrands, presTidy } from './drugbody.js';
-import { matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget, cimaSuggest, comboDose } from './drugft.js';
+import { CIMA_API, matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget, cimaSuggest, comboDose } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
@@ -50,7 +50,7 @@ import { isInjectablePres } from './drugperf.js';
 import { bestAtc, isTopicalAtc, atcNote } from './drugatc.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew } from './drugsyncui.js';
 import { atcFolderFor, atcOf } from './drugreorg.js';
-import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids } from './drugsync.js';
+import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids, brandPlan } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
 let ctx = null;          // ayudas de app.js
@@ -1679,7 +1679,12 @@ function brandsSheet(d0) {
   paint();
   modal({ title: `Marcas comerciales (${order.length})`, cls: 'dsheet bs-modal', autofocus: false,
     body: [el('p', { class: 'muted small bs-hint' }, icon('star'), ' Las favoritas salen arriba en la ficha'), order.length > 10 ? q : null, list].filter(Boolean),
-    onOpen: (_b, c) => { close = () => c(undefined); }, actions: [{ label: 'Listo', value: undefined, primary: true }] });
+    onOpen: (_b, c) => {
+      close = () => c(undefined);
+      // v2.91.0: las que no van con ninguna presentación se buscan solas en CIMA
+      const un = unlinkedBrands(d());
+      if (un.length && navigator.onLine) linkBrands(d().id, un).then(() => { if (list.isConnected) paint(); });
+    }, actions: [{ label: 'Listo', value: undefined, primary: true }] });
 }
 /** v2.57.0: marcas favoritas (salen primero y, en «Favoritas», solas) */
 /** v2.67.0: marcas junto a cada dosis: 'fav' (solo favoritas, por defecto) · 'all' · 'none' (por dispositivo) */
@@ -3173,6 +3178,7 @@ export function initDrugs(appCtx) {
   });
   initUnify({ flush: () => saveSoon.flush(), refresh: (id) => refreshDrug(id) });
   initDrugEdit({
+    linkBrands: (id, names) => linkBrands(id, names),
     ctx, regId, genLine, resEditor, cleanResList,
     folderOptions: () => flatFolders(null, DF()),
     suggestFolder: (nm) => {
@@ -3359,6 +3365,12 @@ async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
         } else if (sp.patch.auto) ch.auto = sp.patch.auto;
       } catch (e) { console.warn('presentaciones', e); }
     }
+    // v2.91.0: marcas escritas a mano que aún no van con ninguna presentación → la suya, con lo que ya ha traído CIMA
+    if (r.all?.length) {
+      const nd = { ...d, ...ch };
+      const bp = brandsPatch(nd, brandPlan(nd.presentations || [], r.all, d.name, unlinkedBrands(nd)));
+      if (bp) Object.assign(ch, bp);
+    }
     // v2.60.0: sueros desde la ficha técnica (6.6 y 4.2) si la ficha no tiene ninguno y hay presentaciones inyectables
     const nd2 = { ...d, ...ch };
     const mainN = ftNregs(nd2)[0];
@@ -3384,6 +3396,45 @@ async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
     console.warn('CIMA', e);
     if (!auto) toast('No se pudo consultar CIMA. Inténtalo más tarde.', 'error');
   } finally { ftChecking.delete(id); if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('busy'); } }
+}
+/** v2.91.0: marcas de la ficha que no están en ninguna presentación */
+const unlinkedBrands = (d) => (d.brands || []).filter((b) => !(d.presBrands || []).some((e) => e.b.includes(b)));
+/** Aplica un brandPlan: añade la marca a su presentación (y la presentación si la ficha no la tenía). null si nada cambia */
+function brandsPatch(d, plan) {
+  if (!plan.length) return null;
+  const pres = [...(d.presentations || [])];
+  const pb = (d.presBrands || []).map((e) => ({ p: e.p, b: [...e.b] }));
+  let n = 0;
+  for (const x of plan) {
+    if (!pres.includes(x.p)) pres.push(x.p);
+    let e = pb.find((y) => y.p === x.p);
+    if (!e) { e = { p: x.p, b: [] }; pb.push(e); }
+    if (!e.b.includes(x.brand)) { e.b.push(x.brand); n++; }
+  }
+  return n ? { presentations: pres, presBrands: pb } : null;
+}
+/** v2.91.0: al escribir marcas nuevas, se buscan en CIMA y se ponen en su presentación (sin tocar nada más) */
+export async function linkBrands(id, names) {
+  if (!names.length || !navigator.onLine) return;
+  await refreshFt(id, { auto: true, bg: true }).catch(() => null); // trae también las del principio activo
+  let d = store.drugs.get(id);
+  let left = d ? unlinkedBrands(d).filter((b) => names.includes(b)) : [];
+  if (!left.length) { if (d) toast(`${names.join(', ')}: añadida a su presentación ✓`, 'ok', 3500); return; }
+  const list = [];
+  for (const b of left) {
+    try { const r = await fetch(`${CIMA_API}?${new URLSearchParams({ nombre: b, comerc: 1 })}`, { credentials: 'omit' }).then((x) => x.json()); list.push(...(r?.resultados || [])); } catch { /* sin conexión */ }
+  }
+  d = store.drugs.get(id);
+  if (!d) return;
+  const ch = brandsPatch(d, brandPlan(d.presentations || [], list, d.name, left));
+  if (ch) {
+    patch('drugs', id, ch);
+    Object.assign(d, ch);
+    if (curId === id) { renderPres(); renderScopes(); }
+  }
+  left = unlinkedBrands(d).filter((b) => names.includes(b));
+  if (left.length) toast(`${left.join(', ')}: no está en CIMA con ${d.name}. Asígnala con el lápiz de Presentaciones.`, '', 6000);
+  else toast(`${names.join(', ')}: añadida a su presentación ✓`, 'ok', 3500);
 }
 let ftAutoDone = new Set();
 const ftFluidTried = new Set();
