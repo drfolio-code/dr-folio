@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.77.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.78.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1231,3 +1231,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `planAtc`: una ficha sin grupo (CIMA aún no lo da, nombre inventado…) va a la carpeta raíz «Sin clasificar» (`UNSORTED`, cuenta como estándar), nunca suelta. Cada sesión se vuelve a buscar su ATC en CIMA (25 por vez) y, cuando lo tiene, se recoloca sola y «Sin clasificar» se borra si queda vacía.
 - `prefixAtc`: si el nombre lleva palabras de más («Paracetamol pediátrico gotas»), se van quitando del final hasta que coincide con la tabla (no en combinaciones).
 - Reserva en `RAW` para todas las letras ATC: J → Otros antiinfecciosos, P → Otros antiparasitarios, L → Oncología, V → Otros fármacos, V04/V08/V09 → Diagnóstico y contrastes, V07 → Productos sanitarios. Así cualquier código de CIMA tiene carpeta.
+
+### Carpetas iguales en adulto y pediátrico (v2.78.0, drugreorg.js)
+- Las dos partes usan el mismo árbol ATC; se veían distintas por carpetas vacías antiguas (nombres de la Guía de Aragón, «Carpetas estándar», «Crear carpetas pediátricas»). La organización automática borra ahora **todas las carpetas vacías de los dos perfiles** (también con nombres antiguos o propios), salvo las que tienen enlaces y bibliografía, las que tienen fichas en la papelera, las que van a ser destino y las creadas hace menos de 10 min.

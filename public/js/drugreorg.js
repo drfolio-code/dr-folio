@@ -467,10 +467,10 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
   // carpetas que serán destino (y sus padres) no se borran aunque ahora estén vacías
   const calcDel = () => {
     const keep = new Set(plan.moves.flatMap((m) => m.path.map((_, i) => `${m.prof}|${m.path.slice(0, i + 1).map(nk).join(SEP)}`)));
-    // en automático solo se borran las carpetas que se quedan vacías por esta reorganización (no las recién creadas a mano)
-    const was = new Set();
-    if (auto) for (const m of plan.moves) { let f = m.d.folderId; while (f) { was.add(f); f = DF().get(f)?.parentId || null; } }
-    return emptyStd(moved, auto ? (id) => isStdFolder(id) || was.has(id) : isStdFolder).filter((id) => !auto || was.has(id)).filter((id) => { const f = DF().get(id); return !keep.has(`${f?.profile === 'ped' ? 'ped' : 'adult'}|${pathNames(id).map(nk).join(SEP)}`); });
+    // v2.78.0: en automático se borran todas las carpetas vacías de los dos perfiles (también las de nombres antiguos),
+    // salvo las que tienen enlaces y bibliografía y las creadas hace menos de 10 min (por si vas a meter algo)
+    const fresh = (id) => Date.now() - (DF().get(id)?.createdAt || 0) < 10 * 60e3;
+    return emptyStd(moved, auto ? (id) => !fresh(id) : isStdFolder).filter((id) => { const f = DF().get(id); return !keep.has(`${f?.profile === 'ped' ? 'ped' : 'adult'}|${pathNames(id).map(nk).join(SEP)}`); });
   };
   let del = calcDel();
   if (!plan.moves.length && !del.length && (auto || !plan.kept.length)) {
