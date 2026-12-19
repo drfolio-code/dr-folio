@@ -697,7 +697,7 @@ export function presTidy(p) {
     [/\bsoluci[oó]n\s+oral\b/gi, 'sol. oral'], [/\bsuspensi[oó]n\s+oral\b/gi, 'susp. oral'], [/\bsoluci[oó]n\s+inyectable\b/gi, 'sol. inyectable'],
     [/\bliberaci[oó]n\s+prolongada\b/gi, 'lib. prolongada'], [/\bliberaci[oó]n\s+modificada\b/gi, 'lib. modificada'],
     [/\bgastrorresistentes?\b/gi, 'gastrorresist.'], [/\befervescentes?\b/gi, 'eferv.'], [/\bbucodispersables?\b/gi, 'bucodisp.'], [/\bdispersables?\b/gi, 'dispers.'], [/\bmasticables?\b/gi, 'mastic.'], [/\bmicrogramos?\b/gi, 'µg'], [/\bmcg\b/gi, 'µg'],
-    [/(\d)\s*ml\b/gi, '$1 mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
+    [/\bplumas?\s+precargadas?\b/gi, 'pluma'], [/(\d)\s*ml\b/gi, '$1 mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
   ];
   for (const [a, b] of R) t = t.replace(a, b);
   return t.replace(/\s+/g, ' ').trim();

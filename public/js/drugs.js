@@ -1390,7 +1390,7 @@ function renderPres() {
     for (const x of out) {
       // v2.67.0: combinaciones (Trixeo, Symbicort, amoxicilina-clavulánico…): la dosis de cada principio activo por separado
       const cd = comboDose(x.p, d.name);
-      const m = cd ? null : DOSE_RE.exec(x.p);
+      const m = cd ? null : doseSplit(x.p);
       const dose = cd ? cd.label : m ? m[1].trim() : '';
       const rest = cd ? cd.rest : m ? m[2].trim() : x.p;
       const row = dose && rows.find((r) => r.k === norm(dose));
@@ -1543,7 +1543,20 @@ function comboShort(c) {
   const t = same ? `${c.parts.map((q) => q.a.split(' ')[0]).join('/')} ${us[0]}` : c.parts.map((q) => q.a).join('/');
   return c.per ? `${t}/${c.per}` : t;
 }
-const DOSE_RE = /^((?:\d[\d.,]*(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng)(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|dosis|h|pulsaci[oó]n))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i;
+const DOSE_RE = /^((?:\d[\d.,]*(?:\s*[-–]\s*[\d.,]+)?(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng)(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|dosis|h|pulsaci[oó]n))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i;
+/** v2.83.0: dosis a la izquierda siempre: «0,25-0,5 mg pluma», y también «pluma 1 mg» o «Pluma (1 mg)» → [, «1 mg», «pluma»] */
+function doseSplit(p) {
+  const m = DOSE_RE.exec(p);
+  if (m) return m;
+  const src = DOSE_RE.source.replace(/^\^/, '').replace(/\\s\*\(\.\*\)\$$/, '');
+  const mm = new RegExp(`(^|[\\s(])${src}`, 'i').exec(p);
+  if (!mm) return null;
+  const dose = mm[2];
+  const rest = (p.slice(0, mm.index) + ' ' + p.slice(mm.index + mm[0].length)).replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').replace(/^[\s,·-]+|[\s,·-]+$/g, '');
+  const bal = (rest.match(/\(/g) || []).length === (rest.match(/\)/g) || []).length;
+  const r2 = bal ? rest : rest.replace(/[()]/g, '').trim();
+  return [p, dose, r2.charAt(0).toLowerCase() + r2.slice(1)];
+}
 let presPick = false;
 /** v2.56.0: abrir una web en otra pestaña con un enlace de verdad (los ordenadores del centro bloquean a veces window.open) */
 export function openExt(url) {
