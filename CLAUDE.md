@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.85.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.86.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1260,3 +1260,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `DOSE_RE` acepta «/inh» y «/inhalación» («100 µg/inhalación · polvo inhal.»). `presTidy`: «polvo para inhalación» → «polvo inhal.», «solución para pulverización sublingual» → «spray sublingual», «sistema de liberación intrauterino» → «DIU», «película bucal (oromucosal film)» → «película bucal».
 - Plantilla: las 9 presentaciones con varias dosis separadas; noradrenalina «4 mg/4 ml amp» y «10 mg/10 ml amp»; suero fisiológico «0,9% 500 ml»…; bicarbonato «1 mEq/ml 250 ml (1 M)».
 - Auditoría: script de un solo uso (no está en el repo) que pasa plantilla + presentaciones de CIMA por `presSplit` → `presLabel` → `comboDose`/`doseSplit` y lista dosis no reconocidas, restos con paréntesis o cifras, varias dosis y claves repetidas.
+
+### Glucosa ≠ glucosamina · marcas sin la vía (v2.86.0)
+- **Arreglo** (`sameComp` en drugsync.js y `single` en drugft.js): al casar el principio activo con CIMA, «glucosa» casaba con «glucosamina» (y «carbón» con «carbonato») por empezar igual: la ficha de Glucosa recibía presentaciones de glucosamina (625 mg comp., 1500 mg sobres). Ahora solo vale la misma palabra o como mucho 2 letras más al final («aspart» = «asparta», «trimetoprim» = «trimetoprima», «proguanil» = «proguanilo»). Comprobado con todos los medicamentos de `cima-full.json`: solo cambian esos casos. `FT_INFO_V = 4`: el segundo plano vuelve a comprobar todas las fichas y quita las presentaciones automáticas que no son de ese principio activo.
+- **Marcas** (`cleanBrand`/`dedupeBrands` en drugbody.js, dentro de `migrateDupPres`): la vía o forma entre paréntesis al final no es parte de la marca («Rybelsus (oral)» → «Rybelsus»); se juntan en `brands`, `presBrands` y `brandFav`.
+- Plantilla: «Rybelsus»; glucosa «5% 500 ml» y «5% 250 ml» (la propia pauta de la plantilla decía «· 5%»).

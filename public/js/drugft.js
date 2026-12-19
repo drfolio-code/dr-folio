@@ -76,7 +76,8 @@ function single(m, term, combo = []) {
   }
   if (/\by\b|,|\+/.test(v)) return false;
   const words = norm(term).split(/\s+/).filter((w) => w.length > 2);
-  return words.every((w) => new RegExp(`(^|[^a-z])${w}`).test(v)); // v2.47.0: «prednisolona» no es «metilprednisolona»
+  // v2.47.0: «prednisolona» no es «metilprednisolona» · v2.86.0: ni «glucosa» es «glucosamina» (como mucho 2 letras más: aspart/asparta)
+  return words.every((w) => new RegExp(`(^|[^a-z])${w}[a-z]{0,2}($|[^a-z])`).test(v));
 }
 const ftDoc = (m) => (Array.isArray(m?.docs) ? m.docs.find((x) => x && x.tipo === 1 && (x.urlHtml || x.url)) : null);
 
@@ -194,7 +195,7 @@ export function ftDates(results) {
 /** Cada cuánto se comprueba sola (al abrir la ficha) */
 export const FT_CHECK_MS = 30 * 864e5;
 /** ¿Toca comprobar? */
-export const FT_INFO_V = 3; // v2.85.0: comprobar otra vez todas (recupera presentaciones juntadas por error, p. ej. 2,5 y 25 mg)
+export const FT_INFO_V = 4; // v2.86.0: comprobar otra vez todas (2,5 ≠ 25 mg; glucosa ≠ glucosamina)
 export const ftCheckDue = (d, now = Date.now()) => !d?.ftInfo?.chk || (d.ftInfo.v || 0) < FT_INFO_V || now - d.ftInfo.chk > FT_CHECK_MS;
 /**
  * Compara lo guardado con lo nuevo: { renewed: [n con fecha más nueva], gone: [n que ya no están comercializados] }.

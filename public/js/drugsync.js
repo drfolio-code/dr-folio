@@ -37,7 +37,9 @@ export const regScope = (r) => r?.scope || (r?.src === 'chu' ? 'urg' : '');
 const comps = (s) => nrm(s).replace(/\(.*?\)/g, '').split(/\s*(?:\/|\+|,| y )\s*/).map((x) => x.trim()).filter(Boolean);
 const SALT = /\b(sodic[oa]|potasic[oa]|calcic[oa]|clorhidrato|hidrocloruro|maleato|besilato|fumarato|tartrato|sulfato|fosfato|acetato|bromuro|trometamol|dihidrato|trihidrato|monohidrato|hemihidrato|base|magnesico|succinato|mesilato|citrato|hidrobromuro|dipropionato|propionato|furoato|valerato|xinafoato)\b/g;
 const core = (c) => c.replace(SALT, '').replace(/\s+/g, ' ').trim();
-const sameComp = (a, b) => { a = core(a); b = core(b); return a === b || (a.length > 4 && b.length > 4 && (a.startsWith(b) || b.startsWith(a))); };
+// v2.86.0: «aspart» = «asparta», «trimetoprim» = «trimetoprima», pero «glucosa» ≠ «glucosamina» (como mucho 2 letras más al final de la palabra)
+const pre = (x, y) => x.length > 4 && y.startsWith(x) && /^[a-z]{0,2}(\s|$)/.test(y.slice(x.length));
+const sameComp = (a, b) => { a = core(a); b = core(b); return a === b || pre(a, b) || pre(b, a); };
 const EQ = [['adrenalina', 'epinefrina'], ['noradrenalina', 'norepinefrina'], ['hidroxicina', 'hidroxizina'], ['valproato', 'acido valproico'], ['succinilcolina', 'suxametonio'],
   ['n-acetilcisteina', 'acetilcisteina'], ['bromuro de ipratropio', 'bromuro ipratropio'], ['penicilina g benzatina', 'bencilpenicilina benzatina'],
   ['cotrimoxazol', 'sulfametoxazol + trimetoprima'], ['valproato sodico', 'acido valproico']];

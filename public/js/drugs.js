@@ -41,7 +41,7 @@ import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
-import { dedupePres, presTidy } from './drugbody.js';
+import { dedupePres, dedupeBrands, presTidy } from './drugbody.js';
 import { matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget, cimaSuggest, comboDose } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
@@ -2824,7 +2824,7 @@ let dupMigrating = false;
 export async function migrateDupPres() {
   if (dupMigrating || !store.loaded.drugs || store.fromCache.drugs || !navigator.onLine) return;
   const todo = [];
-  for (const d of store.drugs.values()) { const p = dedupePres(d); if (p) todo.push([d, p]); }
+  for (const d of store.drugs.values()) { const p = dedupePres(d); const q = dedupeBrands(p ? { ...d, ...p } : d); if (p || q) todo.push([d, { ...(p || {}), ...(q || {}) }]); }
   if (!todo.length || budget().w < todo.length + 10) return;
   dupMigrating = true;
   try {

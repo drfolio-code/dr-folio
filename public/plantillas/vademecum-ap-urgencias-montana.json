@@ -2037,8 +2037,8 @@
    "folder": "Endocrino y metabolismo",
    "presentations": [
     "50% amp 20 ml (10 g)",
-    "500 ml",
-    "250 ml"
+    "5% 500 ml",
+    "5% 250 ml"
    ],
    "regimens": [
     {
@@ -2053,7 +2053,7 @@
     },
     {
      "indication": "Vía de mantenimiento / hipoglucemia tras bolo · 5%",
-     "presentation": "500 ml",
+     "presentation": "5% 500 ml",
      "route": "IV",
      "dose": "500 ml",
      "frequency": "cada 6-8 h según situación",
@@ -7346,7 +7346,7 @@
    "name": "Semaglutida",
    "brands": [
     "Ozempic",
-    "Rybelsus (oral)"
+    "Rybelsus"
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [

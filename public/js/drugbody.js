@@ -721,6 +721,21 @@ export function presMultiDose(p) {
   return nums.map((n) => `${n}${sp}${unit}${m[2] ? ' ' + m[2] : ''}`);
 }
 
+/** v2.86.0: «Rybelsus (oral)» → «Rybelsus» (la vía entre paréntesis no es parte de la marca) */
+export const cleanBrand = (b) => String(b || '').replace(/\s*\((?:v[ií]a\s+)?(?:oral|vo|iv|im|sc|intravenos[oa]|intramuscular|subcut[aá]ne[oa]|nasal|intranasal|t[oó]pic[oa]|inhalad[oa]|rectal|vaginal|ocular|oft[aá]lmic[oa]|[oó]tic[oa]|colirio|gotas|inyectable|comp(?:rimidos)?|pediátric[oa]|pediatric[oa]|infantil|adultos?)\)\s*$/i, '').trim();
+/** Marcas repetidas por ese añadido → se juntan en brands, presBrands y brandFav. Parche o null */
+export function dedupeBrands(d) {
+  const map = new Map();
+  for (const b of [...arr(d?.brands), ...arr(d?.presBrands).flatMap((x) => arr(x?.b)), ...arr(d?.brandFav)]) { const c = cleanBrand(b); if (c && c !== b) map.set(b, c); }
+  if (!map.size) return null;
+  const to = (b) => map.get(b) || b;
+  const uniq = (L) => { const seen = new Set(); return L.map(to).filter((b) => { const k = norm(b); return b && !seen.has(k) && seen.add(k); }); };
+  const patch = { brands: uniq(arr(d.brands)) };
+  if (Array.isArray(d.presBrands)) patch.presBrands = d.presBrands.filter(Boolean).map((x) => ({ ...x, b: uniq(arr(x.b)) }));
+  if (Array.isArray(d.brandFav)) patch.brandFav = uniq(d.brandFav);
+  return patch;
+}
+
 export function dedupePres(d) {
   const orig = arr(d?.presentations);
   const exp = new Map();
