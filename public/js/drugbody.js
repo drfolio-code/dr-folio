@@ -706,25 +706,43 @@ export function presTidy(p) {
 export const presCanon = (p) => norm(presTidy(p)).replace(/[.,;:()]/g, ' ').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\s+/g, ' ').trim();
 /** Una presentación repetida (mismo texto corto) se junta con la primera: marcas, vía/forma, «las que uso», ficha técnica,
  *  y lo que apuntaba a ella (pautas, presentación preferida, dilución). → parche o null */
+/** «0,25-0,5 mg pluma», «3, 7 y 14 mg comp» → una presentación por dosis (v2.84.0). Null si no es una lista de dosis */
+export function presMultiDose(p) {
+  const t = String(p || '').trim();
+  const m = /^((?:\d+(?:[.,]\d+)?(?:\s*[-–]\s*|,\s+|\s+y\s+))+\d+(?:[.,]\d+)?)\s*(mg|g|µg|mcg|ui|mL|ml)\b(?!\s*\/)\s*(.*)$/i.exec(t);
+  if (!m) return null;
+  const nums = m[1].split(/\s*[-–]\s*|,\s+|\s+y\s+/).filter(Boolean);
+  if (nums.length < 2 || new Set(nums).size < nums.length) return null;
+  return nums.map((n) => `${n} ${m[2]}${m[3] ? ' ' + m[3] : ''}`);
+}
+
 export function dedupePres(d) {
-  const list = arr(d?.presentations);
+  const orig = arr(d?.presentations);
+  const exp = new Map();
+  for (const p of orig) { const parts = presMultiDose(p); if (parts) exp.set(p, parts); }
+  const xs = (p) => exp.get(p) || [p];
+  const list = orig.flatMap(xs);
   const keep = new Map(), map = new Map();
-  for (const p of list) { const k = presCanon(p); if (!k) continue; if (keep.has(k)) map.set(p, keep.get(k)); else keep.set(k, p); }
-  if (!map.size) return null;
+  for (const p of list) { const k = presCanon(p); if (!k) continue; if (keep.has(k)) { if (keep.get(k) !== p) map.set(p, keep.get(k)); } else keep.set(k, p); }
+  if (!map.size && !exp.size) return null;
   const to = (p) => map.get(p) || p;
-  const patch = { presentations: list.filter((p) => !map.has(p)) };
+  const all = (p) => [...new Set(xs(p).map(to))];
+  const first = (p) => all(p)[0];
+  const patch = { presentations: [...new Set(list.map(to))] };
   if (Array.isArray(d.presBrands)) {
     const m = new Map();
-    for (const x of d.presBrands) { if (!x) continue; const p = to(x.p); const b = m.get(p) || []; for (const y of arr(x.b)) if (!b.includes(y)) b.push(y); m.set(p, b); }
+    for (const x of d.presBrands) { if (!x) continue; for (const p of all(x.p)) { const b = m.get(p) || []; for (const y of arr(x.b)) if (!b.includes(y)) b.push(y); m.set(p, b); } }
     patch.presBrands = [...m].map(([p, b]) => ({ p, b }));
   }
-  if (Array.isArray(d.presInfo)) { const seen = new Set(); patch.presInfo = d.presInfo.filter(Boolean).map((x) => ({ ...x, p: to(x.p) })).filter((x) => !seen.has(x.p) && seen.add(x.p)); }
-  if (Array.isArray(d.presFt)) { const seen = new Set(); patch.presFt = d.presFt.filter(Boolean).map((x) => ({ ...x, p: to(x.p) })).filter((x) => !seen.has(x.p) && seen.add(x.p)); }
-  if (Array.isArray(d.presUse)) patch.presUse = [...new Set(d.presUse.map(to))];
-  if (Array.isArray(d.regimens) && d.regimens.some((r) => map.has(r?.pres) || map.has(r?.calc?.presPref))) {
-    patch.regimens = d.regimens.map((r) => (!r ? r : { ...r, ...(map.has(r.pres) ? { pres: to(r.pres) } : {}), ...(r.calc && map.has(r.calc.presPref) ? { calc: { ...r.calc, presPref: to(r.calc.presPref) } } : {}) }));
+  const spread = (L) => { const seen = new Set(); return L.filter(Boolean).flatMap((x) => all(x.p).map((p) => ({ ...x, p }))).filter((x) => !seen.has(x.p) && seen.add(x.p)); };
+  if (Array.isArray(d.presInfo)) patch.presInfo = spread(d.presInfo);
+  if (Array.isArray(d.presFt)) patch.presFt = spread(d.presFt);
+  if (Array.isArray(d.presUse)) patch.presUse = [...new Set(d.presUse.flatMap(all))];
+  const hit = (p) => p && (map.has(p) || exp.has(p));
+  if (Array.isArray(d.regimens) && d.regimens.some((r) => hit(r?.pres) || hit(r?.calc?.presPref))) {
+    patch.regimens = d.regimens.map((r) => (!r ? r : { ...r, ...(hit(r.pres) ? { pres: first(r.pres) } : {}), ...(r.calc && hit(r.calc.presPref) ? { calc: { ...r.calc, presPref: first(r.calc.presPref) } } : {}) }));
   }
-  if (d.infusion && map.has(d.infusion.pres)) patch.infusion = { ...d.infusion, pres: to(d.infusion.pres) };
-  if (d.auto && Array.isArray(d.auto.pres)) patch.auto = { ...d.auto, pres: [...new Set(d.auto.pres.map(to))] };
+  if (d.infusion && hit(d.infusion.pres)) patch.infusion = { ...d.infusion, pres: first(d.infusion.pres) };
+  if (d.auto && Array.isArray(d.auto.pres)) patch.auto = { ...d.auto, pres: [...new Set(d.auto.pres.flatMap(all))] };
   return patch;
 }

@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.83.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.84.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1249,3 +1249,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Presentaciones: la dosis siempre a la izquierda (v2.83.0, drugs.js `doseSplit` + drugbody.js `presTidy`)
 - `DOSE_RE` admite rangos («0,25-0,5 mg pluma») y `doseSplit` saca la dosis aunque vaya en medio o al final («pluma 1 mg», «Pluma (2,4 mg)» → «2,4 mg» | «pluma»; paréntesis sueltos fuera, forma en minúscula). Así toda presentación con dosis va en la fila «dosis · forma».
 - `presTidy`: «pluma(s) precargada(s)» → «pluma» (igual que «comp.», «cáps.»). Como `presCanon` usa `presTidy`, «1 mg pluma» y «1 mg pluma precargada» pasan a ser la misma y `migrateDupPres` las junta solas (marcas, favoritas, ficha técnica).
+
+### Una presentación por dosis (v2.84.0, drugbody.js `presMultiDose`)
+- Textos con varias dosis («0,25-0,5 mg pluma», «3, 7 y 14 mg comp», «5.000-10.000 UI jer») no son una presentación real: `presMultiDose` los separa en una por dosis (separadores «-», «, » con espacio, « y »; nunca concentraciones «mg/ml»). `dedupePres` lo hace antes de juntar repetidas, así `migrateDupPres` arregla solo lo guardado: cada dosis hereda marcas, vía/forma, favorita y ficha técnica, y se junta con la de CIMA si ya existe; lo que apuntaba a la original pasa a la primera dosis. Plantilla corregida (semaglutida).

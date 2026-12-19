@@ -7342,14 +7342,17 @@
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [
-    "0,25-0,5 mg pluma",
+    "0,25 mg pluma",
+    "0,5 mg pluma",
     "1 mg pluma",
-    "3, 7 y 14 mg comp"
+    "3 mg comp",
+    "7 mg comp",
+    "14 mg comp"
    ],
    "regimens": [
     {
      "indication": "DM2 / obesidad con DM2",
-     "presentation": "0,25-0,5 mg pluma",
+     "presentation": "0,25 mg pluma",
      "route": "SC",
      "dose": "0,25 mg",
      "frequency": "semanal 4 semanas, luego 0,5 mg y subir a 1 mg",
