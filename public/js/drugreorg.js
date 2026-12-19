@@ -353,7 +353,7 @@ export function isStdFolder(id) {
   return names.every((_, i) => STD_NAMES.has(names.slice(0, i + 1).join(SEP)));
 }
 /** Plan: a qué carpeta va cada ficha según su ATC (solo las que están en carpetas estándar o sin carpeta) */
-export function planAtc(drugs) {
+export function planAtc(drugs, { all = false } = {}) {
   const moves = [], none = [], kept = [];
   // una familia (3.er nivel) con un solo fármaco no merece carpeta: ese fármaco va en el subgrupo
   const want = new Map(), cnt = new Map();
@@ -363,7 +363,7 @@ export function planAtc(drugs) {
     if (d.trashed) continue;
     const path = want.get(d.id) || null;
     if (!path) { none.push(d); continue; }
-    if (!isStdFolder(d.folderId)) { kept.push(d); continue; }
+    if (!isStdFolder(d.folderId) && !all) { kept.push(d); continue; }
     const cur = d.folderId ? pathNames(d.folderId).map(nk).join(SEP) : '';
     if (cur === path.map(nk).join(SEP)) continue;
     moves.push({ d, path, prof: profOfD(d) });
@@ -432,22 +432,30 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
   }
   // las que tienen ATC de la tabla pero no guardado: se guarda también (así la app lo sabe aunque cambie el nombre)
   for (const d of drugs) if (!d.atc && atcOf(d)) atcPatch.set(d.id, atcOf(d));
+  // v2.70.0: también en automático se coloca todo lo que está en carpetas estándar (antes solo lo que no tenía carpeta)
   let plan = planAtc(drugs);
-  if (auto) plan = { ...plan, moves: plan.moves.filter((m) => !m.d.folderId || nk(pathNames(m.d.folderId)[0]) === nk(UNSORTED)) };
+  if (auto && budget().w < plan.moves.length * 2 + 300) return;
   const moved = new Map(plan.moves.map((m) => [m.d.id, '§']));
   // carpetas que serán destino (y sus padres) no se borran aunque ahora estén vacías
-  const keep = new Set(plan.moves.flatMap((m) => m.path.map((_, i) => `${m.prof}|${m.path.slice(0, i + 1).map(nk).join(SEP)}`)));
-  const del = auto ? [] : emptyStd(moved).filter((id) => { const f = DF().get(id); return !keep.has(`${f?.profile === 'ped' ? 'ped' : 'adult'}|${pathNames(id).map(nk).join(SEP)}`); });
-  if (!plan.moves.length && !del.length) {
+  const calcDel = () => {
+    const keep = new Set(plan.moves.flatMap((m) => m.path.map((_, i) => `${m.prof}|${m.path.slice(0, i + 1).map(nk).join(SEP)}`)));
+    // en automático solo se borran las carpetas que se quedan vacías por esta reorganización (no las recién creadas a mano)
+    const was = new Set();
+    if (auto) for (const m of plan.moves) { let f = m.d.folderId; while (f) { was.add(f); f = DF().get(f)?.parentId || null; } }
+    return emptyStd(moved).filter((id) => !auto || was.has(id)).filter((id) => { const f = DF().get(id); return !keep.has(`${f?.profile === 'ped' ? 'ped' : 'adult'}|${pathNames(id).map(nk).join(SEP)}`); });
+  };
+  let del = calcDel();
+  if (!plan.moves.length && !del.length && (auto || !plan.kept.length)) {
     if (atcPatch.size) await writeAtc(atcPatch);
     if (!auto) toast(`Ya está todo ordenado por grupo farmacológico ✓${plan.none.length ? ` · ${plan.none.length} sin grupo en CIMA` : ''}`, 'ok', 4500);
-    put('settings', 'vademecum', { atcOrg: 1, updatedAt: Date.now() });
+    if (!auto || !store.settings?.get('vademecum')?.atcOrg) put('settings', 'vademecum', { atcOrg: 1, updatedAt: Date.now() });
     return;
   }
   if (!auto) {
     const byPath = new Map();
     for (const m of plan.moves) { const k = `${m.prof === 'ped' ? 'Pediátrico · ' : ''}${m.path.join(SEP)}`; (byPath.get(k) || byPath.set(k, []).get(k)).push(m.d.name); }
     const rows = [...byPath.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([k, ns]) => el('tr', {}, el('td', {}, el('b', {}, k), el('div', { class: 'muted small' }, ns.slice(0, 8).join(', ') + (ns.length > 8 ? ` y ${ns.length - 8} más` : '')))));
+    const keepBox = el('input', { type: 'checkbox' });
     const ok = await modal({
       title: 'Organizar por grupo farmacológico',
       cls: 'reorg-modal', wide: true,
@@ -457,6 +465,7 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
           el('tr', {}, el('td', {}, 'Fichas que cambian de carpeta'), el('td', {}, String(plan.moves.length))),
           el('tr', {}, el('td', {}, 'Carpetas vacías que se borran'), el('td', {}, String(del.length))),
           plan.kept.length ? el('tr', {}, el('td', {}, 'En carpetas tuyas: no se tocan'), el('td', {}, String(plan.kept.length))) : null,
+          plan.kept.length ? el('tr', {}, el('td', { colspan: 2 }, el('label', { class: 'atc-all' }, keepBox, ` Mover también estas ${plan.kept.length} a su grupo (${plan.kept.slice(0, 4).map((d) => d.name).join(', ')}${plan.kept.length > 4 ? '…' : ''})`))) : null,
           plan.none.length ? el('tr', {}, el('td', {}, 'Sin grupo en CIMA: se quedan donde están'), el('td', {}, String(plan.none.length))) : null)),
         el('p', { class: 'bk-warn' }, icon('folder-input'), ' Solo cambia la carpeta: el contenido de las fichas no se toca. Antes se descarga una copia de seguridad.'),
         el('div', { class: 'reorg-scroll' }, el('table', { class: 'reorg-table' }, el('tbody', {}, ...rows)))
@@ -464,6 +473,11 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
       actions: [{ label: 'Cancelar' }, { label: 'Hacer copia y organizar', primary: true, value: 'go' }]
     });
     if (ok !== 'go') { if (atcPatch.size) await writeAtc(atcPatch); return; }
+    if (keepBox.checked) { // v2.70.0: también las que estaban en carpetas tuyas
+      plan = planAtc(drugs, { all: true });
+      for (const m of plan.moves) moved.set(m.d.id, '§');
+      del = calcDel();
+    }
     if (budget().w < plan.moves.length * 2 + 200) { toast('Hoy ya casi no quedan escrituras del plan gratuito. Inténtalo mañana.', 'error', 6000); return; }
     toast('Haciendo copia de seguridad…', '', 6000);
     try {

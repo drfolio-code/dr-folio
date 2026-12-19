@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.69.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.70.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1190,3 +1190,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Opciones de Presentaciones en la cabecera (v2.69.0)
 - El botón de opciones (icono de deslizadores: elegir favoritas · Marcas: solo favoritas / todas / ninguna) va en el título de Presentaciones (`#drug-presopt.pres-optbox`, antes de ↻), no en la barra. Eligiendo favoritas pasa a «✓ Listo» (relleno de color; < 420 px solo el ✓). La barra de filtros (★ N · Todas · vías) solo sale si hay favoritas o más de una vía.
+
+### Organización por grupo farmacológico siempre automática (v2.70.0, drugreorg.js + app.js)
+- Antes solo se colocaban solas las fichas sin carpeta, y solo después de pulsar «Organizar» y de terminar la comprobación en CIMA en segundo plano (que tarda y espera mientras hay una ficha abierta): por eso fichas como ibuprofeno seguían fuera de «AINE». Ahora `autoAtc` (app.js) se lanza 2,5 s después de llegar del servidor fármacos, carpetas y ajustes (`autoAtcSoon`, también al cambiar `drugFolders`), sin aviso ni botón (fuera el aviso `.dv-atc` y el `atcNo`), y en automático `openAtcOrg` mueve **todas** las fichas de carpetas estándar a su grupo (`planAtc`). Sin copia de seguridad (solo cambia `folderId`), con límite de escrituras.
+- En automático solo se borran las carpetas estándar que se quedan vacías por esa reorganización (`was`), no las que creas tú vacías. Las carpetas tuyas no se tocan.
+- Herramientas → «Organizar por grupo farmacológico»: si hay fichas en carpetas tuyas, casilla «Mover también estas N a su grupo» (`planAtc(drugs, {all: true})`).

@@ -252,10 +252,15 @@ function drugTools() {
 /** v2.65.0: carpetas por grupo farmacológico (ATC). Con la organización hecha, las fichas sin carpeta se colocan solas */
 const atcCtx = () => ({ fetchAtc: (d) => fetchAtcFor(d), flush: () => flushDrug(), render: () => { renderList(); renderSidebar(); } });
 const runAtcOrg = () => openAtcOrg(atcCtx());
+// v2.70.0: siempre automático (sin esperar a «Organizar»), en cuanto llegan del servidor fármacos, carpetas y ajustes
+let atcBusy = false;
 function autoAtc() {
-  if (getMode() === 'public' || !store.settings?.get('vademecum')?.atcOrg) return;
-  openAtcOrg(atcCtx(), { auto: true }).catch(() => {});
+  if (atcBusy || getMode() === 'public' || !navigator.onLine) return;
+  if (!['drugs', 'drugFolders', 'settings'].every((k) => store.loaded[k] && !store.fromCache[k])) return;
+  atcBusy = true;
+  openAtcOrg(atcCtx(), { auto: true }).catch(() => {}).finally(() => { atcBusy = false; });
 }
+const autoAtcSoon = debounce(autoAtc, 2500);
 const openTagAdmin = () => manageTags(() => { renderList(); renderSidebar(); flushDrug(); onDrugsChange(null); });
 /** v1.30.0: asistente «Nueva organización por carpetas» (drugreorg.js) */
 const runReorg = () => openReorg({ templateUrl: TEMPLATE_URL, flush: () => flushDrug(), render: () => { renderList(); renderSidebar(); } });
@@ -646,6 +651,7 @@ function onData(name, changed) {
     migrateDrugTags();
     migrateDupPres(); // v2.55.0: presentaciones repetidas
     migrateDrugCalc(); // v1.36.0: cálculo por peso desde el texto (solo si se entiende sin duda)
+    autoAtcSoon(); // v2.70.0: cada fármaco en la carpeta de su grupo farmacológico
     setTimeout(() => startFtAutoUpdate({ isPublic: getMode() === 'public' }).then(() => autoAtc()), 8000); // v2.50.0: ficha técnica y presentaciones de CIMA, cada 30 días; v2.65.0: y las nuevas a su carpeta
     onDrugsChange(changed);
     renderSidebarSoon();
@@ -658,6 +664,7 @@ function onData(name, changed) {
     renderSidebarSoon();
     if (isDrugView()) renderListSoon();
   } else if (name === 'drugFolders') {
+    autoAtcSoon(); // v2.70.0
     onDrugsChange(null);
     renderSidebarSoon();
     if (isDrugView()) renderListSoon();
@@ -2862,12 +2869,7 @@ function renderDrugHome(box, wrap, T, totals) {
     el('button', { class: `dv-chip ${type === 'dreview' ? 'warn' : ''}`, type: 'button', onclick: () => setView({ type, id: null }) },
       el('span', { class: 'dv-ct' }, el('span', { class: 'dv-ci' }, iconOr(ico)), count ? el('span', { class: 'dv-n' }, count) : null),
       el('span', { class: 'dv-cl', title: label }, label === 'Por revisar' ? 'Revisar' : label)))));
-  // v2.65.0: aviso hasta organizar las carpetas por grupo farmacológico (ATC)
-  const vs = store.settings?.get('vademecum') || {};
-  if (!vs.atcOrg && !vs.atcNo && getMode() !== 'public') wrap.append(el('div', { class: 'dv-atc' }, icon('folder-tree'),
-    el('span', {}, el('b', {}, 'Carpetas por grupo farmacológico'), el('span', {}, 'Según la ficha técnica (ATC), y las nuevas se colocan solas')),
-    el('button', { class: 'btn sm primary', type: 'button', onclick: () => runAtcOrg() }, 'Organizar'),
-    el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Ahora no', onclick: () => { put('settings', 'vademecum', { atcNo: 1, updatedAt: Date.now() }); renderList(); } }, icon('x'))));
+  // v2.70.0: sin aviso: la organización por grupo farmacológico es automática
   const folders = sortedChildren(null, T);
   const loose = T.sortItems(T.items().filter((d) => !d.folderId));
   if (folders.length) {

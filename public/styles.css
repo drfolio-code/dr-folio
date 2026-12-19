@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.69.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.70.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5689,3 +5689,6 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-wrap .ft-mini.pres-opt.on { width: auto; padding: 0 10px; background: var(--accent); border-color: var(--accent); color: #fff; }
 #drug-wrap .ft-mini.pres-opt.on > span { display: inline !important; }
 @media (max-width: 420px) { #drug-wrap .ft-mini.pres-opt.on { width: 30px; padding: 0; } #drug-wrap .ft-mini.pres-opt.on > span { display: none !important; } }
+/* v2.70.0 · organizar: mover también las de carpetas tuyas */
+.reorg-modal .atc-all { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.reorg-modal .atc-all input { margin-top: 3px; flex: none; }
