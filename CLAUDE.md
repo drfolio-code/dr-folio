@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.88.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.89.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1279,3 +1279,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Sin «volumen sin indicar» en las presentaciones (v2.88.0, drugs.js `presLabel`)
 - Salía en casi todos los viales de CIMA (glucagón, antibióticos IV, metilprednisolona…): son polvos para reconstituir y su nombre en CIMA no trae volumen (depende de cómo se prepare). No era un fallo de datos, pero era ruido: ya no se muestra. La calculadora sigue pidiendo la concentración si falta, y las ampollas sin volumen siguen en Herramientas → «Presentaciones por completar».
+
+### Fuera «Presentaciones por completar» (v2.89.0)
+- Quitada de Herramientas (decisión de Adrián: no aportaba; los viales son polvos sin volumen en CIMA y las presentaciones ya se actualizan solas desde CIMA). `openPresAudit`/`runFill` siguen en el código sin uso en la interfaz. Herramientas → «Revisar fichas» queda solo con «Unir fichas repetidas»; en pediátrico ese grupo no sale (`group` devuelve null sin filas).

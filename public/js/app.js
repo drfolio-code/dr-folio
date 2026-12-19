@@ -44,7 +44,7 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugNote, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, hasSystemic, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, hasSystemic, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openFtAudit, openFtFill, openFtSyncAll,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover, drugPathText } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
@@ -230,14 +230,13 @@ function drugTools() {
     el('span', { class: 'dtool-ic' }, icon(ic)),
     el('span', { class: 'dtool-txt' }, el('b', {}, label), el('span', {}, desc)),
     el('span', { class: 'dtool-go' }, icon('chevron-right')));
-  const group = (title, ...rows) => el('section', { class: 'dtool-g' }, el('h4', {}, title), ...rows.filter(Boolean));
+  const group = (title, ...rows) => rows.some(Boolean) ? el('section', { class: 'dtool-g' }, el('h4', {}, title), ...rows.filter(Boolean)) : null;
   const cur = T.sortValue();
   const body = el('div', { class: 'dtools' },
     group('Ficha técnica (CIMA)',
       row('file-text', 'Fichas técnicas', 'Cuáles tienen ficha técnica y buscar las que faltan', () => openFtAudit())),
     group('Revisar fichas',
-      ped ? null : row('combine', 'Unir fichas repetidas', 'Junta las fichas del mismo principio activo', () => mergeDuplicates()),
-      row('droplet', 'Presentaciones por completar', 'Ampollas y viales sin volumen', () => openPresAudit())),
+      ped ? null : row('combine', 'Unir fichas repetidas', 'Junta las fichas del mismo principio activo', () => mergeDuplicates())),
     group('Carpetas',
       row('folder-tree', 'Organizar por grupo farmacológico', 'Cada fármaco en su carpeta según la ficha técnica (ATC): grupo › subgrupo › familia', () => runAtcOrg()),
       row('folder-plus', 'Carpetas estándar', 'Crea las carpetas habituales, iguales en adulto y pediátrico', () => createStdFolders({ render }, drugProfile())),

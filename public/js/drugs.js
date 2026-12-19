@@ -1716,7 +1716,7 @@ function presLabel(p, name = '', brands = []) {
     return { main, sub };
   }
   // v2.88.0: sin «volumen sin indicar»: casi siempre son polvos para reconstituir (el volumen depende de cómo se prepare) y la
-  // calculadora ya pide la concentración cuando falta. Las que haya que completar están en Herramientas → «Presentaciones por completar».
+  // calculadora ya pide la concentración cuando falta.
   return { main: presTidy(name ? presShort(p, name, brands) : str(p)), sub: '' }; // v2.55.0: texto corto y uniforme
 }
 /** Texto de una presentación sin el nombre comercial ni el principio activo delante (solo para mostrarla; v1.34.2):
