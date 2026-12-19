@@ -1360,7 +1360,7 @@ function renderPres() {
       // v2.67.0: combinaciones (Trixeo, Symbicort, amoxicilina-clavulánico…): la dosis de cada principio activo por separado
       const cd = comboDose(x.p, d.name);
       const m = cd ? null : DOSE_RE.exec(x.p);
-      const dose = cd ? cd.parts.map((q) => q.a).join(' / ') + (cd.per ? ` / ${cd.per}` : '') : m ? m[1].trim() : '';
+      const dose = cd ? cd.label : m ? m[1].trim() : '';
       const rest = cd ? cd.rest : m ? m[2].trim() : x.p;
       const row = dose && rows.find((r) => r.k === norm(dose));
       const same = row && cd && row.xs.find((y) => norm(y.rest) === norm(rest)); // «160/4,5 µg/inhalación» = «160/4,5 µg»
@@ -1400,8 +1400,8 @@ function renderPres() {
     const moreBtn = rows.length > lim + 1 ? el('button', { type: 'button', class: 'pg-more', 'aria-expanded': String(pOpen),
       onclick: () => keepPos(`g:${gk}`, () => { pst[pk] = !pOpen; renderPres(); applyClip(); }) }, icon(pOpen ? 'chevron-up' : 'chevron-down'), pOpen ? ' Ver menos' : ` Ver ${rows.length - lim} dosis más`) : null;
     return [...shownRows.map((r) => el('div', { class: `pres-line ${favRow(r) ? 'fav' : ''}`, 'data-k': `r:${gk}|${r.k}` },
-      r.combo ? el('span', { class: 'pl-dose combo', title: r.dose }, ...r.combo.parts.map((q) => el('span', { class: 'plc' }, q.n ? el('small', {}, q.n) : null, el('b', {}, q.a))),
-        r.combo.per ? el('small', { class: 'plc-per' }, `por ${r.combo.per}`) : null)
+      // v2.67.1: combinaciones como las simples, sin repetir los principios activos (ya están en el título): «160/4,5 µg»
+      r.combo ? el('span', { class: 'pl-dose', title: r.combo.parts.map((q) => `${q.n} ${q.a}`.trim()).join(' · ') }, comboShort(r.combo))
         : r.dose ? el('span', { class: 'pl-dose' }, r.dose) : null,
       el('div', { class: 'pl-main' },
         el('div', { class: 'pl-vars' }, ...r.xs.map((x) => (r.dose ? chip({ ...x, show: x.rest || x.sub || 'ver', sub: x.rest ? x.sub : '' }) : chip(x)))),
@@ -1430,13 +1430,17 @@ function renderPres() {
     const hasBrands = (d.brands || []).length > 0;
     const bm = brandMode();
     const BM = { fav: 'Marcas ★', all: 'Marcas', none: 'Sin marcas' };
-    const brandBtn = hasBrands && !picking ? el('button', { type: 'button', class: `chip bm-btn ${bm !== 'none' ? 'on-soft' : ''}`, title: 'Qué marcas ver junto a cada dosis',
+    // v2.68.0: un solo botón de opciones (elegir favoritas y qué marcas ver) en lugar de dos chips con texto
+    void BM;
+    const setBm = (v) => { setBrandMode(v); renderPres(); applyClip(); };
+    const optBtn = picking ? pickBtn : el('button', { type: 'button', class: 'chip pres-opt', title: 'Favoritas y marcas', 'aria-label': 'Favoritas y marcas',
       onclick: (e) => menu(e.currentTarget, [
-        { icon: 'star', label: `Solo mis marcas favoritas${bm === 'fav' ? '  ✓' : ''}`, onClick: () => { setBrandMode('fav'); renderPres(); applyClip(); } },
-        { icon: 'tag', label: `Todas las marcas${bm === 'all' ? '  ✓' : ''}`, onClick: () => { setBrandMode('all'); renderPres(); applyClip(); } },
-        { icon: 'eye-off', label: `No ver marcas${bm === 'none' ? '  ✓' : ''}`, onClick: () => { setBrandMode('none'); renderPres(); applyClip(); } }]) },
-      icon(bm === 'none' ? 'eye-off' : 'tag'), BM[bm]) : null;
-    const bar = nAll ? el('div', { class: 'pres-bar' }, pickBtn, brandBtn,
+        { icon: 'star', label: hasBrands ? 'Elegir presentaciones y marcas favoritas' : 'Elegir presentaciones favoritas', onClick: () => { secState().pick = true; renderPres(); applyClip(); } },
+        hasBrands ? '-' : null,
+        hasBrands ? { icon: 'star', label: `Marcas: solo favoritas${bm === 'fav' ? '  ✓' : ''}`, onClick: () => setBm('fav') } : null,
+        hasBrands ? { icon: 'tag', label: `Marcas: todas${bm === 'all' ? '  ✓' : ''}`, onClick: () => setBm('all') } : null,
+        hasBrands ? { icon: 'eye-off', label: `Marcas: ninguna${bm === 'none' ? '  ✓' : ''}`, onClick: () => setBm('none') } : null]) }, icon('sliders-horizontal'));
+    const bar = nAll ? el('div', { class: 'pres-bar' }, optBtn,
       nFav ? seg(onlyUse, `★ ${nFav}`, () => setMode({})) : null,
       nFav || jumps.length ? seg(!onlyUse && !route, `Todas ${nAll}`, () => setMode({ all: true })) : null,
       ...jumps) : null;
@@ -1446,7 +1450,7 @@ function renderPres() {
     const nRoute = route ? groups[0].items.length : 0;
     const routeBtn = route ? el('button', { type: 'button', class: 'pres-rest', onclick: () => setMode({ all: true }) },
       icon('chevron-down'), ` Ver todas las vías (+${nAll - nRoute})`) : null;
-    const pickHint = picking ? el('p', { class: 'pick-hint' }, icon('star'), hasBrands ? ' Toca las presentaciones y las marcas que uses (cada una por su lado)' : ' Toca las que uses') : null;
+    const pickHint = null; // v2.68.0: sin línea de ayuda (basta «Listo»)
     list.replaceChildren(bar || '', pickHint || '', ...groups.map((g) => {
       const subs0 = presSubgroups(g.items, view);
       // v1.40.1: comprimidos y cápsulas juntos (a igual dosis se dan igual): un solo apartado, de menor a mayor dosis
@@ -1494,6 +1498,13 @@ function jumpTo(gk) {
   const bar = document.querySelector('#drug-pres-list .pres-bar');
   const off = (bar?.offsetHeight || 0) + 8;
   sc.scrollTo({ top: sc.scrollTop + g.getBoundingClientRect().top - sc.getBoundingClientRect().top - off, behavior: 'smooth' });
+}
+/** «5 µg / 7,2 µg / 160 µg» → «5/7,2/160 µg» (misma unidad); «250 mg/62,5 mg/5 mL» */
+function comboShort(c) {
+  const us = c.parts.map((q) => q.a.split(' ').pop());
+  const same = us.every((u) => u === us[0]);
+  const t = same ? `${c.parts.map((q) => q.a.split(' ')[0]).join('/')} ${us[0]}` : c.parts.map((q) => q.a).join('/');
+  return c.per ? `${t}/${c.per}` : t;
 }
 const DOSE_RE = /^((?:\d[\d.,]*(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng)(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|dosis|h|pulsaci[oó]n))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i;
 let presPick = false;

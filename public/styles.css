@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.67.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.68.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5673,3 +5673,9 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-pres-list .pl-bchip.on { border-style: solid; border-color: #e0a100; color: inherit; background: color-mix(in srgb, #e0a100 12%, transparent); }
 #drug-pres-list .pl-bchip.on .i { color: #e0a100; }
 #drug-pres-list .pres-bar .bm-btn .i { width: 14px; height: 14px; }
+
+/* v2.68.0 · barra de Presentaciones más corta */
+#drug-pres-list .pres-bar .pres-opt { padding: 0 9px; min-width: 34px; justify-content: center; }
+#drug-pres-list .pres-bar .pres-opt .i { width: 16px; height: 16px; }
+#drug-pres-list .pl-bpick { gap: 4px; margin-top: 4px; }
+#drug-pres-list .pl-bchip { font-size: 12px; padding: 2px 8px; }

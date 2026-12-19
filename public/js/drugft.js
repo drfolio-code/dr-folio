@@ -488,5 +488,11 @@ export function comboDose(text, name = '') {
   else if (!fitsAll(names, amts)) { const p = perms(names).find((q) => fitsAll(q, amts)); if (p) names = p; }
   // «/inhalación», «/pulsación», «/dosis»: en un inhalador la dosis siempre es por pulsación (no hace falta decirlo)
   const per = /inhal|pulsa|dosis/i.test(per0) ? '' : per0.replace(/\s+/g, ' ').replace(/ml$/i, 'mL').trim();
-  return { parts: amts.map((a, i) => ({ n: names[i] ? shortName(names[i]) : '', a })), per, rest: rest0.trim() };
+  // v2.68.0: en el orden del nombre de la ficha (el título ya dice los principios activos)
+  const order = comboSplit(name);
+  const parts = amts.map((a, i) => ({ n: names[i] ? shortName(names[i]) : '', a, k: names[i] ? order.indexOf(names[i]) : i }));
+  if (names.length) parts.sort((x, y) => x.k - y.k);
+  const units = [...new Set(parts.map((q) => q.a.split(' ')[1]))];
+  const label = units.length === 1 ? `${parts.map((q) => q.a.split(' ')[0]).join('/')} ${units[0]}` : parts.map((q) => q.a).join('/');
+  return { parts: parts.map(({ k, ...q }) => q), label: per ? `${label}/${per}` : label, per, rest: rest0.trim() };
 }
