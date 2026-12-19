@@ -11,7 +11,7 @@ import { toast, modal } from './ui.js';
 import { icon } from './icons.js';
 import { drugKey, baseKey, ensureScopeTag } from './drugbody.js';
 import { addQuota, budget, buildBackup } from './backup.js';
-import { atcPath, ATC_TOPS, ATC_PATHS } from './drugatc.js';
+import { atcPath, ATC_TOPS, ATC_PATHS, isTopicalAtc } from './drugatc.js';
 import { ATC_BY_NAME } from './drugatcdata.js';
 
 export const REORG_VERSION = 1;
@@ -336,6 +336,7 @@ export const createPedFolders = (ctx) => createStdFolders(ctx, 'ped');
 // ====================== Carpetas por grupo farmacológico (ATC de la ficha técnica, v2.65.0) ======================
 const profOfD = (x) => (x.profile === 'ped' ? 'ped' : 'adult');
 let atcIx = null;
+const atcTried = new Set(); // v2.72.0: fichas ya consultadas en CIMA en esta sesión
 /** Código ATC de una ficha: el suyo (lo pone la comprobación en CIMA) o el de la tabla de la plantilla/guía */
 export function atcOf(d) {
   // v2.71.0: manda la tabla revisada (la ficha técnica guardada podía ser la de un gel o un colirio: ibuprofeno → M02AA13)
@@ -418,15 +419,20 @@ function emptyStd(moved) {
 export async function openAtcOrg(ctx, { auto = false } = {}) {
   const drugs = [...store.drugs.values()].filter((d) => !d.trashed);
   const atcPatch = new Map();
-  if (!auto && navigator.onLine && ctx.fetchAtc) {
-    const miss = drugs.filter((d) => !atcOf(d));
-    if (miss.length) {
+  if (navigator.onLine && ctx.fetchAtc) {
+    // v2.72.0: también las que tienen guardado el grupo de un gel, colirio o spray pero se usan por vía oral o inyectable
+    const suspect = (d) => !atcTable(d) && isTopicalAtc(d.atc) && ctx.systemic?.(d);
+    let miss = drugs.filter((d) => !atcOf(d) || suspect(d));
+    if (auto) miss = miss.filter((d) => !atcTried.has(d.id)).slice(0, 25); // en automático, pocas cada vez y sin aviso
+    miss.forEach((d) => atcTried.add(d.id));
+    if (auto) { for (const d of miss) { const c = await ctx.fetchAtc(d); if (c && c !== d.atc) { atcPatch.set(d.id, c); d.atc = c; } } }
+    else if (miss.length) {
       let i = 0;
       const t = el('div', { class: 'toast' }, `Buscando el grupo farmacológico en CIMA… 0/${miss.length}`);
       $('#toast-root')?.append(t);
       for (const d of miss) {
         const c = await ctx.fetchAtc(d);
-        if (c) { atcPatch.set(d.id, c); d.atc = c; }
+        if (c && c !== d.atc) { atcPatch.set(d.id, c); d.atc = c; }
         i++;
         t.textContent = `Buscando el grupo farmacológico en CIMA… ${i}/${miss.length}`;
       }

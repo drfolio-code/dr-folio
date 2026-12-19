@@ -47,7 +47,7 @@ import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isInjectablePres } from './drugperf.js';
-import { fetchAtc } from './drugatc.js';
+import { bestAtc, isTopicalAtc } from './drugatc.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew } from './drugsyncui.js';
 import { atcFolderFor } from './drugreorg.js';
 import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids } from './drugsync.js';
@@ -3302,7 +3302,8 @@ async function refreshFt(id, { auto = false, btn = null, bg = false } = {}) {
     for (const n of after) if (r.dates[n] != null) dates[n] = r.dates[n];
     ch.ftInfo = { chk: Date.now(), v: FT_INFO_V, dates, gone };
     // v2.65.0: grupo farmacológico (código ATC) de la ficha técnica principal, para colocarla en su carpeta
-    if (!d.atc) { const mn = r.main?.nregistro || generalFt(d)?.n || after[0]; if (mn) { const atc = await fetchAtc(mn); if (atc) ch.atc = atc; } }
+    // v2.72.0: si la guardada es de una forma tópica y la ficha tiene presentaciones orales o inyectables, se vuelve a mirar
+    if (!d.atc || (isTopicalAtc(d.atc) && hasSystemic(d))) { const atc = await bestAtc([r.main?.nregistro, generalFt(d)?.n, ...(r.pres || []).map((x) => x.n), ...after], hasSystemic(d)); if (atc && atc !== d.atc) ch.atc = atc; }
     renewed.forEach(ftForget);
     // v2.50.0: también las presentaciones comercializadas (añade las nuevas, quita las automáticas que ya no se venden; las tuyas se quedan)
     let presMsg = '';
@@ -3698,10 +3699,14 @@ function renderFtSec(d, items) {
 }
 /** v2.65.0: código ATC desde CIMA (por la ficha técnica que ya tiene; si no, busca la del principio activo) */
 export async function fetchAtcFor(d) {
-  let n = generalFt(d)?.n || ftNregs(d)[0];
-  if (!n && ftSearchable(d.name)) { try { const r = await searchFt(d); n = r?.main?.nregistro; } catch { /* sin conexión */ } }
-  return n ? fetchAtc(n) : '';
+  let ns = [generalFt(d)?.n, ...ftNregs(d)].filter(Boolean);
+  const sys = hasSystemic(d);
+  if ((!ns.length || sys) && ftSearchable(d.name)) { try { const r = await searchFt(d); ns = [r?.main?.nregistro, ...(r?.pres || []).map((x) => x.n), ...ns]; } catch { /* sin conexión */ } }
+  return ns.length ? bestAtc(ns, sys) : '';
 }
+/** v2.72.0: ¿tiene presentaciones de vía general (oral, sublingual, inyectable, rectal, transdérmica, inhalada)? */
+const SYS_RE = /^(Oral|Sublingual|Intravenosa|IV|Intramuscular|IM|Subcutánea|Inyectable|Rectal|Transdérmica|Inhalada|Nebulizada)/;
+export function hasSystemic(d) { return (d?.presentations || []).some((p) => SYS_RE.test(presGroup(d, p) || '')); }
 /** La ficha técnica general del fármaco (la del principio activo) */
 function generalFt(d) {
   for (const r of [...(d.resources || []), ...inheritedRes(d).flatMap((g) => g.items)]) {

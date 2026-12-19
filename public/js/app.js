@@ -44,7 +44,7 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, hasSystemic, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
@@ -250,7 +250,7 @@ function drugTools() {
   modal({ title: 'Herramientas del Vademécum', cls: 'dsheet dtools-modal', autofocus: false, body: [body], actions: [], onOpen: (_box, close) => { closeIt = () => close(undefined); } });
 }
 /** v2.65.0: carpetas por grupo farmacológico (ATC). Con la organización hecha, las fichas sin carpeta se colocan solas */
-const atcCtx = () => ({ fetchAtc: (d) => fetchAtcFor(d), flush: () => flushDrug(), render: () => { renderList(); renderSidebar(); } });
+const atcCtx = () => ({ fetchAtc: (d) => fetchAtcFor(d), systemic: (d) => hasSystemic(d), flush: () => flushDrug(), render: () => { renderList(); renderSidebar(); } });
 const runAtcOrg = () => openAtcOrg(atcCtx());
 // v2.70.0: siempre automático (sin esperar a «Organizar»), en cuanto llegan del servidor fármacos, carpetas y ajustes
 let atcBusy = false;

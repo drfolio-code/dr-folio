@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.71.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.72.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1198,3 +1198,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### ATC: manda la tabla revisada (v2.71.0, drugreorg.js)
 - Ibuprofeno, dexketoprofeno, diclofenaco y ketorolaco no entraban en «AINE»: su `drugs.atc` guardado venía de la ficha técnica de un gel o un colirio (M02AA…, S01BC…) → iban a «Tópicos»/«Oftalmológicos» o se quedaban. `atcOf(d)` usa primero `ATC_BY_NAME` por el nombre exacto (si la ficha no tiene `atc`, también por `baseKey`) y luego `d.atc`; la organización corrige el `atc` guardado si no coincide. La organización automática (v2.70.0) los mueve sola. En Herramientas → Organizar, la fila «Sin grupo» dice cuáles son.
+
+### Revisión de la clasificación de todos los fármacos (v2.72.0, drugatc.js + drugatcdata.js + drugreorg.js)
+- Revisadas a mano las 359 fichas de `ATC_BY_NAME`. Cambios: Clotrimazol D01AC01 (crema + vaginal → Dermatología › Antifúngicos tópicos), Hidroxocobalamina V03AB33 (vial de 5 g = antídoto del cianuro → Antídotos), Fluticasona R03BA05 (la de la Guía de Aragón es inhalada → Corticoides inhalados), Acetazolamida: `['S01EC01', 'Cardiovascular › Diuréticos']` en `RAW` (comprimidos: diurético, mal de altura).
+- **Fármacos que no están en la tabla** (los que añades tú): `hasSystemic(d)` (drugs.js: alguna presentación oral, sublingual, inyectable, rectal, transdérmica, inhalada o nebulizada) + `isTopicalAtc` (D salvo D01B/D05B/D10B, M02, S01–S03 salvo S01EC01, R01, R02, G01, A01, C05) + `bestAtc(nregs, sistémico)`: mira hasta 6 medicamentos de CIMA y se queda con el primero que no sea tópico. Lo usan `fetchAtcFor` y `refreshFt` (también vuelve a mirar si el guardado es tópico y la ficha tiene presentaciones de vía general). `openAtcOrg` vuelve a consultar esas fichas «sospechosas»; en automático, hasta 25 por vez, una sola vez por sesión (`atcTried`).
+- **Grupos generales de reserva** en `RAW` (A, A16, B, B03, C, D, G, G04, H, J, L, L03, M, N, P, R, R05, S, V03): un ATC sin carpeta concreta va al grupo general (solo quedan sin carpeta los contrastes y diagnósticos V04/V08).

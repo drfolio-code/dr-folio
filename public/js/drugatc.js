@@ -182,6 +182,7 @@ const RAW = [
   ['S01A', 'Oftalmología y ORL › Oftalmológicos › Antiinfecciosos'],
   ['S01C', 'Oftalmología y ORL › Oftalmológicos › Antiinfecciosos'],
   ['S01E', 'Oftalmología y ORL › Oftalmológicos › Glaucoma'],
+  ['S01EC01', 'Cardiovascular › Diuréticos'], // acetazolamida (comprimidos: diurético, mal de altura)
   ['S01F', 'Oftalmología y ORL › Oftalmológicos › Diagnóstico y anestésicos'],
   ['S01H', 'Oftalmología y ORL › Oftalmológicos › Diagnóstico y anestésicos'],
   ['S01J', 'Oftalmología y ORL › Oftalmológicos › Diagnóstico y anestésicos'],
@@ -210,6 +211,13 @@ const RAW = [
   ['V06', 'Nutrición y fórmulas'],
   ['L01', 'Oncología'],
   ['L02', 'Oncología'],
+  // v2.72.0: si no hay nada más concreto, el grupo general (así ningún fármaco de CIMA se queda sin carpeta)
+  ['A', 'Digestivo'], ['A16', 'Endocrino y metabolismo'], ['B', 'Sangre y anticoagulación'],
+  ['B03', 'Sangre y anticoagulación › Antianémicos'], ['C', 'Cardiovascular'], ['D', 'Dermatología'],
+  ['G', 'Urología y ginecología'], ['G04', 'Urología y ginecología › Urología'], ['H', 'Endocrino y metabolismo'],
+  ['J', 'Antiinfecciosos'], ['L', 'Oncología'], ['L03', 'Alergia e inmunología'], ['M', 'Aparato locomotor'],
+  ['N', 'Neurología y psiquiatría'], ['P', 'Antiinfecciosos › Antiparasitarios'], ['R', 'Respiratorio'],
+  ['R05', 'Respiratorio › Tos'], ['S', 'Oftalmología y ORL'], ['V03', 'Antídotos'],
   ['Z', 'Productos sanitarios']
 ];
 export const ATC_TREE = RAW.map(([p, path]) => [p, path.split(' › ')]).sort((a, b) => b[0].length - a[0].length);
@@ -237,4 +245,24 @@ export async function fetchAtc(nreg, fetchFn = fetch) {
     a.sort((x, y) => (y.nivel || y.codigo.length) - (x.nivel || x.codigo.length));
     return a[0]?.codigo || '';
   } catch { return ''; } finally { if (t) clearTimeout(t); }
+}
+/** v2.72.0: ¿es el ATC de una forma tópica (gel, crema, colirio, gotas óticas, spray nasal, óvulos, colutorio…)? */
+export function isTopicalAtc(code) {
+  const c = String(code || '').toUpperCase();
+  if (c.startsWith('S01EC01')) return false; // acetazolamida (comprimidos)
+  return /^(D(?!01B|05B|10B)|M02|S0[123]|R01|R02|G01|A01|C05)/.test(c);
+}
+/**
+ * v2.72.0: el ATC que corresponde al fármaco mirando varios medicamentos de CIMA: si la ficha tiene presentaciones
+ * por vía general (oral, inyectable…), el primero que no sea tópico (ibuprofeno → M01AE01, no el del gel M02AA13).
+ */
+export async function bestAtc(nregs, systemic = true, fetchFn = fetch) {
+  const seen = [];
+  for (const n of [...new Set(nregs.filter(Boolean))].slice(0, 6)) {
+    const c = await fetchAtc(n, fetchFn);
+    if (!c) continue;
+    if (!systemic || !isTopicalAtc(c)) return c;
+    seen.push(c);
+  }
+  return seen[0] || '';
 }
