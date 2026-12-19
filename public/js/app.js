@@ -203,7 +203,6 @@ const TREES = {
       { icon: 'file-up', label: 'Importar fichas aquí (JSON)…', onClick: () => importDrugs(folderId) }
     ] : [
       { icon: 'list-plus', label: 'Añadir varios…', onClick: () => addManyDrugs(null) },
-      { icon: 'tag', label: 'Etiquetas…', onClick: () => openTagAdmin() },
       '-',
       { icon: 'sliders-horizontal', label: 'Herramientas…', onClick: () => drugTools() }],
     noRootSort: true,
@@ -1956,19 +1955,7 @@ function renderSidebar() {
         el('button', { class: 'more', 'aria-label': 'Opciones de etiqueta', onclick: (e) => { e.stopPropagation(); tagMenu(e.currentTarget, t); } }, icon('ellipsis'))
       )) : el('div', { class: 'side-empty' }, 'Añade etiquetas desde un prerredactado'))));
   }
-  if (sec === 'drugs') {
-    const f = tagFilter();
-    const cnt = (id) => liveDrugs().filter((d) => (d.tags || []).includes(id)).length;
-    const dt = liveTags();
-    body.push(el('div', { class: 'side-section' },
-      el('div', { class: 'side-title' }, el('span', {}, 'Etiquetas'),
-        el('button', { class: 'icon-btn sm', type: 'button', title: 'Gestionar etiquetas', 'aria-label': 'Gestionar etiquetas', onclick: () => openTagAdmin() }, icon('ellipsis'))),
-      el('div', { class: 'tag-list' }, dt.length ? dt.map((t) => el('div', {
-        class: `tag-item ${f.includes(t.id) ? 'active' : ''}`, role: 'button', tabindex: '0', title: f.includes(t.id) ? 'Quitar del filtro' : 'Filtrar por esta etiqueta',
-        onclick: () => { toggleTagFilter(t.id); if (!treeOf(S.view.type)) setView({ type: 'drugs', id: null }); renderList(); renderSidebar(); }
-      }, el('span', { class: 'hash', style: t.color ? { color: t.color } : {} }, icon(f.includes(t.id) ? 'check' : 'tag')), el('span', { class: 'lbl' }, t.name), el('span', { class: 'count' }, cnt(t.id) || '')))
-        : el('div', { class: 'side-empty' }, 'Crea etiquetas en ⋯ → «Etiquetas…»'))));
-  }
+  // v2.73.0: el Vademécum ya no tiene etiquetas (solo carpetas por grupo farmacológico)
   $('#side-body').replaceChildren(...body);
 }
 
@@ -2551,6 +2538,7 @@ function renderDrugView(box, T) {
   }
   // v1.31.0: filtro por etiquetas (varias a la vez: salen las fichas con todas las elegidas), recordado en el dispositivo
   const scopeBar = () => {
+    return ''; // v2.73.0: el Vademécum ya no tiene etiquetas
     const f = tagFilter();
     const tags = liveTags();
     if (!tags.length && !f.length) return ''; // v2.40.0: sin etiquetas no hace falta la barra (Etiquetas en ⋯)

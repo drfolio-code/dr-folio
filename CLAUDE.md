@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.72.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.73.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1203,3 +1203,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Revisadas a mano las 359 fichas de `ATC_BY_NAME`. Cambios: Clotrimazol D01AC01 (crema + vaginal → Dermatología › Antifúngicos tópicos), Hidroxocobalamina V03AB33 (vial de 5 g = antídoto del cianuro → Antídotos), Fluticasona R03BA05 (la de la Guía de Aragón es inhalada → Corticoides inhalados), Acetazolamida: `['S01EC01', 'Cardiovascular › Diuréticos']` en `RAW` (comprimidos: diurético, mal de altura).
 - **Fármacos que no están en la tabla** (los que añades tú): `hasSystemic(d)` (drugs.js: alguna presentación oral, sublingual, inyectable, rectal, transdérmica, inhalada o nebulizada) + `isTopicalAtc` (D salvo D01B/D05B/D10B, M02, S01–S03 salvo S01EC01, R01, R02, G01, A01, C05) + `bestAtc(nregs, sistémico)`: mira hasta 6 medicamentos de CIMA y se queda con el primero que no sea tópico. Lo usan `fetchAtcFor` y `refreshFt` (también vuelve a mirar si el guardado es tópico y la ficha tiene presentaciones de vía general). `openAtcOrg` vuelve a consultar esas fichas «sospechosas»; en automático, hasta 25 por vez, una sola vez por sesión (`atcTried`).
 - **Grupos generales de reserva** en `RAW` (A, A16, B, B03, C, D, G, G04, H, J, L, L03, M, N, P, R, R05, S, V03): un ATC sin carpeta concreta va al grupo general (solo quedan sin carpeta los contrastes y diagnósticos V04/V08).
+
+### Vademécum solo por grupo farmacológico: carpetas más planas y sin etiquetas (v2.73.0)
+- **Decisión de Adrián**: la clasificación del Vademécum es solo farmacológica (ATC de la ficha técnica de CIMA, automática). Se descartaron las «colecciones clínicas» (RCP, ISR, Anafilaxia…: no se publicaron).
+- **Carpetas más planas** (`FAMILY_MIN = 4` en drugreorg.js): una familia de 3.er nivel (IECA, ISRS, Penicilinas…) solo tiene carpeta propia con 4 fármacos o más del mismo perfil; si no, van en el subgrupo (Propiónicos/Acéticos/Coxibs → AINE). `planAtc` y `atcFolderFor` lo aplican; la organización automática (v2.70.0) mueve las fichas y borra las carpetas estándar que se quedan vacías.
+- **Sin etiquetas en el Vademécum**: fuera la barra de etiquetas (`scopeBar` → ''), la sección «Etiquetas» de la barra lateral, «Etiquetas…» del ⋯ de la raíz y los chips + lápiz de la cabecera de la ficha. `tagOk` = siempre sí. `migrateDrugTags` (con datos del servidor) pone `tags: []` en todas las fichas (sin `updatedAt`) y borra todos los `drugTags` (Montaña, Urgencias, AP y propias). `writeDrug`, `scopesToTags` y `tagIdsByName` ya no crean etiquetas (el ámbito de archivos antiguos se ignora). El código de drugtags.js sigue (sin uso en la interfaz).

@@ -175,7 +175,7 @@ export async function openReorg(ctx) {
   for (const m of plan.moves) {
     const x = { folderId: ids.get(m.to) };
     if (m.mont) x.mountainFolder = true; // estaba en «Montaña y rescate»: tendrá la etiqueta «Montaña»
-    if (m.mont && Array.isArray(m.d.tags)) x.tags = [...new Set([...m.d.tags, ensureScopeTag('mont', 'adult', batch)])]; // ya con etiquetas (v1.31.0)
+    // v2.73.0: sin etiquetas en el Vademécum
     batch.set(ref('drugs', m.d.id), x, { merge: true });
     Object.assign(m.d, x);
     n++; flush();
@@ -336,6 +336,8 @@ export const createPedFolders = (ctx) => createStdFolders(ctx, 'ped');
 // ====================== Carpetas por grupo farmacológico (ATC de la ficha técnica, v2.65.0) ======================
 const profOfD = (x) => (x.profile === 'ped' ? 'ped' : 'adult');
 let atcIx = null;
+/** v2.73.0: una familia (3.er nivel: IECA, ISRS, Penicilinas…) solo tiene carpeta propia con 4 fármacos o más */
+export const FAMILY_MIN = 4;
 const atcTried = new Set(); // v2.72.0: fichas ya consultadas en CIMA en esta sesión
 /** Código ATC de una ficha: el suyo (lo pone la comprobación en CIMA) o el de la tabla de la plantilla/guía */
 export function atcOf(d) {
@@ -362,7 +364,7 @@ export function planAtc(drugs, { all = false } = {}) {
   // una familia (3.er nivel) con un solo fármaco no merece carpeta: ese fármaco va en el subgrupo
   const want = new Map(), cnt = new Map();
   for (const d of drugs) { if (d.trashed) continue; const p = atcPath(atcOf(d)); if (!p) continue; want.set(d.id, p); const k = `${profOfD(d)}|${p.join(SEP)}`; cnt.set(k, (cnt.get(k) || 0) + 1); }
-  for (const [id, p] of want) { const d = drugs.find((x) => x.id === id); if (p.length > 2 && cnt.get(`${profOfD(d)}|${p.join(SEP)}`) < 2) want.set(id, p.slice(0, 2)); }
+  for (const [id, p] of want) { const d = drugs.find((x) => x.id === id); if (p.length > 2 && cnt.get(`${profOfD(d)}|${p.join(SEP)}`) < FAMILY_MIN) want.set(id, p.slice(0, 2)); }
   for (const d of drugs) {
     if (d.trashed) continue;
     const path = want.get(d.id) || null;
@@ -532,7 +534,7 @@ export async function atcFolderFor(d) {
   const prof = d.profile === 'ped' ? 'ped' : 'adult';
   let p = path;
   if (p.length > 2) {
-    const fam = [...store.drugs.values()].some((x) => x.id !== d.id && !x.trashed && (x.profile === 'ped' ? 'ped' : 'adult') === prof && (atcPath(atcOf(x)) || []).join(SEP) === p.join(SEP));
+    const fam = [...store.drugs.values()].filter((x) => x.id !== d.id && !x.trashed && (x.profile === 'ped' ? 'ped' : 'adult') === prof && (atcPath(atcOf(x)) || []).join(SEP) === p.join(SEP)).length >= FAMILY_MIN - 1;
     let par = null, exists = true;
     for (const n of p) { const f = childOf(prof, par, n); if (!f) { exists = false; break; } par = f.id; }
     if (!fam && !exists) p = p.slice(0, 2);

@@ -37,7 +37,7 @@ export function toggleTagFilter(id) {
   if (i >= 0) all.splice(i, 1); else all.push(id);
   setTagFilter(all);
 }
-export const tagOk = (d) => { const f = tagFilter(); return !f.length || f.every((id) => (d.tags || []).includes(id)); };
+export const tagOk = () => true; // v2.73.0: el Vademécum ya no filtra por etiquetas
 
 /** Chip de una etiqueta (color propio) */
 export function tagChip(t, attrs = {}, ...kids) {
@@ -49,24 +49,22 @@ export function tagChip(t, attrs = {}, ...kids) {
 let migrating = false;
 /** Fichas sin el campo `tags`: reciben las etiquetas de su ámbito (y «Montaña» si estaban en «Montaña y rescate»). */
 export async function migrateDrugTags() {
-  if (migrating || !store.loaded.drugs || !store.loaded.drugTags || !store.loaded.settings) return;
+  // v2.73.0: el Vademécum ya no usa etiquetas (Montaña, Urgencias, AP ni propias): se quitan de las fichas y se borran
+  if (migrating || !store.loaded.drugs || !store.loaded.drugTags) return;
   if (store.fromCache.drugs || store.fromCache.drugTags) return; // solo con datos del servidor
-  const todo = [...store.drugs.values()].filter((d) => !Array.isArray(d.tags));
-  if (!todo.length) return;
-  if (budget().w < todo.length + 10) return; // mañana
+  try { localStorage.removeItem(KEY); } catch { /* nada */ }
+  const todo = [...store.drugs.values()].filter((d) => !Array.isArray(d.tags) || d.tags.length);
+  const tags = [...store.drugTags.keys()];
+  if (!todo.length && !tags.length) return;
+  if (budget().w < todo.length + tags.length + 300) return; // mañana
   migrating = true;
   try {
     let batch = writeBatch(db), n = 0;
-    for (const d of todo) {
-      const p = profOf(d);
-      const ks = [...new Set([...(d.scopes || []), ...(d.mountainFolder ? ['mont'] : [])])].filter((k) => DEFAULT_TAGS.some((t) => t[0] === k));
-      const tags = ks.map((k) => ensureScopeTag(k, p, batch));
-      batch.set(ref('drugs', d.id), { tags }, { merge: true }); // sin updatedAt: no cuenta como editada
-      d.tags = tags;
-      if (++n >= 400) { await commitBatch(batch); batch = writeBatch(db); n = 0; }
-    }
+    const flush = async () => { if (++n >= 400) { await commitBatch(batch); batch = writeBatch(db); n = 0; } };
+    for (const d of todo) { batch.set(ref('drugs', d.id), { tags: [] }, { merge: true }); d.tags = []; await flush(); } // sin updatedAt
+    for (const id of tags) { batch.delete(ref('drugTags', id)); store.drugTags.delete(id); await flush(); }
     if (n) await commitBatch(batch);
-    addQuota(todo.length + 3, 0);
+    addQuota(todo.length, tags.length);
   } catch (e) { console.warn('migrateDrugTags', e); } finally { migrating = false; }
 }
 

@@ -1082,8 +1082,7 @@ function renderScopes() {
     el('button', { type: 'button', class: ped ? '' : 'on', 'aria-pressed': String(!ped), onclick: () => { if (ped) openDrug(tw.id, { push: true }); } }, 'Adulto'),
     el('button', { type: 'button', class: ped ? 'on ped' : '', 'aria-pressed': String(ped), onclick: () => { if (!ped) openDrug(tw.id, { push: true }); } }, 'Pediátrico')) : null;
   // v1.39.0: ficha idéntica en adulto y pediátrico (sin etiqueta «Pediátrico»: solo cambia el selector Adulto/Pediátrico)
-  box.replaceChildren(...[profSw, kgChip, ...cur.map((t) => tagChip(t)),
-    d.trashed ? null : el('button', { class: `chip scope-ed ${isRd() ? 'sec-ed' : ''}`, type: 'button', 'data-ed': 'tags', title: 'Editar las etiquetas', 'aria-label': 'Editar las etiquetas' }, icon('pencil'), cur.length ? null : ' Etiquetas')].filter(Boolean));
+  box.replaceChildren(...[profSw, kgChip].filter(Boolean)); // v2.73.0: sin etiquetas
 }
 
 // ---------- Sueros compatibles (chips) ----------

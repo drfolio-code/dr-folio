@@ -152,7 +152,9 @@ export function loadDrugBody(id) {
 export function writeDrug(id, light, body = null, batch = writeBatch(db), { commit = true } = {}) {
   const data = { ...light };
   // v1.31.0: el ámbito (scopes, de importar/pegar) se guarda como etiquetas; se conservan las etiquetas propias
-  if (Array.isArray(data.scopes) && !('tags' in data)) data.tags = scopesToTags(store.drugs.get(id)?.tags, data.scopes, data.profile || store.drugs.get(id)?.profile, batch);
+  // v2.73.0: sin etiquetas en el Vademécum: el ámbito de los archivos antiguos se ignora
+  if ('scopes' in data) { delete data.scopes; data.tags = []; }
+  if (Array.isArray(data.tags) && data.tags.length) data.tags = [];
   if (body) {
     const t = Math.max(Date.now(), (store.drugs.get(id)?.bodyAt || 0) + 1);
     const b = { html: str(body.html), text: str(body.text).slice(0, 30000), updatedAt: t };
@@ -185,6 +187,7 @@ export function ensureScopeTag(k, profile, batch) {
 }
 /** Etiquetas de una ficha a partir del ámbito: las propias se quedan; las del ámbito siguen a `scopes` */
 export function scopesToTags(cur, scopes, profile, batch) {
+  return []; // v2.73.0: el Vademécum ya no tiene etiquetas
   const auto = new Set(DEFAULT_TAGS.map(([k]) => scopeTagId(k, profile)));
   const keep = arr(cur).filter((t) => !auto.has(t));
   return [...keep, ...arr(scopes).filter((k) => DEFAULT_TAGS.some((t) => t[0] === k)).map((k) => ensureScopeTag(k, profile, batch))];
@@ -192,6 +195,7 @@ export function scopesToTags(cur, scopes, profile, batch) {
 
 /** Ids de las etiquetas con esos nombres (sin tildes/mayúsculas); las que no existen se crean en el lote */
 export function tagIdsByName(names, profile, batch) {
+  return []; // v2.73.0: el Vademécum ya no tiene etiquetas
   const p = profile === 'ped' ? 'ped' : 'adult';
   const out = [];
   for (const name of arr(names)) {
