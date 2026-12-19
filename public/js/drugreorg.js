@@ -338,9 +338,12 @@ const profOfD = (x) => (x.profile === 'ped' ? 'ped' : 'adult');
 let atcIx = null;
 /** Código ATC de una ficha: el suyo (lo pone la comprobación en CIMA) o el de la tabla de la plantilla/guía */
 export function atcOf(d) {
-  if (d?.atc) return d.atc;
+  // v2.71.0: manda la tabla revisada (la ficha técnica guardada podía ser la de un gel o un colirio: ibuprofeno → M02AA13)
+  return atcTable(d, !d?.atc) || d?.atc || '';
+}
+function atcTable(d, base = true) {
   if (!atcIx) { atcIx = new Map(); for (const [n, c] of Object.entries(ATC_BY_NAME)) { if (!c) continue; atcIx.set(drugKey(n), c); if (baseKey(n)) atcIx.set(`b:${baseKey(n)}`, c); } }
-  return atcIx.get(drugKey(d?.name || '')) || (baseKey(d?.name || '') ? atcIx.get(`b:${baseKey(d.name)}`) : '') || '';
+  return atcIx.get(drugKey(d?.name || '')) || (base && baseKey(d?.name || '') ? atcIx.get(`b:${baseKey(d.name)}`) : '') || '';
 }
 /** ¿La carpeta es de la organización estándar (no creada por ti)? Sin carpeta o «Sin clasificar» también cuentan */
 const STD_NAMES = new Set([...CATALOG.flatMap((c) => [nk(c.name), ...c.subs.map((x) => `${nk(c.name)}${SEP}${nk(x)}`), ...(c.extra || []).map((x) => `${nk(c.name)}${SEP}${nk(x)}`)]), ...[...ATC_PATHS].map((p) => p.split(SEP).map(nk).join(SEP))]);
@@ -431,7 +434,7 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
     }
   }
   // las que tienen ATC de la tabla pero no guardado: se guarda también (así la app lo sabe aunque cambie el nombre)
-  for (const d of drugs) if (!d.atc && atcOf(d)) atcPatch.set(d.id, atcOf(d));
+  for (const d of drugs) if (atcOf(d) && d.atc !== atcOf(d)) atcPatch.set(d.id, atcOf(d)); // v2.71.0: también corrige el guardado
   // v2.70.0: también en automático se coloca todo lo que está en carpetas estándar (antes solo lo que no tenía carpeta)
   let plan = planAtc(drugs);
   if (auto && budget().w < plan.moves.length * 2 + 300) return;
@@ -466,7 +469,7 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
           el('tr', {}, el('td', {}, 'Carpetas vacías que se borran'), el('td', {}, String(del.length))),
           plan.kept.length ? el('tr', {}, el('td', {}, 'En carpetas tuyas: no se tocan'), el('td', {}, String(plan.kept.length))) : null,
           plan.kept.length ? el('tr', {}, el('td', { colspan: 2 }, el('label', { class: 'atc-all' }, keepBox, ` Mover también estas ${plan.kept.length} a su grupo (${plan.kept.slice(0, 4).map((d) => d.name).join(', ')}${plan.kept.length > 4 ? '…' : ''})`))) : null,
-          plan.none.length ? el('tr', {}, el('td', {}, 'Sin grupo en CIMA: se quedan donde están'), el('td', {}, String(plan.none.length))) : null)),
+          plan.none.length ? el('tr', {}, el('td', {}, 'Sin grupo en CIMA: se quedan donde están', el('div', { class: 'muted small' }, plan.none.slice(0, 6).map((d) => d.name).join(', ') + (plan.none.length > 6 ? '…' : ''))), el('td', {}, String(plan.none.length))) : null)),
         el('p', { class: 'bk-warn' }, icon('folder-input'), ' Solo cambia la carpeta: el contenido de las fichas no se toca. Antes se descarga una copia de seguridad.'),
         el('div', { class: 'reorg-scroll' }, el('table', { class: 'reorg-table' }, el('tbody', {}, ...rows)))
       ],
