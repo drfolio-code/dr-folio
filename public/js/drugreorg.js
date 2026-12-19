@@ -423,7 +423,7 @@ function emptyStd(moved, ok = isStdFolder) {
       if (gone.has(f.id) || used.has(f.id) || (f.resources || []).length) continue;
       if (!ok(f.id)) continue;
       if ([...DF().values()].some((x) => x.parentId === f.id && !gone.has(x.id))) continue;
-      if ([...store.drugs.values()].some((d) => d.trashed && d.folderId === f.id)) continue;
+      // v2.79.0: las fichas de la papelera ya no frenan el borrado (salen de la carpeta; al restaurarlas se clasifican solas)
       gone.add(f.id); del.push(f.id); again = true;
     }
   }
@@ -527,6 +527,8 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
     n += 2; flush();
   }
   for (const [id, atc] of atcPatch) { batch.set(ref('drugs', id), { atc }, { merge: true }); n++; flush(); }
+  const delSet = new Set(del);
+  for (const d of store.drugs.values()) if (d.trashed && delSet.has(d.folderId)) { batch.set(ref('drugs', d.id), { folderId: null }, { merge: true }); d.folderId = null; n++; flush(); }
   for (const id of del) { batch.delete(ref('drugFolders', id)); DF().delete(id); n++; flush(); }
   await commitBatch(batch);
   addQuota(plan.moves.length + created.length + atcPatch.size, del.length);
