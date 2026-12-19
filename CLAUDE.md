@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.79.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.80.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1235,3 +1235,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Carpetas iguales en adulto y pediátrico (v2.78.0, drugreorg.js)
 - Las dos partes usan el mismo árbol ATC; se veían distintas por carpetas vacías antiguas (nombres de la Guía de Aragón, «Carpetas estándar», «Crear carpetas pediátricas»). La organización automática borra ahora **todas las carpetas vacías de los dos perfiles** (también con nombres antiguos o propios), salvo las que tienen enlaces y bibliografía, las que tienen fichas en la papelera, las que van a ser destino y las creadas hace menos de 10 min.
 - **v2.79.0**: seguían carpetas antiguas con 0 fármacos («Alergia › Anafilaxia (autoinyectores)», «AINE») porque guardaban fichas de la papelera. Ahora esas fichas no frenan el borrado: salen de la carpeta (`folderId: null`) y, si se restauran, se clasifican solas.
+
+### «Psiquiatría» pasa a «Psicofármacos» (v2.80.0, drugatc.js)
+- Revisión de casos como la adrenalina (C01CA → Cardiovascular › Catecolaminas): se mantiene el criterio farmacológico (glucagón, vasopresina, sulfato de magnesio, lidocaína, N-acetilcisteína… se quedan en su grupo ATC). Única excepción a la ficha técnica: atropina (A03BA = espasmolítico digestivo) en Antídotos.
+- El grupo N05/N06 se llama **«Psicofármacos»** (antes «Psiquiatría»), para que midazolam, diazepam o clonazepam en «Benzodiacepinas» no parezcan mal puestos. Las rutas «Psiquiatría › …» están en `OLD_ATC_PATHS`: la organización automática pasa sus fichas a «Psicofármacos › …» y borra las carpetas viejas.
