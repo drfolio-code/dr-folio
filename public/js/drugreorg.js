@@ -348,7 +348,8 @@ export function atcOf(d) {
 }
 function atcTable(d, base = true) {
   if (!atcIx) { atcIx = new Map(); for (const [n, c] of Object.entries(ATC_BY_NAME)) { if (!c) continue; atcIx.set(drugKey(n), c); if (baseKey(n)) atcIx.set(`b:${baseKey(n)}`, c); } }
-  return atcIx.get(drugKey(d?.name || '')) || (base && baseKey(d?.name || '') ? atcIx.get(`b:${baseKey(d.name)}`) : '') || '';
+  const nm = d?.name || '', bare = nm.replace(/\([^)]*\)/g, ' ').replace(/\s+\d[\s\S]*$/, '').trim(); // v2.75.0: «Amoxicilina (VO)», «Amoxicilina 500 mg»
+  return atcIx.get(drugKey(nm)) || (bare && bare !== nm ? atcIx.get(drugKey(bare)) : '') || (base && baseKey(d?.name || '') ? atcIx.get(`b:${baseKey(d.name)}`) : '') || '';
 }
 /** ¿La carpeta es de la organización estándar (no creada por ti)? Sin carpeta o «Sin clasificar» también cuentan */
 const STD_NAMES = new Set([...[...LEGACY_CATALOG, ...CATALOG].flatMap((c) => [nk(c.name), ...c.subs.map((x) => `${nk(c.name)}${SEP}${nk(x)}`), ...(c.extra || []).map((x) => `${nk(c.name)}${SEP}${nk(x)}`)]), ...[...ATC_PATHS, ...OLD_ATC_PATHS].map((p) => p.split(SEP).map(nk).join(SEP))]);
@@ -397,7 +398,7 @@ function ensureAtcPath(path, profile, batch, created) {
   return parent;
 }
 /** Carpetas estándar que quedan vacías (sin fichas, sin subcarpetas y sin enlaces propios) */
-function emptyStd(moved) {
+function emptyStd(moved, ok = isStdFolder) {
   const live = [...store.drugs.values()].filter((d) => !d.trashed);
   const used = new Set(live.map((d) => moved.get(d.id) ?? d.folderId).filter(Boolean));
   const del = [];
@@ -407,7 +408,7 @@ function emptyStd(moved) {
     again = false;
     for (const f of DF().values()) {
       if (gone.has(f.id) || used.has(f.id) || (f.resources || []).length) continue;
-      if (!isStdFolder(f.id)) continue;
+      if (!ok(f.id)) continue;
       if ([...DF().values()].some((x) => x.parentId === f.id && !gone.has(x.id))) continue;
       if ([...store.drugs.values()].some((d) => d.trashed && d.folderId === f.id)) continue;
       gone.add(f.id); del.push(f.id); again = true;
@@ -446,7 +447,8 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
   // las que tienen ATC de la tabla pero no guardado: se guarda también (así la app lo sabe aunque cambie el nombre)
   for (const d of drugs) if (atcOf(d) && d.atc !== atcOf(d)) atcPatch.set(d.id, atcOf(d)); // v2.71.0: también corrige el guardado
   // v2.70.0: también en automático se coloca todo lo que está en carpetas estándar (antes solo lo que no tenía carpeta)
-  let plan = planAtc(drugs);
+  // v2.75.0: en automático se clasifica todo (también lo que estaba en carpetas propias o antiguas): solo farmacológico
+  let plan = planAtc(drugs, { all: auto });
   if (auto && budget().w < plan.moves.length * 2 + 300) return;
   const moved = new Map(plan.moves.map((m) => [m.d.id, '§']));
   // carpetas que serán destino (y sus padres) no se borran aunque ahora estén vacías
@@ -455,7 +457,7 @@ export async function openAtcOrg(ctx, { auto = false } = {}) {
     // en automático solo se borran las carpetas que se quedan vacías por esta reorganización (no las recién creadas a mano)
     const was = new Set();
     if (auto) for (const m of plan.moves) { let f = m.d.folderId; while (f) { was.add(f); f = DF().get(f)?.parentId || null; } }
-    return emptyStd(moved).filter((id) => !auto || was.has(id)).filter((id) => { const f = DF().get(id); return !keep.has(`${f?.profile === 'ped' ? 'ped' : 'adult'}|${pathNames(id).map(nk).join(SEP)}`); });
+    return emptyStd(moved, auto ? (id) => isStdFolder(id) || was.has(id) : isStdFolder).filter((id) => !auto || was.has(id)).filter((id) => { const f = DF().get(id); return !keep.has(`${f?.profile === 'ped' ? 'ped' : 'adult'}|${pathNames(id).map(nk).join(SEP)}`); });
   };
   let del = calcDel();
   if (!plan.moves.length && !del.length && (auto || !plan.kept.length)) {

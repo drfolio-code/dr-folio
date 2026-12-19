@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.74.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.75.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1216,3 +1216,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `OLD_ATC_PATHS` (drugatc.js) = rutas de antes: siguen contando como estándar (`isStdFolder`), así la organización automática recoloca sus fichas y borra las carpetas viejas que se quedan vacías. `CATALOG` (sugerencias de «＋ Carpeta» y «Carpetas estándar») sale ahora del árbol ATC; el antiguo queda como `LEGACY_CATALOG`.
 - Cefalosporinas: la generación junto al nombre en las listas (`atcNote` en drugatc.js, `drugNote` en drugs.js, `.atc-note`).
 - Prueba: `node tools/tests/drugatc.test.mjs` (sin carpetas mixtas, ≤ 3 niveles, las 359 fichas de la tabla con carpeta, casos decididos).
+
+### Todo el Vademécum se clasifica solo (v2.75.0, drugreorg.js)
+- Amoxicilina no salía en Penicilinas: la ficha estaba en una carpeta que no era estándar (o con el nombre con añadidos). Ahora la organización automática mueve **todas** las fichas con ATC a su grupo (`planAtc(drugs, {all: auto})`), también las de carpetas propias o antiguas, y borra las carpetas que se quedan vacías por eso. Decisión de Adrián: el Vademécum es solo farmacológico.
+- `atcTable`: también reconoce el nombre sin paréntesis ni dosis («Amoxicilina (VO)», «Amoxicilina 500 mg» → J01CA04).
