@@ -194,7 +194,7 @@ export function ftDates(results) {
 /** Cada cuánto se comprueba sola (al abrir la ficha) */
 export const FT_CHECK_MS = 30 * 864e5;
 /** ¿Toca comprobar? */
-export const FT_INFO_V = 2; // v2.51.0: comprobar otra vez todas (presentaciones sin enlazar a su ficha técnica)
+export const FT_INFO_V = 3; // v2.85.0: comprobar otra vez todas (recupera presentaciones juntadas por error, p. ej. 2,5 y 25 mg)
 export const ftCheckDue = (d, now = Date.now()) => !d?.ftInfo?.chk || (d.ftInfo.v || 0) < FT_INFO_V || now - d.ftInfo.chk > FT_CHECK_MS;
 /**
  * Compara lo guardado con lo nuevo: { renewed: [n con fecha más nueva], gone: [n que ya no están comercializados] }.

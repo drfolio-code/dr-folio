@@ -615,7 +615,7 @@ export function presInfoOf(d, pres) {
 export function presSplit(p) {
   const t = str(p).replace(/\s+/g, ' ').trim();
   const m = t.match(/^(.*?\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*(?:mg|mcg|µg|μg|g|UI|ml|mEq|%)(?:\s*\/\s*\d*(?:[.,]\d+)?\s*ml)?)\s+(.+)$/i);
-  if (!m) return [t];
+  if (!m || /[()]/.test(m[2])) return [t];
   const segs = m[2].split(/\s*(?:,|;|\s+y\s+|\s+o\s+)\s*/).map((x) => x.replace(/\.$/, '').trim()).filter(Boolean);
   if (segs.length < 2 || segs.some((x) => presKind(x).order === 99)) return [t];
   return segs.map((x) => `${m[1]} ${x}`);
@@ -697,23 +697,28 @@ export function presTidy(p) {
     [/\bsoluci[oó]n\s+oral\b/gi, 'sol. oral'], [/\bsuspensi[oó]n\s+oral\b/gi, 'susp. oral'], [/\bsoluci[oó]n\s+inyectable\b/gi, 'sol. inyectable'],
     [/\bliberaci[oó]n\s+prolongada\b/gi, 'lib. prolongada'], [/\bliberaci[oó]n\s+modificada\b/gi, 'lib. modificada'],
     [/\bgastrorresistentes?\b/gi, 'gastrorresist.'], [/\befervescentes?\b/gi, 'eferv.'], [/\bbucodispersables?\b/gi, 'bucodisp.'], [/\bdispersables?\b/gi, 'dispers.'], [/\bmasticables?\b/gi, 'mastic.'], [/\bmicrogramos?\b/gi, 'µg'], [/\bmcg\b/gi, 'µg'],
-    [/\bplumas?\s+precargadas?\b/gi, 'pluma'], [/(\d)\s*ml\b/gi, '$1 mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
+    [/\bplumas?\s+precargadas?\b/gi, 'pluma'], [/\bpolvo\s+para\s+inhalaci[oó]n\b/gi, 'polvo inhal.'], [/\bsoluci[oó]n\s+para\s+pulverizaci[oó]n\s+sublingual\b/gi, 'spray sublingual'], [/\bsistema\s+de\s+liberaci[oó]n\s+intrauterino\b/gi, 'DIU'], [/\bpel[ií]cula\s+bucal(\s*\(oromucosal film\))?/gi, 'película bucal'], [/(\d)\s*ml\b/gi, '$1 mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
   ];
   for (const [a, b] of R) t = t.replace(a, b);
   return t.replace(/\s+/g, ' ').trim();
 }
 /** Clave para saber si dos presentaciones son la misma */
-export const presCanon = (p) => norm(presTidy(p)).replace(/[.,;:()]/g, ' ').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\s+/g, ' ').trim();
+export const presCanon = (p) => norm(presTidy(p)).replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d)[.,](?=\d)/g, '$1p').replace(/[.,;:()]/g, ' ').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\s+/g, ' ').trim();
 /** Una presentación repetida (mismo texto corto) se junta con la primera: marcas, vía/forma, «las que uso», ficha técnica,
  *  y lo que apuntaba a ella (pautas, presentación preferida, dilución). → parche o null */
 /** «0,25-0,5 mg pluma», «3, 7 y 14 mg comp» → una presentación por dosis (v2.84.0). Null si no es una lista de dosis */
 export function presMultiDose(p) {
   const t = String(p || '').trim();
-  const m = /^((?:\d+(?:[.,]\d+)?(?:\s*[-–]\s*|,\s+|\s+y\s+))+\d+(?:[.,]\d+)?)\s*(mg|g|µg|mcg|ui|mL|ml)\b(?!\s*\/)\s*(.*)$/i.exec(t);
+  const N = '\\d+(?:[.,]\\d+)?', U = '(?:%|mg|g|µg|mcg|ui|ml)', SEP = '(?:\\s*[-–]\\s*|,\\s+|\\s+y\\s+)';
+  const m = new RegExp(`^(${N}(?:\\s*${U})?(?:${SEP}${N}(?:\\s*${U})?)+)(?![\\d.,]|\\s*\\/)\\s*(.*)$`, 'i').exec(t);
   if (!m) return null;
-  const nums = m[1].split(/\s*[-–]\s*|,\s+|\s+y\s+/).filter(Boolean);
-  if (nums.length < 2 || new Set(nums).size < nums.length) return null;
-  return nums.map((n) => `${n} ${m[2]}${m[3] ? ' ' + m[3] : ''}`);
+  const items = m[1].split(new RegExp(SEP, 'i')).map((x) => /^(\S+?)\s*(%|mg|g|µg|mcg|ui|ml)?$/i.exec(x.trim())).filter(Boolean);
+  const unit = items[items.length - 1]?.[2];
+  if (items.length < 2 || !unit || items.some((x) => x[2] && x[2].toLowerCase() !== unit.toLowerCase())) return null;
+  const nums = items.map((x) => x[1]);
+  if (new Set(nums).size < nums.length || /^\//.test(m[2])) return null;
+  const sp = unit === '%' ? '' : ' ';
+  return nums.map((n) => `${n}${sp}${unit}${m[2] ? ' ' + m[2] : ''}`);
 }
 
 export function dedupePres(d) {

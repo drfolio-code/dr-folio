@@ -1543,7 +1543,7 @@ function comboShort(c) {
   const t = same ? `${c.parts.map((q) => q.a.split(' ')[0]).join('/')} ${us[0]}` : c.parts.map((q) => q.a).join('/');
   return c.per ? `${t}/${c.per}` : t;
 }
-const DOSE_RE = /^((?:\d[\d.,]*(?:\s*[-–]\s*[\d.,]+)?(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng)(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|dosis|h|pulsaci[oó]n))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i;
+const DOSE_RE = /^((?:\d[\d.,]*(?:\s*[-–]\s*[\d.,]+)?(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng)(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|dosis|h|pulsaci[oó]n|inh(?:alaci[oó]n)?\.?))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i;
 /** v2.83.0: dosis a la izquierda siempre: «0,25-0,5 mg pluma», y también «pluma 1 mg» o «Pluma (1 mg)» → [, «1 mg», «pluma»] */
 function doseSplit(p) {
   const m = DOSE_RE.exec(p);

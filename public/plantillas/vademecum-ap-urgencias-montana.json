@@ -2110,7 +2110,8 @@
    "folder": "Neurología y psiquiatría › Neurología",
    "presentations": [
     "5 mg comp",
-    "5 mg y 10 mg microenema rectal",
+    "5 mg microenema rectal",
+    "10 mg microenema rectal",
     "10 mg/2 ml amp"
    ],
    "regimens": [
@@ -2125,7 +2126,7 @@
     },
     {
      "indication": "Crisis convulsiva (sin vía)",
-     "presentation": "5 mg y 10 mg microenema rectal",
+     "presentation": "5 mg microenema rectal",
      "route": "Rectal",
      "dose": "10 mg",
      "frequency": "repetir a los 10 min si persiste",
@@ -2386,13 +2387,14 @@
    ],
    "folder": "Neurología y psiquiatría › Psiquiatría",
    "presentations": [
-    "5 mg y 10 mg comp bucodispersables",
+    "5 mg comp bucodispersables",
+    "10 mg comp bucodispersables",
     "10 mg/2 ml vial IM (reconstituido, 5 mg/ml)"
    ],
    "regimens": [
     {
      "indication": "Agitación (colabora para VO)",
-     "presentation": "5 mg y 10 mg comp bucodispersables",
+     "presentation": "5 mg comp bucodispersables",
      "route": "VO bucodispersable",
      "dose": "5-10 mg",
      "frequency": "repetir a las 2 h si precisa",
@@ -3221,12 +3223,13 @@
    ],
    "folder": "Cardiovascular › Antiarrítmicos y vasoactivos",
    "presentations": [
-    "1 mg/ml amp 4 ml y 10 ml"
+    "4 mg/4 ml amp",
+    "10 mg/10 ml amp"
    ],
    "regimens": [
     {
      "indication": "Shock distributivo / hipotensión refractaria",
-     "presentation": "1 mg/ml amp 4 ml y 10 ml",
+     "presentation": "4 mg/4 ml amp",
      "route": "Perfusión IV (vía central si es posible)",
      "dose": "0,05-0,1 mcg/kg/min",
      "frequency": "ajustar a PAM ≥ 65",
@@ -3311,16 +3314,16 @@
    ],
    "folder": "Sueros y electrolitos",
    "presentations": [
-    "500 ml",
-    "1.000 ml",
-    "100 ml",
+    "0,9% 500 ml",
+    "0,9% 1.000 ml",
+    "0,9% 100 ml",
     "3% 100 ml",
     "3% 250 ml"
    ],
    "regimens": [
     {
      "indication": "Hipovolemia / shock",
-     "presentation": "500 ml",
+     "presentation": "0,9% 500 ml",
      "route": "IV",
      "dose": "250-500 ml en bolo",
      "frequency": "reevaluar tras cada bolo",
@@ -5290,7 +5293,8 @@
    "presentations": [
     "2.500 UI jer",
     "3.500 UI jer",
-    "5.000-10.000 UI jer"
+    "5.000 UI jer",
+    "10.000 UI jer"
    ],
    "regimens": [
     {
@@ -5326,7 +5330,8 @@
    "folder": "Sangre y anticoagulación",
    "presentations": [
     "3.500 UI jer",
-    "10.000-18.000 UI jer"
+    "10.000 UI jer",
+    "18.000 UI jer"
    ],
    "regimens": [
     {
@@ -5770,7 +5775,8 @@
    "folder": "Respiratorio",
    "presentations": [
     "10 mg comp",
-    "4 mg y 5 mg comp masticables"
+    "4 mg comp masticables",
+    "5 mg comp masticables"
    ],
    "regimens": [
     {
@@ -6968,7 +6974,8 @@
    "folder": "Digestivo",
    "presentations": [
     "100 mg cáps",
-    "10 mg y 30 mg sobres"
+    "10 mg sobres",
+    "30 mg sobres"
    ],
    "regimens": [
     {
@@ -7081,7 +7088,8 @@
    ],
    "folder": "Digestivo",
    "presentations": [
-    "140 ml y 250 ml enema"
+    "140 ml enema",
+    "250 ml enema"
    ],
    "regimens": [
     {
@@ -7656,12 +7664,12 @@
    ],
    "folder": "Sueros y electrolitos",
    "presentations": [
-    "1 M (1 mEq/ml) 250 ml"
+    "1 mEq/ml 250 ml (1 M)"
    ],
    "regimens": [
     {
      "indication": "Hiperpotasemia con acidosis / intoxicación por tricíclicos",
-     "presentation": "1 M (1 mEq/ml) 250 ml",
+     "presentation": "1 mEq/ml 250 ml (1 M)",
      "route": "IV",
      "dose": "1-2 mEq/kg",
      "frequency": "en 10-20 min",
@@ -8528,7 +8536,8 @@
    "presentations": [
     "10 mg comp",
     "20 mg comp",
-    "10 mg y 20 mg liotabs"
+    "10 mg liotabs",
+    "20 mg liotabs"
    ],
    "regimens": [
     {
@@ -9525,7 +9534,9 @@
    ],
    "folder": "Dermatología",
    "presentations": [
-    "2,5%, 5% y 10% gel"
+    "2,5% gel",
+    "5% gel",
+    "10% gel"
    ],
    "regimens": [
     {

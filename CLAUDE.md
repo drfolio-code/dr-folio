@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.84.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.85.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1252,3 +1252,11 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Una presentación por dosis (v2.84.0, drugbody.js `presMultiDose`)
 - Textos con varias dosis («0,25-0,5 mg pluma», «3, 7 y 14 mg comp», «5.000-10.000 UI jer») no son una presentación real: `presMultiDose` los separa en una por dosis (separadores «-», «, » con espacio, « y »; nunca concentraciones «mg/ml»). `dedupePres` lo hace antes de juntar repetidas, así `migrateDupPres` arregla solo lo guardado: cada dosis hereda marcas, vía/forma, favorita y ficha técnica, y se junta con la de CIMA si ya existe; lo que apuntaba a la original pasa a la primera dosis. Plantilla corregida (semaglutida).
+
+### Revisión general de presentaciones (v2.85.0)
+- **Arreglo de seguridad** (`presCanon`, drugbody.js): «2,5 mg comp.» y «25 mg comp.» daban la misma clave (se quitaba la coma) y `migrateDupPres` podía juntarlas (diazepam). Ahora el decimal se conserva (`2p5`) y solo se quitan los puntos de miles («1.000» = «1000»). `FT_INFO_V = 3`: el segundo plano vuelve a comprobar todas las fichas en CIMA y recupera las presentaciones comercializadas que se hubieran juntado por error.
+- `presMultiDose` también con la unidad repetida («5 mg y 10 mg microenema», «2,5%, 5% y 10% gel», «140 ml y 250 ml enema»).
+- `presSplit` no parte dentro de paréntesis («10 mg/2 ml vial IM (reconstituido, 5 mg/ml)» salía en dos chips rotos).
+- `DOSE_RE` acepta «/inh» y «/inhalación» («100 µg/inhalación · polvo inhal.»). `presTidy`: «polvo para inhalación» → «polvo inhal.», «solución para pulverización sublingual» → «spray sublingual», «sistema de liberación intrauterino» → «DIU», «película bucal (oromucosal film)» → «película bucal».
+- Plantilla: las 9 presentaciones con varias dosis separadas; noradrenalina «4 mg/4 ml amp» y «10 mg/10 ml amp»; suero fisiológico «0,9% 500 ml»…; bicarbonato «1 mEq/ml 250 ml (1 M)».
+- Auditoría: script de un solo uso (no está en el repo) que pasa plantilla + presentaciones de CIMA por `presSplit` → `presLabel` → `comboDose`/`doseSplit` y lista dosis no reconocidas, restos con paréntesis o cifras, varias dosis y claves repetidas.
