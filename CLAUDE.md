@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.75.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.76.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1220,3 +1220,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Todo el Vademécum se clasifica solo (v2.75.0, drugreorg.js)
 - Amoxicilina no salía en Penicilinas: la ficha estaba en una carpeta que no era estándar (o con el nombre con añadidos). Ahora la organización automática mueve **todas** las fichas con ATC a su grupo (`planAtc(drugs, {all: auto})`), también las de carpetas propias o antiguas, y borra las carpetas que se quedan vacías por eso. Decisión de Adrián: el Vademécum es solo farmacológico.
 - `atcTable`: también reconoce el nombre sin paréntesis ni dosis («Amoxicilina (VO)», «Amoxicilina 500 mg» → J01CA04).
+
+### Revisión de casos como la amoxicilina (v2.76.0, drugatcdata.js + drugatc.js)
+- Auditoría de los 404 nombres (plantilla + archivo de ficha técnica actualizada): 49 fármacos del Chuletario no estaban en `ATC_BY_NAME` (remifentanilo, procainamida, esmolol, ampicilina, meropenem, cefazolina, fenitoína, alteplasa, dopamina, milrinona, vasopresina…) y dependían de CIMA; añadidos con su ATC. Ahora 0 sin código y todos con carpeta.
+- Carpetas corregidas en `RAW`: C02D vasodilatadores directos (hidralazina, nitroprusiato; antes «acción central»), C01CE/C01CX08 inotrópicos no adrenérgicos (milrinona, levosimendán), B01AD trombolíticos (alteplasa, tenecteplasa), B01AX05 Anticoagulantes › Fondaparinux, N05CM18 dexmedetomidina → Anestésicos generales, N06BX citicolina → Otros neurológicos, N07A neostigmina → Parasimpaticomiméticos.
+- Auditoría repetible: script `/tmp/aud.mjs` (no está en el repo): cada nombre → código → ruta; lista los que no tienen código o caen en «Otros».
