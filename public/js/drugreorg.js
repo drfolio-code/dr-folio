@@ -346,10 +346,22 @@ export function atcOf(d) {
   // v2.71.0: manda la tabla revisada (la ficha técnica guardada podía ser la de un gel o un colirio: ibuprofeno → M02AA13)
   return atcTable(d, !d?.atc) || d?.atc || '';
 }
+/** v2.77.0: «Paracetamol pediátrico gotas» → «Paracetamol»: quita palabras del final hasta que coincide (no en combinaciones) */
+function prefixAtc(nm) {
+  if (!nm || /[/+]/.test(nm)) return '';
+  const w = nm.split(/\s+/).filter(Boolean);
+  for (let i = w.length - 1; i >= 1; i--) {
+    const k = w.slice(0, i).join(' ');
+    if (k.replace(/[^a-záéíóúñü]/gi, '').length < 5) break;
+    const c = atcIx.get(drugKey(k));
+    if (c) return c;
+  }
+  return '';
+}
 function atcTable(d, base = true) {
   if (!atcIx) { atcIx = new Map(); for (const [n, c] of Object.entries(ATC_BY_NAME)) { if (!c) continue; atcIx.set(drugKey(n), c); if (baseKey(n)) atcIx.set(`b:${baseKey(n)}`, c); } }
   const nm = d?.name || '', bare = nm.replace(/\([^)]*\)/g, ' ').replace(/\s+\d[\s\S]*$/, '').trim(); // v2.75.0: «Amoxicilina (VO)», «Amoxicilina 500 mg»
-  return atcIx.get(drugKey(nm)) || (bare && bare !== nm ? atcIx.get(drugKey(bare)) : '') || (base && baseKey(d?.name || '') ? atcIx.get(`b:${baseKey(d.name)}`) : '') || '';
+  return atcIx.get(drugKey(nm)) || (bare && bare !== nm ? atcIx.get(drugKey(bare)) : '') || prefixAtc(bare || nm) || (base && baseKey(d?.name || '') ? atcIx.get(`b:${baseKey(d.name)}`) : '') || '';
 }
 /** ¿La carpeta es de la organización estándar (no creada por ti)? Sin carpeta o «Sin clasificar» también cuentan */
 const STD_NAMES = new Set([...[...LEGACY_CATALOG, ...CATALOG].flatMap((c) => [nk(c.name), ...c.subs.map((x) => `${nk(c.name)}${SEP}${nk(x)}`), ...(c.extra || []).map((x) => `${nk(c.name)}${SEP}${nk(x)}`)]), ...[...ATC_PATHS, ...OLD_ATC_PATHS].map((p) => p.split(SEP).map(nk).join(SEP))]);
@@ -370,8 +382,9 @@ export function planAtc(drugs, { all = false } = {}) {
   // v2.74.0: cada fármaco en su subfamilia aunque sea el único (una carpeta tiene o carpetas o fármacos, nunca las dos)
   for (const d of drugs) {
     if (d.trashed) continue;
-    const path = want.get(d.id) || null;
-    if (!path) { none.push(d); continue; }
+    let path = want.get(d.id) || null;
+    // v2.77.0: sin grupo (CIMA aún no lo ha dado) → «Sin clasificar», nunca suelta; se recoloca sola cuando lo tenga
+    if (!path) { none.push(d); path = [UNSORTED]; }
     if (!isStdFolder(d.folderId) && !all) { kept.push(d); continue; }
     const cur = d.folderId ? pathNames(d.folderId).map(nk).join(SEP) : '';
     if (cur === path.map(nk).join(SEP)) continue;

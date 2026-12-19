@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.76.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.77.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1225,3 +1225,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Auditoría de los 404 nombres (plantilla + archivo de ficha técnica actualizada): 49 fármacos del Chuletario no estaban en `ATC_BY_NAME` (remifentanilo, procainamida, esmolol, ampicilina, meropenem, cefazolina, fenitoína, alteplasa, dopamina, milrinona, vasopresina…) y dependían de CIMA; añadidos con su ATC. Ahora 0 sin código y todos con carpeta.
 - Carpetas corregidas en `RAW`: C02D vasodilatadores directos (hidralazina, nitroprusiato; antes «acción central»), C01CE/C01CX08 inotrópicos no adrenérgicos (milrinona, levosimendán), B01AD trombolíticos (alteplasa, tenecteplasa), B01AX05 Anticoagulantes › Fondaparinux, N05CM18 dexmedetomidina → Anestésicos generales, N06BX citicolina → Otros neurológicos, N07A neostigmina → Parasimpaticomiméticos.
 - Auditoría repetible: script `/tmp/aud.mjs` (no está en el repo): cada nombre → código → ruta; lista los que no tienen código o caen en «Otros».
+
+### Ningún fármaco suelto (v2.77.0, drugreorg.js + drugatc.js)
+- Revisada otra vez toda la tabla `ATC_BY_NAME` (404 nombres → ruta): sin cambios de clasificación.
+- `planAtc`: una ficha sin grupo (CIMA aún no lo da, nombre inventado…) va a la carpeta raíz «Sin clasificar» (`UNSORTED`, cuenta como estándar), nunca suelta. Cada sesión se vuelve a buscar su ATC en CIMA (25 por vez) y, cuando lo tiene, se recoloca sola y «Sin clasificar» se borra si queda vacía.
+- `prefixAtc`: si el nombre lleva palabras de más («Paracetamol pediátrico gotas»), se van quitando del final hasta que coincide con la tabla (no en combinaciones).
+- Reserva en `RAW` para todas las letras ATC: J → Otros antiinfecciosos, P → Otros antiparasitarios, L → Oncología, V → Otros fármacos, V04/V08/V09 → Diagnóstico y contrastes, V07 → Productos sanitarios. Así cualquier código de CIMA tiene carpeta.
