@@ -42,7 +42,7 @@ import { initDocs, mountDocs, docsChanged, clearDocs, docSearch, docCard, editDo
 import { initPatInfo, patInfoShown, patInfoHidden, clearPatInfo, patInfoChanged, setPatInfoTab, flushPatInfo, piEditing, piReading, piFileIds, patInfoSearch, patInfoCard, createSheet, createConsent, patInfoLoaded, currentSheet, sheetRow, sheetUsed } from './patinfoui.js';
 import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCount, kitAlerts, kitSearch, kitItemCard, createKitItem, setKitFlash } from './kitui.js';
 import {
-  initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugItemMenu,
+  initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugNote, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
   scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, hasSystemic, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
@@ -2901,7 +2901,7 @@ function dvDrug(d) {
   const r = el('div', { class: `dv-drug ${d.id === currentDrug() ? 'active' : ''}`, role: 'button', tabindex: '0',
     onclick: () => { if (!longPressed(r)) openDrug(d.id, { push: true }); },
     onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDrug(d.id, { push: true }); } },
-    el('span', { class: 'dv-dt' }, el('span', { class: 'dv-dn' }, d.name || 'Sin nombre'), brands ? el('span', { class: 'dv-db' }, brands) : null),
+    el('span', { class: 'dv-dt' }, el('span', { class: 'dv-dn' }, d.name || 'Sin nombre', drugNote(d) ? el('span', { class: 'atc-note' }, drugNote(d)) : null), brands ? el('span', { class: 'dv-db' }, brands) : null),
     d.favorite ? el('span', { class: 'dv-fav', title: 'Favorito' }, icon('star')) : null,
     el('span', { class: 'dv-go' }, icon('chevron-right')));
   bindContext(r, (a) => drugItemMenu(a, d), { touch: !canDrag() });

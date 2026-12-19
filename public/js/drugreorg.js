@@ -11,7 +11,7 @@ import { toast, modal } from './ui.js';
 import { icon } from './icons.js';
 import { drugKey, baseKey, ensureScopeTag } from './drugbody.js';
 import { addQuota, budget, buildBackup } from './backup.js';
-import { atcPath, ATC_TOPS, ATC_PATHS, isTopicalAtc } from './drugatc.js';
+import { atcPath, ATC_TOPS, ATC_PATHS, OLD_ATC_PATHS, isTopicalAtc } from './drugatc.js';
 import { ATC_BY_NAME } from './drugatcdata.js';
 
 export const REORG_VERSION = 1;
@@ -206,7 +206,7 @@ export const GROUPS = [
  * `extra` = subcarpetas sugeridas al crear una carpeta a mano (no se crean solas). Los nombres de la plantilla v5
  * no cambian (las fichas y la reorganización los usan).
  */
-export const CATALOG = [
+const LEGACY_CATALOG = [
   { name: 'Analgesia y anestesia', subs: ['Analgésicos', 'AINE', 'Opioides', 'Anestésicos locales y sedación'], extra: ['Relajantes neuromusculares'] },
   { name: 'Cardiovascular', subs: ['Antihipertensivos y diuréticos', 'Antiarrítmicos y vasoactivos', 'Cardiopatía isquémica e insuficiencia cardiaca', 'Hipolipemiantes'] },
   { name: 'Respiratorio', subs: [], extra: ['Broncodilatadores', 'Corticoides inhalados y combinaciones', 'Antitusivos y mucolíticos', 'Rinitis y descongestivos', 'Oxigenoterapia'] },
@@ -227,6 +227,9 @@ export const CATALOG = [
   { name: 'Cuidados paliativos', subs: [], extra: ['Dolor', 'Síntomas digestivos', 'Disnea', 'Sedación paliativa'], nuevo: true },
   { name: 'Productos sanitarios', subs: [], extra: ['Cámaras de inhalación', 'Material de curas'], nuevo: true }
 ];
+/** v2.74.0: carpetas estándar = la clasificación farmacológica (grupos y sus familias de drugatc.js) */
+export const CATALOG = ATC_TOPS.map((name) => ({ name, subs: [...new Set([...ATC_PATHS].map((p) => p.split(SEP)).filter((a) => a.length === 2 && a[0] === name).map((a) => a[1]))], extra: [] }));
+
 const otherProf = (p) => (p === 'ped' ? 'adult' : 'ped');
 const profFolders = (p) => [...DF().values()].filter((f) => (f.profile === 'ped' ? 'ped' : 'adult') === p);
 const childOf = (p, parent, name) => profFolders(p).find((x) => (x.parentId || null) === parent && nk(x.name) === nk(name));
@@ -336,8 +339,7 @@ export const createPedFolders = (ctx) => createStdFolders(ctx, 'ped');
 // ====================== Carpetas por grupo farmacológico (ATC de la ficha técnica, v2.65.0) ======================
 const profOfD = (x) => (x.profile === 'ped' ? 'ped' : 'adult');
 let atcIx = null;
-/** v2.73.0: una familia (3.er nivel: IECA, ISRS, Penicilinas…) solo tiene carpeta propia con 4 fármacos o más */
-export const FAMILY_MIN = 4;
+
 const atcTried = new Set(); // v2.72.0: fichas ya consultadas en CIMA en esta sesión
 /** Código ATC de una ficha: el suyo (lo pone la comprobación en CIMA) o el de la tabla de la plantilla/guía */
 export function atcOf(d) {
@@ -349,7 +351,7 @@ function atcTable(d, base = true) {
   return atcIx.get(drugKey(d?.name || '')) || (base && baseKey(d?.name || '') ? atcIx.get(`b:${baseKey(d.name)}`) : '') || '';
 }
 /** ¿La carpeta es de la organización estándar (no creada por ti)? Sin carpeta o «Sin clasificar» también cuentan */
-const STD_NAMES = new Set([...CATALOG.flatMap((c) => [nk(c.name), ...c.subs.map((x) => `${nk(c.name)}${SEP}${nk(x)}`), ...(c.extra || []).map((x) => `${nk(c.name)}${SEP}${nk(x)}`)]), ...[...ATC_PATHS].map((p) => p.split(SEP).map(nk).join(SEP))]);
+const STD_NAMES = new Set([...[...LEGACY_CATALOG, ...CATALOG].flatMap((c) => [nk(c.name), ...c.subs.map((x) => `${nk(c.name)}${SEP}${nk(x)}`), ...(c.extra || []).map((x) => `${nk(c.name)}${SEP}${nk(x)}`)]), ...[...ATC_PATHS, ...OLD_ATC_PATHS].map((p) => p.split(SEP).map(nk).join(SEP))]);
 const OLD = new Set([...OLD_TOPS, UNSORTED].map(nk));
 export function isStdFolder(id) {
   if (!id) return true;
@@ -364,7 +366,7 @@ export function planAtc(drugs, { all = false } = {}) {
   // una familia (3.er nivel) con un solo fármaco no merece carpeta: ese fármaco va en el subgrupo
   const want = new Map(), cnt = new Map();
   for (const d of drugs) { if (d.trashed) continue; const p = atcPath(atcOf(d)); if (!p) continue; want.set(d.id, p); const k = `${profOfD(d)}|${p.join(SEP)}`; cnt.set(k, (cnt.get(k) || 0) + 1); }
-  for (const [id, p] of want) { const d = drugs.find((x) => x.id === id); if (p.length > 2 && cnt.get(`${profOfD(d)}|${p.join(SEP)}`) < FAMILY_MIN) want.set(id, p.slice(0, 2)); }
+  // v2.74.0: cada fármaco en su subfamilia aunque sea el único (una carpeta tiene o carpetas o fármacos, nunca las dos)
   for (const d of drugs) {
     if (d.trashed) continue;
     const path = want.get(d.id) || null;
@@ -532,13 +534,7 @@ export async function atcFolderFor(d) {
   const path = atcPath(atcOf(d));
   if (!path) return null;
   const prof = d.profile === 'ped' ? 'ped' : 'adult';
-  let p = path;
-  if (p.length > 2) {
-    const fam = [...store.drugs.values()].filter((x) => x.id !== d.id && !x.trashed && (x.profile === 'ped' ? 'ped' : 'adult') === prof && (atcPath(atcOf(x)) || []).join(SEP) === p.join(SEP)).length >= FAMILY_MIN - 1;
-    let par = null, exists = true;
-    for (const n of p) { const f = childOf(prof, par, n); if (!f) { exists = false; break; } par = f.id; }
-    if (!fam && !exists) p = p.slice(0, 2);
-  }
+  const p = path; // v2.74.0: siempre la subfamilia completa
   const batch = writeBatch(db), created = [];
   const id = ensureAtcPath(p, prof, batch, created);
   if (created.length) await commitBatch(batch);

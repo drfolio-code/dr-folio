@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.73.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.74.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5692,3 +5692,6 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 /* v2.70.0 · organizar: mover también las de carpetas tuyas */
 .reorg-modal .atc-all { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; cursor: pointer; }
 .reorg-modal .atc-all input { margin-top: 3px; flex: none; }
+
+/* v2.74.0 · generación de las cefalosporinas junto al nombre */
+.atc-note { font-size: .72em; font-weight: 600; color: var(--muted); margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 99px; white-space: nowrap; }

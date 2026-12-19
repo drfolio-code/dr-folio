@@ -47,9 +47,9 @@ import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isInjectablePres } from './drugperf.js';
-import { bestAtc, isTopicalAtc } from './drugatc.js';
+import { bestAtc, isTopicalAtc, atcNote } from './drugatc.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew } from './drugsyncui.js';
-import { atcFolderFor } from './drugreorg.js';
+import { atcFolderFor, atcOf } from './drugreorg.js';
 import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
@@ -134,6 +134,8 @@ function markText(text, search) {
 }
 
 /** Tarjeta de un fármaco: tocar = abrir · ☆ = favorito · 📋 = copiar (si tiene una sola pauta) */
+/** v2.74.0: generación de una cefalosporina (para la lista) */
+export const drugNote = (d) => atcNote(atcOf(d));
 export function drugCard(d, { search = '', showPath = false, onLongPress = null, onOpen = null } = {}) {
   const regs = d.regimens || [];
   const path = showPath ? drugPathText(d.folderId) : '';
@@ -146,6 +148,7 @@ export function drugCard(d, { search = '', showPath = false, onLongPress = null,
   },
     el('div', { class: 'snip-card-main' },
       el('div', { class: 't' }, el('span', {}, markText(d.name || 'Sin nombre', search)),
+        atcNote(atcOf(d)) ? el('span', { class: 'atc-note' }, atcNote(atcOf(d))) : null,
         profOf(d) !== drugProfile() || (showPath && isPed(d) && search) ? el('span', { class: 'prof-badge' }, isPed(d) ? 'Pediátrico' : 'Adulto') : null,
         d.reviewed === false ? el('span', { class: 'rev-badge', title: 'Pendiente de revisar' }, '⚠ Revisar') : null),
       el('div', { class: 's' }, brands ? markText(brands, search) : regs.length ? `${regs[0].indication || ''} ${regSummary(regs[0])}`.trim() : el('span', { class: 'muted' }, 'Ficha vacía')),
