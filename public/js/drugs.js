@@ -2191,14 +2191,14 @@ function renderCalc(d) {
           el('button', { class: 'w-step', type: 'button', 'aria-label': 'Sumar 0,5 kg', onclick: () => step(0.5) }, '＋'), el('span', {}, 'kg')),
         el('span', { class: 'muted small w-share' }, 'para todas las fichas')),
       el('div', { class: 'dc-wpick' })),
-      el('div', { class: 'dc-modes' }), el('div', { class: 'dc-pres-box' }), el('div', { class: 'dc-steps-box' }), el('div', { class: 'dc-out' }), el('div', { class: 'dc-perf' }));
+      el('div', { class: 'dc-modes' }), el('div', { class: 'dc-pres-box' }), el('div', { class: 'dc-steps-box' }), el('div', { class: 'dc-extra' }), el('div', { class: 'dc-perf' }), el('div', { class: 'dc-out' }));
   }
   // Bolos · Perfusiones
   box.querySelector('.dc-modes').replaceChildren(...(list.length && perfs.length ? [['bolo', list.every((x) => isBolus(x.r, x.c) && regCat(x.r).cat === 'bolo') ? 'Bolos IV' : 'Dosis'], ['perf', 'Perfusiones']].map(([m, l]) =>
     el('button', { type: 'button', class: `dc-mode ${doseMode === m ? 'on' : ''}`, 'aria-pressed': String(doseMode === m), 'data-calc': `mode:${m}` }, l)) : []));
   if (doseMode === 'perf') {
     box.querySelector('.dc-wcard').classList.toggle('hidden', !anyKg);
-    box.querySelector('.dc-steps-box').replaceChildren(); box.querySelector('.dc-out').replaceChildren(); topDose(null);
+    box.querySelector('.dc-steps-box').replaceChildren(); box.querySelector('.dc-out').replaceChildren(); box.querySelector('.dc-extra').replaceChildren();
     const inp0 = box.querySelector('.dc-weight input');
     if (document.activeElement !== inp0) inp0.value = kg ? kgFmt(kg) : '';
     renderPerf(d, perfs);
@@ -2253,6 +2253,8 @@ function renderCalc(d) {
     }, 'Indicación') : null));
   // 2 · Vía / tipo (las pautas de esa indicación)
   if (oneVia) rows[rows.length - 1].querySelector('.dc-sh').append(viaPill(cur));
+  // v2.90.0: editar la pauta que se está calculando sin salir de la calculadora
+  rows[rows.length - 1].querySelector('.dc-sh').append(el('button', { class: 'icon-btn sm dc-edit', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta pauta (dosis, frecuencia, máximos…)', 'aria-label': 'Editar esta pauta' }, icon('pencil')));
   if (!oneVia) rows.push(stepRow(++n, 'Vía', '',
     choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : ''), on: y.key === cur.key})), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía')));
   // 2 · Dosis (v1.39.7): editable como en el Chuletario. Viene la de la guía (o tu predeterminada); se puede escribir
@@ -2271,7 +2273,7 @@ function renderCalc(d) {
     const inp = el('input', { type: 'text', inputmode: 'decimal', class: 'dc-amt', value: fmt(now), maxlength: 8, autocomplete: 'off', 'aria-label': `Dosis en ${perU}` });
     const note = el('span', { class: 'dc-amt-note small' });
     const slider = range ? el('input', { type: 'range', class: 'dc-range', min: String(lo), max: String(hi), step: String((() => { const raw = (hi - lo) / 40; const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= raw) || raw; })()), value: String(Math.min(hi, Math.max(lo, now))), 'aria-label': `Dosis en ${perU}` }) : null;
-    const outTxt = (v) => (v < lo - 1e-9 || v > hi + 1e-9 ? '· fuera de la guía' : '');
+    const outTxt = (v) => (v < lo - 1e-9 || v > hi + 1e-9 ? `fuera de la ficha (${guideTxt})` : '');
     const live = (v, from) => {
       calcSel.level = v;
       val.textContent = `${fmt(v)} ${perU}`;
@@ -2288,7 +2290,7 @@ function renderCalc(d) {
     slider?.addEventListener('change', () => refreshCalc(d));
     note.textContent = outTxt(now); note.classList.toggle('warn', !!outTxt(now));
     const isDef = c.amount.usual && Math.abs(now - c.amount.usual) < 1e-9;
-    const tools = el('div', { class: 'dc-amt-row' }, el('span', { class: 'dc-amt-box' }, inp, el('span', { class: 'small' }, perU)));
+    const tools = el('div', { class: 'dc-amt-row' }, el('span', { class: 'dc-amt-box' }, inp, el('span', { class: 'small' }, perU)), note);
     // v1.52.0: «Recordar esta dosis» = la calculadora se abrirá con ella en esta indicación
     const remember = rememberRow({
       saved: c.userDef ? `${fmt(c.amount.usual)} ${perU}` : '', same: !!(c.userDef && isDef),
@@ -2297,7 +2299,7 @@ function renderCalc(d) {
       range ? choose([['min', 'Mín.'], ['usual', c.amount.usual ? (c.userDef ? 'Tuya' : 'Habitual') : 'Media'], ['max', 'Máx.']].map(([k, l]) => ({ v: k === 'usual' && !c.amount.usual ? 'mid' : k, label: l, sub: fmt(pickAmount(c, k === 'usual' && !c.amount.usual ? 'mid' : k)),
         on: st.level === k || (k === 'usual' && st.level === 'mid' && !c.amount.usual), title: `${fmt(pickAmount(c, k))} ${perU}` })), (k) => set('level', k), 'Dosis') : null,
       slider, tools,
-      el('div', { class: 'dc-guide small muted' }, `Guía: ${guideTxt}`, ' ', note), remember);
+      range ? null : el('div', { class: 'dc-guide small muted' }, `Ficha: ${guideTxt}`), remember); // v2.90.0: con rango, los chips ya dicen mín · habitual · máx
     rows.push(stepRow(++n, 'Dosis', '', ctl)); // v1.53.0: el valor ya está en el campo (no se repite en el título)
   }
   // 3 · Frecuencia (solo las permitidas; la habitual marcada; si la pauta no dice ninguna, se ofrecen todas sin marcar)
@@ -2420,117 +2422,104 @@ function rememberRow({ saved, same, what, onSave, onForget }) {
     el('button', { class: 'btn sm', type: 'button', onclick: onSave }, icon('pin'), ` Recordar ${what}`),
     saved ? el('span', { class: 'small muted' }, `Recordada: ${saved} · `, forget) : el('span', { class: 'small muted' }, 'para la próxima vez'));
 }
-/** Resultado del asistente (aparte, para que el deslizador no rehaga los pasos) */
-/** v2.55.0: lo que hay que dar, también arriba junto al peso (sin bajar a buscarlo) */
-function topDose(main, sub = '') {
-  const card = $('#drug-calc .dc-wcard');
-  if (!card) return;
-  let t = card.querySelector('.dc-topdose');
-  if (!main) { t?.remove(); return; }
-  if (!t) { t = el('div', { class: 'dc-topdose', role: 'status' }); card.append(t); }
-  t.replaceChildren(el('span', { class: 'td-l' }, icon('syringe'), 'Administrar'), el('b', { class: 'td-v' }, main), sub ? el('span', { class: 'td-s' }, sub) : '');
+/**
+ * v2.90.0: un solo resultado, siempre a la vista (fijo abajo mientras se eligen los pasos): «Administrar 1,5 mL · IV lenta»,
+ * debajo lo que equivale (mg, ampollas, total al día…), Copiar, los avisos y el cálculo paso a paso (sin plegar).
+ * Tablas por peso y «leído del texto» van aparte, encima.
+ */
+function resultCard({ big, when = '', sub = '', line = '', warns = [], steps = [], cls = '', label = 'Administrar' }) {
+  return el('div', { class: `dc-res ${cls}`, role: 'status', 'aria-live': 'polite' },
+    el('div', { class: 'dc-res-top' },
+      el('div', { class: 'dc-res-main' },
+        el('span', { class: 'dc-res-l' }, icon('syringe'), label),
+        el('div', { class: 'dc-res-v' }, el('span', { class: 'dc-big' }, big), when ? el('span', { class: 'dc-when' }, when) : null),
+        sub ? el('div', { class: 'dc-res-sub' }, sub) : null),
+      line ? el('button', { class: 'reg-copy big dc-copy', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`, onclick: (e) => copyLine(line, e.currentTarget) }, icon('copy'), el('span', {}, 'Copiar')) : null),
+    ...warns,
+    steps.length ? el('ol', { class: 'dc-calc' }, ...steps.map((t) => el('li', { class: /^(≈|Sin dosis|Con jeringa)/.test(t) ? 'aux' : '' }, t))) : null,
+    el('div', { class: 'dc-check' }, icon('triangle-alert'), ' Comprueba la dosis calculada'));
 }
+const mL = (t) => String(t).replace(/\bml\b/g, 'mL');
 function renderOut(d, cur) {
   const box = $('#drug-calc .dc-out');
   if (!box) return;
+  const extra = $('#drug-calc .dc-extra');
   const { r } = cur;
   const { x, pres: pr, bolus, c, conc } = resolveCalc(d, cur, calcSel);
   const u = x?.unit || c.unit;
-  const check = el('div', { class: 'dc-check' }, icon('triangle-alert'), ' Comprueba la dosis calculada');
   const tabs = tablesOf(d).filter((t) => t.regId === r.id);
-  const tabsRow = tabs.length ? el('div', { class: 'dc-tabs' }, ...tabs.map((t) => el('button', { class: 'chip', type: 'button', onclick: () => ctx.openImage(t.fileId, t.title) }, icon('table'), ` ${t.title || 'Tabla por peso'}`))) : null;
-  const auto = c.auto ? el('div', { class: 'dc-auto muted small' }, icon('pencil'), ' Leído del texto de la dosis: revísalo (lápiz de la indicación → «Cálculo por peso»).') : null;
+  extra?.replaceChildren(...[
+    tabs.length ? el('div', { class: 'dc-tabs' }, ...tabs.map((t) => el('button', { class: 'chip', type: 'button', onclick: () => ctx.openImage(t.fileId, t.title) }, icon('table'), ` ${t.title || 'Tabla por peso'}`))) : null,
+    c.auto ? el('div', { class: 'dc-auto muted small' }, icon('pencil'), ' Leído del texto de la dosis: revísalo con el lápiz de «Indicación».') : null].filter(Boolean));
   if (!x || x.noBracket) {
-    topDose(null);
-    box.replaceChildren(...[el('div', { class: 'dc-result empty' }, x?.noBracket ? `${fmt(kg)} kg no está en ningún tramo de la ficha.` : 'Escribe el peso y sale la dosis.'), tabsRow, auto].filter(Boolean));
+    box.replaceChildren(el('div', { class: 'dc-res empty' }, x?.noBracket ? `${fmt(kg)} kg no está en ningún tramo de la ficha.` : 'Escribe el peso y sale la dosis.'));
     return;
   }
+  if (bolus) { box.replaceChildren(bolusOut(d, r, c, x, conc, pr)); return; }
   const rate = isRate({ per: x.per });
   const capped = x.cappedDose || x.cappedDay;
-  if (bolus) { box.replaceChildren(...bolusOut(d, r, c, x, conc, pr, tabsRow, auto, check)); topDose(x.vol != null ? `${fmt(x.volR)} mL` : `${fmt(x.perDose)} ${showUnit(x.unit)}`, x.vol != null ? `${fmt(x.perDose)} ${showUnit(x.unit)} · ${routeOf(r, c) || ''}`.replace(/ · $/, '') : routeOf(r, c)); return; }
   const dur = str(c.duration || r.duration).trim();
   const route = routeOf(r, c);
-  let big, sub;
+  const steps = x.steps.map(mL);
+  const warns = [];
+  const subs = [];
+  let big, when;
   if (x.needFreq) {
     big = `${fmt(x.perDay)} ${u}/día`;
-    sub = ['elige la frecuencia para repartirlo en tomas', dur ? `durante ${dur}` : '', route].filter(Boolean).join(' · ');
+    when = 'elige la frecuencia';
+    subs.push(dur ? `durante ${dur}` : '', route);
   } else {
     const hu = x.per === 'kg/h' ? '/h' : x.per === 'kg/min' ? '/min' : '';
-    const main = x.drops ? `${x.drops} gotas` : x.vol != null ? `${fmt(x.volR)} ml${rate ? '/h' : ''}` : x.units?.ok ? unitsLong(x.units) : `${fmt(x.perDose)} ${u}${hu}`;
-    const when = rate ? 'en perfusión' : x.freq ? `cada ${fmt(x.freq)} h` : c.once ? 'dosis única' : '';
-    big = `Dar ${main}${when ? ` ${when}` : ''}`;
-    sub = [
-      x.drops && norm(u) === 'gotas' ? [x.dropMl ? `${fmt(x.dropMl)} ml` : '', x.dropMg ? `${fmt(x.dropMg)} ${x.dropUnit}/toma` : ''].filter(Boolean).join(' = ')
-        : rate ? `${fmt(x.perDose)} ${u}${hu}${x.per === 'kg/min' ? ` = ${fmt(x.perHour)} ${u}/h` : ''}` : x.drops ? `${fmt(x.given)} ${u}/toma (${fmt(x.dropMl)} ml)` : (x.vol != null || x.units?.ok ? `${fmt(x.given)} ${u}/toma` : x.freq ? `${fmt(x.perDose)} ${u}/toma` : ''),
-      x.perDay != null && !rate && !(x.drops && norm(u) === 'gotas') ? `${fmt(x.drops && norm(u) !== 'gotas' ? x.given * (x.nDoses || 1) : x.perDay)} ${u}/día` : '',
-      dur ? `durante ${dur}` : '', route
-    ].filter(Boolean).join(' · ');
+    big = x.drops ? `${x.drops} gotas` : x.vol != null ? `${fmt(x.volR)} mL${rate ? '/h' : ''}` : x.units?.ok ? unitsLong(x.units) : `${fmt(x.perDose)} ${u}${hu}`;
+    when = [rate ? 'en perfusión' : x.freq ? `cada ${fmt(x.freq)} h` : c.once ? 'dosis única' : '', route].filter(Boolean).join(' · ');
+    // lo que equivale (sin repetir lo de arriba)
+    if (x.drops && norm(u) === 'gotas') subs.push([x.dropMl ? `${fmt(x.dropMl)} mL` : '', x.dropMg ? `${fmt(x.dropMg)} ${x.dropUnit}` : ''].filter(Boolean).join(' = '));
+    else if (rate) subs.push(`${fmt(x.perDose)} ${u}${hu}${x.per === 'kg/min' ? ` = ${fmt(x.perHour)} ${u}/h` : ''}`);
+    else if (x.drops) subs.push(`${fmt(x.given)} ${u}/toma (${fmt(x.dropMl)} mL)`);
+    else if (x.vol != null || x.units?.ok) subs.push(`${fmt(x.given)} ${u}/toma`);
+    if (x.perDay != null && !rate && !(x.drops && norm(u) === 'gotas') && x.freq) subs.push(`${fmt(x.drops && norm(u) !== 'gotas' ? x.given * (x.nDoses || 1) : x.perDay)} ${u}/día`);
+    if (dur) subs.push(`durante ${dur}`);
+    const eqp = pr ? presEquiv(pr.p) : null;
+    if (x.vol != null && !rate && eqp?.container && eqp.ml > 0) { const na = Math.round(x.volR / eqp.ml * 100) / 100; subs.push(`= ${fmt(na)} ${plural(eqp.container, na)}`); }
   }
-  topDose(x.needFreq ? null : big.replace(/^Dar /, ''), x.needFreq ? '' : (pr ? presLabel(pr.p, d.name, presBrandsOf(d, pr.p)).main : ''));
-  const line = x.needFreq ? '' : calcLine(d.name, r, c, x, kg);
-  const notes = [];
-  // dosis práctica: redondeos para poder medirla, con su diferencia
-  if (x.drops) notes.push(el('div', { class: 'dc-note' }, `En gotas: ${(pr && presOptions([pr.p])[0]?.drops) || 20} gotas = 1 ml${x.dropMl ? ` · ${x.drops} gotas ≈ ${fmt(x.dropMl)} ml` : ''}`));
+  // redondeos para poder medirla: dentro del cálculo
   if (x.vol != null && !rate && !x.drops) {
     const d1 = x.vol ? Math.round(((x.volR - x.vol) / x.vol) * 1000) / 10 : 0;
-    if (Math.abs(d1) >= 0.5) notes.push(el('div', { class: 'dc-note' }, `Redondeado a ${fmt(x.volR)} ml (exacto ${fmt(x.vol)} ml, ${d1 > 0 ? '+' : ''}${fmt(d1)} %)`));
-    if (x.volHalf != null) notes.push(el('div', { class: 'dc-note' }, `Con jeringa de 0,5 ml: ${fmt(x.volHalf)} ml (${x.volDiff > 0 ? '+' : ''}${fmt(x.volDiff)} %)`));
+    if (Math.abs(d1) >= 0.5) steps.push(`≈ redondeado a ${fmt(x.volR)} mL (exacto ${fmt(Math.round(x.vol * 1000) / 1000)} mL, ${d1 > 0 ? '+' : ''}${fmt(d1)} %)`);
+    if (x.volHalf != null) steps.push(`Con jeringa de 0,5 mL: ${fmt(x.volHalf)} mL (${x.volDiff > 0 ? '+' : ''}${fmt(x.volDiff)} %)`);
   }
-  // v1.45.0: cuántas ampollas (o viales) son
-  const eqp = pr ? presEquiv(pr.p) : null;
-  if (x.vol != null && eqp?.container && eqp.ml > 0) {
-    const na = Math.round((rate ? x.volR : x.volR) / eqp.ml * 100) / 100;
-    if (!rate) notes.push(el('div', { class: 'dc-note dc-amps' }, `= ${fmt(na)} ${plural(eqp.container, na)} de ${presLabel(pr.p).main}`));
-  }
-  if (x.units?.ok && Math.abs(x.units.diff) >= 0.5) notes.push(el('div', { class: 'dc-note' }, `${unitsLong(x.units)} = ${fmt(x.given)} ${u} (calculado ${fmt(x.perDose)} ${u}, ${x.units.diff > 0 ? '+' : ''}${fmt(x.units.diff)} %)`));
-  if (x.units && !x.units.ok) notes.push(el('div', { class: 'dc-warn' }, icon('triangle-alert'), ` No cuadra con ${x.units.form === 'comp' ? `comprimidos${x.units.half ? ' ni medios' : ''}` : x.units.form} de ${x.conc}: serían ${fmt(x.units.exact)} → mejor otra presentación`));
-  if (capped) notes.push(el('div', { class: 'dc-cap' }, icon('triangle-alert'), x.cappedDay && !x.cappedDose && x.needFreq
+  if (x.units?.ok && Math.abs(x.units.diff) >= 0.5) steps.push(`≈ ${unitsLong(x.units)} = ${fmt(x.given)} ${u} (calculado ${fmt(x.perDose)} ${u}, ${x.units.diff > 0 ? '+' : ''}${fmt(x.units.diff)} %)`);
+  if (x.units && !x.units.ok) warns.push(el('div', { class: 'dc-warn' }, icon('triangle-alert'), ` No cuadra con ${x.units.form === 'comp' ? `comprimidos${x.units.half ? ' ni medios' : ''}` : x.units.form} de ${x.conc}: serían ${fmt(x.units.exact)} → mejor otra presentación`));
+  if (capped) warns.push(el('div', { class: 'dc-cap' }, icon('triangle-alert'), x.cappedDay && !x.cappedDose && x.needFreq
     ? ` Limitado a la dosis máxima al día (sin tope: ${fmt(x.perDayRaw)} ${u}/día)`
     : ` Limitado a la dosis máxima (sin tope: ${fmt(x.perDoseRaw)} ${u} por ${rate ? (x.per === 'kg/h' ? 'hora' : 'minuto') : 'toma'})`));
-  if (x.noMax) notes.push(el('div', { class: 'dc-note muted' }, 'Sin dosis máxima en la ficha' + (tablesOf(d).length ? ': mira la tabla por peso.' : '.')));
-  box.replaceChildren(...[
-    el('div', { class: `dc-result ${capped ? 'capped' : ''} ${x.needFreq ? 'need' : ''}` },
-      el('div', { class: 'dc-main' },
-        el('div', { class: 'dc-dose' }, el('span', { class: 'dc-big' }, big), sub ? el('span', { class: 'dc-sub' }, sub) : null),
-        line ? el('button', { class: 'reg-copy big dc-copy', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`, onclick: (e) => copyLine(line, e.currentTarget) }, icon('copy'), el('span', {}, 'Copiar')) : null),
-      ...notes,
-      el('details', { class: 'dc-how' }, el('summary', {}, 'Ver cálculo'), el('div', { class: 'dc-steps' }, ...x.steps.map((t) => el('div', {}, t)))),
-      check),
-    tabsRow, auto].filter(Boolean));
+  if (x.noMax) steps.push(`Sin dosis máxima en la ficha${tablesOf(d).length ? ': mira la tabla por peso' : ''}`);
+  box.replaceChildren(resultCard({
+    big, when, sub: subs.filter(Boolean).join(' · '), warns, steps,
+    line: x.needFreq ? '' : calcLine(d.name, r, c, x, kg),
+    label: x.needFreq ? 'Total al día' : 'Administrar',
+    cls: `${capped ? 'capped' : ''} ${x.needFreq ? 'need' : ''}` }));
 }
-/**
- * v1.46.0: resultado del bolo como el Chuletario: «Dosis del bolo a administrar: 7,5 mg» · «Volumen del bolo a administrar: 1,5 mL»
- * (+ «= 0,5 ampollas»), Copiar, topes y cálculo paso a paso.
- */
-function bolusOut(d, r, c, x, conc, pr, tabsRow, auto, check) {
+/** v1.46.0 → v2.90.0: bolo: el volumen es lo grande; la dosis y las ampollas debajo */
+function bolusOut(d, r, c, x, conc, pr) {
   const u = showUnit(x.unit);
-  const ivb = regCat(r).cat === 'bolo';
   const capped = x.cappedDose;
-  const line = calcLine(d.name, r, c, x, kg);
   const route = routeOf(r, c);
   const eqp = conc && pr && conc.p === pr.p ? presEquiv(pr.p) : null;
   const amps = x.vol != null && eqp?.container && eqp.ml > 0 ? Math.round(x.volR / eqp.ml * 100) / 100 : null;
-  const notes = [];
+  const steps = x.steps.map(mL);
+  const warns = [];
   if (x.vol != null) {
     const d1 = x.vol ? Math.round(((x.volR - x.vol) / x.vol) * 1000) / 10 : 0;
-    if (Math.abs(d1) >= 0.5) notes.push(el('div', { class: 'dc-note' }, `Redondeado a ${fmt(x.volR)} mL (exacto ${fmt(Math.round(x.vol * 1000) / 1000)} mL)`));
-  }
-  if (capped) notes.push(el('div', { class: 'dc-cap' }, icon('triangle-alert'), ` Limitado a la dosis máxima (sin tope: ${fmt(x.perDoseRaw)} ${u})`));
-  if (x.noMax) notes.push(el('div', { class: 'dc-note muted' }, 'Sin dosis máxima en la ficha.'));
+    if (Math.abs(d1) >= 0.5) steps.push(`≈ redondeado a ${fmt(x.volR)} mL (exacto ${fmt(Math.round(x.vol * 1000) / 1000)} mL)`);
+  } else warns.push(el('div', { class: 'dc-warn soft' }, icon('info'), ' Escribe la concentración (unidades por mL) para saber el volumen.'));
+  if (capped) warns.push(el('div', { class: 'dc-cap' }, icon('triangle-alert'), ` Limitado a la dosis máxima (sin tope: ${fmt(x.perDoseRaw)} ${u})`));
+  if (x.noMax) steps.push('Sin dosis máxima en la ficha');
   const vol = x.vol != null ? `${fmt(x.volR)} mL` : null;
-  return [
-    el('div', { class: `dc-result dc-bolus ${capped ? 'capped' : ''}` },
-      el('div', { class: 'dc-bo-rows' },
-        el('div', { class: 'dc-bo' }, el('span', { class: 'dc-bo-l' }, `Dosis ${ivb ? 'del bolo ' : ''}a administrar`), el('span', { class: 'dc-bo-v' }, `${fmt(x.perDose)} ${u}`)),
-        el('div', { class: `dc-bo main ${vol ? '' : 'empty'}` }, el('span', { class: 'dc-bo-l' }, `Volumen ${ivb ? 'del bolo ' : ''}a administrar`),
-          el('span', { class: 'dc-bo-v' }, vol || '—'),
-          amps != null ? el('span', { class: 'dc-bo-s' }, `= ${fmt(amps)} ${plural(eqp.container, amps)}${route ? ` · ${route}` : ''}`) : route ? el('span', { class: 'dc-bo-s' }, route) : null)),
-      vol ? null : el('div', { class: 'dc-note' }, 'Escribe la concentración (unidades por mL) para saber el volumen.'),
-      line && vol ? el('button', { class: 'reg-copy big dc-copy', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`, onclick: (e) => copyLine(line, e.currentTarget) }, icon('copy'), el('span', {}, 'Copiar')) : null,
-      ...notes,
-      el('details', { class: 'dc-how' }, el('summary', {}, 'Ver cálculo'), el('div', { class: 'dc-steps' }, ...x.steps.map((t) => el('div', {}, t.replace(/(\d) ml\b/g, '$1 mL'))))),
-      check),
-    tabsRow, auto].filter(Boolean);
+  return resultCard({
+    big: vol || `${fmt(x.perDose)} ${u}`, when: route,
+    sub: [vol ? `${fmt(x.perDose)} ${u}` : '', amps != null ? `= ${fmt(amps)} ${plural(eqp.container, amps)}` : ''].filter(Boolean).join(' · '),
+    line: vol ? calcLine(d.name, r, c, x, kg) : '', warns, steps, cls: capped ? 'capped' : '' });
 }
 const plural = (w, n = 2) => (n === 1 ? w : /l$/.test(w) ? `${w}es` : `${w}s`);
 const cap1 = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
@@ -2627,24 +2616,21 @@ function renderPerf(d, perfs) {
     warn.textContent = outR ? `Fuera del rango de la ficha (${fmt(loU)}${hiU > loU ? `–${fmt(hiU)}` : ''} ${rateLabel(S.rateUnit)})` : '';
     warn.classList.toggle('hidden', !outR);
     const res = perfCalc({ amount: S.amount, amountUnit: S.amountUnit, vol: S.vol, rate: S.rate, rateUnit: S.rateUnit, kg });
-    const check = el('div', { class: 'dc-check' }, icon('triangle-alert'), ' Comprueba la dosis calculada');
-    if (!res) { out.replaceChildren(el('div', { class: 'dc-result empty' }, 'Escribe la cantidad, el volumen y la velocidad.'), check); return; }
-    if (res.needKg) { out.replaceChildren(el('div', { class: 'dc-result empty' }, 'Escribe el peso (la velocidad es por kg).'), check); return; }
-    if (res.badUnit) { out.replaceChildren(el('div', { class: 'dc-result empty' }, `No se puede pasar de ${showUnit(S.amountUnit)} a ${rateLabel(S.rateUnit)}.`), check); return; }
+    if (!res) { out.replaceChildren(el('div', { class: 'dc-res empty' }, 'Escribe la cantidad, el volumen y la velocidad.')); return; }
+    if (res.needKg) { out.replaceChildren(el('div', { class: 'dc-res empty' }, 'Escribe el peso (la velocidad es por kg).')); return; }
+    if (res.badUnit) { out.replaceChildren(el('div', { class: 'dc-res empty' }, `No se puede pasar de ${showUnit(S.amountUnit)} a ${rateLabel(S.rateUnit)}.`)); return; }
     const line = `${d.name} ${fmt(S.amount)} ${S.amountUnit} en ${fmt(S.vol)} ml: ${fmt(res.mlhR)} ml/h IV`;
-    const row = (k, v) => el('div', { class: 'pf-row' }, el('span', { class: 'pf-k' }, k), el('span', { class: 'pf-v' }, v));
-    out.replaceChildren(el('div', { class: 'dc-result pf-result' },
-      el('div', { class: 'dc-main' },
-        el('div', { class: 'dc-dose' }, el('span', { class: 'dc-big' }, `${fmt(res.mlhR)} mL/h`), el('span', { class: 'dc-sub' }, 'Velocidad de la bomba')),
-        el('button', { class: 'reg-copy big dc-copy', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`, onclick: (e) => copyLine(line, e.currentTarget) }, icon('copy'), el('span', {}, 'Copiar'))),
-      el('div', { class: 'pf-rows' },
-        row('Dosis pautada', `${fmt(S.rate)} ${rateLabel(S.rateUnit)}${/\/kg\//.test(S.rateUnit) && kg ? ` (${fmt(kg)} kg)` : ''}`),
-        row('Concentración', `${fmt(Math.round(res.conc * 1000) / 1000)} ${rateLabel(res.concUnit).replace(/ml\b/, 'mL')}`),
-        row('Necesidades', `${fmt(Math.round(res.need * 100) / 100)} ${rateLabel(res.needUnit)}`),
-        row('Goteo', `${fmt(res.gtt)} gotas/min · ${fmt(res.ugtt)} µgotas/min`),
-        row('Tiempo total', fmtHours(res.hours) || '—')),
-      el('details', { class: 'pf-eq' }, el('summary', {}, icon('list'), ' Equivalencias'), el('ul', { class: 'pf-eqref' }, ...PERF_EQ.map((t) => el('li', {}, t)))),
-      check));
+    // v2.90.0: mismo resultado que en Dosis (fijo abajo) y el cálculo siempre a la vista
+    out.replaceChildren(resultCard({
+      big: `${fmt(res.mlhR)} mL/h`, when: 'IV · bomba', label: 'Programar',
+      sub: `${fmt(S.rate)} ${rateLabel(S.rateUnit)}${/\/kg\//.test(S.rateUnit) && kg ? ` · ${kgFmt(kg)} kg` : ''}`,
+      line,
+      steps: [
+        `Concentración: ${fmt(S.amount)} ${showUnit(S.amountUnit)} ÷ ${fmt(S.vol)} mL = ${fmt(Math.round(res.conc * 1000) / 1000)} ${rateLabel(res.concUnit).replace(/ml\b/, 'mL')}`,
+        `Necesidades: ${fmt(Math.round(res.need * 100) / 100)} ${rateLabel(res.needUnit)} → ${fmt(res.mlhR)} mL/h`,
+        `Goteo: ${fmt(res.gtt)} gotas/min · ${fmt(res.ugtt)} µgotas/min`,
+        `Dura: ${fmtHours(res.hours) || '—'}`] }),
+      el('details', { class: 'pf-eq' }, el('summary', {}, icon('list'), ' Equivalencias'), el('ul', { class: 'pf-eqref' }, ...PERF_EQ.map((t) => el('li', {}, t)))));
   };
   const setNum = (k, inp) => inp.addEventListener('input', () => { const v = parseNum(inp.value); S[k] = v > 0 || (k === 'rate' && v === 0) ? v : ''; if (k === 'amount') syncAmp(); if (k === 'vol') volSel.value = DIL_VOLS.includes(S.vol) ? String(S.vol) : ''; if (k === 'rate' && slider) slider.value = String(Math.min(hiU, S.rate || 0)); update(); });
   setNum('amount', amtIn); setNum('vol', volIn); setNum('rate', rateIn0);

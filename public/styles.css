@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.89.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.90.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5725,3 +5725,38 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .also-n { font-weight: 500; }
 .also-f { color: var(--muted); font-size: 13px; }
 .also-w { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+
+/* v2.90.0 · Calculadora: un solo resultado, fijo abajo, con el cálculo a la vista */
+.dc-topdose { display: none !important; }
+#drug-calc .dc-out { position: sticky; bottom: 0; z-index: 3; padding-top: 6px; margin-top: 2px; background: linear-gradient(to bottom, transparent, var(--panel) 6px); }
+#drug-calc .pf-out { display: contents; }
+#drug-calc .pf-out > .dc-res { position: sticky; bottom: 0; z-index: 3; }
+.dc-extra { display: flex; flex-direction: column; gap: 6px; }
+.dc-extra:empty { display: none; }
+.dc-res { border-radius: 14px; border: 1.5px solid #16a34a; background: var(--panel); padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 -6px 18px -10px rgba(0, 0, 0, .35); }
+.dc-res.empty { border: 1px dashed var(--border); box-shadow: none; color: var(--muted); font-size: 14px; }
+.dc-res.capped { border-color: #dc2626; }
+.dc-res.need { border-color: #d97706; }
+.dc-res-top { display: flex; align-items: center; gap: 10px; }
+.dc-res-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dc-res-l { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #15803d; }
+.dc-res-l .i { width: 14px; height: 14px; }
+.dc-res.capped .dc-res-l { color: #b91c1c; }
+.dc-res.need .dc-res-l { color: #b45309; }
+.dc-res-v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.dc-res .dc-big { font-size: calc(var(--dtxt, 16px) * 1.7); font-variant-numeric: tabular-nums; }
+.dc-res .dc-when { flex-basis: auto; font-size: 15px; font-weight: 750; color: var(--text); }
+.dc-res-sub { font-size: 13.5px; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dc-calc { list-style: none; margin: 0; padding: 6px 0 0; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 1px;
+  font-size: 12.5px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; max-height: 7.5em; overflow-y: auto; }
+.dc-calc li.aux { font-style: italic; }
+.dc-res .dc-check { font-size: 11.5px; }
+.dc-warn.soft { color: var(--muted); font-weight: 650; }
+.dc-edit { margin-left: auto; width: 30px; height: 30px; min-height: 0; }
+.dc-edit .i { width: 15px; height: 15px; }
+@media (prefers-color-scheme: dark) {
+  .dc-res { border-color: #22c55e; box-shadow: 0 -6px 18px -10px rgba(0, 0, 0, .8); }
+  .dc-res-l { color: #4ade80; }
+  .dc-res.capped { border-color: #f87171; } .dc-res.capped .dc-res-l { color: #fca5a5; }
+}

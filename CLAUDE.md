@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.89.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.90.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1282,3 +1282,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Fuera «Presentaciones por completar» (v2.89.0)
 - Quitada de Herramientas (decisión de Adrián: no aportaba; los viales son polvos sin volumen en CIMA y las presentaciones ya se actualizan solas desde CIMA). `openPresAudit`/`runFill` siguen en el código sin uso en la interfaz. Herramientas → «Revisar fichas» queda solo con «Unir fichas repetidas»; en pediátrico ese grupo no sale (`group` devuelve null sin filas).
+
+### Calculadora más clara: un solo resultado fijo abajo y el cálculo a la vista (v2.90.0, drugs.js)
+- **Un solo resultado** (`resultCard` en drugs.js; lo usan Dosis —`renderOut`, `bolusOut`— y Perfusiones): «Administrar» (o «Total al día» si falta la frecuencia, «Programar» en perfusión) + lo que hay que dar en grande («2 mL», «17 mL», «25 mL/h») + cuándo y vía («cada 12 h · VO») + debajo lo que equivale sin repetir («850 mg/toma · 1700 mg/día · durante 7 días · = 0,67 ampollas») + Copiar. Fuera `topDose` (lo mismo arriba junto al peso, v2.55.0) y los recuadros «Dosis del bolo / Volumen del bolo».
+- **Siempre a la vista**: `.dc-out` es el último hijo de `#drug-calc` y va `position: sticky; bottom: 0` (en Perfusiones, `.pf-out` con `display: contents` y la tarjeta sticky): mientras eliges indicación, dosis o presentación el resultado se queda abajo.
+- **El cálculo sin plegar** (`ol.dc-calc`, máx. ~5 líneas con desplazamiento): los pasos de `doseCalc` (ahora con la división «10 mg ÷ 5 mg/mL = 2 mL (15 mg/3 mL amp)», drugped.js) + redondeos, jeringa de 0,5 mL y «Sin dosis máxima» en cursiva. Avisos (tope, «no cuadra», falta concentración) en una línea roja dentro de la tarjeta. Tablas por peso y «leído del texto» van aparte, encima (`.dc-extra`).
+- **Dosis**: con rango, los chips Mín · Habitual · Máx ya dicen los valores (fuera la línea «Guía: …»); fuera de rango → «fuera de la ficha (…)» junto al campo. **Editable**: lápiz en el paso «Indicación» (`.dc-edit`, `data-ed="reg:ID"` → `editReg`) para corregir la pauta sin salir de la calculadora.
+- Probado con Firebase simulado + Playwright en 390×844 y 1366×860: midazolam bolo IV con tope, editor desde el lápiz, perfusión, amoxicilina pediátrica con peso; resultado visible sin desplazar.

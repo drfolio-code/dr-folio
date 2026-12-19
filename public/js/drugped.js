@@ -611,7 +611,8 @@ export function doseCalc(c, { kg = 0, level = null, freq = null, pres = null } =
       const h = Math.round(out.vol * 2) / 2;
       if (!isRate && h > 0 && h !== out.volR && Math.abs(h - out.vol) / out.vol <= 0.05) { out.volHalf = h; out.volDiff = pct(h, out.vol); }
       out.conc = opt.p;
-      out.steps.push(`→ ${fmt(out.volR)} ml${isRate ? '/h' : ''} de ${opt.p}${isRate ? ` (${fmt(out.perHour)} ${unit}/h)` : ''}`);
+      // v2.90.0: la división a la vista: «10 mg ÷ 5 mg/ml = 2 ml (15 mg/3 ml amp)»
+      out.steps.push(`${U(isRate ? out.perHour : perDose)}${isRate ? '/h' : ''} ÷ ${fmt(Math.round(pml * 1000) / 1000)} ${unit}/ml = ${fmt(out.volR)} ml${isRate ? '/h' : ''} (${opt.p})`);
       if (opt.drops && !isRate) { // v2.47.0: presentación en gotas → gotas enteras
         let n = Math.round(out.vol * opt.drops);
         const each = pml / opt.drops;
