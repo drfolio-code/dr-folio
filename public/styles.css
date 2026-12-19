@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.81.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.82.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5715,3 +5715,13 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .dt-drug:hover, .dt-more:hover { border-color: var(--accent); }
 .dt-drug.cur { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; cursor: default; }
 .dt-more { color: var(--accent); border-style: dashed; }
+
+/* v2.82.0 · «También aquí» (formas locales de fármacos de otro grupo) */
+.also-here { margin: 10px 0 4px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: 2px; }
+.also-lbl { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+.also-lbl .i { width: 13px; height: 13px; }
+.also-item { display: flex; align-items: baseline; gap: 4px; border: 0; background: none; text-align: left; font: inherit; font-size: 14px; color: var(--text); padding: 6px 4px; border-radius: 8px; cursor: pointer; }
+.also-item:hover { background: var(--accent-soft); }
+.also-n { font-weight: 500; }
+.also-f { color: var(--muted); font-size: 13px; }
+.also-w { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }

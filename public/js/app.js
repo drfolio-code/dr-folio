@@ -45,10 +45,10 @@ import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugNote, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
   scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, hasSystemic, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openPresAudit, openFtAudit, openFtFill, openFtSyncAll,
-  drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover } from './drugs.js';
+  drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover, drugPathText } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
-import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName, openAtcOrg } from './drugreorg.js';
+import { reorgPending, openReorg, dismissReorg, createPedFolders, createStdFolders, pickFolderName, openAtcOrg, alsoHere } from './drugreorg.js';
 import { liveTags, tagFilter, setTagFilter, toggleTagFilter, tagChip, manageTags, migrateDrugTags } from './drugtags.js';
 import { drugMatches, rankDrugs, byName, liveDrugs, clearDrugBodies, drugProfile, setDrugProfile, profileView, profOf } from './drugbody.js';
 import {
@@ -2781,11 +2781,13 @@ function renderExplorer(box, T) {
       T.id === 'notes' ? el('p', {}, el('button', { class: 'btn sm', type: 'button', onclick: () => suggestNoteFolders() }, icon('folder-tree'), ' Carpetas sugeridas (áreas y grupos)')) : null));
   }
 
+  const also = T.id === 'drugs' && folderId ? alsoHere(folderId, store.drugs.values()) : [];
   if (items.length) {
     wrap.append(el('div', { class: 'fx-sec' }, el('span', {}, `${folderId ? T.txt.itemsHere : T.txt.loose} · ${items.length}`)), T.block(items));
-  } else if (folderId) {
+  } else if (folderId && !also.length) {
     wrap.append(el('div', { class: 'fx-hint' }, folders.length ? T.txt.onlySubs : T.txt.emptyFolder));
   }
+  if (also.length) wrap.append(alsoBlock(also));
   box.replaceChildren(wrap);
 }
 
@@ -2879,7 +2881,9 @@ function dvSection(f, T, totals, depth) {
     const subs = sortedChildren(f.id, T);
     const items = T.sortItems(T.items().filter((d) => d.folderId === f.id));
     body.append(...subs.map((x) => dvSection(x, T, totals, depth + 1)), ...items.map(dvDrug));
-    if (!subs.length && !items.length) body.append(el('div', { class: 'dv-empty' }, 'Carpeta vacía'));
+    const also = alsoHere(f.id, store.drugs.values());
+    if (also.length) body.append(alsoBlock(also));
+    if (!subs.length && !items.length && !also.length) body.append(el('div', { class: 'dv-empty' }, 'Carpeta vacía'));
     body.append(el('button', { class: 'dv-open', type: 'button', onclick: () => setView({ type: T.folder, id: f.id }) }, icon('folder-open'), ` Abrir «${f.name}»`));
   };
   const sum = el('summary', { style: f.color ? { '--fc': f.color } : {},
@@ -2896,6 +2900,15 @@ function dvSection(f, T, totals, depth) {
   bindContext(sum, (a) => folderMenu(a, f, { T }));
   dropTarget(sum, f.id, T);
   return det;
+}
+/** v2.82.0: fármacos que viven en otro grupo pero tienen aquí su forma local (colirio, gotas óticas, crema…). Solo un acceso. */
+function alsoBlock(list) {
+  return el('div', { class: 'also-here' },
+    el('div', { class: 'also-lbl' }, icon('link'), ' También aquí'),
+    ...list.map(({ d, label }) => el('button', { type: 'button', class: 'also-item', title: 'Su ficha está en ' + (drugPathText(d.folderId) || 'otro grupo'),
+      onclick: () => openDrug(d.id, { push: true }) },
+      el('span', { class: 'also-n' }, d.name || 'Sin nombre'), el('span', { class: 'also-f' }, ` (${label})`),
+      el('span', { class: 'also-w' }, drugPathText(d.folderId).split(' › ').slice(-1)[0] || ''))));
 }
 function dvDrug(d) {
   const brands = (d.brands || []).slice(0, 3).join(' · ');

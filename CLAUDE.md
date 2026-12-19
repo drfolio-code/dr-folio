@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.81.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.82.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1242,3 +1242,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Navegar por el árbol farmacológico desde la ficha (v2.81.0, drugs.js `renderTree`)
 - Encima del nombre de la ficha, `#drug-tree`: ruta «Vademécum › Cardiovascular › IECA» con cada tramo pulsable (`ctx.goFolder(id)` → `goView` a esa carpeta o a la raíz; «atrás» sube por las carpetas) y debajo una fila que se desliza con los otros fármacos de la misma carpeta (`.dt-sibs`, «En IECA · 4»; tocar = abre esa ficha sustituyendo la entrada del historial). El botón de carpeta de la cabecera (`#drug-folder`) se oculta; mover la ficha sigue en ⋯ → «Mover a carpeta…».
+
+### «También aquí»: formas locales en su carpeta de vía (v2.82.0, drugreorg.js `localAlso`/`alsoHere` + app.js `alsoBlock`)
+- Un fármaco vive en su grupo farmacológico (ATC), pero si tiene presentaciones de uso local (`presGroup` = Oftálmica, Ótica, Intranasal, Tópica, Vaginal) y su clase (`CLASS_RE` sobre el ATC: antibacteriano, antifúngico, antiviral, corticoide, antihistamínico, AINE, anestésico local) tiene carpeta de esa vía (`LOCAL`), sale también al final de esa carpeta en un recuadro discontinuo «También aquí»: «Ciprofloxacino (gotas óticas) · Quinolonas» (tocar = su ficha). Solo vista: no se duplica, no cuenta en el nº de la carpeta, no sale si ya vive en ese grupo ni si la carpeta no existe (no se crean carpetas para esto). En la carpeta (explorador) y en la portada desplegada (`dvSection`). Fármacos de uso local sistémico (fentanilo, midazolam o naloxona intranasal, salbutamol inhalado) no se citan.

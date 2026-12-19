@@ -9,7 +9,7 @@ import { store, put, newId, childFolders, folderPath, ref, commitBatch } from '.
 import { el, norm, download, $ } from './util.js';
 import { toast, modal } from './ui.js';
 import { icon } from './icons.js';
-import { drugKey, baseKey, ensureScopeTag } from './drugbody.js';
+import { drugKey, baseKey, ensureScopeTag, presGroup } from './drugbody.js';
 import { addQuota, budget, buildBackup } from './backup.js';
 import { atcPath, ATC_TOPS, ATC_PATHS, OLD_ATC_PATHS, isTopicalAtc } from './drugatc.js';
 import { ATC_BY_NAME } from './drugatcdata.js';
@@ -556,4 +556,57 @@ export async function atcFolderFor(d) {
   const id = ensureAtcPath(p, prof, batch, created);
   if (created.length) await commitBatch(batch);
   return id;
+}
+
+/* v2.82.0: «También aquí». Un fármaco vive en su grupo farmacológico, pero sus presentaciones de uso local
+   (colirio, gotas óticas, nasal, crema o gel, vaginal) se citan también en la carpeta de esa vía. Solo vista:
+   no se duplica ni se mueve nada, y solo sale en carpetas que ya existen. */
+const LOCAL = [
+  // [vía de presGroup, etiqueta, [[clase, ruta destino]]]
+  ['Oftálmica', 'colirio', [['anti', 'Oftalmología y ORL › Oftalmológicos › Antibióticos'], ['cort', 'Oftalmología y ORL › Oftalmológicos › Corticoides'],
+    ['ahist', 'Oftalmología y ORL › Oftalmológicos › Antialérgicos'], ['anest', 'Oftalmología y ORL › Oftalmológicos › Anestésicos'],
+    ['vir', 'Oftalmología y ORL › Oftalmológicos › Otros oftalmológicos'], ['fung', 'Oftalmología y ORL › Oftalmológicos › Otros oftalmológicos'],
+    ['nsaid', 'Oftalmología y ORL › Oftalmológicos › Otros oftalmológicos']]],
+  ['Ótica', 'gotas óticas', [['anti', 'Oftalmología y ORL › Óticos'], ['cort', 'Oftalmología y ORL › Óticos'], ['fung', 'Oftalmología y ORL › Óticos']]],
+  ['Intranasal', 'nasal', [['cort', 'Oftalmología y ORL › Nasales › Corticoides'], ['ahist', 'Oftalmología y ORL › Nasales › Otros nasales']]],
+  ['Tópica', 'tópico', [['anti', 'Dermatología › Antibióticos tópicos'], ['fung', 'Dermatología › Antifúngicos tópicos'], ['cort', 'Dermatología › Corticoides tópicos'],
+    ['nsaid', 'Aparato locomotor › Tópicos'], ['anest', 'Dermatología › Antipruriginosos'], ['vir', 'Dermatología › Otros dermatológicos']]],
+  ['Vaginal', 'vaginal', [['anti', 'Urología y ginecología › Antiinfecciosos vaginales'], ['fung', 'Urología y ginecología › Antiinfecciosos vaginales']]]
+];
+const CLASS_RE = [
+  ['anti', /^(J01|J04|P01AB|D06A|D06BX|S01A[A-C]|S02AA|S03AA|G01AA)/], ['fung', /^(J02|D01|G01AF|A01AB|A07AC)/], ['vir', /^(J05|D06BB|S01AD)/],
+  ['cort', /^(H02|D07|S01B[AB]|S02B|R01AD|R03BA|A07EA)/], ['ahist', /^(R06|S01G)/], ['nsaid', /^(M01|M02|N02B|S01BC)/], ['anest', /^(N01B|D04AB|S01H)/]
+];
+/** Rutas (texto «A › B») donde la ficha debe citarse también, con su etiqueta: [{path, label}] */
+export function localAlso(d) {
+  const code = String(atcOf(d) || '').toUpperCase();
+  if (!code) return [];
+  const cls = CLASS_RE.find(([, re]) => re.test(code))?.[0];
+  if (!cls) return [];
+  const own = atcPath(code)?.[0] || '';
+  const groups = new Set((d.presentations || []).map((p) => presGroup(d, p)));
+  const out = [];
+  for (const [g, label, map] of LOCAL) {
+    if (!groups.has(g)) continue;
+    const path = map.find(([c]) => c === cls)?.[1];
+    if (!path || path.split(SEP)[0] === own) continue; // ya vive en ese grupo
+    if (!out.some((x) => x.path === path)) out.push({ path, label });
+    else { const x = out.find((y) => y.path === path); if (!x.label.includes(label)) x.label += `, ${label}`; }
+  }
+  return out;
+}
+/** Fármacos que se citan también en esta carpeta (del mismo perfil y que no viven en ella) */
+export function alsoHere(folderId, drugs) {
+  if (!folderId) return [];
+  const f = DF().get(folderId);
+  if (!f) return [];
+  const key = pathNames(folderId).map(nk).join(SEP);
+  const prof = f.profile === 'ped' ? 'ped' : 'adult';
+  const out = [];
+  for (const d of drugs) {
+    if (d.trashed || d.folderId === folderId || profOfD(d) !== prof) continue;
+    const hit = localAlso(d).find((x) => x.path.split(SEP).map(nk).join(SEP) === key);
+    if (hit) out.push({ d, label: hit.label });
+  }
+  return out.sort((a, b) => (a.d.name || '').localeCompare(b.d.name || '', 'es'));
 }
