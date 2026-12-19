@@ -130,3 +130,15 @@ console.log(`${n} pruebas OK`);
   assert.equal(ftFreqTone('Frecuencia no conocida'), 'f6'); assert.equal(ftFreqTone('Raras'), 'f4');
   console.log('ftTokens sev OK');
 }
+
+// v2.67.0: dosis de cada componente en combinaciones
+{
+  const { comboDose } = await import('../../public/js/drugft.js');
+  const t = comboDose('5 mcg/7,2 mcg/160 mcg inhalador', 'Budesonida/glicopirronio/formoterol');
+  if (t.parts.map((p) => `${p.n} ${p.a}`).join(', ') !== 'Formoterol 5 µg, Glicopirronio 7,2 µg, Budesonida 160 µg') throw new Error('trixeo ' + JSON.stringify(t));
+  const s = comboDose('160 mcg/4,5 mcg/inhalación polvo para inhalación', 'Budesonida/formoterol');
+  if (s.per !== '' || s.parts[1].a !== '4,5 µg') throw new Error('symbicort');
+  if (comboDose('250 mg/62,5 mg/5 ml susp', 'Amoxicilina/ácido clavulánico').per !== '5 mL') throw new Error('amoxi-clav');
+  if (comboDose('15 mg/3 ml amp', 'Midazolam') || comboDose('250 mg/5 ml susp', 'Amoxicilina')) throw new Error('no combo');
+  console.log('comboDose OK');
+}

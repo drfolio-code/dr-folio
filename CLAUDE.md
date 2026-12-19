@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.66.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.67.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1178,3 +1178,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Fármaco nuevo desde CIMA (v2.66.0)
 - **Al crear un fármaco** (`newDrug` → `editHead({isNew})`): al escribir ≥ 3 letras, sugerencias de CIMA (`cimaSuggest` en drugft.js: `practiv1` y `nombre` = marca, comercializados → principio activo (`vtm`, combinaciones con «/»), hasta 12 marcas y nº de medicamentos); tocar una pone el nombre y añade las marcas. Si ya tienes ese fármaco (`api.findExisting`, por `drugKey`/`baseKey`, perfil activo): aviso «Ya tienes «X» · Abrir». Casilla **«Rellenar desde la ficha técnica (CIMA)»** (marcada si hay conexión).
 - **Al pulsar Crear** (`fillFromCima` en drugs.js): 1) `refreshFt` (presentaciones comercializadas con vía/forma y marcas, ficha técnica principal y de cada presentación, versión, ATC, sueros); 2) `fillNew` (drugsyncui.js: `fetchSyncData` + `prepareFt` + `makePlan` + `apply` sin preguntar ni copia: indicaciones y dosis, contraindicaciones, observaciones, sueros, compatibilidad; «Deshacer»); 3) si no elegiste carpeta, `atcFolderFor` (drugreorg.js) la pone en su grupo farmacológico y crea las carpetas que falten (familia solo si ya existe o hay otro fármaco de ella). Sin conexión o sin resultado en CIMA: queda la ficha con lo escrito y se avisa.
+
+### Combinaciones con la dosis de cada principio activo · marcas junto a la dosis (v2.67.0)
+- **Combinaciones** (`comboDose(texto, nombre)` en drugft.js, prueba en `drugft.test.mjs`): «5 mcg/7,2 mcg/160 mcg inhalador», «160/4,5 mcg Turbuhaler», «875 mg/125 mg comp.», «250 mg/62,5 mg/5 ml susp» → `{parts: [{n, a}], per, rest}`. Nombres por `comboSplit` del nombre de la ficha; si el orden no cuadra con las dosis típicas de inhaladores (`RANGE`, µg), se busca el orden que cuadra. «/inhalación», «/pulsación», «/dosis» no se muestran (se juntan con la misma dosis sin ello). En `renderPres` (antes de `DOSE_RE`, que solo cogía la primera cifra) la dosis va en una columna: un renglón por principio activo («Budesonida **160 µg**»), y «por 5 mL» si toca.
+- **Marcas junto a la dosis** (botón «Marcas» de la barra de Presentaciones, `brandMode`, `drfolio.presBrandMode` por dispositivo): Solo mis favoritas (por defecto) · Todas (favoritas primero, 3 + «+N más») · No ver marcas.
+- **Marcas favoritas** independientes de las presentaciones favoritas: con «Elegir favoritas», bajo cada dosis salen todas sus marcas como chips con estrella (`.pl-bchip` → `toggleBrandFav`); las presentaciones se siguen marcando tocando su chip.

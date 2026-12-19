@@ -453,3 +453,40 @@ export async function cimaSuggest(q, fetchFn = fetch) {
     .map((e) => ({ name: e.name, brands: [...e.brands].slice(0, 12), n: e.n, s: (deacc(e.name).startsWith(k) ? 2 : 0) + ([...e.brands].some((x) => deacc(x).startsWith(k)) ? 1 : 0) }))
     .sort((x, y) => y.s - x.s || y.n - x.n).slice(0, 6).map(({ s, ...e }) => e);
 }
+
+/**
+ * v2.67.0: dosis de cada componente en combinaciones («5 mcg/7,2 mcg/160 mcg inhalador», «160/4,5 mcg Turbuhaler»,
+ * «875 mg/125 mg comp.»). → {parts: [{n: 'Budesonida', a: '160 µg'}], per: 'inhalación', rest: 'inhalador'} | null
+ * El orden sale del nombre; si no cuadra con las dosis típicas de inhaladores (µg), se busca el que cuadre.
+ */
+const CUNIT = '(?:mg|µg|μg|mcg|g|ui)';
+const COMBO_RE = new RegExp(`^(\\d[\\d.,]*(?:\\s*${CUNIT})?(?:\\s*\\/\\s*\\d[\\d.,]*(?:\\s*${CUNIT})?)+)(?:\\s*\\/\\s*((?:[\\d.,]+\\s*)?(?:inhalaci[oó]n|pulsaci[oó]n|dosis|ml|g)\\b))?\\s*(.*)$`, 'i');
+// rango típico por toma (µg) de los componentes de inhaladores combinados
+const RANGE = { formoterol: [4, 12.5], glicopirronio: [7, 63], budesonida: [80, 400], beclometasona: [50, 250], fluticasona: [40, 500],
+  salmeterol: [20, 55], vilanterol: [20, 25], umeclidinio: [50, 65], indacaterol: [80, 160], tiotropio: [2, 20], olodaterol: [2, 6],
+  aclidinio: [300, 400], ipratropio: [15, 25], mometasona: [60, 300] };
+const toUg = (a) => { const m = /^([\d.,]+)\s*(mg|µg|μg|mcg|g|ui)$/i.exec(a); if (!m) return NaN; const v = parseFloat(m[1].replace(/\./g, '').replace(',', '.')); const u = m[2].toLowerCase(); return u === 'mg' ? v * 1000 : u === 'g' ? v * 1e6 : u === 'ui' ? NaN : v; };
+const fitsAll = (names, amts) => names.every((n, i) => { const r = RANGE[norm(n).split(/\s+/).find((w) => RANGE[w]) || '']; if (!r) return true; const v = toUg(amts[i]); return !Number.isFinite(v) || (v >= r[0] && v <= r[1]); });
+function perms(a) { if (a.length <= 1) return [a]; return a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])); }
+const shortName = (s) => { const w = String(s).replace(/^[aá]cido\s+/i, '').trim().split(/\s+/)[0] || ''; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); };
+export function comboDose(text, name = '') {
+  const m = COMBO_RE.exec(String(text || '').trim());
+  if (!m) return null;
+  const raw = m[1].split(/\s*\/\s*/);
+  let per0 = m[2] || '', rest0 = m[3];
+  // «250 mg/62,5 mg/5 ml susp»: el último número sin unidad son los mL
+  if (raw.length > 2 && !/[a-zµμ]\s*$/i.test(raw[raw.length - 1]) && /[a-zµμ]\s*$/i.test(raw[raw.length - 2]) && !per0) {
+    const mm = /^(ml)\b\s*(.*)$/i.exec(rest0);
+    if (mm) { per0 = `${raw.pop()} ml`; rest0 = mm[2]; }
+  }
+  if (raw.length < 2 || raw.length > 4) return null;
+  const last = (/(mg|µg|μg|mcg|g|ui)\s*$/i.exec(raw[raw.length - 1]) || [])[1];
+  if (!last) return null;
+  const amts = raw.map((x) => (/[a-zµμ]\s*$/i.test(x) ? x : `${x} ${last}`).replace(/\s+/g, ' ').replace(/mcg|μg/i, 'µg').trim());
+  let names = comboSplit(name);
+  if (names.length !== amts.length) names = [];
+  else if (!fitsAll(names, amts)) { const p = perms(names).find((q) => fitsAll(q, amts)); if (p) names = p; }
+  // «/inhalación», «/pulsación», «/dosis»: en un inhalador la dosis siempre es por pulsación (no hace falta decirlo)
+  const per = /inhal|pulsa|dosis/i.test(per0) ? '' : per0.replace(/\s+/g, ' ').replace(/ml$/i, 'mL').trim();
+  return { parts: amts.map((a, i) => ({ n: names[i] ? shortName(names[i]) : '', a })), per, rest: rest0.trim() };
+}

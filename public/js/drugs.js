@@ -42,7 +42,7 @@ import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
 import { dedupePres, presTidy } from './drugbody.js';
-import { matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget, cimaSuggest } from './drugft.js';
+import { matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget, cimaSuggest, comboDose } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
@@ -1357,20 +1357,33 @@ function renderPres() {
     // v2.55.0: una fila por dosis, de menor a mayor (como vienen), con sus formas al lado: «500 mg · comp. · bucodisp. · efervesc.»
     const rows = [];
     for (const x of out) {
-      const m = DOSE_RE.exec(x.p);
-      const dose = m ? m[1].trim() : '';
-      const rest = m ? m[2].trim() : x.p;
+      // v2.67.0: combinaciones (Trixeo, Symbicort, amoxicilina-clavulánico…): la dosis de cada principio activo por separado
+      const cd = comboDose(x.p, d.name);
+      const m = cd ? null : DOSE_RE.exec(x.p);
+      const dose = cd ? cd.parts.map((q) => q.a).join(' / ') + (cd.per ? ` / ${cd.per}` : '') : m ? m[1].trim() : '';
+      const rest = cd ? cd.rest : m ? m[2].trim() : x.p;
       const row = dose && rows.find((r) => r.k === norm(dose));
-      if (row) row.xs.push({ ...x, rest }); else rows.push({ k: dose ? norm(dose) : `·${rows.length}`, dose, xs: [{ ...x, rest }] });
+      const same = row && cd && row.xs.find((y) => norm(y.rest) === norm(rest)); // «160/4,5 µg/inhalación» = «160/4,5 µg»
+      if (same) { for (const q of x.b) if (!same.b.includes(q)) same.b.push(q); for (const q of x.full) if (!same.full.includes(q)) same.full.push(q); }
+      else if (row) row.xs.push({ ...x, rest }); else rows.push({ k: dose ? norm(dose) : `·${rows.length}`, dose, combo: cd, xs: [{ ...x, rest }] });
     }
     const brandLine = (r) => {
       const bs0 = [...new Set(r.xs.flatMap((x) => x.b))];
       if (!bs0.length) return null;
       const favs = bs0.filter((b) => bFav.has(b));
-      const bs = favs;
-      if (!favs.length) return null; // v2.62.0: en cada dosis solo las marcas favoritas (todas, en «Marcas» de arriba)
+      // v2.67.0: eligiendo favoritas, cada marca con su estrella (independiente de la presentación)
+      if (secState().pick) return el('div', { class: 'pl-bpick' }, ...[...favs, ...bs0.filter((b) => !bFav.has(b))].map((b) => {
+        const on = bFav.has(b);
+        return el('button', { type: 'button', class: `pl-bchip ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: on ? 'Quitar de marcas favoritas' : 'Marca favorita',
+          onclick: (e) => { e.stopPropagation(); toggleBrandFav(d, b, !on); } }, icon(on ? 'star' : 'tag'), b);
+      }));
+      // v2.67.0: «Marcas» de la barra: favoritas (por defecto) · todas · ninguna
+      const mode = brandMode();
+      if (mode === 'none') return null;
+      const bs = mode === 'all' ? [...favs, ...bs0.filter((b) => !bFav.has(b))] : favs;
+      if (!bs.length) return null;
       const k = `pb:${r.k}`, st = secState(), open = !!st[k];
-      const lim = favs.length;
+      const lim = mode === 'all' ? Math.max(3, favs.length) : favs.length;
       const shown = open ? bs : bs.slice(0, lim);
       const sep = (i) => (i ? ' · ' : '');
       return el('div', { class: 'pl-brands' }, icon('tag'), el('span', {}, ...shown.map((b, i) => (bFav.has(b) ? el('b', { class: 'pl-bfav' }, sep(i), '★ ', b) : `${sep(i)}${b}`))),
@@ -1387,7 +1400,9 @@ function renderPres() {
     const moreBtn = rows.length > lim + 1 ? el('button', { type: 'button', class: 'pg-more', 'aria-expanded': String(pOpen),
       onclick: () => keepPos(`g:${gk}`, () => { pst[pk] = !pOpen; renderPres(); applyClip(); }) }, icon(pOpen ? 'chevron-up' : 'chevron-down'), pOpen ? ' Ver menos' : ` Ver ${rows.length - lim} dosis más`) : null;
     return [...shownRows.map((r) => el('div', { class: `pres-line ${favRow(r) ? 'fav' : ''}`, 'data-k': `r:${gk}|${r.k}` },
-      r.dose ? el('span', { class: 'pl-dose' }, r.dose) : null,
+      r.combo ? el('span', { class: 'pl-dose combo', title: r.dose }, ...r.combo.parts.map((q) => el('span', { class: 'plc' }, q.n ? el('small', {}, q.n) : null, el('b', {}, q.a))),
+        r.combo.per ? el('small', { class: 'plc-per' }, `por ${r.combo.per}`) : null)
+        : r.dose ? el('span', { class: 'pl-dose' }, r.dose) : null,
       el('div', { class: 'pl-main' },
         el('div', { class: 'pl-vars' }, ...r.xs.map((x) => (r.dose ? chip({ ...x, show: x.rest || x.sub || 'ver', sub: x.rest ? x.sub : '' }) : chip(x)))),
         brandLine(r)))), moreBtn].filter(Boolean);
@@ -1412,7 +1427,16 @@ function renderPres() {
     const picking = !!secState().pick;
     const pickBtn = el('button', { type: 'button', class: `chip pick-btn ${picking ? 'on' : ''}`, 'aria-pressed': String(picking),
       onclick: () => { secState().pick = !picking; if (picking) secState().all = false; renderPres(); applyClip(); } }, icon(picking ? 'check' : 'star'), picking ? 'Listo' : nFav ? 'Elegir' : 'Elegir favoritas');
-    const bar = nAll ? el('div', { class: 'pres-bar' }, pickBtn,
+    const hasBrands = (d.brands || []).length > 0;
+    const bm = brandMode();
+    const BM = { fav: 'Marcas ★', all: 'Marcas', none: 'Sin marcas' };
+    const brandBtn = hasBrands && !picking ? el('button', { type: 'button', class: `chip bm-btn ${bm !== 'none' ? 'on-soft' : ''}`, title: 'Qué marcas ver junto a cada dosis',
+      onclick: (e) => menu(e.currentTarget, [
+        { icon: 'star', label: `Solo mis marcas favoritas${bm === 'fav' ? '  ✓' : ''}`, onClick: () => { setBrandMode('fav'); renderPres(); applyClip(); } },
+        { icon: 'tag', label: `Todas las marcas${bm === 'all' ? '  ✓' : ''}`, onClick: () => { setBrandMode('all'); renderPres(); applyClip(); } },
+        { icon: 'eye-off', label: `No ver marcas${bm === 'none' ? '  ✓' : ''}`, onClick: () => { setBrandMode('none'); renderPres(); applyClip(); } }]) },
+      icon(bm === 'none' ? 'eye-off' : 'tag'), BM[bm]) : null;
+    const bar = nAll ? el('div', { class: 'pres-bar' }, pickBtn, brandBtn,
       nFav ? seg(onlyUse, `★ ${nFav}`, () => setMode({})) : null,
       nFav || jumps.length ? seg(!onlyUse && !route, `Todas ${nAll}`, () => setMode({ all: true })) : null,
       ...jumps) : null;
@@ -1422,7 +1446,7 @@ function renderPres() {
     const nRoute = route ? groups[0].items.length : 0;
     const routeBtn = route ? el('button', { type: 'button', class: 'pres-rest', onclick: () => setMode({ all: true }) },
       icon('chevron-down'), ` Ver todas las vías (+${nAll - nRoute})`) : null;
-    const pickHint = picking ? el('p', { class: 'pick-hint' }, icon('star'), ' Toca las que uses') : null;
+    const pickHint = picking ? el('p', { class: 'pick-hint' }, icon('star'), hasBrands ? ' Toca las presentaciones y las marcas que uses (cada una por su lado)' : ' Toca las que uses') : null;
     list.replaceChildren(bar || '', pickHint || '', ...groups.map((g) => {
       const subs0 = presSubgroups(g.items, view);
       // v1.40.1: comprimidos y cápsulas juntos (a igual dosis se dan igual): un solo apartado, de menor a mayor dosis
@@ -1597,6 +1621,9 @@ function brandsSheet(d0) {
     onOpen: (_b, c) => { close = () => c(undefined); }, actions: [{ label: 'Listo', value: undefined, primary: true }] });
 }
 /** v2.57.0: marcas favoritas (salen primero y, en «Favoritas», solas) */
+/** v2.67.0: marcas junto a cada dosis: 'fav' (solo favoritas, por defecto) · 'all' · 'none' (por dispositivo) */
+const brandMode = () => { const v = lsGet('drfolio.presBrandMode'); return v === 'all' || v === 'none' ? v : 'fav'; };
+const setBrandMode = (v) => lsSet('drfolio.presBrandMode', v);
 function toggleBrandFav(d, b, on) {
   const cur = new Set(d.brandFav || []);
   if (on) cur.add(b); else cur.delete(b);

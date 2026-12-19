@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.66.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.67.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5658,3 +5658,18 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .cs-fill small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .cs-dup[hidden], .cs-sug[hidden] { display: none !important; }
 .modal .cs-fill { display: grid !important; grid-template-columns: auto 1fr; column-gap: 10px; }
+
+/* v2.67.0 · Combinaciones con la dosis de cada principio activo · marcas junto a la dosis */
+#drug-pres-list .pl-dose.combo { display: flex; flex-direction: column; gap: 1px; min-width: 0; max-width: 46%; font-weight: 400; line-height: 1.25; }
+#drug-pres-list .pl-dose.combo .plc { display: flex; align-items: baseline; gap: 6px; justify-content: space-between; }
+#drug-pres-list .pl-dose.combo .plc small { color: var(--muted); font-size: .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#drug-pres-list .pl-dose.combo .plc b { font-weight: 700; white-space: nowrap; }
+#drug-pres-list .pl-dose.combo .plc-per { color: var(--muted); font-size: .75em; }
+#drug-pres-list .pres-line.fav .pl-dose.combo::before { content: none; }
+#drug-pres-list .pres-line.fav .pl-dose.combo .plc:first-child b::before { content: '★ '; color: #e0a100; }
+#drug-pres-list .pl-bpick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#drug-pres-list .pl-bchip { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1.5px dashed var(--line); background: none; color: var(--muted); cursor: pointer; }
+#drug-pres-list .pl-bchip .i { width: 12px; height: 12px; }
+#drug-pres-list .pl-bchip.on { border-style: solid; border-color: #e0a100; color: inherit; background: color-mix(in srgb, #e0a100 12%, transparent); }
+#drug-pres-list .pl-bchip.on .i { color: #e0a100; }
+#drug-pres-list .pres-bar .bm-btn .i { width: 14px; height: 14px; }
