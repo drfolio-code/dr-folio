@@ -16,6 +16,7 @@ import { getDoc, getDocs, query, where, documentId, writeBatch, doc } from '../v
 import { db } from './db.js';
 import { store, ref, col, commitBatch } from './store.js';
 import { norm } from './util.js';
+import { brandClean } from './drugcanon.js';
 import { regType, scopeKey } from './chuletario.js';
 import { normResources, mergeResources, resSearchText } from './drugres.js';
 import { pedLine, normCalc, regCalcLine, calcDesc, calcPlainLine, structuredCalc } from './drugped.js';
@@ -726,9 +727,10 @@ export const cleanBrand = (b) => String(b || '').replace(/\s*\((?:v[ií]a\s+)?(?
 /** Marcas repetidas por ese añadido → se juntan en brands, presBrands y brandFav. Parche o null */
 export function dedupeBrands(d) {
   const map = new Map();
-  for (const b of [...arr(d?.brands), ...arr(d?.presBrands).flatMap((x) => arr(x?.b)), ...arr(d?.brandFav)]) { const c = cleanBrand(b); if (c && c !== b) map.set(b, c); }
+  // v2.87.0: también «Adrenalina B. Braun» (genérico con laboratorio: fuera), «Dolocatil Codeina 500/», «Lantus Solostar»
+  for (const b of [...arr(d?.brands), ...arr(d?.presBrands).flatMap((x) => arr(x?.b)), ...arr(d?.brandFav)]) { const c = brandClean(cleanBrand(b), d?.name || ''); if (c !== b) map.set(b, c); }
   if (!map.size) return null;
-  const to = (b) => map.get(b) || b;
+  const to = (b) => (map.has(b) ? map.get(b) : b);
   const uniq = (L) => { const seen = new Set(); return L.map(to).filter((b) => { const k = norm(b); return b && !seen.has(k) && seen.add(k); }); };
   const patch = { brands: uniq(arr(d.brands)) };
   if (Array.isArray(d.presBrands)) patch.presBrands = d.presBrands.filter(Boolean).map((x) => ({ ...x, b: uniq(arr(x.b)) }));

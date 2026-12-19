@@ -3,6 +3,7 @@
 // https://cima.aemps.es/cima/rest/medicamentos?practiv1=…&comerc=1 y guarda el enlace a la ficha técnica en HTML
 // como un recurso más de la ficha (kind 'ft'), igual que si se hubiera añadido a mano.
 import { norm } from './util.js';
+import { isActiveOf, altTerms } from './drugcanon.js';
 
 export const CIMA_API = 'https://cima.aemps.es/cima/rest/medicamentos';
 export const CIMA_HOME = 'https://cima.aemps.es/cima/publico/home.html';
@@ -12,13 +13,14 @@ export const FT_SKIP = /tópic|ocular|nasal|ótico|vacuna|sueros? de|fórmulas|p
 // Nombre en la ficha → principio activo en CIMA (lo mismo que tools/cima/fetch.py)
 const SYN = [
   ['cotrimoxazol', 'sulfametoxazol'], ['noradrenalina', 'norepinefrina'], ['adrenalina', 'epinefrina'], ['hidroxicina', 'hidroxizina'],
-  ['valproato', 'valproico'], ['n-acetilciste', 'acetilcisteina'], ['carbon activado', 'carbon'], ['oxigeno', 'oxigeno'], ['enema de fosfatos', 'fosfato'],
-  ['acido acetilsalicilico', 'acetilsalicilico'], ['bromuro de ipratropio', 'ipratropio'], ['cloruro sodico', 'sodio cloruro'], ['cloruro potasico', 'potasio cloruro'],
-  ['sulfato ferroso', 'ferroso sulfato'], ['gluconato calcico', 'calcio gluconato'], ['bicarbonato sodico', 'sodio bicarbonato'], ['sulfato de magnesio', 'magnesio sulfato'],
+  ['valproato', 'valproico'], ['n-acetilcisteina', 'acetilcisteina'], ['carbon activado', 'carbon'], ['oxigeno', 'oxigeno'], ['enema de fosfatos', 'fosfato'],
+  ['acido acetilsalicilico', 'acetilsalicilico'], ['bromuro de ipratropio', 'ipratropio'], ['cloruro sodico', 'sodio cloruro'], ['cloruro potasico', 'potasio'],
+  ['sulfato ferroso', 'hierro sulfato'], ['gluconato calcico', 'gluconato'], ['bicarbonato sodico', 'sodio bicarbonato'], ['sulfato de magnesio', 'magnesio sulfato'],
   ['yoduro potasico', 'potasio yoduro'], ['succinilcolina', 'suxametonio'], ['mononitrato de isosorbida', 'isosorbida'],
   ['penicilina g benzatina', 'bencilpenicilina'], ['hierro carboximaltosa', 'carboximaltosa'], ['acido tranexamico', 'tranexamico'], ['acido alendronico', 'alendronico'],
-  ['complejo protrombinico', 'protrombinico'], ['peroxido de benzoilo', 'benzoilo'], ['insulina regular', 'insulina humana'], ['insulina nph', 'insulina humana'],
-  ['fluor', 'fluoruro de sodio'], ['vitamina d3', 'colecalciferol'], ['sales de magnesio', 'magnesio'], ['parafina liquida', 'parafina'], ['hierro', 'ferroso']
+  ['complejo protrombinico', 'protromb'], ['peroxido de benzoilo', 'benzoilo'], ['insulina regular', 'insulina humana'], ['insulina nph', 'insulina humana'],
+  ['fluor', 'fluoruro de sodio'], ['vitamina d3', 'colecalciferol'], ['sales de magnesio', 'magnesio'], ['parafina liquida', 'parafina'],
+  ['isoniacida', 'isoniazida'], ['lisdenxanfetamina', 'lisdexanfetamina'], ['flumazenilo', 'flumazenil'], ['clorazepato dipotasico', 'clorazepato'], ['pamoato de pirantel', 'pirantel']
 ];
 const FORMW = /\b(colirio|retard|transd[eé]rmic[oa]|rectal|oral|pomada oft[aá]lmica|nasal|t[oó]pic[oa]|inhalad[oa]|nebulizad[oa]|\d+([.,]\d+)?\s*%|\d+\s*m)\b/gi;
 
@@ -40,7 +42,8 @@ function comboSplit(name) {
 export function ftTerm(name) {
   let n = String(name || '').replace(/\(.*?\)/g, ' ').replace(FORMW, ' ').replace(/\s+/g, ' ').trim();
   const k = norm(name);
-  for (const [a, b] of SYN) if (k.includes(a)) return b;
+  // v2.87.0: palabras enteras («fluor» no es «fluoresceína»)
+  for (const [a, b] of SYN) if (new RegExp(`(^|[^a-z])${a}($|[^a-z])`).test(k)) return b;
   return comboSplit(n)[0] || n;
 }
 
@@ -67,8 +70,10 @@ export function comboParts(name) {
   const parts = comboSplit(name).map((x) => norm(x).replace(/\b(acido|de|sodico|potasico)\b/g, ' ').trim()).filter(Boolean);
   return parts.length > 1 ? parts.map((p) => p.split(/\s+/).sort((a, b) => b.length - a.length)[0]) : [];
 }
-function single(m, term, combo = []) {
+// v2.87.0: con el nombre de la ficha, la misma regla que las presentaciones (drugcanon.js: sameActive). Sin nombre, la antigua.
+function single(m, term, combo = [], name = '') {
   const v = norm(m?.vtm?.nombre || '');
+  if (name) return isActiveOf(name, m);
   if (!v) return false;
   if (combo.length > 1) { // combinación: el medicamento tiene que llevar todos sus componentes (y ninguno más)
     const n = v.split(/\s*(?:,|\by\b|\+|\/)\s*/).filter(Boolean).length;
@@ -76,7 +81,6 @@ function single(m, term, combo = []) {
   }
   if (/\by\b|,|\+/.test(v)) return false;
   const words = norm(term).split(/\s+/).filter((w) => w.length > 2);
-  // v2.47.0: «prednisolona» no es «metilprednisolona» · v2.86.0: ni «glucosa» es «glucosamina» (como mucho 2 letras más: aspart/asparta)
   return words.every((w) => new RegExp(`(^|[^a-z])${w}[a-z]{0,2}($|[^a-z])`).test(v));
 }
 const ftDoc = (m) => (Array.isArray(m?.docs) ? m.docs.find((x) => x && x.tipo === 1 && (x.urlHtml || x.url)) : null);
@@ -96,7 +100,7 @@ export function prettyName(n) {
  * → { nregistro, nombre, url, pdf } | null
  */
 export function pickFt(results, { term, groups = [], brands = [], pres = '', name = '' } = {}) {
-  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(name)));
+  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(name), name));
   if (!cands.length) return null;
   const vias = (m) => (m.viasAdministracion || []).map((v) => v?.nombre || '').join(' ');
   const t = norm(term);
@@ -135,10 +139,10 @@ export const ftOf = (d) => (Array.isArray(d?.resources) ? d.resources.filter((r)
 export const hasFt = (d) => ftOf(d).length > 0;
 
 /** Medicamentos comercializados de un principio activo en CIMA (red; lanza si no hay conexión). Hasta 4 páginas. */
-export async function fetchCima(term, fetchFn = fetch) {
+async function fetchTerm(term, fetchFn, field = 'practiv1') {
   const all = [];
   for (let page = 1; page <= 4; page++) {
-    const r = await fetchFn(`${CIMA_API}?${new URLSearchParams({ practiv1: term, comerc: 1, pagina: page })}`);
+    const r = await fetchFn(`${CIMA_API}?${new URLSearchParams({ [field]: term, comerc: 1, pagina: page })}`);
     if (!r.ok) throw new Error(`CIMA respondió ${r.status}`);
     const j = await r.json();
     const res = j.resultados || [];
@@ -147,11 +151,36 @@ export async function fetchCima(term, fetchFn = fetch) {
   }
   return all;
 }
+/**
+ * Medicamentos comercializados de CIMA de un principio activo. v2.87.0: con `name` (nombre de la ficha), si la búsqueda no
+ * trae ninguno de ese principio activo prueba otras formas de escribirlo («flumazenilo» → «flumazenil», «isoniacida» →
+ * «isoniazida», «Cloruro potásico» → «potasio», «Polietilenglicol (macrogol)» → «macrogol») y, al final, por el nombre del
+ * medicamento («Ringer lactato»).
+ */
+export async function fetchCima(term, fetchFn = fetch, { name = '' } = {}) {
+  const first = await fetchTerm(term, fetchFn);
+  const hit = (list) => list.some((m) => isActiveOf(name, m));
+  if (!name || hit(first)) return first;
+  const tried = new Set([norm(term)]);
+  for (const t of altTerms(name)) {
+    if (tried.has(norm(t))) continue;
+    tried.add(norm(t));
+    const r = await fetchTerm(t, fetchFn).catch(() => []);
+    if (hit(r)) return r;
+  }
+  const clean = norm(name).replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const t of [clean, clean.split(' ')[0]]) {
+    if (t.length < 4) continue;
+    const r = await fetchTerm(t, fetchFn, 'nombre').catch(() => []);
+    if (hit(r)) return r;
+  }
+  return first;
+}
 /** Busca en CIMA (red) → pickFt | null */
 export async function findFt(name, groups = [], fetchFn = fetch, brands = []) {
   const term = ftTerm(name);
   if (!term) return null;
-  return pickFt(await fetchCima(term, fetchFn), { term, groups, brands, name });
+  return pickFt(await fetchCima(term, fetchFn, { name }), { term, groups, brands, name });
 }
 /**
  * v2.32.0: todo de una vez → { main: pickFt, pres: [{p, n, name, url, pr}] } (una ficha técnica por presentación).
@@ -160,7 +189,7 @@ export async function findFt(name, groups = [], fetchFn = fetch, brands = []) {
 export async function findFtAll(d, groups = [], fetchFn = fetch, presBrands = () => []) {
   const term = ftTerm(d.name);
   if (!term) return { main: null, pres: [] };
-  const all = await fetchCima(term, fetchFn);
+  const all = await fetchCima(term, fetchFn, { name: d.name });
   return { main: pickFt(all, { term, groups, brands: d.brands || [], pres: firstPres(d), name: d.name }), pres: matchPresFt(all, d, term, presBrands), dates: ftDates(all), all };
 }
 
@@ -169,7 +198,7 @@ export async function findFtAll(d, groups = [], fetchFn = fetch, presBrands = ()
 export const PED_FORM = /pediatric|infantil|ninos|lactantes|junior|suspension|solucion oral|jarabe|gotas|supositorio|granulado|polvo para suspension|sobres?/;
 export function pedDocs(results, term, n = 3, name = '') {
   const out = [], forms = new Set();
-  const list = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && single(m, term, comboParts(name)) && ftDoc(m));
+  const list = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && single(m, term, comboParts(name), name) && ftDoc(m));
   const t = norm(term);
   const score = (m) => { const nm = norm(m.nombre); return (/pediatric|infantil|ninos|lactantes|junior/.test(nm) ? 4 : 0) + (t && nm.startsWith(t) ? 2 : 0) + (m.generico ? 0 : 1); };
   for (const m of list.filter((x) => PED_FORM.test(norm(`${x.nombre} ${x.formaFarmaceutica?.nombre || ''}`))).sort((a, b) => score(b) - score(a))) {
@@ -195,7 +224,7 @@ export function ftDates(results) {
 /** Cada cuánto se comprueba sola (al abrir la ficha) */
 export const FT_CHECK_MS = 30 * 864e5;
 /** ¿Toca comprobar? */
-export const FT_INFO_V = 4; // v2.86.0: comprobar otra vez todas (2,5 ≠ 25 mg; glucosa ≠ glucosamina)
+export const FT_INFO_V = 5; // v2.87.0: comprobar otra vez todas (insulinas, sueros, pomadas oftálmicas, nombres de CIMA distintos)
 export const ftCheckDue = (d, now = Date.now()) => !d?.ftInfo?.chk || (d.ftInfo.v || 0) < FT_INFO_V || now - d.ftInfo.chk > FT_CHECK_MS;
 /**
  * Compara lo guardado con lo nuevo: { renewed: [n con fecha más nueva], gone: [n que ya no están comercializados] }.
@@ -223,8 +252,11 @@ export function ftForget(n) { for (const k of [...secCache.keys()]) if (k.starts
 // Familia de la forma farmacéutica (texto de la presentación o nombre/forma del medicamento de CIMA)
 const FAMS = [
   ['patch', /parche|transderm/], ['eye', /colirio|oftalm|ocular/], ['ear', /otic|[oó]tic|gotas [oó]ticas/], ['nasal', /nasal/],
+  ['gas', /gas medicinal|gas comprimido|criogenic|gas para inhal/], // v2.87.0
   ['inh', /inhala|aerosol|turbuhaler|accuhaler|ellipta|respimat|nexthaler|breezhaler|nebuliz|polvo para inhal/],
-  ['inj', /inyect|perfusi|\bamp\b|ampolla(?! bebible)|vial|jeringa|\bjer\b|pluma|autoinyector|bolsa|concentrado para/],
+  ['enteral', /gastroenter|intestinal/],
+  ['solid', /liofilizado oral|bucodispers/], // v2.87.0: no es «oral» líquido
+  ['inj', /inyect|perfusi|\bamp\b|ampolla(?! bebible)|vial|jeringa|\bjer\b|pluma|autoinyector|cartucho|penfill|bolsa|concentrado para (?!solucion oral)/],
   ['supp', /supositorio|\bsup\b/], ['enema', /enema|rectal/], ['vag', /vaginal|[oó]vulo/],
   ['top', /crema|pomada|\bgel\b|locion|loci[oó]n|cut[aá]nea|champ|espuma|ung[uü]ento|emuls/],
   ['sachet', /sobre|granulad|polvo oral|polvo efervescente/], // v2.51.0: «polvo para suspensión oral» (frasco) es líquido
@@ -232,19 +264,22 @@ const FAMS = [
   ['solid', /comprim|\bcomp\b|c[aá]psul|\bcaps?\b|c[aá]ps\b|gragea|liotab|bucodispers|masticable|\bcpr\b/]
 ];
 export function famOf(text) {
-  const t = String(text || '').toLowerCase();
+  const t = norm(String(text || '')); // v2.87.0: sin tildes («pomada oftálmica» = «oftalmica»)
   for (const [k, re] of FAMS) if (re.test(t)) return k;
   return '';
 }
 const UNIT_MG = { g: 1000, mg: 1, mcg: 0.001, 'µg': 0.001, 'μg': 0.001, microgramos: 0.001, ui: 1, meq: 1, mmol: 1 };
 /** Dosis de un texto: «15 mg/3 ml» → {amt 15, perMl 5}; «200 mg» → {amt 200}; «2 %» → {perMl 20}; «1 g/100 ml» → {perMl 10} */
 export function strengthOf(text) {
-  const t = String(text || '').toLowerCase().replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2').replace(/,/g, '.');
-  const m = /(\d+(?:\.\d+)?)\s*(mg|g|mcg|µg|μg|microgramos|ui|meq|mmol)\b(?:\s*\/\s*(\d+(?:\.\d+)?)?\s*(?:ml|g)\b)?/.exec(t); // v2.51.0: mg/g (pomadas) = mg/ml
+  let t = String(text || '').toLowerCase().replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/,/g, '.'); // v2.87.0: 1.200.000
+  const mg = /\((\d+(?:\.\d+)?)\s*mg\)\s*\/\s*(\d+(?:\.\d+)?)\s*ml/.exec(t); // «10.000 UI (100 MG)/1 ML» = 100 mg/1 ml
+  if (mg) t = `${mg[1]} mg/${mg[2]} ml`;
+  t = t.replace(/(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\s*(mg|mcg|g)\b/, '$1 $3/$2 $3'); // combinación «100/12,5 mg» → 100 mg
+  const m = /(\d+(?:\.\d+)?)\s*(mg|g|mcg|µg|μg|microgramos|ui|meq|mmol|unidades|u|iu)\b(?:\s*\/\s*(\d+(?:\.\d+)?)?\s*(?:ml|g)\b)?/.exec(t.replace(/u\.i\.?/g, 'ui')); // v2.51.0: mg/g (pomadas) = mg/ml
   if (m) {
     const amt = Number(m[1]) * (UNIT_MG[m[2]] || 1);
     const vol = m[3] ? Number(m[3]) : (/\/\s*(?:ml|g)\b/.test(m[0]) ? 1 : 0);
-    return { amt: vol ? (m[3] ? amt : null) : amt, perMl: vol ? amt / vol : null, unit: /ui|meq|mmol/.test(m[2]) ? m[2] : 'mg' };
+    return { amt: vol ? (m[3] ? amt : null) : amt, perMl: vol ? amt / vol : null, unit: /^(ui|unidades|u|iu)$/.test(m[2]) ? 'ui' : /meq|mmol/.test(m[2]) ? m[2] : 'mg' };
   }
   const pc = /(\d+(?:\.\d+)?)\s*%/.exec(t);
   if (pc) return { amt: null, perMl: Number(pc[1]) * 10, unit: 'mg' };
@@ -264,7 +299,7 @@ function sameStrength(a, b) {
  */
 const LIQ = new Set(['sachet', 'liq']);
 export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () => []) {
-  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(d?.name)));
+  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(d?.name), d?.name || ''));
   const t = norm(term);
   const bks = (d?.brands || []).map(norm).filter((b) => b.length > 2);
   const fav = (d?.brandFav || []).map(norm).filter((b) => b.length > 2);
@@ -278,14 +313,15 @@ export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () 
     for (const m of cands) {
       const mtxt = `${m.nombre || ''} ${m.formaFarmaceuticaSimplificada?.nombre || ''} ${m.formaFarmaceutica?.nombre || ''}`;
       const mf = famOf(mtxt);
-      const famOk = !fam || !mf || mf === fam || (LIQ.has(fam) && LIQ.has(mf)); // v2.51.0: sobre ↔ suspensión oral
+      const both = /oral/i.test(mtxt) && /inyect/i.test(mtxt); // «Konakion solución oral/solución inyectable»
+      const famOk = !fam || !mf || mf === fam || (LIQ.has(fam) && LIQ.has(mf)) || (both && ['liq', 'inj'].includes(fam)); // v2.51.0: sobre ↔ suspensión oral
       if (!famOk) continue;
       const ms = strengthOf(m.nombre) || strengthOf(m.dosis);
       const sm = sameStrength(st, ms);
       if (st && ms && !sm) continue;
       const nm = norm(m.nombre || '');
       // v2.51.0: sin forma en el texto («Dalsy 20 mg/ml») vale con la misma dosis (por ml = líquido oral)
-      let s = (fam && mf && famOk ? (mf === fam ? 50 : 46) : !fam && sm && (!st?.perMl || mf === 'liq') ? 50 : 0) + (sm ? 40 : 0);
+      let s = (fam && mf && famOk ? (mf === fam || both ? 50 : 46) : !fam && sm && (!st?.perMl || mf === 'liq') ? 50 : 0) + (sm ? 40 : 0);
       const n1 = norm(d?.name || '').split(/\s+/)[0] || '';
       if (fav.some((b) => pb.includes(b) && nm.startsWith(b))) s += 45; // v2.64.0: tu marca favorita de esta presentación, primero
       else if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 35; // v2.46.0: también por presentación, primero la del principio activo

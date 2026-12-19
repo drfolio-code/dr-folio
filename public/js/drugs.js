@@ -1543,7 +1543,7 @@ function comboShort(c) {
   const t = same ? `${c.parts.map((q) => q.a.split(' ')[0]).join('/')} ${us[0]}` : c.parts.map((q) => q.a).join('/');
   return c.per ? `${t}/${c.per}` : t;
 }
-const DOSE_RE = /^((?:\d[\d.,]*(?:\s*[-–]\s*[\d.,]+)?(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng)(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|dosis|h|pulsaci[oó]n|inh(?:alaci[oó]n)?\.?))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i;
+const DOSE_RE = /^((?:\d[\d.,]*(?:\s*[-–]\s*[\d.,]+)?(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng|M(?![a-z]))(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|l(?![a-z])|dosis|h|pulsaci[oó]n|inh(?:alaci[oó]n)?\.?))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i; // v2.87.0: también «1 M», «167 mmol/l»
 /** v2.83.0: dosis a la izquierda siempre: «0,25-0,5 mg pluma», y también «pluma 1 mg» o «Pluma (1 mg)» → [, «1 mg», «pluma»] */
 function doseSplit(p) {
   const m = DOSE_RE.exec(p);
@@ -2821,10 +2821,16 @@ export async function migrateDrugCalc() {
 
 /** v2.55.0: en todas las fichas, las presentaciones iguales escritas distinto («1 g comp» y «1 g comprimidos») se juntan solas */
 let dupMigrating = false;
+// v2.87.0: erratas del nombre (plantilla y Guía de Aragón) → nombre oficial
+const NAME_FIX = { lisdenxanfetamina: 'Lisdexanfetamina', isoniacida: 'Isoniazida' };
 export async function migrateDupPres() {
   if (dupMigrating || !store.loaded.drugs || store.fromCache.drugs || !navigator.onLine) return;
   const todo = [];
-  for (const d of store.drugs.values()) { const p = dedupePres(d); const q = dedupeBrands(p ? { ...d, ...p } : d); if (p || q) todo.push([d, { ...(p || {}), ...(q || {}) }]); }
+  for (const d of store.drugs.values()) {
+    const p = dedupePres(d); const q = dedupeBrands(p ? { ...d, ...p } : d);
+    const nm = NAME_FIX[drugKey(d.name)]; // v2.87.0: nombre oficial (DCE / CIMA)
+    if (p || q || nm) todo.push([d, { ...(p || {}), ...(q || {}), ...(nm ? { name: nm } : {}) }]);
+  }
   if (!todo.length || budget().w < todo.length + 10) return;
   dupMigrating = true;
   try {

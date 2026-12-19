@@ -109,3 +109,17 @@ console.log('agrupar OK');
   assert.ok(c.body && /Otra/.test(c.body.html));
   console.log('Mis notas OK');
 }
+
+// v2.87.0: dosis que antes no se leían (insulinas, molar, miligramos/mililitro)
+{
+  const { parseDose } = await import('../../public/js/drugsync.js');
+  const t = (s) => parseDose(s)?.text;
+  assert.equal(t('LANTUS 100 UNIDADES/ML SOLUCION INYECTABLE'), '100 UI/ml');
+  assert.equal(t('NOVORAPID 100 U/ML SOLUCION'), '100 UI/ml');
+  assert.equal(t('VITAMINA D3 FRESENIUS KABI 14.400 IU/ML GOTAS'), '14400 UI/ml');
+  assert.equal(t('MINURIN 0,1 MILIGRAMOS/MILILITRO SOLUCION'), '0,1 mg/ml');
+  assert.equal(t('BICARBONATO SODICO 1M GRIFOLS'), '1 M');
+  assert.equal(t('BICARBONATO SODICO 1/6 M MEIN'), '1/6 M');
+  assert.equal(t('EPINITRIL 5 mg/24h PARCHE'), '5 mg/24 h');
+  console.log('dosis v2.87.0 OK');
+}

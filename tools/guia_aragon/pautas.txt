@@ -113,7 +113,7 @@ Oxiuriasis | VO | 20 mg/ml | 100 mg | única | repetir a las 2-4 semanas | |
 Ascaridiasis | VO | 20 mg/ml | 100 mg | 12 | 3 días | |
 @ Pamoato de pirantel
 Oxiuriasis | VO | 250 mg | 10 mg/kg/dosis | única | repetir a los 15 días | |
-@ Isoniacida
+@ Isoniazida
 Quimioprofilaxis | VO | 50 mg/ml | 5-10 mg/kg/día | 24 | | | 300 mg
 Tratamiento (con otros antituberculosos) | VO | 50 mg/ml | 10-20 mg/kg/día | 24 | | |
 @ Atovacuona/proguanil
@@ -224,7 +224,7 @@ General | VO | 10 mg | 1,5 mg/kg/dosis | | | |
 Por edad | VO | 100 mg/ml | < 2 años: 4-5 gotas; 2-12 años: 8-10 gotas | 4 veces al día | | |
 @ Dimenhidrinato
 Mareo por locomoción (no en < 2 años) | VO | 4 mg/ml | 2-6 años: 3-6 ml, 1 chicle, ½-1 sobre o 1 comp; 6-12 años: 6-12 ml, 1-2 chicles, sobres o comp; > 12 años: 12 ml, 1-3 chicles, 2 sobres o 2 comp | 20-30 min antes del viaje; hasta 3 tomas al día | | |
-@ Lisdenxanfetamina
+@ Lisdexanfetamina
 TDAH (> 6 años, tras respuesta inadecuada a metilfenidato) | VO |  | 6-10 años: 30 mg; 10-13 años: 50 mg; > 13-14 años: 70 mg | cada 24 h por la mañana (inicio 30 mg/día; máx 70 mg/día) | | |
 @ Melatonina
 Insomnio (> 6 meses) | VO | | > 6 meses y preescolares: 1 mg; niños mayores: 3 mg; adolescentes: 5 mg | 30 min antes de acostarse | | |

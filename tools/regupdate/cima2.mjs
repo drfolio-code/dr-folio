@@ -35,7 +35,7 @@ for (const d of list) {
   i++;
   if (!ftSearchable(d.name)) { out[d.name] = { skip: 'agrupa' }; continue; }
   try {
-    const all = await fetchCima(ftTerm(d.name), cfetch);
+    const all = await fetchCima(ftTerm(d.name), cfetch, { name: d.name });
     const groups = [...new Set(d.presentations.map((p) => presGroup(d, p)))];
     const r = await findFtAll(d, groups, cfetch, (p) => presBrandsOf(d, p));
     const docs = [];

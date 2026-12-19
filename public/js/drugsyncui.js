@@ -192,7 +192,7 @@ export async function syncOne(d, { templateUrl, onDone, btn } = {}) {
   } finally { syncing.delete(d.id); if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('busy'); } }
 }
 const liveFetchers = (d0) => ({
-  fetchCima: (t) => fetchCima(t, fetch),
+  fetchCima: (t, name) => fetchCima(t, fetch, { name }),
   ftSection: (n, s) => ftSection(n, s, fetch),
   groupsOf: (d) => [...new Set((d.presentations || []).map((p) => presGroup(d, p)).filter(Boolean))]
 });
