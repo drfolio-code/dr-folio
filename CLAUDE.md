@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.80.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.81.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1239,3 +1239,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### «Psiquiatría» pasa a «Psicofármacos» (v2.80.0, drugatc.js)
 - Revisión de casos como la adrenalina (C01CA → Cardiovascular › Catecolaminas): se mantiene el criterio farmacológico (glucagón, vasopresina, sulfato de magnesio, lidocaína, N-acetilcisteína… se quedan en su grupo ATC). Única excepción a la ficha técnica: atropina (A03BA = espasmolítico digestivo) en Antídotos.
 - El grupo N05/N06 se llama **«Psicofármacos»** (antes «Psiquiatría»), para que midazolam, diazepam o clonazepam en «Benzodiacepinas» no parezcan mal puestos. Las rutas «Psiquiatría › …» están en `OLD_ATC_PATHS`: la organización automática pasa sus fichas a «Psicofármacos › …» y borra las carpetas viejas.
+
+### Navegar por el árbol farmacológico desde la ficha (v2.81.0, drugs.js `renderTree`)
+- Encima del nombre de la ficha, `#drug-tree`: ruta «Vademécum › Cardiovascular › IECA» con cada tramo pulsable (`ctx.goFolder(id)` → `goView` a esa carpeta o a la raíz; «atrás» sube por las carpetas) y debajo una fila que se desliza con los otros fármacos de la misma carpeta (`.dt-sibs`, «En IECA · 4»; tocar = abre esa ficha sustituyendo la entrada del historial). El botón de carpeta de la cabecera (`#drug-folder`) se oculta; mover la ficha sigue en ⋯ → «Mover a carpeta…».

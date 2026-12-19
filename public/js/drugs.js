@@ -1013,6 +1013,34 @@ function toggleToc() {
 }
 
 /** Cabecera, avisos y secciones de la ficha abierta según lectura / edición */
+/* v2.81.0: ruta del grupo farmacológico encima del nombre (cada tramo lleva a esa carpeta) y,
+   debajo, los otros fármacos de la misma carpeta para pasar de uno a otro. */
+function renderTree(d) {
+  const box = $('#drug-tree');
+  if (!box) return;
+  const path = d.folderId ? folderPath(d.folderId, DF()) : [];
+  const go = (id) => { flushDrug(); ctx.goFolder?.(id); };
+  const seg = (label, id, cls = '') => el('button', { type: 'button', class: `dt-seg ${cls}`, title: id ? `Ir a «${label}»` : 'Ir al Vademécum', onclick: () => go(id) }, label);
+  const crumbs = el('div', { class: 'dt-crumbs' },
+    seg(isPed(d) ? 'Vademécum pediátrico' : 'Vademécum', null, 'root'),
+    ...path.flatMap((f, i) => [el('span', { class: 'dt-sep', 'aria-hidden': 'true' }, '›'), seg(f.name, f.id, i === path.length - 1 ? 'last' : '')]));
+  const parts = [crumbs];
+  if (d.folderId && !d.trashed) {
+    const sib = liveDrugs(profOf(d)).filter((x) => x.folderId === d.folderId).sort(byName);
+    if (sib.length > 1) {
+      const chip = (x) => x.id === d.id
+        ? el('span', { class: 'dt-drug cur', 'aria-current': 'true' }, x.name)
+        : el('button', { type: 'button', class: 'dt-drug', onclick: () => { flushDrug(); openDrug(x.id); } }, x.name);
+      parts.push(el('div', { class: 'dt-sibs' }, el('span', { class: 'dt-lbl' }, `En ${path.at(-1)?.name || 'esta carpeta'} · ${sib.length}`), ...sib.map(chip)));
+    }
+  }
+  box.replaceChildren(...parts);
+  const c = box.querySelector('.dt-crumbs');
+  if (c) c.scrollLeft = c.scrollWidth;
+  const sb = box.querySelector('.dt-sibs'), cur = sb?.querySelector('.cur');
+  if (sb && cur) sb.scrollLeft = Math.max(0, cur.offsetLeft - sb.offsetLeft - 40);
+}
+
 function renderChrome() {
   const d = store.drugs.get(curId);
   if (!d) return;
@@ -1039,6 +1067,7 @@ function renderChrome() {
   eb.querySelector('.lbl').textContent = 'Listo';
   const path = drugPathText(d.folderId);
   $('#drug-folder').replaceChildren(icon('folder'), ` ${path || 'Sin carpeta'}`);
+  renderTree(d);
   const fav = $('#drug-fav');
   fav.classList.toggle('on', !!d.favorite);
   fav.classList.toggle('hidden', trashed);

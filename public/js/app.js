@@ -544,6 +544,7 @@ function startApp(user) {
     showList: () => showList(),
     showPane,
     newFolder: (parentId) => newFolder(parentId, TREES.drugs),
+    goFolder: (id) => goView(id ? { type: 'dfolder', id } : { type: 'drugs', id: null }),
     onProfile: () => onDrugProfile(false),
     openNote: (id) => openNote(id, { push: true }),
     openSnippet: (id) => openSnippetFromSearch(id),
