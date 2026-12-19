@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.87.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.88.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1276,3 +1276,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Ficha técnica por presentación** (`famOf` sin tildes —«pomada oftálmica» no casaba—, cartuchos, gases, «10.000 UI (100 mg)/1 ml», «1.200.000 UI», «100/12,5 mg», Konakion oral/inyectable): 1.579 de 1.582 presentaciones de CIMA con su ficha técnica (las 3 que faltan no tienen en CIMA). `FT_INFO_V = 5`: el segundo plano vuelve a comprobar todas.
 - Nombres con errata → oficial (`NAME_FIX` en `migrateDupPres`): «Lisdenxanfetamina» → «Lisdexanfetamina», «Isoniacida» → «Isoniazida» (también en pautas.txt y drugatcdata.js).
 - Sin presentación comercializada en CIMA (correcto, no es fallo): metoxiflurano, yoduro potásico, cefaclor, josamicina, midecamicina, griseofulvina, flúor.
+
+### Sin «volumen sin indicar» en las presentaciones (v2.88.0, drugs.js `presLabel`)
+- Salía en casi todos los viales de CIMA (glucagón, antibióticos IV, metilprednisolona…): son polvos para reconstituir y su nombre en CIMA no trae volumen (depende de cómo se prepare). No era un fallo de datos, pero era ruido: ya no se muestra. La calculadora sigue pidiendo la concentración si falta, y las ampollas sin volumen siguen en Herramientas → «Presentaciones por completar».

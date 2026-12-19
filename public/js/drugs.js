@@ -1715,8 +1715,9 @@ function presLabel(p, name = '', brands = []) {
     const sub = [pct ? `${pct[1]} %` : '', `${per}/mL`, /reconstitu/i.test(str(p)) ? 'reconstituido' : ''].filter(Boolean).join(' · ');
     return { main, sub };
   }
-  const noVol = x && x.container !== 'frasco' && !(x.ml > 0) && /amp|vial|jer|inyect/i.test(str(p)) && !/polvo|liofil|perfus|pluma|autoiny/i.test(str(p));
-  return { main: presTidy(name ? presShort(p, name, brands) : str(p)), sub: noVol ? 'volumen sin indicar' : '' }; // v2.55.0: texto corto y uniforme
+  // v2.88.0: sin «volumen sin indicar»: casi siempre son polvos para reconstituir (el volumen depende de cómo se prepare) y la
+  // calculadora ya pide la concentración cuando falta. Las que haya que completar están en Herramientas → «Presentaciones por completar».
+  return { main: presTidy(name ? presShort(p, name, brands) : str(p)), sub: '' }; // v2.55.0: texto corto y uniforme
 }
 /** Texto de una presentación sin el nombre comercial ni el principio activo delante (solo para mostrarla; v1.34.2):
  *  «Apiretal 100 mg/ml sol. oral» (marca Apiretal) → «100 mg/ml sol. oral» · «Paracetamol 650 mg comp.» → «650 mg comp.» */
