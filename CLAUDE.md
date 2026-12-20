@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.91.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.92.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1295,3 +1295,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Carpeta «AINE y analgésicos-antipiréticos» → **«Analgésicos y AINE»** (drugatc.js; las rutas viejas en `OLD_ATC_PATHS`: la organización automática mueve las fichas y borra las carpetas viejas).
 - **Marcas**: `brandOf` (drugsync.js) ya no descarta los genéricos (EFG) con nombre propio («Erimpox», «Cloter»): `brandClean` sigue quitando los «principio activo + laboratorio». `FT_INFO_V = 6` (el segundo plano vuelve a comprobar todas y rellena esas marcas). `brandPlan(presentaciones, medicamentosCIMA, nombre, marcas)` (drugsync.js): presentación de la ficha con la misma dosis, forma, variante y envase, o la de CIMA como nueva. `linkBrands(id, marcas)` (drugs.js): al guardar marcas nuevas en el lápiz de la cabecera (`editHead` → `api.linkBrands`) y al abrir «Marcas comerciales» si alguna está «sin presentación asignada»: `refreshFt` (que ya aplica `brandPlan` a las marcas sueltas con lo que trae CIMA, `unlinkedBrands`/`brandsPatch`) y, si sigue suelta, CIMA por `nombre=`; si no aparece con ese principio activo, aviso para asignarla con el lápiz de Presentaciones.
 - Probado con Firebase simulado + CIMA simulado (apixabán): Erimpox → «2,5 mg cáps.» y «5 mg cáps.» (presentaciones nuevas de CIMA).
+
+### Marcas comerciales y genéricas (EFG) · opciones en un panel (v2.92.0)
+- **Datos**: `drugs.brandGen [nombres]` = marcas que son genéricos con nombre propio (EFG), según el campo `generico` de CIMA (`brandGenOf(listaCIMA, marcas)` en drugsync.js: genérica si todos sus medicamentos lo son; `mergeBrandGen` conserva lo no comprobado). Lo rellenan `refreshFt` (segundo plano y ↻; `FT_INFO_V = 7` para comprobar todas otra vez) y `linkBrands` (marcas escritas a mano). Saneado en `fixDoc`. Lo que no es genérico = «comercial».
+- **Vista**: etiqueta pequeña gris «EFG» (`efg(d, b)`, `.efg`) junto a cada marca genérica (cabecera, bajo cada dosis, hoja de la presentación, «Marcas», ficha de la marca: «Genérico (EFG) de …»). Orden: comerciales antes que genéricos (`byType`).
+- **Filtros sin botones nuevos**: el botón de deslizadores de la cabecera de Presentaciones abre un panel (`brandOptions`, `peekPopover`, fondo sin desenfocar para ver el cambio al momento): «Marcas bajo cada dosis» ★ Favoritas · Todas · Ninguna (`drfolio.presBrandMode`) · «Tipo» Todas · Comerciales · Genéricos con su nº (`drfolio.presBrandType`, solo si la ficha tiene de los dos; apagado con «Ninguna») · «Elegir presentaciones y marcas favoritas». La hoja «Marcas (N)» lleva el mismo filtro de tipo arriba (compartido). Por dispositivo.

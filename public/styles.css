@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.91.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.92.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5761,3 +5761,18 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
   .dc-res.capped { border-color: #f87171; } .dc-res.capped .dc-res-l { color: #fca5a5; }
 }
 .dtool-note { margin: 10px 4px 0; }
+
+/* v2.92.0 · Marcas comerciales y genéricas */
+.efg { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 0.62em; font-weight: 600; letter-spacing: .03em; line-height: 1.5; vertical-align: 0.15em; color: var(--muted); border: 1px solid var(--border); background: transparent; }
+.chip.on .efg, .pl-bchip.on .efg { color: inherit; border-color: currentColor; opacity: .75; }
+.brand-opts .drug-pop-body { display: flex; flex-direction: column; gap: 14px; padding-bottom: 6px; }
+.bo-row { display: flex; flex-direction: column; gap: 6px; transition: opacity .15s; }
+.bo-row.off { opacity: .4; pointer-events: none; }
+.bo-lab { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.bo-segs { display: flex; width: 100%; }
+.bo-segs .wp-seg { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+.bo-pick { align-self: flex-start; }
+.bs-type { display: flex; width: 100%; margin: 2px 0 10px; }
+.bs-type .wp-seg { flex: 1 1 0; min-width: 0; }
+.bs-type .bs-n { margin-left: 5px; opacity: .6; font-size: .9em; }
+.modal-back.brand-opts { background: rgba(0, 0, 0, .12) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }

@@ -262,6 +262,27 @@ export function brandPlan(presentations, cimaList, name, brands) {
   }
   return out;
 }
+/**
+ * v2.92.0: ¿qué marcas son genéricos (EFG) con nombre propio? Según CIMA (`generico`): una marca es genérica si todos
+ * sus medicamentos lo son. `checked` = las que se han encontrado (las demás se quedan como estaban)
+ */
+export function brandGenOf(cimaList, brands) {
+  const checked = [], gen = [];
+  for (const b of brands || []) {
+    const nb = nrm(b);
+    const meds = (cimaList || []).filter((m) => { const n = nrm(m.nombre); return n === nb || n.startsWith(`${nb} `); });
+    if (!meds.length) continue;
+    checked.push(b);
+    if (meds.every((m) => m.generico)) gen.push(b);
+  }
+  return { checked, gen };
+}
+/** Une lo comprobado con lo que ya había; null si no cambia */
+export function mergeBrandGen(d, res) {
+  const old = (d.brandGen || []).filter((b) => (d.brands || []).includes(b));
+  const next = [...new Set([...old.filter((b) => !res.checked.includes(b)), ...res.gen])].sort((a, b) => a.localeCompare(b, 'es'));
+  return JSON.stringify(next) === JSON.stringify([...(d.brandGen || [])].sort((a, b) => a.localeCompare(b, 'es'))) ? null : next;
+}
 
 // ======================================================================================================
 // 2. Apartados de la ficha técnica → listas cortas
