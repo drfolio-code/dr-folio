@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.102.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.103.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1379,3 +1379,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Cabecera de la ficha técnica sin repeticiones (v2.102.0, drugs.js `presFtSheet`)
 - Fuera «FICHA TÉCNICA · AEMPS» (ya lo dice el título de la ventana), la línea «Dalsy · 40 mg/mL jarabe · Nº registro…» (repetía el nombre del medicamento) y «Leer aquí». Queda: estrella + icono · nombre del medicamento · una línea con laboratorio, «Versión mm/aaaa» y botón pequeño «Online» (`.ftq-meta`). El nº de registro va en la nota del final y en el `title` del nombre.
+- **v2.103.0**: también fuera «Versión mm/aaaa» de la cabecera (queda ⭐ · nombre · laboratorio · Online).
+
+### «, sobres» y presentaciones sin forma · estrella en las marcas · tarjeta de fármaco simple (v2.103.0)
+- `tidyRest` (drugs.js): el resto de `doseSplit` nunca empieza ni acaba con signos sueltos; `presTidy` quita la coma tras la dosis («200 mg, sobres» = «200 mg sobres», así `migrateDupPres` las junta). `DOSE_RE` acepta mL como dosis («500 mL», «10 mL colirio»); si tras la dosis no queda forma, el chip lleva el texto entero. Auditoría de plantilla + CIMA (2.416 presentaciones, script de un solo uso en /tmp): sin restos con signos.
+- Marca favorita en las líneas ® / EFG: icono de estrella pequeño pegado al nombre (`.pl-bfav`), no el carácter «★».
+- **Tarjeta de fármaco** (`drugCard`, búsqueda y listas, `.dc2`): ⭐ arriba a la izquierda (toca = favorito) · nombre entero sin cortar palabras (los compuestos se parten por «/») · línea de marcas con su etiqueta ® / EFG (la buscada sola y resaltada; si no, hasta 3 comerciales + «+N») · grupo (2 últimos niveles). Fuera «N pautas», «consultado…», «Revisar» y Copiar. En cuadrícula, columnas de ≥ 260 px (una por fila en el móvil).

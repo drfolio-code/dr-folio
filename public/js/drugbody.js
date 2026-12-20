@@ -706,6 +706,8 @@ export function presByGroup(d) {
  *  «500 mg comprimidos recubiertos con película EFG» → «500 mg comp.» */
 export function presTidy(p) {
   let t = str(p).replace(/\s*®\s*/g, ' ').replace(/\bEFG\b/gi, '').replace(/\s+/g, ' ').trim();
+  // v2.103.0: «200 mg, sobres» = «200 mg sobres» (la coma tras la dosis salía como «, sobres»)
+  t = t.replace(/(\d\s*(?:mg|g|µg|μg|mcg|ui|mL|ml|%|mEq|mmol))\s*[,;]\s+(?=[a-záéíóúñ])/gi, '$1 ').replace(/\s+[,;]/g, ',');
   const R = [
     [/\bcomprimidos?\s+recubiertos?(\s+con\s+pel[ií]cula)?\b/gi, 'comp.'], [/\bcomprimidos?\s+con\s+cubierta\s+pelicular\b/gi, 'comp.'],
     [/\bcomprimidos?\b\.?/gi, 'comp.'], [/\bcomp\b\.?/gi, 'comp.'],

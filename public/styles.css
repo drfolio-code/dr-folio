@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.102.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.103.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6005,3 +6005,35 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .ftq-modal .ftq-grid { margin-top: 4px; }
 .ftq-modal .ftq-online { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; border: 1.5px solid var(--border); background: var(--panel); color: var(--text); border-radius: 999px; }
 .ftq-modal .ftq-online .i { width: 15px; height: 15px; }
+
+/* v2.103.0 · estrella de favorita en las líneas de marcas: icono pequeño pegado al nombre, sin montarse en ® / EFG */
+#drug-pres-list .pl-brands { column-gap: 8px; }
+#drug-pres-list .pl-bfav { display: inline-flex; vertical-align: -1px; margin-right: 3px; color: #f5b400; }
+#drug-pres-list .pl-bfav .i { width: 12px; height: 12px; fill: currentColor; }
+
+/* v2.103.0 · tarjeta de fármaco simple (búsqueda y listas): ★ arriba a la izquierda, nombre entero, marca y grupo */
+.drug-card.dc2 { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px; min-height: 0 !important; }
+.dc2 .dc2-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.dc2 .dc2-star { all: unset; cursor: pointer; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: -2px 0 0 -4px; border-radius: 50%; color: var(--muted); opacity: .55; }
+.dc2 .dc2-star .i { width: 18px; height: 18px; }
+.dc2 .dc2-star.on { color: #f5b400; opacity: 1; }
+.dc2 .dc2-star.on .i { fill: currentColor; }
+.dc2 .dc2-star:focus-visible { outline: 2px solid var(--accent); }
+.dc2 .dc2-name { flex: 1; min-width: 0; font-weight: 650; font-size: 16px; line-height: 1.3; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.dc2 .dc2-name .atc-note { font-weight: 500; }
+.dc2 .dc2-name .prof-badge { margin-left: 6px; vertical-align: 2px; }
+.dc2 .dc2-brands { display: flex; align-items: flex-start; gap: 7px; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--text); }
+.dc2 .dc2-bn { min-width: 0; overflow-wrap: anywhere; }
+.dc2 .dc2-b { white-space: nowrap; }
+.dc2 .dc2-more { color: var(--muted); white-space: nowrap; }
+.dc2 .dc2-tag { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 18px; margin-top: 1px; padding: 0 4px; border-radius: 5px; font-size: 10px; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.dc2 .dc2-tag.gen { color: var(--muted); background: color-mix(in srgb, var(--muted) 16%, transparent); }
+.dc2 .dc2-tag.fav { color: #f5b400; background: color-mix(in srgb, #f5b400 16%, transparent); }
+.dc2 .dc2-tag .i { width: 11px; height: 11px; fill: currentColor; }
+.dc2 .dc2-where { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--accent); min-width: 0; }
+.dc2 .dc2-where .i { width: 14px; height: 14px; flex: none; }
+.dc2 mark { background: color-mix(in srgb, #f5b400 35%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+/* en cuadrícula, columnas más anchas: en el móvil una por fila (las palabras no se cortan) */
+.fx.grid .fx-notes:has(> .dc2) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.fx.grid .note-card.dc2 { min-height: 0; }
+.dc2 .dc2-tag .rmark { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; border: 1.3px solid currentColor; border-radius: 50%; font-size: 7px; font-weight: 700; line-height: 1; }

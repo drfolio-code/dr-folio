@@ -143,39 +143,39 @@ const bqPresCount = (d, b) => { const n = bqPres(d, b).length; return n ? `${n} 
 /** v2.74.0: generación de una cefalosporina (para la lista) */
 export const drugNote = (d) => atcNote(atcOf(d));
 export function drugCard(d, { search = '', showPath = false, onLongPress = null, onOpen = null } = {}) {
-  const regs = d.regimens || [];
-  const path = showPath ? drugPathText(d.folderId) : '';
-  const brands = (d.brands || []).join(' · ');
-  // v2.95.0: buscando una marca, la tarjeta la destaca y la ficha se abre con esa marca y sus presentaciones marcadas
+  // v2.103.0: tarjeta simple: ★ arriba a la izquierda · nombre entero (sin cortar palabras) · marca o marcas · grupo
   const bq = search ? matchedBrand(d, norm(search.trim()).split(/\s+/).filter(Boolean)) : '';
   const open = () => (onOpen ? onOpen(d.id, { brand: bq }) : openDrug(d.id, { push: true, brand: bq }));
+  const gs = genSet(d);
+  const all = d.brands || [];
+  const coms = all.filter((b) => !gs.has(b));
+  const shown = bq ? [bq] : (coms.length ? coms : all).slice(0, 3);
+  const more = bq ? 0 : (coms.length ? coms : all).length - shown.length;
+  const tag = (b) => (gs.has(b) ? el('span', { class: 'dc2-tag gen' }, 'EFG') : (d.brands || []).includes(b) ? el('span', { class: 'dc2-tag', 'aria-label': 'Marca' }, el('span', { class: 'rmark' }, 'R')) : el('span', { class: 'dc2-tag fav' }, icon('star')));
+  // los nombres compuestos se parten por «/» y no a mitad de palabra
+  const nameNode = (t) => { const f = document.createDocumentFragment(); String(t).split('/').forEach((part, k) => { if (k) f.append('/', el('wbr')); f.append(markText(part, search)); }); return f; };
+  const parts = showPath ? drugPathText(d.folderId).split(' › ').filter(Boolean) : [];
+  const where = parts.slice(-2).join(' › ');
+  const note = atcNote(atcOf(d));
   const card = el('div', {
-    class: `note-card snip-card drug-card ${d.id === curId ? 'active' : ''}`, role: 'button', tabindex: '0',
-    onclick: (e) => { if (e.target.closest('.snip-quick') || (onLongPress && onLongPress(card))) return; open(); },
+    class: `note-card drug-card dc2 ${d.id === curId ? 'active' : ''}`, role: 'button', tabindex: '0',
+    onclick: (e) => { if (e.target.closest('.dc2-star') || (onLongPress && onLongPress(card))) return; open(); },
     onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }
   },
-    el('div', { class: 'snip-card-main' },
-      el('div', { class: 't' }, el('span', {}, markText(d.name || 'Sin nombre', search)),
-        atcNote(atcOf(d)) ? el('span', { class: 'atc-note' }, atcNote(atcOf(d))) : null,
-        profOf(d) !== drugProfile() || (showPath && isPed(d) && search) ? el('span', { class: 'prof-badge' }, isPed(d) ? 'Pediátrico' : 'Adulto') : null,
-        d.reviewed === false ? el('span', { class: 'rev-badge', title: 'Pendiente de revisar' }, '⚠ Revisar') : null),
-      bq ? el('div', { class: 's bq-line' }, el('span', { class: `bq-tag ${genSet(d).has(bq) ? 'gen' : ''}` }, genSet(d).has(bq) ? 'EFG' : (d.brands || []).includes(bq) ? '®' : '★'), el('b', {}, markText(bq, search)),
-        el('span', { class: 'muted' }, ` · ${bqPresCount(d, bq)}`)) : null,
-      bq ? null : el('div', { class: 's' }, brands ? markText(brands, search) : regs.length ? `${regs[0].indication || ''} ${regSummary(regs[0])}`.trim() : el('span', { class: 'muted' }, 'Ficha vacía')),
-      el('div', { class: 'm' },
-        path ? el('span', { class: 'snip-path' }, icon('folder'), ` ${path}`) : null,
-        el('span', {}, regs.length ? `${regs.length} pauta${regs.length > 1 ? 's' : ''}` : 'Sin pautas'),
-        d.trashed ? el('span', {}, `· en la papelera ${shortDate(d.trashedAt)}`) : d.lastViewedAt ? el('span', {}, `· consultado ${shortDate(d.lastViewedAt)}`) : null)),
-    d.trashed ? null : el('div', { class: 'snip-btns' },
-      el('button', {
-        class: `icon-btn snip-quick snip-star ${d.favorite ? 'on' : ''}`, type: 'button',
+    el('div', { class: 'dc2-head' },
+      d.trashed ? null : el('button', {
+        class: `dc2-star ${d.favorite ? 'on' : ''}`, type: 'button',
         title: d.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos', 'aria-label': d.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
-        onclick: () => toggleFavorite(d.id)
+        onclick: (e) => { e.stopPropagation(); toggleFavorite(d.id); }
       }, icon('star')),
-      regs.length === 1 ? el('button', {
-        class: 'icon-btn snip-quick', type: 'button', title: `Copiar: ${lineOf(d.name, regs[0])}`, 'aria-label': `Copiar la pauta de ${d.name || ''}`,
-        onclick: (e) => copyLine(lineOf(d.name, regs[0]), e.currentTarget)
-      }, icon('copy')) : null));
+      el('div', { class: 'dc2-name' }, nameNode(d.name || 'Sin nombre'),
+        note ? el('span', { class: 'atc-note' }, ` ${note}`) : null,
+        profOf(d) !== drugProfile() || (showPath && isPed(d) && search) ? el('span', { class: 'prof-badge' }, isPed(d) ? 'Pediátrico' : 'Adulto') : null)),
+    shown.length ? el('div', { class: 'dc2-brands' }, tag(shown[0]),
+      el('span', { class: 'dc2-bn' }, ...shown.map((b, k) => el('span', { class: 'dc2-b' }, k ? ' · ' : '', bq ? el('b', {}, markText(b, search)) : markText(b, search))),
+        more > 0 ? el('span', { class: 'dc2-more' }, ` +${more}`) : null)) : null,
+    where || d.trashed ? el('div', { class: 'dc2-where' }, d.trashed ? `En la papelera · ${shortDate(d.trashedAt)}` : [icon('folder'), ` ${where}`]) : null);
+  if (where) card.querySelector('.dc2-where').title = parts.join(' › ');
   return card;
 }
 
@@ -1417,9 +1417,10 @@ function renderPres() {
     for (const x of out) {
       // v2.67.0: combinaciones (Trixeo, Symbicort, amoxicilina-clavulánico…): la dosis de cada principio activo por separado
       const cd = comboDose(x.p, d.name);
-      const m = cd ? null : doseSplit(x.p);
+      const m0 = cd ? null : doseSplit(x.p);
+      const m = m0 && m0[2] ? m0 : null; // v2.103.0: sin forma («colirio 10 ml» sin el nombre) → chip con el texto entero
       const dose = cd ? cd.label : m ? m[1].trim() : '';
-      const rest = cd ? cd.rest : m ? m[2].trim() : x.p;
+      const rest = cd ? tidyRest(cd.rest) : m ? m[2].trim() : x.p;
       const row = dose && rows.find((r) => r.k === norm(dose));
       const same = row && cd && row.xs.find((y) => norm(y.rest) === norm(rest)); // «160/4,5 µg/inhalación» = «160/4,5 µg»
       if (same) { for (const q of x.b) if (!same.b.includes(q)) same.b.push(q); for (const q of x.full) if (!same.full.includes(q)) same.full.push(q); }
@@ -1571,7 +1572,7 @@ function renderPres() {
           label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : el('span', { class: 'pl-blab efg reg', 'aria-label': 'Marca' }, el('span', { class: 'rmark' }, 'R')), // v2.92.3: las dos etiquetas iguales
           el('span', { class: 'pl-bnames' }, ...arr.map((b, i) => el('span', { class: 'pl-bi' }, i ? ' · ' : '', el('button', { type: 'button', class: `${hit ? (hit.has(b) ? 'pl-bn hit' : 'pl-bn dim') : 'pl-bn'}${b === bq ? ' bq' : ''}`, title: `Ficha técnica de ${b}`,
             // v2.93.0: tocar una marca = su propia ficha técnica (de esta dosis y forma)
-            onclick: (e) => { e.stopPropagation(); const xs = r.xs.filter((x) => xb(x).includes(b)); const px = (sx && xb(sx).includes(b) ? sx : xs[0]); openBrandFt(d, b, px?.full?.[0] || '', [r.dose, px?.rest || px?.p].filter(Boolean).join(' ')); } }, bFav.has(b) ? `★ ${b}` : b)))),
+            onclick: (e) => { e.stopPropagation(); const xs = r.xs.filter((x) => xb(x).includes(b)); const px = (sx && xb(sx).includes(b) ? sx : xs[0]); openBrandFt(d, b, px?.full?.[0] || '', [r.dose, px?.rest || px?.p].filter(Boolean).join(' ')); } }, bFav.has(b) ? el('span', { class: 'pl-bfav', 'aria-label': 'Favorita' }, icon('star')) : null, b)))),
           open && arr.length > 1 ? mb : open ? null : mb);
       };
       // v2.101.0: los laboratorios cuentan dentro de Genéricos (su «+N» abre la lista de genéricos)
@@ -1758,9 +1759,17 @@ function comboShort(c) {
   const t = same ? `${c.parts.map((q) => q.a.split(' ')[0]).join('/')} ${us[0]}` : c.parts.map((q) => q.a).join('/');
   return c.per ? `${t}/${c.per}` : t;
 }
-const DOSE_RE = /^((?:\d[\d.,]*(?:\s*[-–]\s*[\d.,]+)?(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng|M(?![a-z]))(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|l(?![a-z])|dosis|h|pulsaci[oó]n|inh(?:alaci[oó]n)?\.?))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i; // v2.87.0: también «1 M», «167 mmol/l»
+const DOSE_RE = /^((?:\d[\d.,]*(?:\s*[-–]\s*[\d.,]+)?(?:\s*\/\s*[\d.,]+)?\s*(?:mg|g|µg|μg|mcg|ui|mEq|mmol|%|ng|mL|ml|M(?![a-z]))(?:\s*\/\s*(?:[\d.,]+\s*)?(?:mL|ml|g|l(?![a-z])|dosis|h|pulsaci[oó]n|inh(?:alaci[oó]n)?\.?))?(?:\s+en\s+[\d.,]+\s*mL)?))\s*(.*)$/i; // v2.87.0: también «1 M», «167 mmol/l»
 /** v2.83.0: dosis a la izquierda siempre: «0,25-0,5 mg pluma», y también «pluma 1 mg» o «Pluma (1 mg)» → [, «1 mg», «pluma»] */
+// v2.103.0: el resto nunca empieza ni acaba con signos sueltos («200 mg, sobres» salía «, sobres»)
+const tidyRest = (r) => { let t = String(r || '').replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').replace(/^[\s,;:·.\-–/+]+|[\s,;:·\-–/+]+$/g, '').trim();
+  if ((t.match(/\(/g) || []).length !== (t.match(/\)/g) || []).length) t = t.replace(/[()]/g, '').trim();
+  return t.charAt(0).toLowerCase() + t.slice(1); };
 function doseSplit(p) {
+  const r = doseSplit0(p);
+  return r ? [r[0], r[1], tidyRest(r[2])] : r;
+}
+function doseSplit0(p) {
   const m = DOSE_RE.exec(p);
   if (m) return m;
   const src = DOSE_RE.source.replace(/^\^/, '').replace(/\\s\*\(\.\*\)\$$/, '');
@@ -4532,7 +4541,6 @@ function presFtSheet(d, ft, label, start) {
         el('b', { class: 'ftq-name', title: [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · ') }, ft.name || label || 'Ficha técnica'),
         el('div', { class: 'ftq-meta' },
           labPill(ft.lab),
-          ftDateOf(d, n) ? el('span', { class: 'ft-reg' }, `Versión ${monthYear(ftDateOf(d, n))}`) : null,
           cimaBtn(ft, 'ft-act ftq-online')))),
     el('div', { class: 'ftq-grid' }, ...tiles),
     el('p', { class: 'muted small ftq-note' }, `Ficha técnica autorizada (AEMPS)${n ? ` · Nº registro ${n}` : ''}. Se lee de CIMA al abrir cada apartado.`));
