@@ -4534,14 +4534,16 @@ function presFtSheet(d, ft, label, start) {
       el('span', { class: 'ftq-ic' }, icon(ic)), el('span', { class: 'ftq-tn' }, name), el('span', { class: 'ftq-num' }, sec), el('span', { class: 'ftq-go' }, icon('chevron-right')));
   });
   const home = el('div', { class: 'ftq-home' },
-    // v2.107.0: cabecera simétrica: Favorita ← icono, nombre y laboratorio centrados → Online
+    // v2.108.0: cabecera tipo documento: icono · nombre · ★ | laboratorio (1 línea) · Online
     el('div', { class: 'ftq-top' },
-      el('div', { class: 'ftq-top-side' }, ftFavBtn(d, ft)),
-      el('div', { class: 'ftq-top-mid' },
+      el('div', { class: 'ftq-top-main' },
         el('span', { class: 'ftq-top-ic' }, icon('file-text')),
-        el('b', { class: 'ftq-name', title: [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · ') }, ft.name || label || 'Ficha técnica'),
-        labPill(ft.lab)),
-      el('div', { class: 'ftq-top-side' }, cimaBtn(ft, 'ft-act ftq-online'))),
+        el('div', { class: 'ftq-top-mid' },
+          el('b', { class: 'ftq-name', title: [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · ') }, ft.name || label || 'Ficha técnica')),
+        ftFavBtn(d, ft)),
+      el('div', { class: 'ftq-top-foot' },
+        ft.lab ? labPill(ft.lab) : el('span', { class: 'muted small ftq-top-nolab' }, n ? `Nº registro ${n}` : ''),
+        cimaBtn(ft, 'ft-act ftq-online'))),
     el('div', { class: 'ftq-grid' }, ...tiles),
     el('p', { class: 'muted small ftq-note' }, `Ficha técnica autorizada (AEMPS)${n ? ` · Nº registro ${n}` : ''}. Se lee de CIMA al abrir cada apartado.`));
   const read = el('div', { class: 'ftq-read hidden' });
