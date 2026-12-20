@@ -1522,10 +1522,13 @@ function renderPres() {
       const bq = secState().bq || '';
       // v2.99.1: con «Favoritas» y ninguna favorita en la ficha, o en la fila de la marca buscada, se ven todas
       const anyFav = (d.brands || []).some((b) => bFav.has(b)) || bs0.some((b) => bFav.has(b));
-      const mode = brandMode() === 'none' ? (hit || bs0.includes(bq) ? 'fav' : 'none')
-        : (brandMode() === 'fav' && (!anyFav || (bq && bs0.includes(bq)))) ? 'all' : brandMode();
+      // v2.100.1: bajo cada dosis siempre todas (favoritas primero): una línea ® y otra EFG; «Ninguna» las oculta
+      void anyFav;
+      const mode = brandMode() === 'none' ? (hit || bs0.includes(bq) ? 'fav' : 'none') : 'all';
       if (mode === 'none') return null;
-      let bs = (mode === 'all' ? [...favs, ...bs0.filter((b) => !bFav.has(b))] : favs).filter((b) => bsT.includes(b)).sort((a, b) => (bFav.has(b) - bFav.has(a)) || (bsT.indexOf(a) - bsT.indexOf(b)));
+      const bsAll = gsO ? [...bs0.filter((b) => !gs.has(b)), ...bs0.filter((b) => gs.has(b))] : byType(d, bs0, 'all');
+      void bsT;
+      let bs = (mode === 'all' ? [...favs, ...bs0.filter((b) => !bFav.has(b))] : favs).filter((b) => bsAll.includes(b)).sort((a, b) => (bFav.has(b) - bFav.has(a)) || (bsAll.indexOf(a) - bsAll.indexOf(b)));
       if (hit) bs = [...new Set([...bs, ...bs0.filter((b) => hit.has(b))])]; // la presentación marcada enseña siempre sus marcas
       if (bq && bs0.includes(bq) && !bs.includes(bq)) bs.unshift(bq); // v2.95.0: la marca buscada, siempre
       // v2.100.0: «+N laboratorios» (genéricos que se llaman como el principio activo): toca = la lista completa
@@ -1536,7 +1539,7 @@ function renderPres() {
           keepEl(`[data-pk="${CSS.escape(x.full[0])}"]`, () => { renderPres(); applyClip(); }); } },
         icon('building-2'), ` +${nLab} ${nLab === 1 ? 'laboratorio' : 'laboratorios'}`) : null;
       if (!bs.length) return labsBtn ? el('div', { class: 'pl-bwrap' }, labsBtn) : null;
-      const k = `pb:${rk}`, st = secState(), open = !!st[k];
+      const open = false; void rk; // v2.100.1: cada línea siempre en una sola fila
       // v2.92.1: marcas y genéricos en líneas separadas, sin etiqueta en cada nombre
       const hitFirst0 = (a) => (hit ? [...a.filter((b) => hit.has(b)), ...a.filter((b) => !hit.has(b))] : a);
       const hitFirst = (a) => { const o = hitFirst0(a); return bq && o.includes(bq) ? [bq, ...o.filter((b) => b !== bq)] : o; };
@@ -1544,10 +1547,12 @@ function renderPres() {
       const both = com.length && gen.length;
       // v2.99.3: se pintan todas y, ya en pantalla, `fitBrandLines` deja las que caben enteras y pone «+N» con las que faltan
       // (antes el «…» escondía nombres, p. ej. Zeskoa, sin ofrecer «ver más»)
-      const toggle = (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[k] = !open; renderPres(); applyClip(); }); };
+      // v2.100.1: «+N» abre la lista completa de la presentación (en vez de desplegar la línea)
+      const toggle = (arr) => (e) => { e.stopPropagation(); const x = r.xs.find((y) => arr.some((n) => xb(y).includes(n))) || r.xs[0]; const st2 = secState();
+        st2.selp = x.full[0]; keepEl(`[data-pk="${CSS.escape(x.full[0])}"]`, () => { renderPres(); applyClip(); }); };
       const line = (label, arr) => {
         if (!arr.length) return null;
-        const mb = el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: toggle }, open ? 'ver menos' : '+');
+        const mb = el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), title: 'Ver todos con su ficha técnica', onclick: toggle(arr) }, '+');
         if (!open) mb.hidden = true;
         return el('div', { class: `pl-brands ${label === 'Genéricos' ? 'gen' : 'com'} ${open ? 'open' : 'fit'}`, title: label || 'Marcas' },
           label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : el('span', { class: 'pl-blab efg reg', 'aria-label': 'Marca' }, el('span', { class: 'rmark' }, 'R')), // v2.92.3: las dos etiquetas iguales

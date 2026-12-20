@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.100.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.100.1).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1371,3 +1371,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Marcas de cada dosis desde CIMA · «+N laboratorios» (v2.100.0, drugs.js `renderPres`)
 - Bajo cada dosis salían solo las marcas guardadas en `presBrands` (a veces 2 de 11: paracetamol 100 mg/mL) y al tocar la presentación salía otra lista (la de CIMA). Ahora, al abrir la ficha, se descarga una vez la lista de CIMA (`cimaAll`, `cimaLive` = id → resultados, solo en memoria) y cada fila se rehace con ella (`presMeds` por presentación, guardado en `secState()['mc:…']`, el mismo que usa la lista al tocar): línea ® = no genéricos, línea EFG = genéricos con nombre propio (el tipo lo dice CIMA), y debajo **«+N laboratorios»** (`.pl-labs`, genéricos «principio activo + laboratorio», salvo favoritos) que abre la presentación con la lista entera. Sin conexión, las guardadas como antes.
 - Orden en cada fila: chips · marcas (® / EFG / laboratorios) · y, si se ha tocado una presentación, su lista «N medicamentos · toca uno para su ficha técnica».
+- **v2.100.1**: bajo cada dosis salen **siempre** las dos líneas (® comerciales y EFG genéricos), una fila cada una: ya no las filtra «Tipo» (`drfolio.presBrandType`, se quedaba en «Genéricos» y escondía los comerciales) ni «Solo favoritas» (las favoritas solo van primero). «Ninguna» las sigue ocultando. «+N» ya no despliega la línea: abre la presentación con la lista completa de medicamentos.
