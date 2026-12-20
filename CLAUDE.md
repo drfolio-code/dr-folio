@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.97.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.98.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1342,3 +1342,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `dedupePres`: una presentación sin dosis («sol. para perfusión», «gas medicinal») se junta con la primera con dosis de su vía; en oxígeno «bala», «gafas nasales», «mascarilla» no son presentaciones (se juntan con «99,5 % gas medicinal»). `migrateDupPres` lo aplica solo al cargar.
 - `cimaPres`: «pluma precargada» → «pluma»; Anapen, Emerade y EpiPen son plumas aunque CIMA diga «jeringa precargada».
 - Plantilla: enoxaparina con volumen («40 mg/0,4 ml jeringa precargada»), oxígeno «99,5 % gas medicinal».
+
+### Segunda fila de formas en Presentaciones (v2.98.0, drugs.js `renderPres`)
+- Al elegir una vía en la barra de Presentaciones (o directamente si la ficha solo tiene una vía), debajo sale una segunda fila `.pres-bar2` con sus formas (`presSubgroups`, nombres cortos `FORM_SHORT`/`formShort`: Comp. · Cáps. · Sobres · Jarabe/sol. · Gotas · Sup. · Ampollas · Viales · Plumas · Jeringas…) y su nº; solo si la vía tiene ≥ 2 formas. Tocar una = solo esas presentaciones (`secState().form`; otra vez o «Todas» = la vía entera). Las variantes (eferv., bucodisp., lib. prolongada, gastrorresist.…) van dentro de su forma. Se borra al cambiar de vía, de ficha o de pestaña.
+- Probado con un Firestore en memoria (`/tmp/site/vendor/libs.js`, no está en el repo) + Playwright en 390×844 y 1366×860.

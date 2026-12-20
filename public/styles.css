@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.97.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.98.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5938,3 +5938,8 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .pl-mlab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 :root[data-theme="dark"] .pl-mlab, :root[data-theme="dark"] #drug-pres-list .pl-mlab, .dark .pl-mlab { color: #f0a77e; background: rgba(240, 167, 126, .14); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pl-mlab, :root:not([data-theme="light"]) #drug-pres-list .pl-mlab { color: #f0a77e; background: rgba(240, 167, 126, .14); } }
+
+/* v2.98.0 · Segunda fila de formas (Comp. · Sobres · Jarabe…) al elegir una vía */
+#drug-pres-list .pres-bar.pres-bar2 { position: static; margin-top: -4px; padding-top: 2px; padding-bottom: 4px; gap: 5px; }
+#drug-pres-list .pres-bar.pres-bar2 .chip { flex: none; display: inline-flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 3px; white-space: nowrap; min-height: 26px; padding: 2px 9px; font-size: 12.5px; border-radius: 999px; }
+#drug-pres-list .pres-bar.pres-bar2 .chip.pf:not(.on) { color: var(--text); }

@@ -891,7 +891,7 @@ export function openDrug(id, { push = false, focusTitle = false, fromHash = fals
 /** v2.95.0: la ficha se abre con la marca buscada: sus presentaciones marcadas y a la vista, la marca resaltada */
 function brandFocus(d, b) {
   const st = secState();
-  Object.assign(st, { bq: b, all: true, route: '', pick: false, selp: '' }); // v2.95.1: sin elegir ninguna: solo se tiñen las suyas
+  Object.assign(st, { bq: b, all: true, route: '', form: '', pick: false, selp: '' }); // v2.95.1: sin elegir ninguna: solo se tiñen las suyas
 }
 function scrollToBrand() {
   const sc = $('#drug-scroll');
@@ -1553,7 +1553,7 @@ function renderPres() {
     const nAll = (d.presentations || []).length;
     const seg = (on, txt, fn) => el('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick: fn }, txt);
     const st0 = secState();
-    const setMode = (m) => keepTop(() => { st0.route = m.route || ''; st0.all = !!m.all; renderPres(); applyClip(); });
+    const setMode = (m) => keepTop(() => { st0.route = m.route || ''; st0.form = ''; st0.all = !!m.all; renderPres(); applyClip(); });
     // v2.63.0: cada vía es un filtro (solo esa vía); «Todas» vuelve a enseñarlo todo
     const jumps = groupsAll.length > 1 ? groupsAll.map((g) => el('button', { type: 'button', class: `chip pj ${route === g.group ? 'on' : ''}`, 'aria-pressed': String(route === g.group),
       onclick: () => setMode(route === g.group ? { all: true } : { route: g.group, all: true }) }, routeShort(g.group), el('span', { class: 'pj-n' }, String(g.items.length)))) : [];
@@ -1572,6 +1572,16 @@ function renderPres() {
       nFav || jumps.length ? seg(!onlyUse && !route, `Todas ${nAll}`, () => setMode({ all: true })) : null,
       ...jumps].filter(Boolean);
     const bar = nAll && barChips.length ? el('div', { class: 'pres-bar' }, ...barChips) : null;
+    // v2.98.0: segunda fila con las formas de la vía elegida (Comp. · Sobres · Jarabe…); las variantes (eferv., bucodisp.,
+    // lib. prolongada…) van dentro de su forma. Con una sola vía, la fila sale directamente.
+    const fRoute = route || (groupsAll.length === 1 && !onlyUse ? groupsAll[0].group : '');
+    const fSubs = fRoute ? presSubgroups((groupsAll.find((g) => g.group === fRoute) || { items: [] }).items, viewAll) : [];
+    const form = fSubs.length > 1 && fSubs.some((x) => x.label === st0.form) ? st0.form : '';
+    const setForm = (f) => keepTop(() => { st0.form = f; renderPres(); applyClip(); });
+    const bar2 = fSubs.length > 1 ? el('div', { class: 'pres-bar pres-bar2' },
+      el('button', { type: 'button', class: `chip ${!form ? 'on' : ''}`, 'aria-pressed': String(!form), onclick: () => setForm('') }, 'Todas'),
+      ...fSubs.map((x) => el('button', { type: 'button', class: `chip pf ${form === x.label ? 'on' : ''}`, 'aria-pressed': String(form === x.label), title: x.label,
+        onclick: () => setForm(form === x.label ? '' : x.label) }, formShort(x.label), el('span', { class: 'pj-n' }, String(x.items.length))))) : null;
     const rest = onlyUse ? nAll - nFav : 0;
     const restBtn = rest > 0 ? el('button', { type: 'button', class: 'pres-rest', onclick: () => { secState().all = true; renderPres(); applyClip(); } },
       icon('chevron-down'), ` Ver todas (+${rest})`) : null;
@@ -1591,8 +1601,9 @@ function renderPres() {
         el('button', { type: 'button', class: 'btn sm bq-ft', title: `Ficha técnica de ${bq}`, onclick: () => openBrandFt(d, bq, bps[0] || '', bps[0] || '') }, icon('file-text'), el('span', {}, ' Ficha técnica')),
         el('button', { type: 'button', class: 'icon-btn bq-x', title: 'Quitar', 'aria-label': 'Quitar la marca buscada', onclick: () => { st0.bq = ''; st0.selp = ''; renderPres(); applyClip(); } }, '×'));
     }
-    list.replaceChildren(bar || '', pickHint || '', ...groups.map((g) => {
-      const subs0 = presSubgroups(g.items, view);
+    list.replaceChildren(bar || '', bar2 || '', pickHint || '', ...groups.map((g) => {
+      const subsA = presSubgroups(g.items, view);
+      const subs0 = form && g.group === fRoute ? subsA.filter((x) => x.label === form) : subsA;
       // v1.40.1: comprimidos y cápsulas juntos (a igual dosis se dan igual): un solo apartado, de menor a mayor dosis
       const ci = subs0.findIndex((x) => x.label === 'Comprimidos'), ki = subs0.findIndex((x) => x.label === 'Cápsulas');
       const subs = ci >= 0 && ki >= 0 ? subs0.filter((_, i) => i !== ki).map((x, i) => (i === ci ? { label: 'Comprimidos y cápsulas',
@@ -1624,6 +1635,11 @@ function keepPos(key, fn) {
   }
 }
 const ROUTE_SHORT = { Oral: 'Oral', Sublingual: 'Subling.', Bucal: 'Bucal', Inyectable: 'Inyect.', Transdérmica: 'Parches', Tópica: 'Tópica', Inhalada: 'Inhal.', Nebulizada: 'Nebul.', Intranasal: 'Nasal', Oftálmica: 'Ojos', Ótica: 'Oído', Vaginal: 'Vaginal', Rectal: 'Rectal', 'Gas medicinal': 'Gas', Otras: 'Otras' };
+// v2.98.0: nombres cortos de las formas para la segunda fila
+const FORM_SHORT = { Gotas: 'Gotas', 'Jarabe, solución y suspensión': 'Jarabe/sol.', Comprimidos: 'Comp.', 'Cápsulas': 'Cáps.', 'Sobres y granulado': 'Sobres',
+  Supositorios: 'Sup.', Enemas: 'Enemas', Ampollas: 'Ampollas', Viales: 'Viales', 'Plumas y autoinyectores': 'Plumas', 'Jeringas precargadas': 'Jeringas',
+  'Sueros y bolsas': 'Sueros', Inhaladores: 'Inhal.', 'Nebulización': 'Nebul.', 'Cremas, pomadas y geles': 'Cremas/geles', 'Lociones, sprays y otros': 'Sprays/otros', Colirios: 'Colirios', Otras: 'Otras' };
+const formShort = (f) => FORM_SHORT[f] || (f.length > 10 ? `${f.slice(0, 8)}.` : f);
 const routeShort = (g) => ROUTE_SHORT[g] || (g.length > 9 ? `${g.slice(0, 7)}.` : g);
 /** v2.63.0: al cambiar de filtro, la barra se queda arriba a la vista (sin saltos) */
 function keepTop(fn) {
