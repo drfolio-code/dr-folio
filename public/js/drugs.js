@@ -1339,8 +1339,10 @@ function renderPres() {
     const shownTxt = x.show ?? x.p;
     const used = x.full.some((o) => useSet.has(o));
     const pick = !!secState().pick;
-    return el('button', { type: 'button', class: `pres-chip ${used ? 'used' : ''} ${ft ? 'has-ft' : ''} ${pick ? 'picking' : ''}`, title: x.full.join('\n'), 'aria-pressed': pick ? String(used) : null,
-      onclick: () => (pick ? togglePresUse(store.drugs.get(d.id) || d, x.full, !used) : presDetail(d, x, ft)) },
+    // v2.92.6: tocar una presentación la marca: se resaltan sus marcas y salen su ficha técnica (resumen y online)
+    const sk = x.full[0], selOn = !pick && secState().selp === sk;
+    return el('button', { type: 'button', class: `pres-chip ${used ? 'used' : ''} ${ft ? 'has-ft' : ''} ${pick ? 'picking' : ''} ${selOn ? 'sel' : ''}`, title: x.full.join('\n'), 'aria-pressed': pick ? String(used) : String(selOn),
+      onclick: () => { if (pick) return togglePresUse(store.drugs.get(d.id) || d, x.full, !used); const st = secState(); st.selp = selOn ? '' : sk; renderPres(); applyClip(); } },
       pick ? el('span', { class: `pc-pick ${used ? 'on' : ''}`, 'aria-hidden': 'true' }, icon('star')) : used ? el('span', { class: 'pc-use', 'aria-label': 'Favorita' }, icon('star')) : null,
       el('span', {}, shownTxt, x.sub && x.show !== x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
       ft ? el('span', { class: 'pc-ft', title: 'Con su ficha técnica', 'aria-hidden': 'true' }, icon('file-text')) : null);
@@ -1394,22 +1396,24 @@ function renderPres() {
       if (same) { for (const q of x.b) if (!same.b.includes(q)) same.b.push(q); for (const q of x.full) if (!same.full.includes(q)) same.full.push(q); }
       else if (row) row.xs.push({ ...x, rest }); else rows.push({ k: dose ? norm(dose) : `·${rows.length}`, dose, combo: cd, xs: [{ ...x, rest }] });
     }
-    // v2.92.5: si en una dosis hay varias formas con marcas distintas (apixabán: comp. Eliquis… · cáps. Erimpox, Cloter),
-    // las marcas van bajo su forma; si todas tienen las mismas, una sola vez
-    const brandLine = (r) => {
-      if (!secState().pick && r.xs.length > 1) {
-        const sig = (x) => [...x.b].sort().join('|');
-        if (new Set(r.xs.map(sig)).size > 1) {
-          const parts = r.xs.map((x) => {
-            const blk = brandBlock(x.b, `${r.k}|${x.k}`, r);
-            return blk ? el('div', { class: 'pl-bform' }, el('span', { class: 'pl-bform-l' }, x.rest || x.p), blk) : null;
-          }).filter(Boolean);
-          return parts.length ? el('div', { class: 'pl-bforms' }, ...parts) : null;
-        }
-      }
-      return brandBlock([...new Set(r.xs.flatMap((x) => x.b))], r.k, r);
+    // v2.92.6: una línea de marcas y otra de genéricos por dosis; con una presentación marcada, sus marcas resaltadas y primero
+    const selX = (r) => r.xs.find((x) => !secState().pick && x.full[0] === secState().selp) || null;
+    const selBar = (r) => {
+      const x = selX(r);
+      if (!x) return null;
+      const own = x.full.map((o) => presFtOf(d, o)).find(Boolean), ft = own || generalFt(d);
+      const label = [r.dose, x.rest || x.p].filter(Boolean).join(' ');
+      return el('div', { class: 'pl-sel' },
+        el('div', { class: 'pl-sel-t' }, icon('file-text'), ft ? el('span', { title: ft.name || '' }, own ? 'Ficha técnica: ' : 'Sin ficha propia · la del principio activo: ', el('b', {}, prettyFt(ft.name))) : el('span', {}, 'Sin ficha técnica enlazada')),
+        el('div', { class: 'pl-sel-a' },
+          ft ? el('button', { type: 'button', class: 'btn sm primary', onclick: (e) => { e.stopPropagation(); presFtSheet(d, ft, label); } }, icon('book-open-text'), ' Resumen') : null,
+          ft ? cimaBtn(ft) : null,
+          el('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); presDetail(d, x, x.full.map((o) => presFtOf(d, o)).find(Boolean)); } }, ft ? 'Más' : 'Buscar en CIMA')));
     };
-    const brandBlock = (bsIn, rk, r) => {
+    const prettyFt = (n) => String(n || 'este medicamento').replace(/\s+(comprimidos?|c[aá]psulas?)\b.*$/i, (m) => m.toLowerCase()).replace(/\b([A-ZÁÉÍÓÚÑ]{3,})\b/g, (w) => w[0] + w.slice(1).toLowerCase());
+    const brandLine = (r) => brandBlock([...new Set(r.xs.flatMap((x) => x.b))], r.k, r, selX(r));
+    const brandBlock = (bsIn, rk, r, sx) => {
+      const hit = sx ? new Set(sx.b) : null;
       const bs0 = [...new Set(bsIn)];
       if (!bs0.length) return null;
       const bsT = byType(d, bs0); // v2.92.0: comerciales · genéricos
@@ -1421,14 +1425,16 @@ function renderPres() {
           onclick: (e) => { e.stopPropagation(); toggleBrandFav(d, b, !on); } }, icon(on ? 'star' : 'tag'), b);
       }));
       // v2.67.0: «Marcas» de la barra: favoritas (por defecto) · todas · ninguna
-      const mode = brandMode();
+      const mode = brandMode() === 'none' && hit ? 'fav' : brandMode();
       if (mode === 'none') return null;
-      const bs = (mode === 'all' ? [...favs, ...bs0.filter((b) => !bFav.has(b))] : favs).filter((b) => bsT.includes(b)).sort((a, b) => (bFav.has(b) - bFav.has(a)) || (bsT.indexOf(a) - bsT.indexOf(b)));
+      let bs = (mode === 'all' ? [...favs, ...bs0.filter((b) => !bFav.has(b))] : favs).filter((b) => bsT.includes(b)).sort((a, b) => (bFav.has(b) - bFav.has(a)) || (bsT.indexOf(a) - bsT.indexOf(b)));
+      if (hit) bs = [...new Set([...bs, ...bs0.filter((b) => hit.has(b))])]; // la presentación marcada enseña siempre sus marcas
       if (!bs.length) return null;
       const k = `pb:${rk}`, st = secState(), open = !!st[k];
       // v2.92.1: marcas y genéricos en líneas separadas, sin etiqueta en cada nombre
       const gs = genSet(d);
-      const com = bs.filter((b) => !gs.has(b)), gen = bs.filter((b) => gs.has(b));
+      const hitFirst = (a) => (hit ? [...a.filter((b) => hit.has(b)), ...a.filter((b) => !hit.has(b))] : a);
+      const com = hitFirst(bs.filter((b) => !gs.has(b))), gen = hitFirst(bs.filter((b) => gs.has(b)));
       const both = com.length && gen.length;
       const more = (n) => el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[k] = !open; renderPres(); applyClip(); }); } }, open ? 'ver menos' : `+${n}`);
       const line = (label, arr, lim) => {
@@ -1438,7 +1444,7 @@ function renderPres() {
         // v2.92.2: etiqueta como icono (marca) o «EFG» (genéricos), sin texto largo que quite sitio a los nombres
         return el('div', { class: `pl-brands ${label === 'Genéricos' ? 'gen' : 'com'}`, title: label || 'Marcas' },
           label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : el('span', { class: 'pl-blab efg reg', 'aria-label': 'Marca' }, el('span', { class: 'rmark' }, 'R')), // v2.92.3: las dos etiquetas iguales
-          el('span', { class: 'pl-bnames' }, sh.map((b) => (bFav.has(b) ? `★ ${b}` : b)).join(' · ')),
+          el('span', { class: 'pl-bnames' }, ...sh.map((b, i) => el('span', { class: hit ? (hit.has(b) ? 'pl-bn hit' : 'pl-bn dim') : 'pl-bn' }, i ? ' · ' : '', bFav.has(b) ? `★ ${b}` : b))),
           arr.length > l ? more(arr.length - l) : (open && arr.length > lim && mode === 'all' ? more(0) : null));
       };
       return el('div', { class: 'pl-bwrap' }, line(both || gen.length ? 'Marcas' : '', com, 4), line(gen.length ? 'Genéricos' : '', gen, 4));
@@ -1459,7 +1465,7 @@ function renderPres() {
         : r.dose ? el('span', { class: 'pl-dose' }, r.dose) : null,
       el('div', { class: 'pl-main' },
         el('div', { class: 'pl-vars' }, ...r.xs.map((x) => (r.dose ? chip({ ...x, show: x.rest || x.sub || 'ver', sub: x.rest ? x.sub : '' }) : chip(x)))),
-        brandLine(r)))), moreBtn].filter(Boolean);
+        brandLine(r), selBar(r)))), moreBtn].filter(Boolean);
   };
   if (rd) {
     const viewAll = onlyUse ? mkView() : view;
