@@ -1376,14 +1376,10 @@ function renderPres() {
       const lbl = presLabel(p, d.name, b);
       const shown = lbl.main;
       const k = norm(shown).replace(/[.,;:]/g, ' ').replace(/\s+/g, ' ').trim(); // «200 mg, sobres» = «200 mg sobres»
-      // v1.40.1: «500 mg comp.» y «500 mg cáps.» → un solo chip «500 mg comp./cáps.» (misma dosis, se da igual)
-      const cc = /^(\S+ \S+) (comp|caps)$/.exec(k);
-      const prev = out.find((x) => x.k === k) || (cc ? out.find((x) => x.cc && x.cc[1] === cc[1] && x.cc[2] !== cc[2]) : null);
-      if (prev) {
-        if (prev.k !== k && !prev.both) { prev.both = true; prev.p = `${prev.cc[1]} comp./cáps.`; }
-        for (const x of b) if (!prev.b.includes(x)) prev.b.push(x); if (!prev.full.includes(o)) prev.full.push(o); continue;
-      }
-      out.push({ k, cc, p: shown, sub: lbl.sub, b: [...b], full: [o] });
+      // v2.92.4: comprimidos y cápsulas son formas distintas: cada una su chip (antes se juntaban en «comp./cáps.» y no siempre)
+      const prev = out.find((x) => x.k === k);
+      if (prev) { for (const x of b) if (!prev.b.includes(x)) prev.b.push(x); if (!prev.full.includes(o)) prev.full.push(o); continue; }
+      out.push({ k, p: shown, sub: lbl.sub, b: [...b], full: [o] });
     }
     // v2.55.0: una fila por dosis, de menor a mayor (como vienen), con sus formas al lado: «500 mg · comp. · bucodisp. · efervesc.»
     const rows = [];
