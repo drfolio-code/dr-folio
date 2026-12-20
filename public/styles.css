@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.100.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.101.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5985,3 +5985,14 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-pres-list .pl-labs .i { width: 14px; height: 14px; color: #b4532a; }
 :root[data-theme="dark"] #drug-pres-list .pl-labs .i, .dark #drug-pres-list .pl-labs .i { color: #f0a77e; }
 #drug-pres-list .pl-bwrap + .pl-sel { margin-top: 6px; }
+
+/* v2.101.0 · Comerciales / Genéricos dentro de la lista de una presentación */
+#drug-pres-list .pl-mseg { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 8px; }
+#drug-pres-list .pl-mseg::-webkit-scrollbar { display: none; }
+#drug-pres-list .pl-mseg .chip { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; padding: 5px 10px; }
+#drug-pres-list .pl-mseg .rmark { display: inline-flex; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 9px; font-weight: 700; align-items: center; justify-content: center; line-height: 1; }
+#drug-pres-list .pl-mseg .efg-mini { font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+#drug-pres-list .pl-brands .pl-labs { margin: 0; font-weight: 500; }
+#drug-pres-list .pl-mseg .chip { background: transparent; border: 1.5px solid var(--border); color: var(--muted); }
+#drug-pres-list .pl-mseg .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] #drug-pres-list .pl-mseg .chip.on, .dark #drug-pres-list .pl-mseg .chip.on { color: #0b1a20; }

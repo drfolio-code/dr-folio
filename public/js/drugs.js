@@ -1371,7 +1371,7 @@ function renderPres() {
     const sk = x.full[0], selOn = !pick && !!secState().selp && x.full.includes(secState().selp);
     const bqOn = !!secState().bq && (x.cb || x.b)?.includes(secState().bq);
     return el('button', { type: 'button', class: `pres-chip ${used ? 'used' : ''} ${ft ? 'has-ft' : ''} ${pick ? 'picking' : ''} ${selOn ? 'sel' : ''} ${bqOn ? 'bq' : ''}`, title: x.full.join('\n'), 'aria-pressed': pick ? String(used) : String(selOn),
-      'data-pk': sk, onclick: () => { if (pick) return togglePresUse(store.drugs.get(d.id) || d, x.full, !used); const st = secState(); st.selp = selOn ? '' : sk; keepEl(`[data-pk="${CSS.escape(sk)}"]`, () => { renderPres(); applyClip(); }); } },
+      'data-pk': sk, onclick: () => { if (pick) return togglePresUse(store.drugs.get(d.id) || d, x.full, !used); const st = secState(); st.selp = selOn ? '' : sk; st[`mf:${sk}`] = ''; keepEl(`[data-pk="${CSS.escape(sk)}"]`, () => { renderPres(); applyClip(); }); } },
       pick ? el('span', { class: `pc-pick ${used ? 'on' : ''}`, 'aria-hidden': 'true' }, icon('star')) : used ? el('span', { class: 'pc-use', 'aria-label': 'Favorita' }, icon('star')) : null,
       el('span', {}, shownTxt, x.sub && x.show !== x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
       ft ? el('span', { class: 'pc-ft', title: 'Con su ficha técnica', 'aria-hidden': 'true' }, icon('file-text')) : null);
@@ -1466,9 +1466,18 @@ function renderPres() {
         const isF = (m) => favs.has(fk(m)) || [...favs].some((f) => norm(m.name).startsWith(`${norm(f)} `));
         const bqn = norm(secState().bq || ''); const isQ = (m) => !!bqn && norm(short(m.name)) === bqn;
         const ord = [...meds].sort((a, b2) => (isQ(b2) - isQ(a)) || (isF(b2) - isF(a)) || (isLab(a) - isLab(b2)) || (a.gen - b2.gen) || a.name.localeCompare(b2.name, 'es'));
-        const open = !!st[mk];
-        const shown = open ? ord : ord.filter((m) => !isLab(m) || isF(m));
-        const hidden = ord.length - shown.length;
+        // v2.101.0: filtro Todos · Comerciales · Genéricos (los laboratorios van dentro de Genéricos)
+        const fk2 = `mf:${x.full[0]}`, mf = st[fk2] || '';
+        const nCom = ord.filter((m) => !m.gen).length, nGen = ord.length - nCom;
+        const pool = mf === 'com' ? ord.filter((m) => !m.gen) : mf === 'gen' ? ord.filter((m) => m.gen) : ord;
+        const open = !!st[mk] || mf === 'gen';
+        const shown = open ? pool : pool.filter((m) => !isLab(m) || isF(m));
+        const hidden = pool.length - shown.length;
+        const setF = (v) => (e) => { e.stopPropagation(); st[fk2] = v; keepEl(`[data-pk="${CSS.escape(x.full[0])}"]`, () => { renderPres(); applyClip(); }); };
+        const seg = nCom && nGen ? el('div', { class: 'pl-mseg' },
+          el('button', { type: 'button', class: `chip ${!mf ? 'on' : ''}`, onclick: setF('') }, `Todos ${ord.length}`),
+          el('button', { type: 'button', class: `chip ${mf === 'com' ? 'on' : ''}`, onclick: setF('com'), title: 'Marcas comerciales' }, el('span', { class: 'rmark' }, 'R'), ` ${nCom}`),
+          el('button', { type: 'button', class: `chip ${mf === 'gen' ? 'on' : ''}`, onclick: setF('gen'), title: 'Genéricos (EFG) y laboratorios' }, el('span', { class: 'efg-mini' }, 'EFG'), ` ${nGen}`)) : null;
         const row = (m) => {
           let on = isF(m);
           const star = el('button', { type: 'button', class: `pl-mstar ${on ? 'on' : ''}`, 'aria-pressed': String(on), 'aria-label': `Favorita: ${short(m.name)}`,
@@ -1481,8 +1490,8 @@ function renderPres() {
               labPill(m.lab)),
             el('span', { class: 'pl-mside' }, star, el('button', { type: 'button', class: 'pl-mgo', title: `Ficha técnica de ${m.name}`, 'aria-label': `Ficha técnica de ${short(m.name)}`, onclick: open }, icon('file-text'))));
         };
-        list.replaceChildren(...[...shown.map(row),
-          hidden || (open && ord.some(isLab)) ? el('button', { type: 'button', class: 'pl-more pl-mmore', onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[mk] = !open; renderPres(); applyClip(); }); } },
+        list.replaceChildren(...[seg, ...shown.map(row),
+          (hidden || (open && pool.some(isLab))) && mf !== 'gen' ? el('button', { type: 'button', class: 'pl-more pl-mmore', onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[mk] = !open; renderPres(); applyClip(); }); } },
             open ? 'ver menos' : `+${hidden} ${hidden === 1 ? 'laboratorio' : 'laboratorios'}`) : null].filter(Boolean));
       };
       if (st[`mc:${x.full[0]}`]) paint(st[`mc:${x.full[0]}`]);
@@ -1538,7 +1547,8 @@ function renderPres() {
         onclick: (e) => { e.stopPropagation(); const x = labX.find((y) => y.full.includes(selK)) || labX[0]; const st2 = secState(); st2.selp = x.full[0]; st2[`ml:${x.full[0]}`] = true;
           keepEl(`[data-pk="${CSS.escape(x.full[0])}"]`, () => { renderPres(); applyClip(); }); } },
         icon('building-2'), ` +${nLab} ${nLab === 1 ? 'laboratorio' : 'laboratorios'}`) : null;
-      if (!bs.length) return labsBtn ? el('div', { class: 'pl-bwrap' }, labsBtn) : null;
+      void labsBtn; void labOpen;
+      if (!bs.length && !nLab) return null;
       const open = false; void rk; // v2.100.1: cada línea siempre en una sola fila
       // v2.92.1: marcas y genéricos en líneas separadas, sin etiqueta en cada nombre
       const hitFirst0 = (a) => (hit ? [...a.filter((b) => hit.has(b)), ...a.filter((b) => !hit.has(b))] : a);
@@ -1548,11 +1558,14 @@ function renderPres() {
       // v2.99.3: se pintan todas y, ya en pantalla, `fitBrandLines` deja las que caben enteras y pone «+N» con las que faltan
       // (antes el «…» escondía nombres, p. ej. Zeskoa, sin ofrecer «ver más»)
       // v2.100.1: «+N» abre la lista completa de la presentación (en vez de desplegar la línea)
-      const toggle = (arr) => (e) => { e.stopPropagation(); const x = r.xs.find((y) => arr.some((n) => xb(y).includes(n))) || r.xs[0]; const st2 = secState();
-        st2.selp = x.full[0]; keepEl(`[data-pk="${CSS.escape(x.full[0])}"]`, () => { renderPres(); applyClip(); }); };
-      const line = (label, arr) => {
-        if (!arr.length) return null;
-        const mb = el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), title: 'Ver todos con su ficha técnica', onclick: toggle(arr) }, '+');
+      const toggle = (arr, kind) => (e) => { e.stopPropagation(); const x = (kind === 'gen' ? labX[0] : null) || r.xs.find((y) => arr.some((n) => xb(y).includes(n))) || r.xs[0]; const st2 = secState();
+        st2.selp = x.full[0]; st2[`mf:${x.full[0]}`] = kind; keepEl(`[data-pk="${CSS.escape(x.full[0])}"]`, () => { renderPres(); applyClip(); }); };
+      const line = (label, arr, extra = 0) => {
+        if (!arr.length && !extra) return null;
+        const kind = label === 'Genéricos' ? 'gen' : 'com';
+        const mb = el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), 'data-extra': String(extra), title: 'Ver todos con su ficha técnica', onclick: toggle(arr, kind) }, extra ? `+${extra}` : '+');
+        if (!arr.length) return el('div', { class: 'pl-brands gen fit' }, el('span', { class: 'pl-blab efg' }, 'EFG'),
+          el('button', { type: 'button', class: 'pl-labs', onclick: toggle(arr, 'gen') }, icon('building-2'), ` ${extra} ${extra === 1 ? 'laboratorio' : 'laboratorios'}`));
         if (!open) mb.hidden = true;
         return el('div', { class: `pl-brands ${label === 'Genéricos' ? 'gen' : 'com'} ${open ? 'open' : 'fit'}`, title: label || 'Marcas' },
           label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : el('span', { class: 'pl-blab efg reg', 'aria-label': 'Marca' }, el('span', { class: 'rmark' }, 'R')), // v2.92.3: las dos etiquetas iguales
@@ -1561,7 +1574,9 @@ function renderPres() {
             onclick: (e) => { e.stopPropagation(); const xs = r.xs.filter((x) => xb(x).includes(b)); const px = (sx && xb(sx).includes(b) ? sx : xs[0]); openBrandFt(d, b, px?.full?.[0] || '', [r.dose, px?.rest || px?.p].filter(Boolean).join(' ')); } }, bFav.has(b) ? `★ ${b}` : b)))),
           open && arr.length > 1 ? mb : open ? null : mb);
       };
-      return el('div', { class: 'pl-bwrap' }, line(both || gen.length ? 'Marcas' : '', com), line(gen.length ? 'Genéricos' : '', gen), labsBtn);
+      // v2.101.0: los laboratorios cuentan dentro de Genéricos (su «+N» abre la lista de genéricos)
+      void both;
+      return el('div', { class: 'pl-bwrap' }, line('Marcas', com), line('Genéricos', gen, mode === 'all' || hit ? nLab : 0));
     };
     // v2.59.0: en cada grupo, las favoritas primero; si hay muchas dosis, solo las primeras y «Ver N más»
     const favRow = (r) => r.xs.some((x) => x.full.some(isFav));
@@ -1686,15 +1701,16 @@ function fitBrandLines(root) {
       const names = ln.querySelector('.pl-bnames'), mb = ln.querySelector('.pl-more');
       if (!names || !mb) continue;
       const items = [...names.querySelectorAll(':scope > .pl-bi')];
+      const extra = +mb.dataset.extra || 0;
       items.forEach((x) => { x.hidden = false; });
-      mb.hidden = true;
+      mb.hidden = !extra; mb.textContent = `+${extra}`;
       if (names.scrollWidth <= names.clientWidth + 1) continue;
       mb.hidden = false; mb.textContent = '+99';
       const avail = names.clientWidth, left = names.getBoundingClientRect().left;
       let shown = 0;
       for (const x of items) { if (shown && x.getBoundingClientRect().right - left > avail) break; shown++; }
       items.slice(shown).forEach((x) => { x.hidden = true; });
-      mb.textContent = `+${items.length - shown}`;
+      mb.textContent = `+${items.length - shown + extra}`;
     }
   };
   requestAnimationFrame(run);
