@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.95.2).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.95.3).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1327,3 +1327,5 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **v2.95.1**: al abrir desde la búsqueda de una marca ya no se elige ninguna presentación (`selp: ""`): solo se tiñen en ámbar las suyas (fondo y borde, `.pres-chip.bq`). En la lista de medicamentos de una presentación, el laboratorio va en una etiqueta violeta con icono de edificio y sin la forma jurídica (`.pl-mlab`, `labShort`: «Adamed Laboratorios S.L.U.» → «Adamed Laboratorios»).
 
 - **v2.95.2**: el laboratorio va en la etiqueta violeta con icono (`labPill`, nombre corto `labShort`) también en la cabecera de la ficha técnica (`presFtSheet`), en la ficha de una marca (`brandDetail`) y en «Todos los laboratorios»; antes solo en la lista que sale al tocar una presentación.
+
+- **v2.95.3** (Adrián): fuera el recuadro ámbar de la marca buscada (`bqBox` ya no se pinta: apuntaba a una presentación cuando podía ser otra). Al buscar una marca solo se tiñen sus presentaciones y su nombre en las líneas ® / EFG. Laboratorio (`.pl-mlab`) en tono teja (claro `#b4532a`, oscuro `#f0a77e`) y con estilo global (antes solo dentro de `#drug-pres-list`, por eso en la ficha técnica salía sin color).

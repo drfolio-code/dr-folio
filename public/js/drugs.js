@@ -1591,7 +1591,7 @@ function renderPres() {
         el('button', { type: 'button', class: 'btn sm bq-ft', title: `Ficha técnica de ${bq}`, onclick: () => openBrandFt(d, bq, bps[0] || '', bps[0] || '') }, icon('file-text'), el('span', {}, ' Ficha técnica')),
         el('button', { type: 'button', class: 'icon-btn bq-x', title: 'Quitar', 'aria-label': 'Quitar la marca buscada', onclick: () => { st0.bq = ''; st0.selp = ''; renderPres(); applyClip(); } }, '×'));
     }
-    list.replaceChildren(bar || '', bqBox || '', pickHint || '', ...groups.map((g) => {
+    list.replaceChildren(bar || '', pickHint || '', ...groups.map((g) => {
       const subs0 = presSubgroups(g.items, view);
       // v1.40.1: comprimidos y cápsulas juntos (a igual dosis se dan igual): un solo apartado, de menor a mayor dosis
       const ci = subs0.findIndex((x) => x.label === 'Comprimidos'), ki = subs0.findIndex((x) => x.label === 'Cápsulas');
