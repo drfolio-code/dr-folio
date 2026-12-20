@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.99.4).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.100.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1367,3 +1367,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Favorita con una sola estrella pequeña (v2.99.4, drugs.js + styles.css)
 - Lista de medicamentos de una presentación: la estrella va a la derecha, encima del icono de la ficha técnica (`.pl-mside` = `.pl-mstar` + `button.pl-mgo`); el nombre y el laboratorio ocupan el resto. La de la presentación (`.pl-pstar`) es solo la estrella, sin «Marcar favorita».
 - Hoja de la ficha técnica (`presFtSheet`): la estrella (`ftFavBtn`, solo icono, `.ftq-fav` dentro de `.ftq-icol`) va encima del icono del folio, arriba a la izquierda de la tarjeta; fuera la píldora «Marcar X favorita».
+
+### Marcas de cada dosis desde CIMA · «+N laboratorios» (v2.100.0, drugs.js `renderPres`)
+- Bajo cada dosis salían solo las marcas guardadas en `presBrands` (a veces 2 de 11: paracetamol 100 mg/mL) y al tocar la presentación salía otra lista (la de CIMA). Ahora, al abrir la ficha, se descarga una vez la lista de CIMA (`cimaAll`, `cimaLive` = id → resultados, solo en memoria) y cada fila se rehace con ella (`presMeds` por presentación, guardado en `secState()['mc:…']`, el mismo que usa la lista al tocar): línea ® = no genéricos, línea EFG = genéricos con nombre propio (el tipo lo dice CIMA), y debajo **«+N laboratorios»** (`.pl-labs`, genéricos «principio activo + laboratorio», salvo favoritos) que abre la presentación con la lista entera. Sin conexión, las guardadas como antes.
+- Orden en cada fila: chips · marcas (® / EFG / laboratorios) · y, si se ha tocado una presentación, su lista «N medicamentos · toca uno para su ficha técnica».

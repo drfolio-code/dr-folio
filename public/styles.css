@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.99.4"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.100.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5979,3 +5979,9 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .ftq-icol .ftq-fav .i { width: 18px; height: 18px; }
 .ftq-icol .ftq-fav.on .i { fill: #f2b632; stroke: #c98a12; }
 .ftq-icol .ftq-fav:focus-visible { outline: 2px solid var(--accent); }
+
+/* v2.100.0 · «+N laboratorios» bajo las marcas de cada dosis */
+#drug-pres-list .pl-labs { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin: 3px 0 1px; font-size: 13px; font-weight: 600; color: var(--accent); }
+#drug-pres-list .pl-labs .i { width: 14px; height: 14px; color: #b4532a; }
+:root[data-theme="dark"] #drug-pres-list .pl-labs .i, .dark #drug-pres-list .pl-labs .i { color: #f0a77e; }
+#drug-pres-list .pl-bwrap + .pl-sel { margin-top: 6px; }
