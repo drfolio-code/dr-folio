@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.104.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.105.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1386,3 +1386,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - Marca favorita en las líneas ® / EFG: icono de estrella pequeño pegado al nombre (`.pl-bfav`), no el carácter «★».
 - **Tarjeta de fármaco** (`drugCard`, búsqueda y listas, `.dc2`): ⭐ arriba a la izquierda (toca = favorito) · nombre entero sin cortar palabras (los compuestos se parten por «/») · línea de marcas con su etiqueta ® / EFG (la buscada sola y resaltada; si no, hasta 3 comerciales + «+N») · grupo (2 últimos niveles). Fuera «N pautas», «consultado…», «Revisar» y Copiar. En cuadrícula, columnas de ≥ 260 px (una por fila en el móvil).
 - **v2.104.0**: en la tarjeta los tres símbolos (★, ® / EFG, carpeta) van en una misma columna de 30 px y todo el texto empieza a la misma altura (rejilla `30px 1fr` en `.dc2-head`, `.dc2-brands`, `.dc2-where`). En la ficha técnica, «Online» es un enlace junto al laboratorio (sin botón suelto a la derecha).
+
+### «Online» junto a la estrella y el folio (v2.105.0)
+- En la cabecera de la hoja de la ficha técnica, «Online» pasa a un botón cuadrado a la derecha (`.ftq-rcol`: icono de enlace externo + «Online» debajo), alineado arriba con la estrella y el icono del folio de la izquierda; el nombre y el laboratorio ocupan el centro.

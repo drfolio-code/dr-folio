@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.104.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.105.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6051,3 +6051,15 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .dc2 .dc2-wt { min-width: 0; }
 /* ficha técnica: «Online» como enlace junto al laboratorio, sin botón suelto */
 .ftq-modal .ftq-meta .ftq-online { margin-left: 0; border: 0; background: none; padding: 2px 4px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+/* v2.105.0 · «Online» de la ficha técnica a la altura de la estrella y el folio */
+.ftq-modal .ftq-hero { align-items: flex-start; }
+.ftq-modal .ftq-hero-txt { flex: 1 1 auto; padding-top: 3px; }
+.ftq-rcol { display: flex; flex-direction: column; align-items: center; flex: none; align-self: flex-start; }
+.ftq-modal .ftq-rcol .ftq-online { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 52px; padding: 6px 6px 5px; border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel)); color: var(--accent); font-size: 11px; font-weight: 650; line-height: 1.1; }
+.ftq-modal .ftq-rcol .ftq-online .i { width: 18px; height: 18px; }
+.ftq-modal .ftq-rcol .ftq-online:hover { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.ftq-modal .ftq-rcol .ftq-online:active { transform: scale(.96); }
+.ftq-modal .ftq-rcol .ftq-online:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ftq-modal .ftq-rcol .ftq-online[disabled] { opacity: .45; cursor: default; }

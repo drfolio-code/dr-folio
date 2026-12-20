@@ -4539,9 +4539,9 @@ function presFtSheet(d, ft, label, start) {
       // v2.102.0: sin repetir: nombre del medicamento, laboratorio + versión en una línea y «Online» como botón pequeño
       el('div', { class: 'ftq-hero-txt' },
         el('b', { class: 'ftq-name', title: [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · ') }, ft.name || label || 'Ficha técnica'),
-        el('div', { class: 'ftq-meta' },
-          labPill(ft.lab),
-          cimaBtn(ft, 'ft-act ftq-online')))),
+        el('div', { class: 'ftq-meta' }, labPill(ft.lab))),
+      // v2.105.0: «Online» a la derecha, a la altura de la estrella y del folio
+      el('span', { class: 'ftq-rcol' }, cimaBtn(ft, 'ft-act ftq-online'))),
     el('div', { class: 'ftq-grid' }, ...tiles),
     el('p', { class: 'muted small ftq-note' }, `Ficha técnica autorizada (AEMPS)${n ? ` · Nº registro ${n}` : ''}. Se lee de CIMA al abrir cada apartado.`));
   const read = el('div', { class: 'ftq-read hidden' });
