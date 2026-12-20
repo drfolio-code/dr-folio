@@ -1750,7 +1750,7 @@ function jumpToMention({ kind, id, drugId, scaleId, n = 0, name = '' }) {
  * Ficha de un fármaco abierta desde Buscar o desde un enlace de una nota: se abre dentro del Vademécum
  * y «atrás» vuelve a donde estabas (Buscar o la nota).
  */
-function openDrugInVademecum(id) {
+function openDrugInVademecum(id, o = {}) {
   const d = store.drugs.get(id);
   if (!d || d.trashed) { toast(d ? 'Ese fármaco está en la papelera del Vademécum' : 'Ese fármaco ya no existe', 'error'); return; }
   saveSoon.flush(); flushSnippet();
@@ -1759,7 +1759,7 @@ function openDrugInVademecum(id) {
   S.view = { type: 'drugs', id: null };
   S.search = ''; $('#search').value = '';
   renderSection(); renderSidebar(); renderList();
-  openDrug(id, { push: true });
+  openDrug(id, { push: true, brand: o?.brand || '' });
 }
 
 const renderFindSoon = debounce(() => { if (S.view.type === 'search') renderFind(); }, 80);

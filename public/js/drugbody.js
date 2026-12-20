@@ -63,12 +63,25 @@ const searchCache = new Map(); // id → { k, s }
 /** Texto de búsqueda: principio activo, nombres comerciales, presentaciones, indicaciones y enlaces (título, nota, año; v1.27.0) */
 export function drugSearchText(d) {
   const tagNames = arr(d.tags).map((t) => store.drugTags?.get(t)?.name).filter(Boolean);
-  const k = `${d.updatedAt}|${d.name}|${(d.brands || []).length}|${(d.resources || []).length}|${tagNames.join(',')}`;
+  const k = `${d.updatedAt}|${d.name}|${(d.brands || []).length}|${(d.brandFav || []).length}|${(d.resources || []).length}|${tagNames.join(',')}`;
   const c = searchCache.get(d.id);
   if (c && c.k === k) return c.s;
-  const s = norm([d.name, ...arr(d.brands), ...arr(d.presentations), ...arr(d.regimens).map((r) => r?.indication), resSearchText(d.resources), ...tagNames].map(str).join('\n'));
+  const s = norm([d.name, ...arr(d.brands), ...arr(d.brandFav), ...arr(d.presentations), ...arr(d.regimens).map((r) => r?.indication), resSearchText(d.resources), ...tagNames].map(str).join('\n'));
   searchCache.set(d.id, { k, s });
   return s;
+}
+/**
+ * v2.95.0: si lo buscado es una marca (comercial, genérico con nombre propio o laboratorio favorito) y no el principio
+ * activo, la marca: «eliq» → «Eliquis». '' si lo buscado ya está en el nombre del fármaco.
+ */
+export function matchedBrand(d, words) {
+  const ws = arr(words).filter(Boolean);
+  if (!ws.length || !d) return '';
+  const nn = norm(str(d.name));
+  if (ws.every((w) => nn.includes(w))) return '';
+  const w0 = ws.join(' ');
+  const ok = [...new Set([...arr(d.brands), ...arr(d.brandFav)])].filter((b) => { const nb = norm(str(b)); return ws.every((w) => nb.includes(w)); });
+  return ok.sort((a, b) => (norm(b).startsWith(w0) - norm(a).startsWith(w0)) || a.length - b.length)[0] || '';
 }
 export const drugMatches = (d, words) => { const s = drugSearchText(d); return words.every((w) => s.includes(w)); };
 /** Orden de los resultados: primero los que empiezan por lo buscado (principio activo y luego marca), después A-Z */

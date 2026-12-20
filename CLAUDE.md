@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.94.1).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.95.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1319,3 +1319,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Tocar una marca bajo su dosis** (`openBrandFt`) abre directamente su ficha técnica de esa dosis y forma; si CIMA no la tiene o no hay conexión, su hoja (`brandDetail`). El laboratorio sale en la cabecera de la ficha técnica (`ft.lab`) y en `brandDetail`.
 
 - **v2.94.1**: arreglo: salía «null» en la lista de medicamentos de una presentación cuando no había laboratorios plegados (`replaceChildren` con `null`; ahora se filtran).
+
+### Buscar una marca lleva a ella (v2.95.0, drugbody.js `matchedBrand` + drugs.js)
+- `matchedBrand(d, palabras)`: si lo buscado está en una marca (comercial, genérico con nombre propio o laboratorio favorito de `brandFav`, que ahora también se busca) y no en el principio activo, devuelve esa marca. La tarjeta del resultado (Buscar y buscador del Vademécum) la enseña en su línea (® / EFG / ★ + nombre + nº de presentaciones) y abre la ficha con `openDrug(id, {brand})` (`openDrugInVademecum(id, {brand})`).
+- En la ficha (`brandFocus`, todo en memoria `secState().bq`): Presentaciones con «Todas», sin filtro de vía; recuadro ámbar `.bq-box` arriba (tipo, «Genérico (EFG) de …», nº de presentaciones, botón ficha técnica de esa marca `openBrandFt`, × para quitarlo); la primera presentación de la marca ya tocada (`selp`, se compara con `full.includes`), sus chips con borde ámbar, sus filas primero y a la vista, la marca en ámbar en las líneas ® / EFG y la primera en la lista de medicamentos (`.pl-med.bq`); salto a la fila con un destello (`scrollToBrand`, `.bq-flash`). Se olvida al abrir otra ficha o cambiar de pestaña.

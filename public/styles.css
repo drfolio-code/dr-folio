@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.94.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.95.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5899,3 +5899,24 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-pres-list .pl-mmore { align-self: flex-start; margin-top: 4px; }
 #drug-pres-list .pl-meds-load { padding: 6px 0; display: flex; align-items: center; gap: 4px; }
 .bo-hint { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; }
+
+/* ===== v2.95.0 · Marca buscada ===== */
+:root { --bq: #d39b00; --bq-soft: rgba(224, 161, 0, .14); }
+.bq-tag { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; background: var(--bq-soft); color: var(--bq); flex: none; }
+.bq-tag.gen { background: rgba(127, 127, 127, .16); color: var(--muted); }
+.drug-card .bq-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.drug-card .bq-line b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#drug-pres-list .bq-box { flex: 1 1 100%; width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; padding: 8px 8px 8px 12px; border: 1.5px solid var(--bq); border-radius: 14px; background: var(--bq-soft); }
+#drug-pres-list .bq-box .bq-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+#drug-pres-list .bq-box .bq-txt b { font-size: 1.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#drug-pres-list .bq-box .bq-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#drug-pres-list .bq-box .bq-ft { flex: none; }
+#drug-pres-list .bq-box .bq-x { flex: none; font-size: 20px; width: 32px; height: 32px; }
+@media (max-width: 420px) { #drug-pres-list .bq-box .bq-ft span { display: none; } }
+#drug-pres-list .pres-chip.bq:not(.sel) { border-color: var(--bq); box-shadow: 0 0 0 2px var(--bq-soft); }
+#drug-pres-list .pl-brands .pl-bnames .pl-bn.bq, #drug-pres-list .pl-bn.bq { color: var(--bq); font-weight: 700; text-decoration-color: var(--bq); }
+#drug-pres-list .pres-line.bq { border-radius: 12px; }
+#drug-pres-list .pres-line.bq-flash { animation: bqFlash 2.4s ease-out 1; }
+@keyframes bqFlash { 0%, 35% { background: var(--bq-soft); box-shadow: 0 0 0 6px var(--bq-soft); } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { #drug-pres-list .pres-line.bq-flash { animation: none; background: var(--bq-soft); } }
+#drug-pres-list .pl-med.bq { box-shadow: inset 3px 0 0 var(--bq); background: var(--bq-soft); border-radius: 10px; }
