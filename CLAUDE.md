@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.108.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.109.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1396,3 +1396,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Cabecera de la ficha técnica tipo documento (v2.108.0, sustituye a v2.107.0)
 - `.ftq-top` = tarjeta con raya de color `--ft` a la izquierda. Arriba (`.ftq-top-main`): icono del folio (40 px) · nombre del medicamento (máx. 2 líneas) · estrella solo icono (`ftFavBtn`). Abajo, separado por una raya (`.ftq-top-foot`): laboratorio en **una línea** con «…» (`labPill`; sin laboratorio, el nº de registro) y a la derecha «↗ Online» (`cimaBtn`, botón con borde). Sin degradado ni botones grandes.
+- **v2.109.0, nada cortado**: el nombre del medicamento se parte en dos (`ftNameParts`): la marca entera en grande («Trixeo Aerosphere») y debajo, en gris, la dosis y forma abreviadas con `presTidy` («5 µg/7,2 µg/160 µg inhal. presurizado»); sin recorte, el nombre oficial completo en `title`. Laboratorio: `labShort` quita además país, «Farmacéutica», «Laboratorios», «Industria», «International»… («Astrazeneca Farmaceutica Spain, S.A.» → «Astrazeneca», «Laboratorios Cinfa» → «Cinfa»); la forma jurídica la quita `labLegal`; el nombre entero en `title` de `labPill`. Vale para todas las etiquetas de laboratorio.

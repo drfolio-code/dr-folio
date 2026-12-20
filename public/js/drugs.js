@@ -134,8 +134,26 @@ function markText(text, search) {
 }
 
 /** v2.95.1: laboratorio sin la forma jurídica («Adamed Laboratorios S.L.U.» → «Adamed Laboratorios») */
-const labPill = (l) => (l ? el('span', { class: 'pl-mlab', title: 'Laboratorio que lo comercializa' }, icon('building-2'), el('span', {}, labShort(l))) : null);
-const labShort = (l) => String(l || '').replace(/[,\s]+(S\.?\s?L\.?\s?U\.?|S\.?\s?A\.?\s?U?\.?|S\.?\s?L\.?|S\.?\s?p\.?\s?A\.?|GmbH|Ltd\.?|B\.?V\.?|N\.?V\.?|Inc\.?|AG|A\/S|Limited|Pharma\s+GmbH)\s*$/i, '').trim();
+/** v2.109.0: nombre del medicamento en dos partes para no cortarlo nunca: la marca en grande
+ *  («Trixeo Aerosphere») y la dosis y forma abreviadas debajo («5 µg/7,2 µg/160 µg inhal. presurizado»). */
+function ftNameParts(name, title) {
+  const s = String(name || '').trim();
+  const i = s.search(/\s\d/);
+  const head = i > 2 ? s.slice(0, i).trim() : s;
+  const tail = i > 2 ? presTidy(s.slice(i).trim()) : '';
+  return [el('b', { class: 'ftq-name', title: [s, title].filter(Boolean).join(' · ') }, head),
+    tail ? el('span', { class: 'ftq-name-sub' }, tail) : null].filter(Boolean);
+}
+const labPill = (l) => (l ? el('span', { class: 'pl-mlab', title: `Laboratorio: ${labLegal(l)}` }, icon('building-2'), el('span', {}, labShort(l))) : null);
+const labLegal = (l) => String(l || '').replace(/[,\s]+(S\.?\s?L\.?\s?U\.?|S\.?\s?A\.?\s?U?\.?|S\.?\s?L\.?|S\.?\s?p\.?\s?A\.?|GmbH|Ltd\.?|B\.?V\.?|N\.?V\.?|Inc\.?|AG|A\/S|Limited|Pharma\s+GmbH)\s*$/i, '').trim();
+/** v2.109.0: nombre corto y reconocible del laboratorio: sin forma jurídica, país ni palabras genéricas
+ *  («Astrazeneca Farmaceutica Spain, S.A.» → «Astrazeneca»; «Laboratorios Cinfa» → «Cinfa»). El nombre entero va en `title`. */
+const LAB_FILLER = /\b(farmac[eé]utic[ao]s?|spain|espa[ñn]a|iberia|ib[eé]rica|healthcare|industria|international|corporation|europe|group|laboratori(?:os?|es)|laboratoires?|productos|qu[ií]mic[ao]s?|s\.?\s?a\.?|s\.?\s?l\.?)\b\.?/gi;
+const labShort = (l) => {
+  const full = labLegal(l);
+  const core = full.replace(LAB_FILLER, ' ').replace(/[,.\-–\s]+$/, '').replace(/^[,.\-–\s]+/, '').replace(/\s{2,}/g, ' ').trim().replace(/^(?:y|de|del|e)\s+/i, '').replace(/\s+(?:y|de|del|e)$/i, '');
+  return core.length >= 3 ? core : full;
+};
 /** v2.95.0: presentaciones de una marca y texto corto para la tarjeta de búsqueda */
 const bqPres = (d, b) => (d.presentations || []).filter((p) => presBrandsOf(d, p).includes(b));
 const bqPresCount = (d, b) => { const n = bqPres(d, b).length; return n ? `${n} ${n > 1 ? 'presentaciones' : 'presentación'}` : 'tu favorita'; };
@@ -4539,7 +4557,7 @@ function presFtSheet(d, ft, label, start) {
       el('div', { class: 'ftq-top-main' },
         el('span', { class: 'ftq-top-ic' }, icon('file-text')),
         el('div', { class: 'ftq-top-mid' },
-          el('b', { class: 'ftq-name', title: [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · ') }, ft.name || label || 'Ficha técnica')),
+          ...ftNameParts(ft.name || label || 'Ficha técnica', [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · '))),
         ftFavBtn(d, ft)),
       el('div', { class: 'ftq-top-foot' },
         ft.lab ? labPill(ft.lab) : el('span', { class: 'muted small ftq-top-nolab' }, n ? `Nº registro ${n}` : ''),

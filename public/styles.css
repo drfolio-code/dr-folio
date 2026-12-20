@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.108.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.109.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6080,7 +6080,8 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .ftq-modal .ftq-top-ic .i { width: 20px; height: 20px; }
 .ftq-modal .ftq-top-mid { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ftq-modal .ftq-top-kick { font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--ft, #0f9488); }
-.ftq-modal .ftq-top .ftq-name { font-size: 15.5px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ftq-modal .ftq-top .ftq-name { font-size: 16px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.ftq-modal .ftq-top .ftq-name-sub { font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
 .ftq-modal .ftq-top .ftq-fav { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; color: var(--muted); }
 .ftq-modal .ftq-top .ftq-fav .i { width: 20px; height: 20px; }
 .ftq-modal .ftq-top .ftq-fav.on .i { fill: #f2b632; stroke: #c98a12; }
