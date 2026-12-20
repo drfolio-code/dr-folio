@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.99.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.99.1).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1350,3 +1350,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Marcas que ya no existen · favorita dentro de la ficha técnica (v2.99.0, drugs.js)
 - Paracetamol: «Dafalgan» y «Perfalgan» venían de la plantilla antigua; no están en CIMA (ni comercializados ni retirados), por eso salían «sin presentación» y el aviso «no está en CIMA». Al abrir «Marcas», `linkBrands(id, marcas, {auto: true})` busca las sueltas en CIMA por `nombre=` sin `comerc`; si CIMA no las conoce de ninguna forma y no son favoritas, se quitan solas (`brands`, `presBrands`, `brandGen`) y no sale ningún aviso. Plantilla corregida. Con el lápiz (marca escrita a mano) sigue el aviso, más claro.
 - La ficha técnica de un medicamento (`presFtSheet`, abierta al tocar una marca bajo su dosis o un medicamento de la lista) lleva en su cabecera la estrella «Marcar X favorita» (`ftFavBtn`; clave `ftFavKey` = la marca de la ficha si el nombre empieza por ella, si no el nombre corto, la misma que la estrella de la lista). La hoja de la marca (`brandDetail`) ya la tenía.
+
+### Marcas siempre a la vista (v2.99.1, drugs.js)
+- «Marcas (N)» salía vacía y bajo las dosis no salía ninguna marca: el filtro de tipo (Comerciales / Genéricos, `drfolio.presBrandType`) se guardaba para todo el Vademécum y en fichas sin ese tipo lo escondía todo, sin forma de cambiarlo (el selector solo sale si hay de los dos). `byType`: si la ficha no tiene del tipo elegido, se ven todas.
+- Modo «★ Favoritas» bajo cada dosis: si la ficha no tiene ninguna marca favorita, se ven todas; y en la fila de la marca buscada (Zaldiar…) se ven todas sus marcas, la buscada primero.

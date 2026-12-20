@@ -1492,7 +1492,10 @@ function renderPres() {
       }));
       // v2.67.0: «Marcas» de la barra: favoritas (por defecto) · todas · ninguna
       const bq = secState().bq || '';
-      const mode = brandMode() === 'none' && (hit || bs0.includes(bq)) ? 'fav' : brandMode();
+      // v2.99.1: con «Favoritas» y ninguna favorita en la ficha, o en la fila de la marca buscada, se ven todas
+      const anyFav = (d.brands || []).some((b) => bFav.has(b));
+      const mode = brandMode() === 'none' ? (hit || bs0.includes(bq) ? 'fav' : 'none')
+        : (brandMode() === 'fav' && (!anyFav || (bq && bs0.includes(bq)))) ? 'all' : brandMode();
       if (mode === 'none') return null;
       let bs = (mode === 'all' ? [...favs, ...bs0.filter((b) => !bFav.has(b))] : favs).filter((b) => bsT.includes(b)).sort((a, b) => (bFav.has(b) - bFav.has(a)) || (bsT.indexOf(a) - bsT.indexOf(b)));
       if (hit) bs = [...new Set([...bs, ...bs0.filter((b) => hit.has(b))])]; // la presentación marcada enseña siempre sus marcas
@@ -1903,6 +1906,9 @@ const genSet = (d) => new Set((d.brandGen || []).filter((b) => (d.brands || []).
 /** Filtra y ordena: comerciales antes que genéricos */
 const byType = (d, bs, t = brandType()) => {
   const g = genSet(d);
+  // v2.99.1: si esta ficha no tiene de ese tipo (p. ej. «Genéricos» y solo hay marcas), se ven todas: antes salía vacío
+  const all = d.brands || [];
+  if ((t === 'gen' && !all.some((b) => g.has(b))) || (t === 'com' && all.every((b) => g.has(b)))) t = 'all';
   const ok = bs.filter((b) => t === 'all' || (t === 'gen' ? g.has(b) : !g.has(b)));
   return [...ok.filter((b) => !g.has(b)), ...ok.filter((b) => g.has(b))];
 };
