@@ -1426,7 +1426,7 @@ function renderPres() {
         const sh = open ? arr : arr.slice(0, l);
         // v2.92.2: etiqueta como icono (marca) o «EFG» (genéricos), sin texto largo que quite sitio a los nombres
         return el('div', { class: `pl-brands ${label === 'Genéricos' ? 'gen' : 'com'}`, title: label || 'Marcas' },
-          label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : icon('tag'),
+          label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : el('span', { class: 'pl-blab efg reg', 'aria-label': 'Marca' }, el('span', { class: 'rmark' }, 'R')), // v2.92.3: las dos etiquetas iguales
           el('span', { class: 'pl-bnames' }, sh.map((b) => (bFav.has(b) ? `★ ${b}` : b)).join(' · ')),
           arr.length > l ? more(arr.length - l) : (open && arr.length > lim && mode === 'all' ? more(0) : null));
       };
