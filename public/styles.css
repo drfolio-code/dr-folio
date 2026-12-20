@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.95.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.95.2"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5927,3 +5927,6 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 :root[data-theme="dark"] #drug-pres-list .pl-mlab, .dark #drug-pres-list .pl-mlab { color: #b3a8f5; background: rgba(179, 168, 245, .12); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #drug-pres-list .pl-mlab { color: #b3a8f5; background: rgba(179, 168, 245, .12); } }
 #drug-wrap #drug-pres-list .pl-vars .pres-chip.bq:not(.sel) { background: color-mix(in srgb, var(--bq) 22%, var(--panel, #fff)); border-color: var(--bq); color: var(--text); box-shadow: none; }
+
+/* v2.95.2 · laboratorio en la cabecera de la ficha técnica y en las hojas */
+.ftq-hero-txt .pl-mlab, .pdx-ft .pl-mlab, .pdx-labmain .pl-mlab { align-self: flex-start; margin: 4px 0 2px; }

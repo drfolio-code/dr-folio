@@ -134,6 +134,7 @@ function markText(text, search) {
 }
 
 /** v2.95.1: laboratorio sin la forma jurídica («Adamed Laboratorios S.L.U.» → «Adamed Laboratorios») */
+const labPill = (l) => (l ? el('span', { class: 'pl-mlab', title: 'Laboratorio que lo comercializa' }, icon('building-2'), el('span', {}, labShort(l))) : null);
 const labShort = (l) => String(l || '').replace(/[,\s]+(S\.?\s?L\.?\s?U\.?|S\.?\s?A\.?\s?U?\.?|S\.?\s?L\.?|S\.?\s?p\.?\s?A\.?|GmbH|Ltd\.?|B\.?V\.?|N\.?V\.?|Inc\.?|AG|A\/S|Limited|Pharma\s+GmbH)\s*$/i, '').trim();
 /** v2.95.0: presentaciones de una marca y texto corto para la tarjeta de búsqueda */
 const bqPres = (d, b) => (d.presentations || []).filter((p) => presBrandsOf(d, p).includes(b));
@@ -1458,7 +1459,7 @@ function renderPres() {
           return el('div', { class: `pl-med ${isQ(m) ? 'bq' : ''}` }, star,
             el('button', { type: 'button', class: 'pl-mmain', title: `Ficha técnica de ${m.name}`, onclick: (e) => { e.stopPropagation(); presFtSheet(d, m, `${short(m.name)} · ${label}`); } },
               el('span', { class: 'pl-mname' }, short(m.name), m.gen ? el('span', { class: 'pl-blab efg' }, 'EFG') : null),
-              m.lab ? el('span', { class: 'pl-mlab', title: 'Laboratorio que lo comercializa' }, icon('building-2'), el('span', {}, labShort(m.lab))) : null),
+              labPill(m.lab)),
             el('span', { class: 'pl-mgo' }, icon('file-text')));
         };
         list.replaceChildren(...[...shown.map(row),
@@ -1745,7 +1746,7 @@ function brandDetail(d, b, { pt = '', label = '' } = {}) {
   }));
   const ftBoxB = el('div', {});
   const paintFt = (f, note) => ftBoxB.replaceChildren(
-    el('div', { class: 'pdx-ft' }, el('b', {}, f.name), el('span', { class: 'muted small' }, [f.lab || '', f.n ? `Nº ${f.n}` : '', note].filter(Boolean).join(' · '))),
+    el('div', { class: 'pdx-ft' }, el('b', {}, f.name), labPill(f.lab), el('span', { class: 'muted small' }, [f.n ? `Nº ${f.n}` : '', note].filter(Boolean).join(' · '))),
     tilesOf(f, label || b), el('div', { class: 'pdx-acts' }, cimaBtn(f, 'btn sm primary')));
   if (ft) paintFt(ft, label ? `de ${b} ${label}` : '');
   else {
@@ -1814,7 +1815,7 @@ function labsBox(d, pt, label, cur, closeFn) {
       list.replaceChildren(...meds.map((m) => el('div', { class: `pdx-labrow ${cur && cur.n === m.n ? 'cur' : ''}` },
         el('div', { class: 'pdx-labmain' },
           el('b', {}, short(m.name), m.gen ? el('span', { class: 'pl-blab efg' }, 'EFG') : null, cur && cur.n === m.n ? el('span', { class: 'pdx-labcur' }, 'enlazada') : null),
-          el('span', { class: 'muted small' }, [m.lab, m.date ? `FT ${fmtD(m.date)}` : ''].filter(Boolean).join(' · '))),
+          labPill(m.lab), m.date ? el('span', { class: 'muted small' }, `FT ${fmtD(m.date)}`) : null),
         el('div', { class: 'pdx-labacts' },
           el('button', { type: 'button', class: 'icon-btn pdx-labbtn', title: 'Resumen: leer sus apartados aquí', 'aria-label': `Resumen de ${short(m.name)}`, onclick: () => { closeFn(); presFtSheet(d, m, `${short(m.name)} · ${label}`); } }, icon('book-open-text')),
           el('button', { type: 'button', class: 'icon-btn pdx-labbtn', title: 'Ficha técnica online (CIMA)', 'aria-label': `Ficha técnica online de ${short(m.name)}`, onclick: () => openExt(m.url) }, icon('external-link'))))));
@@ -4363,7 +4364,8 @@ function presFtSheet(d, ft, label, start) {
       el('div', { class: 'ftq-hero-txt' },
         el('span', { class: 'ft-kicker' }, 'Ficha técnica · AEMPS'),
         el('b', { class: 'ftq-name' }, ft.name || 'Ficha técnica'),
-        el('span', { class: 'ft-reg' }, [ft.lab || '', label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
+        labPill(ft.lab),
+        el('span', { class: 'ft-reg' }, [label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
     el('div', { class: 'ftq-acts' },
       cimaBtn(ft, 'btn sm')),
     el('div', { class: 'ftq-lab' }, icon('book-open'), ' Leer aquí'),
