@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.99.1).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.99.2).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1354,3 +1354,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Marcas siempre a la vista (v2.99.1, drugs.js)
 - «Marcas (N)» salía vacía y bajo las dosis no salía ninguna marca: el filtro de tipo (Comerciales / Genéricos, `drfolio.presBrandType`) se guardaba para todo el Vademécum y en fichas sin ese tipo lo escondía todo, sin forma de cambiarlo (el selector solo sale si hay de los dos). `byType`: si la ficha no tiene del tipo elegido, se ven todas.
 - Modo «★ Favoritas» bajo cada dosis: si la ficha no tiene ninguna marca favorita, se ven todas; y en la fila de la marca buscada (Zaldiar…) se ven todas sus marcas, la buscada primero.
+
+### Marcas que no se venden en España, en todo el Vademécum (v2.99.2, drugs.js `linkBrands`)
+- Revisadas las marcas de toda la plantilla contra CIMA: 76 no casaban con ningún medicamento. Regla general al abrir «Marcas» (`linkBrands(…, {auto: true})`): una marca suelta (sin presentación) que CIMA no tiene comercializada (no existe —Dafalgan, Romilar, Azomyr…— o está retirada —Prozac, Victoza, Baycip, Emerade…—) se quita en silencio, salvo favoritas. También «Daktarin oral», «Adalat retard», «Flagyl óvulos» (la marca real ya la trae CIMA) y los «principio activo + laboratorio» («Adrenalina Braun»). Solo si el principio activo tiene medicamentos en CIMA: si no (lágrimas artificiales Hylo/Systane, antivenenos ViperaTAb/Viperfav, Cito-Oral, productos sanitarios) se dejan. Sin conexión no se toca nada.
+- Plantilla: quitadas esas 62 marcas (`brands` y `presBrands`).

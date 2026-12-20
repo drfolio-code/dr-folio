@@ -302,10 +302,8 @@
   {
    "name": "Morfina",
    "brands": [
-    "Cloruro mórfico Braun",
     "Oramorph",
-    "Sevredol",
-    "Cloruro mórfico"
+    "Sevredol"
    ],
    "folder": "Analgesia y anestesia › Opioides",
    "presentations": [
@@ -378,9 +376,7 @@
   },
   {
    "name": "Lidocaína",
-   "brands": [
-    "Lidocaína Braun"
-   ],
+   "brands": [],
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
     "1% amp 10 ml (100 mg/10 ml)",
@@ -800,7 +796,6 @@
   {
    "name": "Nitroglicerina",
    "brands": [
-    "Vernies",
     "Solinitrina",
     "Trinispray",
     "Nitroplast",
@@ -1052,8 +1047,7 @@
   {
    "name": "Salbutamol",
    "brands": [
-    "Ventolin",
-    "Buto-Asma"
+    "Ventolin"
    ],
    "folder": "Respiratorio",
    "presentations": [
@@ -1261,7 +1255,6 @@
   {
    "name": "Dextrometorfano",
    "brands": [
-    "Romilar",
     "Bisolvon antitusivo"
    ],
    "folder": "Respiratorio",
@@ -1288,8 +1281,7 @@
   {
    "name": "Amoxicilina/ácido clavulánico",
    "brands": [
-    "Augmentine",
-    "Clavumox"
+    "Augmentine"
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
@@ -1395,8 +1387,7 @@
   {
    "name": "Azitromicina",
    "brands": [
-    "Zitromax",
-    "Toraseptol"
+    "Zitromax"
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
@@ -1425,9 +1416,7 @@
   },
   {
    "name": "Ceftriaxona",
-   "brands": [
-    "Rocefalin"
-   ],
+   "brands": [],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
     "1 g/10 ml vial IV (reconstituido)",
@@ -2029,8 +2018,6 @@
   {
    "name": "Glucosa",
    "brands": [
-    "Glucosmon R50",
-    "Glucosa 33%",
     "Glucosado 5%"
    ],
    "folder": "Endocrino y metabolismo",
@@ -2075,8 +2062,7 @@
   {
    "name": "Levotiroxina",
    "brands": [
-    "Eutirox",
-    "Levothroid"
+    "Eutirox"
    ],
    "folder": "Endocrino y metabolismo",
    "presentations": [
@@ -2293,8 +2279,7 @@
   {
    "name": "Lorazepam",
    "brands": [
-    "Orfidal",
-    "Idalprem"
+    "Orfidal"
    ],
    "folder": "Neurología y psiquiatría › Psiquiatría",
    "presentations": [
@@ -2602,7 +2587,6 @@
   {
    "name": "Sulfato ferroso",
    "brands": [
-    "Ferogradumet",
     "Tardyferon"
    ],
    "folder": "Sangre y anticoagulación",
@@ -2628,9 +2612,7 @@
   },
   {
    "name": "Colchicina",
-   "brands": [
-    "Colchicine Seid"
-   ],
+   "brands": [],
    "folder": "Aparato locomotor",
    "presentations": [
     "1 mg comp",
@@ -2713,8 +2695,7 @@
   {
    "name": "Tamsulosina",
    "brands": [
-    "Omnic",
-    "Urolosin"
+    "Omnic"
    ],
    "folder": "Urología y ginecología",
    "presentations": [
@@ -2853,9 +2834,7 @@
   },
   {
    "name": "Oxibuprocaína/tetracaína colirio",
-   "brands": [
-    "Colircusi anestésico doble"
-   ],
+   "brands": [],
    "folder": "Oftalmología y ORL",
    "presentations": [
     "colirio 10 ml"
@@ -2878,9 +2857,7 @@
   {
    "name": "Ciprofloxacino",
    "brands": [
-    "Baycip",
-    "Cetraxal ótico",
-    "Baycip ótico"
+    "Cetraxal ótico"
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
@@ -3095,10 +3072,8 @@
   {
    "name": "Adrenalina",
    "brands": [
-    "Adrenalina Braun",
     "Altellus",
     "Jext",
-    "Emerade",
     "Adrenalina B. Braun"
    ],
    "folder": "Cardiovascular › Antiarrítmicos y vasoactivos",
@@ -3176,7 +3151,6 @@
   {
    "name": "Atropina",
    "brands": [
-    "Atropina Braun",
     "Atropina B. Braun"
    ],
    "folder": "Cardiovascular › Antiarrítmicos y vasoactivos",
@@ -3217,9 +3191,7 @@
   },
   {
    "name": "Noradrenalina",
-   "brands": [
-    "Noradrenalina Braun"
-   ],
+   "brands": [],
    "folder": "Cardiovascular › Antiarrítmicos y vasoactivos",
    "presentations": [
     "4 mg/4 ml amp",
@@ -3247,9 +3219,7 @@
   },
   {
    "name": "Rocuronio",
-   "brands": [
-    "Esmeron"
-   ],
+   "brands": [],
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
     "10 mg/ml vial 5 ml"
@@ -3277,8 +3247,7 @@
   {
    "name": "Etomidato",
    "brands": [
-    "Hypnomidate",
-    "Sibul"
+    "Hypnomidate"
    ],
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
@@ -3308,8 +3277,7 @@
   {
    "name": "Cloruro sódico",
    "brands": [
-    "Suero fisiológico",
-    "Suero hipertónico 3%"
+    "Suero fisiológico"
    ],
    "folder": "Sueros y electrolitos",
    "presentations": [
@@ -3454,8 +3422,7 @@
   {
    "name": "Nifedipino retard",
    "brands": [
-    "Adalat Oros",
-    "Adalat retard"
+    "Adalat Oros"
    ],
    "folder": "Cardiovascular › Antihipertensivos y diuréticos",
    "presentations": [
@@ -3665,8 +3632,7 @@
    "name": "Diclofenaco",
    "brands": [
     "Voltaren",
-    "Voltadol",
-    "Voltaren Emulgel"
+    "Voltadol"
    ],
    "folder": "Analgesia y anestesia › AINE",
    "presentations": [
@@ -3774,8 +3740,7 @@
   {
    "name": "Aceclofenaco",
    "brands": [
-    "Airtal",
-    "Falcol"
+    "Airtal"
    ],
    "folder": "Analgesia y anestesia › AINE",
    "presentations": [
@@ -3890,7 +3855,6 @@
   {
    "name": "Codeína/paracetamol",
    "brands": [
-    "Termalgin codeína",
     "Cod-efferalgan"
    ],
    "folder": "Analgesia y anestesia › Opioides",
@@ -4051,9 +4015,7 @@
   },
   {
    "name": "Bupivacaína",
-   "brands": [
-    "Bupivacaína Braun"
-   ],
+   "brands": [],
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
     "0,25% amp 10 ml (25 mg/10 ml)",
@@ -4523,9 +4485,7 @@
   },
   {
    "name": "Captopril",
-   "brands": [
-    "Capoten"
-   ],
+   "brands": [],
    "folder": "Cardiovascular › Antihipertensivos y diuréticos",
    "presentations": [
     "25 mg comp",
@@ -4588,9 +4548,7 @@
   },
   {
    "name": "Urapidil",
-   "brands": [
-    "Elgadil"
-   ],
+   "brands": [],
    "folder": "Cardiovascular › Antihipertensivos y diuréticos",
    "presentations": [
     "50 mg/10 ml amp"
@@ -5350,9 +5308,7 @@
   },
   {
    "name": "Heparina sódica",
-   "brands": [
-    "Heparina sódica Chiesi"
-   ],
+   "brands": [],
    "folder": "Sangre y anticoagulación",
    "presentations": [
     "5.000 UI/5 ml vial (1%, 1.000 UI/ml)",
@@ -5798,7 +5754,6 @@
    "brands": [
     "Actocortina",
     "Hidroaltesona",
-    "Lactisona",
     "Dermosa hidrocortisona"
    ],
    "folder": "Endocrino y metabolismo",
@@ -6118,8 +6073,7 @@
   {
    "name": "Penicilina G benzatina",
    "brands": [
-    "Benzetacil",
-    "Lentocilin"
+    "Benzetacil"
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
@@ -6169,8 +6123,7 @@
   {
    "name": "Cefuroxima axetilo",
    "brands": [
-    "Zinnat",
-    "Nivador"
+    "Zinnat"
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
@@ -6275,8 +6228,7 @@
   {
    "name": "Claritromicina",
    "brands": [
-    "Klacid",
-    "Kofron"
+    "Klacid"
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
@@ -6317,8 +6269,7 @@
   {
    "name": "Moxifloxacino",
    "brands": [
-    "Actira",
-    "Octegra"
+    "Actira"
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
@@ -6432,9 +6383,7 @@
    "name": "Metronidazol",
    "brands": [
     "Flagyl",
-    "Rozex",
-    "Rosiced",
-    "Flagyl óvulos"
+    "Rozex"
    ],
    "folder": "Antiinfecciosos › Antibacterianos",
    "presentations": [
@@ -6666,9 +6615,7 @@
   },
   {
    "name": "Miconazol oral",
-   "brands": [
-    "Daktarin oral"
-   ],
+   "brands": [],
    "folder": "Antiinfecciosos › Antivirales, antifúngicos y antiparasitarios",
    "presentations": [
     "2% gel oral"
@@ -6716,8 +6663,7 @@
   {
    "name": "Permetrina",
    "brands": [
-    "Sarcop",
-    "Permetrina Isdin"
+    "Sarcop"
    ],
    "folder": "Antiinfecciosos › Antivirales, antifúngicos y antiparasitarios",
    "presentations": [
@@ -6792,9 +6738,7 @@
   },
   {
    "name": "Inmunoglobulina antitetánica",
-   "brands": [
-    "Gammatetanos"
-   ],
+   "brands": [],
    "folder": "Antiinfecciosos › Vacunas e inmunoglobulinas",
    "presentations": [
     "250 UI jer"
@@ -7029,8 +6973,7 @@
   {
    "name": "Plantago ovata",
    "brands": [
-    "Plantaben",
-    "Metamucil"
+    "Plantaben"
    ],
    "folder": "Digestivo",
    "presentations": [
@@ -7398,9 +7341,7 @@
   },
   {
    "name": "Liraglutida",
-   "brands": [
-    "Victoza"
-   ],
+   "brands": [],
    "folder": "Endocrino y metabolismo",
    "presentations": [
     "18 mg/3 ml pluma (6 mg/ml)"
@@ -7626,8 +7567,7 @@
   {
    "name": "Gluconato cálcico 10%",
    "brands": [
-    "Suplecal",
-    "Gluconato cálcico Braun"
+    "Suplecal"
    ],
    "folder": "Sueros y electrolitos",
    "presentations": [
@@ -7656,9 +7596,7 @@
   },
   {
    "name": "Bicarbonato sódico 1 M",
-   "brands": [
-    "Bicarbonato 1 M Braun"
-   ],
+   "brands": [],
    "folder": "Sueros y electrolitos",
    "presentations": [
     "1 mEq/ml 250 ml (1 M)"
@@ -7935,8 +7873,7 @@
   {
    "name": "Betahistina",
    "brands": [
-    "Serc",
-    "Fidium"
+    "Serc"
    ],
    "folder": "Neurología y psiquiatría › Neurología",
    "presentations": [
@@ -8192,10 +8129,7 @@
   },
   {
    "name": "Fluoxetina",
-   "brands": [
-    "Prozac",
-    "Adofen"
-   ],
+   "brands": [],
    "folder": "Neurología y psiquiatría › Psiquiatría",
    "presentations": [
     "20 mg cáps",
@@ -8555,8 +8489,7 @@
   {
    "name": "Bilastina",
    "brands": [
-    "Bilaxten",
-    "Obalix"
+    "Bilaxten"
    ],
    "folder": "Alergia e inmunología",
    "presentations": [
@@ -8581,8 +8514,7 @@
   {
    "name": "Desloratadina",
    "brands": [
-    "Aerius",
-    "Azomyr"
+    "Aerius"
    ],
    "folder": "Alergia e inmunología",
    "presentations": [
@@ -8734,9 +8666,7 @@
   },
   {
    "name": "Protamina",
-   "brands": [
-    "Protamina Hospira"
-   ],
+   "brands": [],
    "folder": "Sangre y anticoagulación",
    "presentations": [
     "50 mg/5 ml amp"
@@ -8931,8 +8861,7 @@
   {
    "name": "Colecalciferol (vitamina D3)",
    "brands": [
-    "Deltius",
-    "Kern Pharma vitamina D"
+    "Deltius"
    ],
    "folder": "Aparato locomotor",
    "presentations": [
@@ -9393,8 +9322,7 @@
   {
    "name": "Ketoconazol tópico",
    "brands": [
-    "Fungarest",
-    "Panfungol"
+    "Fungarest"
    ],
    "folder": "Dermatología",
    "presentations": [
@@ -9602,9 +9530,7 @@
   },
   {
    "name": "Ciclopentolato colirio",
-   "brands": [
-    "Colircusi ciclopléjico"
-   ],
+   "brands": [],
    "folder": "Oftalmología y ORL",
    "presentations": [
     "1% colirio"
@@ -9627,9 +9553,7 @@
   },
   {
    "name": "Fluoresceína colirio",
-   "brands": [
-    "Colircusi fluoresceína"
-   ],
+   "brands": [],
    "folder": "Oftalmología y ORL",
    "presentations": [
     "2% colirio"
@@ -9752,8 +9676,7 @@
   {
    "name": "Clorhexidina/benzocaína",
    "brands": [
-    "Angileptol",
-    "Cariax"
+    "Angileptol"
    ],
    "folder": "Oftalmología y ORL",
    "presentations": [
@@ -9986,9 +9909,7 @@
   },
   {
    "name": "Dobutamina",
-   "brands": [
-    "Dobutamina Inibsa"
-   ],
+   "brands": [],
    "folder": "Cardiovascular › Antiarrítmicos y vasoactivos",
    "presentations": [
     "250 mg/20 ml amp"
@@ -10036,9 +9957,7 @@
   },
   {
    "name": "Succinilcolina",
-   "brands": [
-    "Anectine"
-   ],
+   "brands": [],
    "folder": "Analgesia y anestesia › Anestésicos locales y sedación",
    "presentations": [
     "100 mg/2 ml amp"
@@ -10093,9 +10012,7 @@
   },
   {
    "name": "Ringer lactato",
-   "brands": [
-    "Ringer lactato Braun"
-   ],
+   "brands": [],
    "folder": "Sueros y electrolitos",
    "presentations": [
     "500 ml",

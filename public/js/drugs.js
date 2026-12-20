@@ -3667,13 +3667,26 @@ export async function linkBrands(id, names, { auto = false } = {}) {
   let d = store.drugs.get(id);
   let left = d ? unlinkedBrands(d).filter((b) => names.includes(b)) : [];
   if (!left.length) { if (d) toast(`${names.join(', ')}: añadida a su presentación ✓`, 'ok', 3500); return; }
-  const list = [], gone = [];
+  const list = [], gone = [], checkGone = [];
   for (const b of left) {
     try { const r = await fetch(`${CIMA_API}?${new URLSearchParams({ nombre: b, comerc: 1 })}`, { credentials: 'omit' }).then((x) => x.json()); list.push(...(r?.resultados || [])); } catch { /* sin conexión */ }
-    // v2.99.0: al abrir «Marcas», las que CIMA no conoce de ninguna forma (ni retiradas: «Perfalgan», «Dafalgan»)
-    // y no son favoritas se quitan en silencio: venían de datos antiguos, no existen en España
-    if (auto && !list.some((m) => norm(m.nombre || '').startsWith(norm(b)))) {
-      try { const r = await fetch(`${CIMA_API}?${new URLSearchParams({ nombre: b })}`, { credentials: 'omit' }).then((x) => (x.ok ? x.json() : null)); if (r && !(r.resultados || []).length) gone.push(b); } catch { /* sin conexión: no se toca */ }
+    if (auto && !list.some((m) => norm(m.nombre || '').startsWith(norm(b)))) checkGone.push(b);
+  }
+  // v2.99.2: al abrir «Marcas», las que no están comercializadas en España se quitan en silencio (no favoritas):
+  // CIMA no las conoce (Dafalgan, Romilar…) o están retiradas (Prozac, Victoza…). Solo si el principio activo tiene
+  // medicamentos en CIMA (si no, son productos sanitarios, antivenenos extranjeros… y se dejan). «Daktarin oral» o
+  // «Adalat retard» también se van: la marca real que se vende («Daktarin», «Adalat Oros») ya la trae CIMA.
+  if (checkGone.length) {
+    let base = [];
+    try { base = await cimaAll(store.drugs.get(id) || { id, name: '' }); } catch { base = []; }
+    if (base.length) for (const b of checkGone) {
+      try {
+        const r = await fetch(`${CIMA_API}?${new URLSearchParams({ nombre: b })}`, { credentials: 'omit' }).then((x) => (x.ok ? x.json() : null));
+        if (!r) continue;
+        const res = r.resultados || [];
+        if (res.some((m) => m.comerc !== false)) continue; // existe y se vende (otro principio activo, otra búsqueda): no se toca
+        gone.push(b);
+      } catch { /* sin conexión: no se toca */ }
     }
   }
   d = store.drugs.get(id);
