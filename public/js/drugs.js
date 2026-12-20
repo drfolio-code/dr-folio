@@ -1873,7 +1873,7 @@ function brandsSheet(d0) {
         onclick: () => { const on = !favs.has(b); if (on) favs.add(b); else favs.delete(b); toggleBrandFav(d(), b, on); st.classList.toggle('on', on); st.setAttribute('aria-pressed', String(on)); } }, icon('star'));
       return el('div', { class: 'bs-row' }, st,
         el('button', { type: 'button', class: 'bs-main', onclick: () => { close(); brandDetail(d(), b); } },
-          el('b', {}, b), el('span', { class: 'bs-p' }, ps.length ? ps.join(' · ') : 'sin presentación asignada')), icon('chevron-right'));
+          el('b', {}, b), el('span', { class: 'bs-p' }, ps.length ? ps.join(' · ') : 'sin presentación en CIMA')), icon('chevron-right'));
     };
     // v2.92.1: «Marcas» y «Genéricos» en dos apartados (sin etiqueta en cada nombre)
     const gs = genSet(d()), hit = ord.filter((b) => !w || norm(b).includes(w));
@@ -1889,7 +1889,7 @@ function brandsSheet(d0) {
       close = () => c(undefined);
       // v2.91.0: las que no van con ninguna presentación se buscan solas en CIMA
       const un = unlinkedBrands(d());
-      if (un.length && navigator.onLine) linkBrands(d().id, un).then(() => { if (list.isConnected) { paintSegs(); paint(); } });
+      if (un.length && navigator.onLine) linkBrands(d().id, un, { auto: true }).then(() => { if (list.isConnected) { paintSegs(); paint(); } });
     }, actions: [{ label: 'Listo', value: undefined, primary: true }] });
 }
 /** v2.57.0: marcas favoritas (salen primero y, en «Favoritas», solas) */
@@ -3655,18 +3655,34 @@ function brandsPatch(d, plan) {
   return n ? { presentations: pres, presBrands: pb } : null;
 }
 /** v2.91.0: al escribir marcas nuevas, se buscan en CIMA y se ponen en su presentación (sin tocar nada más) */
-export async function linkBrands(id, names) {
+export async function linkBrands(id, names, { auto = false } = {}) {
   if (!names.length || !navigator.onLine) return;
   await refreshFt(id, { auto: true, bg: true }).catch(() => null); // trae también las del principio activo
   let d = store.drugs.get(id);
   let left = d ? unlinkedBrands(d).filter((b) => names.includes(b)) : [];
   if (!left.length) { if (d) toast(`${names.join(', ')}: añadida a su presentación ✓`, 'ok', 3500); return; }
-  const list = [];
+  const list = [], gone = [];
   for (const b of left) {
     try { const r = await fetch(`${CIMA_API}?${new URLSearchParams({ nombre: b, comerc: 1 })}`, { credentials: 'omit' }).then((x) => x.json()); list.push(...(r?.resultados || [])); } catch { /* sin conexión */ }
+    // v2.99.0: al abrir «Marcas», las que CIMA no conoce de ninguna forma (ni retiradas: «Perfalgan», «Dafalgan»)
+    // y no son favoritas se quitan en silencio: venían de datos antiguos, no existen en España
+    if (auto && !list.some((m) => norm(m.nombre || '').startsWith(norm(b)))) {
+      try { const r = await fetch(`${CIMA_API}?${new URLSearchParams({ nombre: b })}`, { credentials: 'omit' }).then((x) => (x.ok ? x.json() : null)); if (r && !(r.resultados || []).length) gone.push(b); } catch { /* sin conexión: no se toca */ }
+    }
   }
   d = store.drugs.get(id);
   if (!d) return;
+  const drop = gone.filter((b) => !(d.brandFav || []).includes(b));
+  if (drop.length) {
+    const ko = new Set(drop);
+    const ch = { brands: (d.brands || []).filter((b) => !ko.has(b)) };
+    if (Array.isArray(d.presBrands)) ch.presBrands = d.presBrands.map((x) => ({ ...x, b: (x.b || []).filter((b) => !ko.has(b)) })).filter((x) => x.b.length);
+    if (Array.isArray(d.brandGen)) ch.brandGen = d.brandGen.filter((b) => !ko.has(b));
+    patch('drugs', id, ch);
+    Object.assign(d, ch);
+    left = left.filter((b) => !ko.has(b));
+    if (curId === id) { renderPres(); renderScopes(); }
+  }
   const ch = brandsPatch(d, brandPlan(d.presentations || [], list, d.name, left)) || {};
   const gb = mergeBrandGen(d, brandGenOf(list, left));
   if (gb) ch.brandGen = gb;
@@ -3676,7 +3692,8 @@ export async function linkBrands(id, names) {
     if (curId === id) { renderPres(); renderScopes(); }
   }
   left = unlinkedBrands(d).filter((b) => names.includes(b));
-  if (left.length) toast(`${left.join(', ')}: no está en CIMA con ${d.name}. Asígnala con el lápiz de Presentaciones.`, '', 6000);
+  if (auto) return; // al abrir «Marcas» no se avisa de nada (antes salía el aviso cada vez)
+  if (left.length) toast(`${left.join(', ')}: no aparece en CIMA como ${d.name} comercializado en España. Si es tuya, asígnala con el lápiz de Presentaciones.`, '', 6000);
   else toast(`${names.join(', ')}: añadida a su presentación ✓`, 'ok', 3500);
 }
 let ftAutoDone = new Set();
@@ -4366,6 +4383,25 @@ function ftCards(t, isHead, txt) {
  * v2.32.0 → v2.33.0: ficha técnica de un medicamento: cabecera, «Completa», «Prospecto» y los apartados importantes en
  * fichas de colores; al tocar uno se lee aquí (se descarga de CIMA al abrirlo; no se guarda), con anterior/siguiente.
  */
+/** v2.99.0: favorita desde dentro de la ficha técnica de un medicamento (marca, genérico o laboratorio). Misma clave que
+ *  la estrella de la lista de medicamentos: la marca de la ficha si el nombre empieza por ella; si no, el nombre corto */
+function ftFavKey(d, name) {
+  const n = norm(name || '');
+  const known = [...(d.brands || []), ...(d.brandFav || [])].filter((b) => n === norm(b) || n.startsWith(`${norm(b)} `)).sort((a, b) => b.length - a.length);
+  return known[0] || String(name || '').replace(/\s+EFG\b/i, '').replace(/\s+\d.*$/, '').trim();
+}
+function ftFavBtn(d0, ft) {
+  if (!ft?.name) return null;
+  const d = store.drugs.get(d0.id) || d0;
+  if (d.trashed || !store.drugs.has(d.id)) return null;
+  const k = ftFavKey(d, ft.name);
+  if (!k) return null;
+  let on = (d.brandFav || []).some((f) => norm(f) === norm(k));
+  const b = el('button', { type: 'button', class: `pdx-fav ftq-fav ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: `Favorita: ${k}`,
+    onclick: () => { on = !on; toggleBrandFav(store.drugs.get(d.id) || d, k, on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.lastChild.textContent = on ? ` ${k} · favorita` : ` Marcar ${k} favorita`; if (curId === d.id) { renderPres(); renderBrands(); } } },
+  icon('star'), el('span', {}, on ? ` ${k} · favorita` : ` Marcar ${k} favorita`));
+  return b;
+}
 function presFtSheet(d, ft, label, start) {
   const n = ft.n || nregOf(ft.url);
   const style = (sec) => FT_SEC_STYLE[sec] || ['file-text', 'gray'];
@@ -4381,6 +4417,7 @@ function presFtSheet(d, ft, label, start) {
         el('span', { class: 'ft-kicker' }, 'Ficha técnica · AEMPS'),
         el('b', { class: 'ftq-name' }, ft.name || 'Ficha técnica'),
         labPill(ft.lab),
+        ftFavBtn(d, ft),
         el('span', { class: 'ft-reg' }, [label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
     el('div', { class: 'ftq-acts' },
       cimaBtn(ft, 'btn sm')),

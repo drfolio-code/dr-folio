@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.98.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.99.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1346,3 +1346,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Segunda fila de formas en Presentaciones (v2.98.0, drugs.js `renderPres`)
 - Al elegir una vía en la barra de Presentaciones (o directamente si la ficha solo tiene una vía), debajo sale una segunda fila `.pres-bar2` con sus formas (`presSubgroups`, nombres cortos `FORM_SHORT`/`formShort`: Comp. · Cáps. · Sobres · Jarabe/sol. · Gotas · Sup. · Ampollas · Viales · Plumas · Jeringas…) y su nº; solo si la vía tiene ≥ 2 formas. Tocar una = solo esas presentaciones (`secState().form`; otra vez o «Todas» = la vía entera). Las variantes (eferv., bucodisp., lib. prolongada, gastrorresist.…) van dentro de su forma. Se borra al cambiar de vía, de ficha o de pestaña.
 - Probado con un Firestore en memoria (`/tmp/site/vendor/libs.js`, no está en el repo) + Playwright en 390×844 y 1366×860.
+
+### Marcas que ya no existen · favorita dentro de la ficha técnica (v2.99.0, drugs.js)
+- Paracetamol: «Dafalgan» y «Perfalgan» venían de la plantilla antigua; no están en CIMA (ni comercializados ni retirados), por eso salían «sin presentación» y el aviso «no está en CIMA». Al abrir «Marcas», `linkBrands(id, marcas, {auto: true})` busca las sueltas en CIMA por `nombre=` sin `comerc`; si CIMA no las conoce de ninguna forma y no son favoritas, se quitan solas (`brands`, `presBrands`, `brandGen`) y no sale ningún aviso. Plantilla corregida. Con el lápiz (marca escrita a mano) sigue el aviso, más claro.
+- La ficha técnica de un medicamento (`presFtSheet`, abierta al tocar una marca bajo su dosis o un medicamento de la lista) lleva en su cabecera la estrella «Marcar X favorita» (`ftFavBtn`; clave `ftFavKey` = la marca de la ficha si el nombre empieza por ella, si no el nombre corto, la misma que la estrella de la lista). La hoja de la marca (`brandDetail`) ya la tenía.
