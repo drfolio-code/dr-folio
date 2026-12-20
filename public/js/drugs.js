@@ -1371,7 +1371,7 @@ function renderPres() {
     const sk = x.full[0], selOn = !pick && !!secState().selp && x.full.includes(secState().selp);
     const bqOn = !!secState().bq && x.b?.includes(secState().bq);
     return el('button', { type: 'button', class: `pres-chip ${used ? 'used' : ''} ${ft ? 'has-ft' : ''} ${pick ? 'picking' : ''} ${selOn ? 'sel' : ''} ${bqOn ? 'bq' : ''}`, title: x.full.join('\n'), 'aria-pressed': pick ? String(used) : String(selOn),
-      onclick: () => { if (pick) return togglePresUse(store.drugs.get(d.id) || d, x.full, !used); const st = secState(); st.selp = selOn ? '' : sk; renderPres(); applyClip(); } },
+      'data-pk': sk, onclick: () => { if (pick) return togglePresUse(store.drugs.get(d.id) || d, x.full, !used); const st = secState(); st.selp = selOn ? '' : sk; keepEl(`[data-pk="${CSS.escape(sk)}"]`, () => { renderPres(); applyClip(); }); } },
       pick ? el('span', { class: `pc-pick ${used ? 'on' : ''}`, 'aria-hidden': 'true' }, icon('star')) : used ? el('span', { class: 'pc-use', 'aria-label': 'Favorita' }, icon('star')) : null,
       el('span', {}, shownTxt, x.sub && x.show !== x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
       ft ? el('span', { class: 'pc-ft', title: 'Con su ficha técnica', 'aria-hidden': 'true' }, icon('file-text')) : null);
@@ -1508,20 +1508,21 @@ function renderPres() {
       const hitFirst = (a) => { const o = hitFirst0(a); return bq && o.includes(bq) ? [bq, ...o.filter((b) => b !== bq)] : o; };
       const com = hitFirst(bs.filter((b) => !gs.has(b))), gen = hitFirst(bs.filter((b) => gs.has(b)));
       const both = com.length && gen.length;
-      const more = (n) => el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[k] = !open; renderPres(); applyClip(); }); } }, open ? 'ver menos' : `+${n}`);
-      const line = (label, arr, lim) => {
+      // v2.99.3: se pintan todas y, ya en pantalla, `fitBrandLines` deja las que caben enteras y pone «+N» con las que faltan
+      // (antes el «…» escondía nombres, p. ej. Zeskoa, sin ofrecer «ver más»)
+      const toggle = (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[k] = !open; renderPres(); applyClip(); }); };
+      const line = (label, arr) => {
         if (!arr.length) return null;
-        const l = mode === 'all' ? Math.max(lim, arr.filter((b) => bFav.has(b)).length) : arr.length;
-        const sh = open ? arr : arr.slice(0, l);
-        // v2.92.2: etiqueta como icono (marca) o «EFG» (genéricos), sin texto largo que quite sitio a los nombres
-        return el('div', { class: `pl-brands ${label === 'Genéricos' ? 'gen' : 'com'}`, title: label || 'Marcas' },
+        const mb = el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: toggle }, open ? 'ver menos' : '+');
+        if (!open) mb.hidden = true;
+        return el('div', { class: `pl-brands ${label === 'Genéricos' ? 'gen' : 'com'} ${open ? 'open' : 'fit'}`, title: label || 'Marcas' },
           label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : el('span', { class: 'pl-blab efg reg', 'aria-label': 'Marca' }, el('span', { class: 'rmark' }, 'R')), // v2.92.3: las dos etiquetas iguales
-          el('span', { class: 'pl-bnames' }, ...sh.map((b, i) => [i ? ' · ' : '', el('button', { type: 'button', class: `${hit ? (hit.has(b) ? 'pl-bn hit' : 'pl-bn dim') : 'pl-bn'}${b === bq ? ' bq' : ''}`, title: `Ficha técnica de ${b}`,
+          el('span', { class: 'pl-bnames' }, ...arr.map((b, i) => el('span', { class: 'pl-bi' }, i ? ' · ' : '', el('button', { type: 'button', class: `${hit ? (hit.has(b) ? 'pl-bn hit' : 'pl-bn dim') : 'pl-bn'}${b === bq ? ' bq' : ''}`, title: `Ficha técnica de ${b}`,
             // v2.93.0: tocar una marca = su propia ficha técnica (de esta dosis y forma)
-            onclick: (e) => { e.stopPropagation(); const xs = r.xs.filter((x) => x.b.includes(b)); const px = (sx && sx.b.includes(b) ? sx : xs[0]); openBrandFt(d, b, px?.full?.[0] || '', [r.dose, px?.rest || px?.p].filter(Boolean).join(' ')); } }, bFav.has(b) ? `★ ${b}` : b)]).flat()),
-          arr.length > l ? more(arr.length - l) : (open && arr.length > lim && mode === 'all' ? more(0) : null));
+            onclick: (e) => { e.stopPropagation(); const xs = r.xs.filter((x) => x.b.includes(b)); const px = (sx && sx.b.includes(b) ? sx : xs[0]); openBrandFt(d, b, px?.full?.[0] || '', [r.dose, px?.rest || px?.p].filter(Boolean).join(' ')); } }, bFav.has(b) ? `★ ${b}` : b)))),
+          open && arr.length > 1 ? mb : open ? null : mb);
       };
-      return el('div', { class: 'pl-bwrap' }, line(both || gen.length ? 'Marcas' : '', com, 4), line(gen.length ? 'Genéricos' : '', gen, 4));
+      return el('div', { class: 'pl-bwrap' }, line(both || gen.length ? 'Marcas' : '', com), line(gen.length ? 'Genéricos' : '', gen));
     };
     // v2.59.0: en cada grupo, las favoritas primero; si hay muchas dosis, solo las primeras y «Ver N más»
     const favRow = (r) => r.xs.some((x) => x.full.some(isFav));
@@ -1604,6 +1605,8 @@ function renderPres() {
         el('button', { type: 'button', class: 'btn sm bq-ft', title: `Ficha técnica de ${bq}`, onclick: () => openBrandFt(d, bq, bps[0] || '', bps[0] || '') }, icon('file-text'), el('span', {}, ' Ficha técnica')),
         el('button', { type: 'button', class: 'icon-btn bq-x', title: 'Quitar', 'aria-label': 'Quitar la marca buscada', onclick: () => { st0.bq = ''; st0.selp = ''; renderPres(); applyClip(); } }, '×'));
     }
+    // v2.99.3: al repintar no se pierde la altura (al vaciarse un momento la lista, el navegador subía la pantalla)
+    const scY = $('#drug-scroll')?.scrollTop;
     list.replaceChildren(bar || '', bar2 || '', pickHint || '', ...groups.map((g) => {
       const subsA = presSubgroups(g.items, view);
       const subs0 = form && g.group === fRoute ? subsA.filter((x) => x.label === form) : subsA;
@@ -1619,9 +1622,40 @@ function renderPres() {
           ? subs.map((sg) => el('div', { class: 'pres-sub', 'data-k': `g:${g.group}|${sg.label}` }, el('div', { class: 'pres-slabel' }, sg.label), el('div', { class: 'pres-gitems' }, ...chips(sg.items, `${g.group}|${sg.label}`))))
           : [el('div', { class: 'pres-gitems', 'data-k': `g:${g.group}` }, ...chips(subs[0]?.items || g.items, g.group))]));
     }), restBtn || routeBtn || '');
+    if (scY != null && $('#drug-scroll')) $('#drug-scroll').scrollTop = scY;
+    fitBrandLines(list);
   }
   else $('#drug-pres-rows').replaceChildren(...form.pres.map(presRow));
   $('#drug-pres-dl').replaceChildren(...presList().map((p) => el('option', { value: p })));
+}
+/** v2.99.3: repinta y deja el elemento `sel` (p. ej. la presentación tocada) a la misma altura de la pantalla */
+function keepEl(sel, fn) {
+  const sc = $('#drug-scroll');
+  const t0 = document.querySelector(`#drug-pres-list ${sel}`)?.getBoundingClientRect().top;
+  fn();
+  const b = document.querySelector(`#drug-pres-list ${sel}`);
+  if (sc && b && t0 != null) sc.scrollTop += b.getBoundingClientRect().top - t0;
+}
+/** v2.99.3: en cada línea de marcas plegada deja solo los nombres que caben enteros en una línea y «+N» con los demás */
+function fitBrandLines(root) {
+  const run = () => {
+    for (const ln of root.querySelectorAll('.pl-brands.fit')) {
+      const names = ln.querySelector('.pl-bnames'), mb = ln.querySelector('.pl-more');
+      if (!names || !mb) continue;
+      const items = [...names.querySelectorAll(':scope > .pl-bi')];
+      items.forEach((x) => { x.hidden = false; });
+      mb.hidden = true;
+      if (names.scrollWidth <= names.clientWidth + 1) continue;
+      mb.hidden = false; mb.textContent = '+99';
+      const avail = names.clientWidth, left = names.getBoundingClientRect().left;
+      let shown = 0;
+      for (const x of items) { if (shown && x.getBoundingClientRect().right - left > avail) break; shown++; }
+      items.slice(shown).forEach((x) => { x.hidden = true; });
+      mb.textContent = `+${items.length - shown}`;
+    }
+  };
+  requestAnimationFrame(run);
+  if (!fitBrandLines.on) { fitBrandLines.on = true; addEventListener('resize', () => { const l = document.querySelector('#drug-pres-list'); if (l) fitBrandLines(l); }); }
 }
 /** v2.60.0: repinta Presentaciones sin que salte la pantalla: el elemento [data-k=key] se queda donde estaba */
 function keepPos(key, fn) {
