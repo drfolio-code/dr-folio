@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.92.7"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.93.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5850,3 +5850,29 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 @media (prefers-color-scheme: dark) { #drug-pres-list .pres-chip.sel { color: #fff !important; } }
 #drug-pres-list .pl-sel-a { gap: 5px; }
 #drug-pres-list .pl-sel-a .btn, #drug-pres-list .pl-sel-a .ft-act { padding: 4px 9px; font-size: 12.5px; }
+
+/* v2.93.0 · marcas tocables · «Todos los laboratorios» de una presentación */
+#drug-pres-list .pl-bnames button.pl-bn { all: unset; cursor: pointer; display: inline; color: inherit; text-decoration: underline dotted color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+#drug-pres-list .pl-bnames button.pl-bn:hover { color: var(--accent); }
+#drug-pres-list .pl-bnames button.pl-bn:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+#drug-pres-list .pl-bnames button.pl-bn.hit { font-weight: 600; color: var(--text); }
+#drug-pres-list .pl-bnames button.pl-bn.dim { opacity: .38; }
+.pdx-labs { border-top: 1px solid var(--line); padding-top: 10px; }
+.pdx-labs > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.pdx-labs > summary::-webkit-details-marker { display: none; }
+.pdx-labs > summary .i:last-child { margin-left: auto; transition: transform .15s; }
+.pdx-labs[open] > summary .i:last-child { transform: rotate(180deg); }
+.pdx-labs-n { color: var(--muted); font-weight: 400; }
+.pdx-labs-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-height: 46vh; overflow-y: auto; }
+.pdx-labrow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.pdx-labrow.cur { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.pdx-labmain { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pdx-labmain b { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .95em; }
+.pdx-labmain .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pdx-labmain .pl-blab.efg { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); font-weight: 600; }
+.pdx-labcur { font-size: 10px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .03em; }
+.pdx-labacts { display: flex; gap: 6px; flex: 0 0 auto; }
+@media (max-width: 420px) { .pdx-labacts .hide-xs { display: none; } }
+.pdx-labbtn { width: 38px; height: 38px; border: 1.5px solid var(--line); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.pdx-labrow .pdx-labmain b { flex-wrap: nowrap; }
+.pdx-labrow .pdx-labmain b > :first-child { overflow: hidden; text-overflow: ellipsis; }

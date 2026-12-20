@@ -300,46 +300,79 @@ function sameStrength(a, b) {
 const LIQ = new Set(['sachet', 'liq']);
 // v2.92.7: dentro de «sólido oral», cápsula ≠ comprimido (cada uno su medicamento y su ficha técnica)
 const solidKind = (t) => { const x = norm(t), c = /c[aá]psul|\bcaps?\b/.test(x), k = /comprim|\bcomp\b|\bcpr\b|gragea/.test(x); return c === k ? '' : c ? 'caps' : 'comp'; };
-export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () => []) {
-  const cands = (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(d?.name), d?.name || ''));
+function presCands(results, d, term) {
+  return (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(d?.name), d?.name || ''));
+}
+/** v2.93.0: ¿el medicamento m es esta presentación (misma forma y dosis)? → puntuación (≥ 50) o -1 */
+function presFit(m, pt, d, term, pb = [], ctx = null) {
   const t = norm(term);
-  const bks = (d?.brands || []).map(norm).filter((b) => b.length > 2);
-  const fav = (d?.brandFav || []).map(norm).filter((b) => b.length > 2);
+  const bks = ctx?.bks || (d?.brands || []).map(norm).filter((b) => b.length > 2);
+  const fav = ctx?.fav || (d?.brandFav || []).map(norm).filter((b) => b.length > 2);
+  const fam = famOf(pt), st = strengthOf(pt);
+  const mtxt = `${m.nombre || ''} ${m.formaFarmaceuticaSimplificada?.nombre || ''} ${m.formaFarmaceutica?.nombre || ''}`;
+  const mf = famOf(mtxt);
+  const both = /oral/i.test(mtxt) && /inyect/i.test(mtxt); // «Konakion solución oral/solución inyectable»
+  const famOk = !fam || !mf || mf === fam || (LIQ.has(fam) && LIQ.has(mf)) || (both && ['liq', 'inj'].includes(fam)); // v2.51.0: sobre ↔ suspensión oral
+  if (!famOk) return -1;
+  if (fam === 'solid') { const a = solidKind(pt), b = solidKind(mtxt); if (a && b && a !== b) return -1; } // v2.92.7
+  const ms = strengthOf(m.nombre) || strengthOf(m.dosis);
+  const sm = sameStrength(st, ms);
+  if (st && ms && !sm) return -1;
+  const nm = norm(m.nombre || '');
+  // v2.51.0: sin forma en el texto («Dalsy 20 mg/ml») vale con la misma dosis (por ml = líquido oral)
+  let s = (fam && mf && famOk ? (mf === fam || both ? 50 : 46) : !fam && sm && (!st?.perMl || mf === 'liq') ? 50 : 0) + (sm ? 40 : 0);
+  const n1 = norm(d?.name || '').split(/\s+/)[0] || '';
+  if (fav.some((b) => pb.includes(b) && nm.startsWith(b))) s += 45; // v2.64.0: tu marca favorita de esta presentación, primero
+  else if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 35; // v2.46.0: también por presentación, primero la del principio activo
+  else if (pb.some((b) => nm.startsWith(b))) s += 30;
+  else if (bks.some((b) => nm.startsWith(b))) s += 12;
+  else if (!m.generico) s += 4;
+  return s < 50 ? -1 : s; // al menos la misma forma
+}
+const ftItem = (m) => {
+  const doc = ftDoc(m);
+  const pro = Array.isArray(m.docs) ? m.docs.find((x) => x && x.tipo === 2 && (x.urlHtml || x.url)) : null;
+  return { n: String(m.nregistro), name: prettyName(m.nombre), url: doc.urlHtml || doc.url, pr: pro ? (pro.urlHtml || pro.url) : '' };
+};
+export function matchPresFt(results, d, term = ftTerm(d?.name), presBrands = () => []) {
+  const cands = presCands(results, d, term);
+  const ctx = { bks: (d?.brands || []).map(norm).filter((b) => b.length > 2), fav: (d?.brandFav || []).map(norm).filter((b) => b.length > 2) };
   const out = [];
   for (const p of d?.presentations || []) {
     const pt = typeof p === 'string' ? p : p?.text || '';
-    const fam = famOf(pt);
-    const st = strengthOf(pt);
     const pb = (presBrands(pt) || []).map(norm).filter((b) => b.length > 2);
     let best = null, bs = -1;
     for (const m of cands) {
-      const mtxt = `${m.nombre || ''} ${m.formaFarmaceuticaSimplificada?.nombre || ''} ${m.formaFarmaceutica?.nombre || ''}`;
-      const mf = famOf(mtxt);
-      const both = /oral/i.test(mtxt) && /inyect/i.test(mtxt); // «Konakion solución oral/solución inyectable»
-      const famOk = !fam || !mf || mf === fam || (LIQ.has(fam) && LIQ.has(mf)) || (both && ['liq', 'inj'].includes(fam)); // v2.51.0: sobre ↔ suspensión oral
-      if (!famOk) continue;
-      if (fam === 'solid') { const a = solidKind(pt), b = solidKind(mtxt); if (a && b && a !== b) continue; }
-      const ms = strengthOf(m.nombre) || strengthOf(m.dosis);
-      const sm = sameStrength(st, ms);
-      if (st && ms && !sm) continue;
-      const nm = norm(m.nombre || '');
-      // v2.51.0: sin forma en el texto («Dalsy 20 mg/ml») vale con la misma dosis (por ml = líquido oral)
-      let s = (fam && mf && famOk ? (mf === fam || both ? 50 : 46) : !fam && sm && (!st?.perMl || mf === 'liq') ? 50 : 0) + (sm ? 40 : 0);
-      const n1 = norm(d?.name || '').split(/\s+/)[0] || '';
-      if (fav.some((b) => pb.includes(b) && nm.startsWith(b))) s += 45; // v2.64.0: tu marca favorita de esta presentación, primero
-      else if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 35; // v2.46.0: también por presentación, primero la del principio activo
-      else if (pb.some((b) => nm.startsWith(b))) s += 30;
-      else if (bks.some((b) => nm.startsWith(b))) s += 12;
-      else if (!m.generico) s += 4;
+      const s = presFit(m, pt, d, term, pb, ctx);
+      if (s < 0) continue;
       if (s > bs || (s === bs && String(m.nombre).localeCompare(String(best.nombre), 'es') < 0)) { best = m; bs = s; }
     }
-    if (!best || bs < 50) continue; // al menos la misma forma
-    const doc = ftDoc(best);
-    const pro = Array.isArray(best.docs) ? best.docs.find((x) => x && x.tipo === 2 && (x.urlHtml || x.url)) : null;
-    out.push({ p: pt, n: String(best.nregistro), name: prettyName(best.nombre), url: doc.urlHtml || doc.url, pr: pro ? (pro.urlHtml || pro.url) : '' });
+    if (best) out.push({ p: pt, ...ftItem(best) });
   }
   return out;
 }
+/**
+ * v2.93.0: todos los medicamentos comercializados de CIMA que son esta presentación (misma forma y dosis), cada uno con su
+ * ficha técnica: [{n, name, url, pr, gen, lab, date}] — primero el original, luego por nombre.
+ */
+export function presMeds(results, d, pt, term = ftTerm(d?.name)) {
+  const docDate = (m) => { const x = Array.isArray(m.docs) ? m.docs.find((y) => y && y.tipo === 1) : null; return Number(x?.fecha) || 0; };
+  const seen = new Set();
+  return presCands(results, d, term).filter((m) => presFit(m, pt, d, term) >= 0)
+    .map((m) => ({ ...ftItem(m), gen: !!m.generico, lab: String(m.labcomercializador || m.labtitular || ''), date: docDate(m) }))
+    .filter((x) => { const k = norm(x.name); return seen.has(k) ? false : (seen.add(k), true); })
+    .sort((a, b) => (a.gen - b.gen) || a.name.localeCompare(b.name, 'es'));
+}
+/** v2.93.0: medicamentos de CIMA de una marca (el nombre empieza por ella), con las mismas reglas de principio activo */
+export function brandMeds(results, d, brand, term = ftTerm(d?.name)) {
+  const k = norm(brand);
+  if (!k) return [];
+  const seen = new Set();
+  return presCands(results, d, term).filter((m) => { const nm = norm(m.nombre || ''); return nm === k || nm.startsWith(`${k} `); })
+    .map((m) => ({ ...ftItem(m), gen: !!m.generico, lab: String(m.labcomercializador || m.labtitular || ''), raw: m }))
+    .filter((x) => (seen.has(x.name) ? false : seen.add(x.name)));
+}
+export { presFit };
 /** Ficha técnica de una presentación (por su texto) */
 export const presFtOf = (d, p) => (Array.isArray(d?.presFt) ? d.presFt.find((x) => x && x.p === p) || null : null);
 /** nº de registro de un enlace de ficha técnica de CIMA */
