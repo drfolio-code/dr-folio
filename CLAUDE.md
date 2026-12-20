@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.94.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.94.1).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1317,3 +1317,5 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Recuadro de la presentación tocada** (`selBar`, ahora justo debajo de los chips, antes de las líneas ® / EFG): ya no enseña una ficha técnica por defecto ni los botones Resumen/Online/Más. Lista de los medicamentos de CIMA de esa dosis y forma (`cimaAll` + `presMeds`, guardada en `secState()['mc:<pres>']`): cada fila = estrella (favorita, `toggleBrandFav` con el nombre corto: la marca o «Apixaban Cinfa») · nombre + EFG · **laboratorio** en gris (`labcomercializador`) · icono de ficha; tocar la fila = su ficha técnica (`presFtSheet`, que ya lleva «CIMA» online). Orden: favoritas, original, genéricos con nombre propio; los «principio activo + laboratorio» plegados en «+N laboratorios» (salvo los favoritos). Arriba a la derecha «★ Marcar favorita» = presentación favorita (`togglePresUse`). Sin conexión: aviso y la ficha enlazada.
 - **Un solo sitio para las favoritas**: fuera «Elegir presentaciones y marcas favoritas» del panel de opciones (el modo `pick` queda sin entrada). `matchPresFt`: una marca o laboratorio favorito manda en cualquier presentación de su forma y dosis (ya no hace falta que esté en `presBrands`), así marcar «Apixaban Cinfa» hace que la app enlace su ficha técnica.
 - **Tocar una marca bajo su dosis** (`openBrandFt`) abre directamente su ficha técnica de esa dosis y forma; si CIMA no la tiene o no hay conexión, su hoja (`brandDetail`). El laboratorio sale en la cabecera de la ficha técnica (`ft.lab`) y en `brandDetail`.
+
+- **v2.94.1**: arreglo: salía «null» en la lista de medicamentos de una presentación cuando no había laboratorios plegados (`replaceChildren` con `null`; ahora se filtran).

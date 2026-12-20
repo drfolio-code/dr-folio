@@ -1432,15 +1432,15 @@ function renderPres() {
               el('span', { class: 'pl-mlab' }, m.lab || '')),
             el('span', { class: 'pl-mgo' }, icon('file-text')));
         };
-        list.replaceChildren(...shown.map(row),
+        list.replaceChildren(...[...shown.map(row),
           hidden || (open && ord.some(isLab)) ? el('button', { type: 'button', class: 'pl-more pl-mmore', onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[mk] = !open; renderPres(); applyClip(); }); } },
-            open ? 'ver menos' : `+${hidden} ${hidden === 1 ? 'laboratorio' : 'laboratorios'}`) : null);
+            open ? 'ver menos' : `+${hidden} ${hidden === 1 ? 'laboratorio' : 'laboratorios'}`) : null].filter(Boolean));
       };
       if (st[`mc:${x.full[0]}`]) paint(st[`mc:${x.full[0]}`]);
       else cimaAll(d).then((all) => { const meds = presMeds(all, d, x.full[0]); st[`mc:${x.full[0]}`] = meds; if (list.isConnected) paint(meds); })
         .catch(() => {
           const ft = x.full.map((o) => presFtOf(d, o)).find(Boolean) || generalFt(d);
-          list.replaceChildren(el('div', { class: 'muted small' }, 'Sin conexión con CIMA.'), ft ? el('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); presFtSheet(d, ft, label); } }, icon('file-text'), ` ${short(ft.name)}`) : null);
+          list.replaceChildren(...[el('div', { class: 'muted small' }, 'Sin conexión con CIMA.'), ft ? el('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); presFtSheet(d, ft, label); } }, icon('file-text'), ` ${short(ft.name)}`) : null].filter(Boolean));
         });
       return el('div', { class: 'pl-sel', onclick: (e) => e.stopPropagation() },
         el('div', { class: 'pl-sel-h' }, el('span', { class: 'pl-sel-t' }, 'Ficha técnica de cada uno'), pStar),
