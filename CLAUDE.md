@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.92.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.92.1).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1300,3 +1300,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Datos**: `drugs.brandGen [nombres]` = marcas que son genéricos con nombre propio (EFG), según el campo `generico` de CIMA (`brandGenOf(listaCIMA, marcas)` en drugsync.js: genérica si todos sus medicamentos lo son; `mergeBrandGen` conserva lo no comprobado). Lo rellenan `refreshFt` (segundo plano y ↻; `FT_INFO_V = 7` para comprobar todas otra vez) y `linkBrands` (marcas escritas a mano). Saneado en `fixDoc`. Lo que no es genérico = «comercial».
 - **Vista**: etiqueta pequeña gris «EFG» (`efg(d, b)`, `.efg`) junto a cada marca genérica (cabecera, bajo cada dosis, hoja de la presentación, «Marcas», ficha de la marca: «Genérico (EFG) de …»). Orden: comerciales antes que genéricos (`byType`).
 - **Filtros sin botones nuevos**: el botón de deslizadores de la cabecera de Presentaciones abre un panel (`brandOptions`, `peekPopover`, fondo sin desenfocar para ver el cambio al momento): «Marcas bajo cada dosis» ★ Favoritas · Todas · Ninguna (`drfolio.presBrandMode`) · «Tipo» Todas · Comerciales · Genéricos con su nº (`drfolio.presBrandType`, solo si la ficha tiene de los dos; apagado con «Ninguna») · «Elegir presentaciones y marcas favoritas». La hoja «Marcas (N)» lleva el mismo filtro de tipo arriba (compartido). Por dispositivo.
+- **v2.92.1** (Adrián: «EFG» en cada nombre se leía mal): sin etiqueta en cada marca. Bajo cada dosis, dos líneas: «MARCAS Eliquis» y «GENÉRICOS Akadasay · Apicassa +4» (`.pl-bwrap`, una línea cada una; «+N» despliega las dos). La hoja «Marcas (N)» y la de la presentación separan los dos apartados con un título («Marcas», «Genéricos»).

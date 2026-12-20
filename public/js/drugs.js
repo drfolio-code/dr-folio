@@ -1300,7 +1300,7 @@ function renderBrands() {
     const fv = form.brands.filter((b) => fav.has(b));
     const n = form.brands.length;
     const all = el('button', { type: 'button', class: 'chip brand-all', onclick: () => brandsSheet(d0) }, icon('tag'), fv.length ? `Marcas · ${n}` : n ? `Marcas · ${n}` : 'Sin marcas', icon('chevron-right'));
-    $('#drug-brand-chips').replaceChildren(...byType(d0, fv, 'all').map((b) => el('button', { type: 'button', class: 'chip brand-link fav', onclick: () => brandDetail(d0, b) }, icon('star'), b, efg(d0, b))), n ? all : el('span', { class: 'muted small' }, 'Sin nombres comerciales'));
+    $('#drug-brand-chips').replaceChildren(...byType(d0, fv, 'all').map((b) => el('button', { type: 'button', class: 'chip brand-link fav', onclick: () => brandDetail(d0, b) }, icon('star'), b)), n ? all : el('span', { class: 'muted small' }, 'Sin nombres comerciales'));
     return;
   }
   const chips = form.brands.map((b, i) => (rd && d0 ? el('button', { type: 'button', class: `chip brand-link ${(d0.brandFav || []).includes(b) ? 'fav' : ''}`, title: `Ver las presentaciones y la ficha técnica de ${b}`, onclick: () => brandDetail(d0, b) },
@@ -1407,7 +1407,7 @@ function renderPres() {
       if (secState().pick) return el('div', { class: 'pl-bpick' }, ...[...favs, ...bs0.filter((b) => !bFav.has(b))].map((b) => {
         const on = bFav.has(b);
         return el('button', { type: 'button', class: `pl-bchip ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: on ? 'Quitar de marcas favoritas' : 'Marca favorita',
-          onclick: (e) => { e.stopPropagation(); toggleBrandFav(d, b, !on); } }, icon(on ? 'star' : 'tag'), b, efg(d, b));
+          onclick: (e) => { e.stopPropagation(); toggleBrandFav(d, b, !on); } }, icon(on ? 'star' : 'tag'), b);
       }));
       // v2.67.0: «Marcas» de la barra: favoritas (por defecto) · todas · ninguna
       const mode = brandMode();
@@ -1415,12 +1415,20 @@ function renderPres() {
       const bs = (mode === 'all' ? [...favs, ...bs0.filter((b) => !bFav.has(b))] : favs).filter((b) => bsT.includes(b)).sort((a, b) => (bFav.has(b) - bFav.has(a)) || (bsT.indexOf(a) - bsT.indexOf(b)));
       if (!bs.length) return null;
       const k = `pb:${r.k}`, st = secState(), open = !!st[k];
-      const nF = bs.filter((b) => bFav.has(b)).length;
-      const lim = mode === 'all' ? Math.max(3, nF) : bs.length;
-      const shown = open ? bs : bs.slice(0, lim);
-      const sep = (i) => (i ? ' · ' : '');
-      return el('div', { class: 'pl-brands' }, icon('tag'), el('span', {}, ...shown.map((b, i) => (bFav.has(b) ? el('b', { class: 'pl-bfav' }, sep(i), '★ ', b, efg(d, b)) : el('span', {}, sep(i), b, efg(d, b))))),
-        bs.length > lim ? el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[k] = !open; renderPres(); applyClip(); }); } }, open ? 'ver menos' : `+${bs.length - lim} más`) : null);
+      // v2.92.1: marcas y genéricos en líneas separadas, sin etiqueta en cada nombre
+      const gs = genSet(d);
+      const com = bs.filter((b) => !gs.has(b)), gen = bs.filter((b) => gs.has(b));
+      const both = com.length && gen.length;
+      const more = (n) => el('button', { type: 'button', class: 'pl-more', 'aria-expanded': String(open), onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[k] = !open; renderPres(); applyClip(); }); } }, open ? 'ver menos' : `+${n}`);
+      const line = (label, arr, lim) => {
+        if (!arr.length) return null;
+        const l = mode === 'all' ? Math.max(lim, arr.filter((b) => bFav.has(b)).length) : arr.length;
+        const sh = open ? arr : arr.slice(0, l);
+        return el('div', { class: 'pl-brands' }, label ? el('span', { class: 'pl-blab' }, label) : icon('tag'),
+          el('span', { class: 'pl-bnames' }, sh.map((b) => (bFav.has(b) ? `★ ${b}` : b)).join(' · ')),
+          arr.length > l ? more(arr.length - l) : (open && arr.length > lim && mode === 'all' ? more(0) : null));
+      };
+      return el('div', { class: 'pl-bwrap' }, line(both || gen.length ? 'Marcas' : '', com, 3), line(gen.length ? 'Genéricos' : '', gen, 2));
     };
     // v2.59.0: en cada grupo, las favoritas primero; si hay muchas dosis, solo las primeras y «Ver N más»
     const favRow = (r) => r.xs.some((x) => x.full.some(isFav));
@@ -1572,7 +1580,7 @@ function presDetail(d, x, ft0) {
   const bChip = (b) => {
     const on = (d.brandFav || []).includes(b);
     const c = el('button', { type: 'button', class: `chip pdx-bchip ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: on ? 'Quitar de favoritas' : 'Marcar como favorita',
-      onclick: () => { const v = !c.classList.contains('on'); toggleBrandFav(store.drugs.get(d.id) || d, b, v); c.classList.toggle('on', v); c.setAttribute('aria-pressed', String(v)); } }, icon('star'), b, efg(d, b));
+      onclick: () => { const v = !c.classList.contains('on'); toggleBrandFav(store.drugs.get(d.id) || d, b, v); c.classList.toggle('on', v); c.setAttribute('aria-pressed', String(v)); } }, icon('star'), b);
     return c;
   };
   const tiles = (f) => el('div', { class: 'ftx-tiles' }, ...FT_SECTIONS.map(([sec, name]) => {
@@ -1600,7 +1608,9 @@ function presDetail(d, x, ft0) {
         el('div', { class: 'muted small' }, [route, full.length > 1 ? `${full.length} presentaciones iguales` : ''].filter(Boolean).join(' · '))),
       favBtn),
     el('div', { class: 'pdx-sec' }, el('div', { class: 'pdx-lab' }, icon('tag'), ` Marcas${brands.length ? ` (${brands.length})` : ''}`),
-    brands.length ? el('div', { class: 'pdx-brands' }, ...byType(d, brands, 'all').map(bChip))
+    brands.length ? (() => { const gs = genSet(d), c = brands.filter((b) => !gs.has(b)), g = brands.filter((b) => gs.has(b));
+      return el('div', {}, c.length ? el('div', { class: 'pdx-brands' }, ...c.map(bChip)) : null,
+        g.length ? el('div', { class: 'pdx-sub muted small' }, `Genéricos (${g.length})`) : null, g.length ? el('div', { class: 'pdx-brands' }, ...g.map(bChip)) : null); })()
       : el('p', { class: 'muted small' }, 'Genérico (EFG) o sin marca indicada.')),
     el('div', { class: 'pdx-sec' }, el('div', { class: 'pdx-lab' }, icon('file-text'), ' Ficha técnica'),
       ft ? el('div', {},
@@ -1675,18 +1685,24 @@ function brandsSheet(d0) {
     if (tt) tt.textContent = `Marcas (${order.length})`;
     const shownB = byType(d(), order);
     const ord = order.filter((b) => shownB.includes(b)).sort((a, b) => (favs.has(b) - favs.has(a)) || (shownB.indexOf(a) - shownB.indexOf(b)));
-    list.replaceChildren(...ord.filter((b) => !w || norm(b).includes(w)).map((b) => {
+    const row = (b) => {
       const ps = presOf(b);
       const st = el('button', { type: 'button', class: `bs-star ${favs.has(b) ? 'on' : ''}`, 'aria-label': `Favorita: ${b}`, 'aria-pressed': String(favs.has(b)),
         onclick: () => { const on = !favs.has(b); if (on) favs.add(b); else favs.delete(b); toggleBrandFav(d(), b, on); st.classList.toggle('on', on); st.setAttribute('aria-pressed', String(on)); } }, icon('star'));
       return el('div', { class: 'bs-row' }, st,
         el('button', { type: 'button', class: 'bs-main', onclick: () => { close(); brandDetail(d(), b); } },
-          el('b', {}, b, efg(d(), b)), el('span', { class: 'bs-p' }, ps.length ? ps.join(' · ') : 'sin presentación asignada')), icon('chevron-right'));
-    }));
+          el('b', {}, b), el('span', { class: 'bs-p' }, ps.length ? ps.join(' · ') : 'sin presentación asignada')), icon('chevron-right'));
+    };
+    // v2.92.1: «Marcas» y «Genéricos» en dos apartados (sin etiqueta en cada nombre)
+    const gs = genSet(d()), hit = ord.filter((b) => !w || norm(b).includes(w));
+    const c = hit.filter((b) => !gs.has(b)), g = hit.filter((b) => gs.has(b));
+    const head = (t, n) => el('div', { class: 'bs-sec' }, t, el('span', { class: 'bs-n' }, String(n)));
+    list.replaceChildren(...(c.length && g.length ? [head('Marcas', c.length), ...c.map(row), head('Genéricos', g.length), ...g.map(row)]
+      : !c.length && g.length ? [head('Genéricos', g.length), ...g.map(row)] : hit.map(row)));
   };
   paintSegs(); paint();
   modal({ title: `Marcas (${order.length})`, cls: 'dsheet bs-modal', autofocus: false,
-    body: [el('p', { class: 'muted small bs-hint' }, icon('star'), ' Las favoritas salen arriba en la ficha · EFG = genérico'), segs, order.length > 10 ? q : null, list].filter(Boolean),
+    body: [el('p', { class: 'muted small bs-hint' }, icon('star'), ' Las favoritas salen arriba en la ficha'), segs, order.length > 10 ? q : null, list].filter(Boolean),
     onOpen: (_b, c) => {
       close = () => c(undefined);
       // v2.91.0: las que no van con ninguna presentación se buscan solas en CIMA
@@ -1708,7 +1724,6 @@ const byType = (d, bs, t = brandType()) => {
   const ok = bs.filter((b) => t === 'all' || (t === 'gen' ? g.has(b) : !g.has(b)));
   return [...ok.filter((b) => !g.has(b)), ...ok.filter((b) => g.has(b))];
 };
-const efg = (d, b) => (genSet(d).has(b) ? el('span', { class: 'efg', title: 'Genérico (EFG)' }, 'EFG') : null);
 /** Panel de opciones de las marcas (cabecera de Presentaciones): se ve el cambio al momento */
 function brandOptions(anchor, d) {
   const g = genSet(d), all = d.brands || [];
