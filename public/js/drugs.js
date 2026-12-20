@@ -4141,7 +4141,7 @@ function cimaBtn(ft, cls = 'ft-act') {
   const n = ft.n || nregOf(ft.url);
   const url = ft.url || (n ? `https://cima.aemps.es/cima/dochtml/ft/${n}/FT_${n}.html` : '');
   return el('button', { class: cls, type: 'button', title: 'Abrir la ficha técnica completa en la web de CIMA', disabled: !url, onclick: () => openExt(url) },
-    icon('external-link'), cls === 'ft-act' ? 'Online' : ' Ficha técnica online');
+    icon('external-link'), cls.startsWith('ft-act') ? 'Online' : ' Ficha técnica online');
 }
 /** v2.57.0: ya no hay sección «Ficha técnica»: se abre tocando cada presentación. Aquí solo una línea al pie de
  *  Presentaciones con el estado de la comprobación en CIMA y «Actualizar» (o «Buscar en CIMA» si no hay ninguna) */
@@ -4527,16 +4527,15 @@ function presFtSheet(d, ft, label, start) {
   const home = el('div', { class: 'ftq-home' },
     el('div', { class: 'ftq-hero' },
       el('span', { class: 'ftq-icol' }, ftFavBtn(d, ft), el('span', { class: 'ft-box-ic big' }, icon('file-text'))),
+      // v2.102.0: sin repetir: nombre del medicamento, laboratorio + versión en una línea y «Online» como botón pequeño
       el('div', { class: 'ftq-hero-txt' },
-        el('span', { class: 'ft-kicker' }, 'Ficha técnica · AEMPS'),
-        el('b', { class: 'ftq-name' }, ft.name || 'Ficha técnica'),
-        labPill(ft.lab),
-        el('span', { class: 'ft-reg' }, [label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
-    el('div', { class: 'ftq-acts' },
-      cimaBtn(ft, 'btn sm')),
-    el('div', { class: 'ftq-lab' }, icon('book-open'), ' Leer aquí'),
+        el('b', { class: 'ftq-name', title: [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · ') }, ft.name || label || 'Ficha técnica'),
+        el('div', { class: 'ftq-meta' },
+          labPill(ft.lab),
+          ftDateOf(d, n) ? el('span', { class: 'ft-reg' }, `Versión ${monthYear(ftDateOf(d, n))}`) : null,
+          cimaBtn(ft, 'ft-act ftq-online')))),
     el('div', { class: 'ftq-grid' }, ...tiles),
-    el('p', { class: 'muted small ftq-note' }, 'Texto de la ficha técnica autorizada (AEMPS), tal cual. Se lee de CIMA al abrir cada apartado; necesita conexión.'));
+    el('p', { class: 'muted small ftq-note' }, `Ficha técnica autorizada (AEMPS)${n ? ` · Nº registro ${n}` : ''}. Se lee de CIMA al abrir cada apartado.`));
   const read = el('div', { class: 'ftq-read hidden' });
   const wrap = el('div', { class: 'ftq' }, home, read);
   const scrollTop = () => { const b = wrap.closest('.modal-body') || wrap.parentElement; if (b) b.scrollTop = 0; };

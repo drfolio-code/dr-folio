@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.101.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.102.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1376,3 +1376,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Los laboratorios dentro de Genéricos (v2.101.0, drugs.js `renderPres`)
 - Bajo cada dosis, dos líneas: ® (marcas comerciales) y EFG (genéricos con nombre propio); el «+N» de EFG cuenta también los laboratorios («principio activo + laboratorio»), y si solo hay laboratorios la línea EFG dice «🏢 N laboratorios». Fuera la línea aparte «+N laboratorios». `fitBrandLines` suma `data-extra` al «+N».
 - «+N» de ® abre la presentación con la lista filtrada a marcas; «+N» de EFG, filtrada a genéricos con todos los laboratorios (`secState()['mf:<pres>']` = '' | 'com' | 'gen'; tocar el chip de la presentación lo pone a ''). En la lista, filtro `.pl-mseg`: «Todos N · ® N · EFG N» (solo si hay de los dos).
+
+### Cabecera de la ficha técnica sin repeticiones (v2.102.0, drugs.js `presFtSheet`)
+- Fuera «FICHA TÉCNICA · AEMPS» (ya lo dice el título de la ventana), la línea «Dalsy · 40 mg/mL jarabe · Nº registro…» (repetía el nombre del medicamento) y «Leer aquí». Queda: estrella + icono · nombre del medicamento · una línea con laboratorio, «Versión mm/aaaa» y botón pequeño «Online» (`.ftq-meta`). El nº de registro va en la nota del final y en el `title` del nombre.
