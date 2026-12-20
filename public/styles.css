@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.92.4"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.92.5"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5823,3 +5823,8 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-pres-list .pres-group, #drug-pres-list .pres-gitems, #drug-pres-list .pres-line { min-width: 0; max-width: 100%; }
 #drug-pres-list .pres-line { width: 100%; box-sizing: border-box; }
 #drug-pres-list .pl-bwrap .pl-brands:not(:has(.pl-more[aria-expanded="true"])) > .pl-bnames { text-overflow: ellipsis; }
+/* v2.92.5 · marcas bajo su forma cuando difieren */
+#drug-pres-list .pl-bforms { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; min-width: 0; }
+#drug-pres-list .pl-bform { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 8px; min-width: 0; }
+#drug-pres-list .pl-bform-l { font-size: 11.5px; color: var(--muted); line-height: 15px; margin-top: 3px; min-width: 40px; }
+#drug-pres-list .pl-bform .pl-bwrap { margin-top: 0; }

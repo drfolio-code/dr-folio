@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.92.4).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.92.5).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1304,3 +1304,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **v2.92.2** (las palabras «MARCAS»/«GENÉRICOS» quitaban sitio y los nombres se cortaban): delante de cada línea solo un icono de etiqueta (marcas) o una píldora pequeña «EFG» (genéricos); los nombres caben en hasta 2 líneas (`line-clamp`), se ven hasta 4 de cada tipo + «+N»; marcas en color normal, genéricos en gris.
 - **v2.92.3**: las dos etiquetas con el mismo aspecto: píldora de 30 px con «®» (marca, `.pl-blab.efg.reg` + `.rmark` = R en un círculo dibujado con CSS, el glifo ® salía diminuto) y «EFG» (genérico).
 - **v2.92.4**: marcas y genéricos en **una sola línea** cada uno (con «…» y «+N»; arreglado que la fila de presentaciones se salía de la tarjeta: `min-width: 0` en `.pres-group`/`.pres-gitems`/`.pres-line`). Etiquetas sin borde, en tono suave y del mismo tamaño (® en color de acento, EFG en gris). **Comprimidos y cápsulas ya no se juntan** en un chip «comp./cáps.» (v1.40.1): cada forma su chip, en todos los fármacos (antes solo se juntaban si la dosis no llevaba coma, por eso salía distinto en 2,5 y 5 mg).
+- **v2.92.5**: si en una misma dosis hay varias formas con marcas distintas (apixabán 2,5 mg: comp. = Eliquis, Akadasay…; cáps. = Erimpox, Cloter), las marcas van bajo su forma (`brandLine` → `brandBlock` por chip, `.pl-bforms`/`.pl-bform` con la forma en gris a la izquierda). Si todas las formas tienen las mismas marcas, salen una sola vez como antes. Tocar un chip sigue abriendo esa presentación con sus marcas y su ficha técnica.

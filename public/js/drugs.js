@@ -1394,8 +1394,23 @@ function renderPres() {
       if (same) { for (const q of x.b) if (!same.b.includes(q)) same.b.push(q); for (const q of x.full) if (!same.full.includes(q)) same.full.push(q); }
       else if (row) row.xs.push({ ...x, rest }); else rows.push({ k: dose ? norm(dose) : `·${rows.length}`, dose, combo: cd, xs: [{ ...x, rest }] });
     }
+    // v2.92.5: si en una dosis hay varias formas con marcas distintas (apixabán: comp. Eliquis… · cáps. Erimpox, Cloter),
+    // las marcas van bajo su forma; si todas tienen las mismas, una sola vez
     const brandLine = (r) => {
-      const bs0 = [...new Set(r.xs.flatMap((x) => x.b))];
+      if (!secState().pick && r.xs.length > 1) {
+        const sig = (x) => [...x.b].sort().join('|');
+        if (new Set(r.xs.map(sig)).size > 1) {
+          const parts = r.xs.map((x) => {
+            const blk = brandBlock(x.b, `${r.k}|${x.k}`, r);
+            return blk ? el('div', { class: 'pl-bform' }, el('span', { class: 'pl-bform-l' }, x.rest || x.p), blk) : null;
+          }).filter(Boolean);
+          return parts.length ? el('div', { class: 'pl-bforms' }, ...parts) : null;
+        }
+      }
+      return brandBlock([...new Set(r.xs.flatMap((x) => x.b))], r.k, r);
+    };
+    const brandBlock = (bsIn, rk, r) => {
+      const bs0 = [...new Set(bsIn)];
       if (!bs0.length) return null;
       const bsT = byType(d, bs0); // v2.92.0: comerciales · genéricos
       const favs = bs0.filter((b) => bFav.has(b));
@@ -1410,7 +1425,7 @@ function renderPres() {
       if (mode === 'none') return null;
       const bs = (mode === 'all' ? [...favs, ...bs0.filter((b) => !bFav.has(b))] : favs).filter((b) => bsT.includes(b)).sort((a, b) => (bFav.has(b) - bFav.has(a)) || (bsT.indexOf(a) - bsT.indexOf(b)));
       if (!bs.length) return null;
-      const k = `pb:${r.k}`, st = secState(), open = !!st[k];
+      const k = `pb:${rk}`, st = secState(), open = !!st[k];
       // v2.92.1: marcas y genéricos en líneas separadas, sin etiqueta en cada nombre
       const gs = genSet(d);
       const com = bs.filter((b) => !gs.has(b)), gen = bs.filter((b) => gs.has(b));
