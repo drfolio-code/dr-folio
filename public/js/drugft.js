@@ -322,7 +322,7 @@ function presFit(m, pt, d, term, pb = [], ctx = null) {
   // v2.51.0: sin forma en el texto («Dalsy 20 mg/ml») vale con la misma dosis (por ml = líquido oral)
   let s = (fam && mf && famOk ? (mf === fam || both ? 50 : 46) : !fam && sm && (!st?.perMl || mf === 'liq') ? 50 : 0) + (sm ? 40 : 0);
   const n1 = norm(d?.name || '').split(/\s+/)[0] || '';
-  if (fav.some((b) => pb.includes(b) && nm.startsWith(b))) s += 45; // v2.64.0: tu marca favorita de esta presentación, primero
+  if (fav.some((b) => nm === b || nm.startsWith(`${b} `))) s += 45; // v2.94.0: marca o laboratorio favorito (de esta forma y dosis) // v2.64.0: tu marca favorita de esta presentación, primero
   else if ((t && nm.startsWith(t)) || (n1.length > 3 && nm.startsWith(n1))) s += 35; // v2.46.0: también por presentación, primero la del principio activo
   else if (pb.some((b) => nm.startsWith(b))) s += 30;
   else if (bks.some((b) => nm.startsWith(b))) s += 12;

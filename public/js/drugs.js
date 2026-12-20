@@ -1398,17 +1398,53 @@ function renderPres() {
     }
     // v2.92.6: una línea de marcas y otra de genéricos por dosis; con una presentación marcada, sus marcas resaltadas y primero
     const selX = (r) => r.xs.find((x) => !secState().pick && x.full[0] === secState().selp) || null;
+    // v2.94.0: al tocar una presentación, la lista de medicamentos de esa dosis y forma (marca o laboratorio), cada uno
+    // con su ficha técnica (tocar = abrirla) y su estrella (favorita); nada por defecto
     const selBar = (r) => {
       const x = selX(r);
       if (!x) return null;
-      const own = x.full.map((o) => presFtOf(d, o)).find(Boolean), ft = own || generalFt(d);
       const label = [r.dose, x.rest || x.p].filter(Boolean).join(' ');
-      return el('div', { class: 'pl-sel' },
-        el('div', { class: 'pl-sel-t' }, icon('file-text'), ft ? el('span', { title: ft.name || '' }, own ? 'Ficha técnica: ' : 'Sin ficha propia · la del principio activo: ', el('b', {}, prettyFt(ft.name))) : el('span', {}, 'Sin ficha técnica enlazada')),
-        el('div', { class: 'pl-sel-a' },
-          ft ? el('button', { type: 'button', class: 'btn sm primary', onclick: (e) => { e.stopPropagation(); presFtSheet(d, ft, label); } }, icon('book-open-text'), ' Resumen') : null,
-          ft ? cimaBtn(ft) : null,
-          el('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); presDetail(d, x, x.full.map((o) => presFtOf(d, o)).find(Boolean)); } }, ft ? 'Más' : 'Buscar en CIMA')));
+      const st = secState(), mk = `ml:${x.full[0]}`;
+      let pFav = x.full.some(isFav);
+      const pStar = el('button', { type: 'button', class: `pl-pstar ${pFav ? 'on' : ''}`, 'aria-pressed': String(pFav), title: 'Presentación favorita',
+        onclick: (e) => { e.stopPropagation(); pFav = !pFav; togglePresUse(store.drugs.get(d.id) || d, x.full, pFav); pStar.classList.toggle('on', pFav); pStar.setAttribute('aria-pressed', String(pFav)); pStar.lastChild.textContent = pFav ? ' Favorita' : ' Marcar favorita'; } },
+      icon('star'), el('span', {}, pFav ? ' Favorita' : ' Marcar favorita'));
+      const list = el('div', { class: 'pl-meds' }, el('div', { class: 'pl-meds-load muted small' }, icon('search'), ' Buscando en CIMA…'));
+      const short = (n) => String(n || '').replace(/\s+EFG\b/i, '').replace(/\s+\d.*$/, '').trim();
+      const tn = norm(ftTerm(d.name) || d.name);
+      const isLab = (m) => m.gen && norm(m.name).startsWith(tn);
+      const paint = (meds) => {
+        if (!meds.length) { list.replaceChildren(el('div', { class: 'muted small' }, 'CIMA no tiene medicamentos comercializados de esta presentación.')); return; }
+        const favs = new Set((store.drugs.get(d.id) || d).brandFav || []);
+        const fk = (m) => short(m.name);
+        const isF = (m) => favs.has(fk(m)) || [...favs].some((f) => norm(m.name).startsWith(`${norm(f)} `));
+        const ord = [...meds].sort((a, b2) => (isF(b2) - isF(a)) || (isLab(a) - isLab(b2)) || (a.gen - b2.gen) || a.name.localeCompare(b2.name, 'es'));
+        const open = !!st[mk];
+        const shown = open ? ord : ord.filter((m) => !isLab(m) || isF(m));
+        const hidden = ord.length - shown.length;
+        const row = (m) => {
+          let on = isF(m);
+          const star = el('button', { type: 'button', class: `pl-mstar ${on ? 'on' : ''}`, 'aria-pressed': String(on), 'aria-label': `Favorita: ${short(m.name)}`,
+            onclick: (e) => { e.stopPropagation(); on = !on; toggleBrandFav(store.drugs.get(d.id) || d, fk(m), on); star.classList.toggle('on', on); star.setAttribute('aria-pressed', String(on)); } }, icon('star'));
+          return el('div', { class: 'pl-med' }, star,
+            el('button', { type: 'button', class: 'pl-mmain', title: `Ficha técnica de ${m.name}`, onclick: (e) => { e.stopPropagation(); presFtSheet(d, m, `${short(m.name)} · ${label}`); } },
+              el('span', { class: 'pl-mname' }, short(m.name), m.gen ? el('span', { class: 'pl-blab efg' }, 'EFG') : null),
+              el('span', { class: 'pl-mlab' }, m.lab || '')),
+            el('span', { class: 'pl-mgo' }, icon('file-text')));
+        };
+        list.replaceChildren(...shown.map(row),
+          hidden || (open && ord.some(isLab)) ? el('button', { type: 'button', class: 'pl-more pl-mmore', onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[mk] = !open; renderPres(); applyClip(); }); } },
+            open ? 'ver menos' : `+${hidden} ${hidden === 1 ? 'laboratorio' : 'laboratorios'}`) : null);
+      };
+      if (st[`mc:${x.full[0]}`]) paint(st[`mc:${x.full[0]}`]);
+      else cimaAll(d).then((all) => { const meds = presMeds(all, d, x.full[0]); st[`mc:${x.full[0]}`] = meds; if (list.isConnected) paint(meds); })
+        .catch(() => {
+          const ft = x.full.map((o) => presFtOf(d, o)).find(Boolean) || generalFt(d);
+          list.replaceChildren(el('div', { class: 'muted small' }, 'Sin conexión con CIMA.'), ft ? el('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); presFtSheet(d, ft, label); } }, icon('file-text'), ` ${short(ft.name)}`) : null);
+        });
+      return el('div', { class: 'pl-sel', onclick: (e) => e.stopPropagation() },
+        el('div', { class: 'pl-sel-h' }, el('span', { class: 'pl-sel-t' }, 'Ficha técnica de cada uno'), pStar),
+        list);
     };
     const prettyFt = (n) => String(n || 'este medicamento').replace(/\s+(comprimidos?|c[aá]psulas?)\b.*$/i, (m) => m.toLowerCase()).replace(/\b([A-ZÁÉÍÓÚÑ]{3,})\b/g, (w) => w[0] + w.slice(1).toLowerCase());
     const brandLine = (r) => brandBlock([...new Set(r.xs.flatMap((x) => x.b))], r.k, r, selX(r));
@@ -1446,7 +1482,7 @@ function renderPres() {
           label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : el('span', { class: 'pl-blab efg reg', 'aria-label': 'Marca' }, el('span', { class: 'rmark' }, 'R')), // v2.92.3: las dos etiquetas iguales
           el('span', { class: 'pl-bnames' }, ...sh.map((b, i) => [i ? ' · ' : '', el('button', { type: 'button', class: hit ? (hit.has(b) ? 'pl-bn hit' : 'pl-bn dim') : 'pl-bn', title: `Ficha técnica de ${b}`,
             // v2.93.0: tocar una marca = su propia ficha técnica (de esta dosis y forma)
-            onclick: (e) => { e.stopPropagation(); const xs = r.xs.filter((x) => x.b.includes(b)); const px = (sx && sx.b.includes(b) ? sx : xs[0]); brandDetail(d, b, { pt: px?.full?.[0] || '', label: [r.dose, px?.rest || px?.p].filter(Boolean).join(' ') }); } }, bFav.has(b) ? `★ ${b}` : b)]).flat()),
+            onclick: (e) => { e.stopPropagation(); const xs = r.xs.filter((x) => x.b.includes(b)); const px = (sx && sx.b.includes(b) ? sx : xs[0]); openBrandFt(d, b, px?.full?.[0] || '', [r.dose, px?.rest || px?.p].filter(Boolean).join(' ')); } }, bFav.has(b) ? `★ ${b}` : b)]).flat()),
           arr.length > l ? more(arr.length - l) : (open && arr.length > lim && mode === 'all' ? more(0) : null));
       };
       return el('div', { class: 'pl-bwrap' }, line(both || gen.length ? 'Marcas' : '', com, 4), line(gen.length ? 'Genéricos' : '', gen, 4));
@@ -1467,7 +1503,7 @@ function renderPres() {
         : r.dose ? el('span', { class: 'pl-dose' }, r.dose) : null,
       el('div', { class: 'pl-main' },
         el('div', { class: 'pl-vars' }, ...r.xs.map((x) => (r.dose ? chip({ ...x, show: x.rest || x.sub || 'ver', sub: x.rest ? x.sub : '' }) : chip(x)))),
-        brandLine(r), selBar(r)))), moreBtn].filter(Boolean);
+        selBar(r), brandLine(r)))), moreBtn].filter(Boolean);
   };
   if (rd) {
     const viewAll = onlyUse ? mkView() : view;
@@ -1663,7 +1699,7 @@ function brandDetail(d, b, { pt = '', label = '' } = {}) {
   }));
   const ftBoxB = el('div', {});
   const paintFt = (f, note) => ftBoxB.replaceChildren(
-    el('div', { class: 'pdx-ft' }, el('b', {}, f.name), el('span', { class: 'muted small' }, [f.n ? `Nº ${f.n}` : '', note].filter(Boolean).join(' · '))),
+    el('div', { class: 'pdx-ft' }, el('b', {}, f.name), el('span', { class: 'muted small' }, [f.lab || '', f.n ? `Nº ${f.n}` : '', note].filter(Boolean).join(' · '))),
     tilesOf(f, label || b), el('div', { class: 'pdx-acts' }, cimaBtn(f, 'btn sm primary')));
   if (ft) paintFt(ft, label ? `de ${b} ${label}` : '');
   else {
@@ -1688,6 +1724,17 @@ function brandDetail(d, b, { pt = '', label = '' } = {}) {
       })) : el('p', { class: 'muted small' }, 'No está asignada a ninguna presentación. Toca «Actualizar» al pie de Presentaciones para traerlas de CIMA.'))
   ];
   modal({ title: genSet(d).has(b) ? 'Genérico' : 'Marca comercial', cls: 'dsheet pdx-modal', autofocus: false, body, onOpen: (_b, c) => { close = () => c(undefined); }, actions: [{ label: 'Cerrar', value: undefined, primary: true }] });
+}
+/** v2.94.0: tocar una marca bajo su dosis = su ficha técnica directamente (de esa dosis y forma); si no, su hoja */
+async function openBrandFt(d, b, pt, label) {
+  try {
+    const all = await cimaAll(d);
+    const mine = brandMeds(all, d, b);
+    const fit = pt ? presMeds(all, d, pt).filter((m) => mine.some((x) => x.n === m.n)) : [];
+    const m = fit[0] || mine[0];
+    if (m) return presFtSheet(d, m, label ? `${b} · ${label}` : b);
+  } catch { /* sin conexión: la hoja de la marca */ }
+  brandDetail(d, b, { pt, label });
 }
 /** v2.93.0: lista de CIMA del principio activo (una petición por ficha y sesión, solo en memoria) */
 const cimaCache = new Map();
@@ -1813,7 +1860,7 @@ function brandOptions(anchor, d) {
     return [
       all.length ? segRow('Marcas bajo cada dosis', [['fav', '★ Favoritas'], ['all', 'Todas'], ['none', 'Ninguna']], brandMode(), setBrandMode) : null,
       typeRow,
-      el('button', { type: 'button', class: 'btn sm bo-pick', onclick: () => { close(); secState().pick = true; renderPres(); applyClip(); } }, icon('star'), all.length ? ' Elegir presentaciones y marcas favoritas' : ' Elegir presentaciones favoritas')
+      el('p', { class: 'muted small bo-hint' }, icon('star'), ' Las favoritas se marcan al tocar una presentación (★ en cada medicamento).')
     ].filter(Boolean);
   }, { cls: 'brand-opts' });
 }
@@ -4270,7 +4317,7 @@ function presFtSheet(d, ft, label, start) {
       el('div', { class: 'ftq-hero-txt' },
         el('span', { class: 'ft-kicker' }, 'Ficha técnica · AEMPS'),
         el('b', { class: 'ftq-name' }, ft.name || 'Ficha técnica'),
-        el('span', { class: 'ft-reg' }, [label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
+        el('span', { class: 'ft-reg' }, [ft.lab || '', label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
     el('div', { class: 'ftq-acts' },
       cimaBtn(ft, 'btn sm')),
     el('div', { class: 'ftq-lab' }, icon('book-open'), ' Leer aquí'),
