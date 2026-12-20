@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.103.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.104.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6037,3 +6037,17 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .fx.grid .fx-notes:has(> .dc2) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .fx.grid .note-card.dc2 { min-height: 0; }
 .dc2 .dc2-tag .rmark { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; border: 1.3px solid currentColor; border-radius: 50%; font-size: 7px; font-weight: 700; line-height: 1; }
+
+/* v2.104.0 · tarjeta de fármaco: los tres símbolos (★, ®/EFG, carpeta) en una misma columna y el texto alineado */
+.dc2 .dc2-head, .dc2 .dc2-brands, .dc2 .dc2-where { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 10px; align-items: center; }
+.dc2 .dc2-head { align-items: start; }
+.dc2 .dc2-star { width: 30px; height: 26px; margin: 0; justify-self: center; }
+.dc2 .dc2-name { padding-top: 1px; }
+.dc2 .dc2-tag { justify-self: center; width: 30px; min-width: 0; padding: 0; margin: 0; }
+.dc2 .dc2-brands { align-items: start; }
+.dc2 .dc2-brands .dc2-tag { margin-top: 1px; }
+.dc2 .dc2-bn { min-width: 0; }
+.dc2 .dc2-ico { justify-self: center; display: inline-flex; }
+.dc2 .dc2-wt { min-width: 0; }
+/* ficha técnica: «Online» como enlace junto al laboratorio, sin botón suelto */
+.ftq-modal .ftq-meta .ftq-online { margin-left: 0; border: 0; background: none; padding: 2px 4px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }

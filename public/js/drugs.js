@@ -174,7 +174,7 @@ export function drugCard(d, { search = '', showPath = false, onLongPress = null,
     shown.length ? el('div', { class: 'dc2-brands' }, tag(shown[0]),
       el('span', { class: 'dc2-bn' }, ...shown.map((b, k) => el('span', { class: 'dc2-b' }, k ? ' · ' : '', bq ? el('b', {}, markText(b, search)) : markText(b, search))),
         more > 0 ? el('span', { class: 'dc2-more' }, ` +${more}`) : null)) : null,
-    where || d.trashed ? el('div', { class: 'dc2-where' }, d.trashed ? `En la papelera · ${shortDate(d.trashedAt)}` : [icon('folder'), ` ${where}`]) : null);
+    where || d.trashed ? el('div', { class: 'dc2-where' }, d.trashed ? `En la papelera · ${shortDate(d.trashedAt)}` : [el('span', { class: 'dc2-ico' }, icon('folder')), el('span', { class: 'dc2-wt' }, where)]) : null);
   if (where) card.querySelector('.dc2-where').title = parts.join(' › ');
   return card;
 }
