@@ -1436,8 +1436,9 @@ function renderPres() {
       const st = secState(), mk = `ml:${x.full[0]}`;
       let pFav = x.full.some(isFav);
       const pStar = el('button', { type: 'button', class: `pl-pstar ${pFav ? 'on' : ''}`, 'aria-pressed': String(pFav), title: 'Presentación favorita',
-        onclick: (e) => { e.stopPropagation(); pFav = !pFav; togglePresUse(store.drugs.get(d.id) || d, x.full, pFav); pStar.classList.toggle('on', pFav); pStar.setAttribute('aria-pressed', String(pFav)); pStar.lastChild.textContent = pFav ? ' Favorita' : ' Marcar favorita'; } },
-      icon('star'), el('span', {}, pFav ? ' Favorita' : ' Marcar favorita'));
+        'aria-label': 'Presentación favorita',
+        onclick: (e) => { e.stopPropagation(); pFav = !pFav; togglePresUse(store.drugs.get(d.id) || d, x.full, pFav); pStar.classList.toggle('on', pFav); pStar.setAttribute('aria-pressed', String(pFav)); } },
+      icon('star')); // v2.99.4: solo la estrella
       const list = el('div', { class: 'pl-meds' }, el('div', { class: 'pl-meds-load muted small' }, icon('search'), ' Buscando en CIMA…'));
       const short = (n) => String(n || '').replace(/\s+EFG\b/i, '').replace(/\s+\d.*$/, '').trim();
       const tn = norm(ftTerm(d.name) || d.name);
@@ -1456,11 +1457,13 @@ function renderPres() {
           let on = isF(m);
           const star = el('button', { type: 'button', class: `pl-mstar ${on ? 'on' : ''}`, 'aria-pressed': String(on), 'aria-label': `Favorita: ${short(m.name)}`,
             onclick: (e) => { e.stopPropagation(); on = !on; toggleBrandFav(store.drugs.get(d.id) || d, fk(m), on); star.classList.toggle('on', on); star.setAttribute('aria-pressed', String(on)); } }, icon('star'));
-          return el('div', { class: `pl-med ${isQ(m) ? 'bq' : ''}` }, star,
-            el('button', { type: 'button', class: 'pl-mmain', title: `Ficha técnica de ${m.name}`, onclick: (e) => { e.stopPropagation(); presFtSheet(d, m, `${short(m.name)} · ${label}`); } },
+          // v2.99.4: la estrella, pequeña, encima del icono de la ficha (a la derecha); el nombre ocupa todo el ancho
+          const open = (e) => { e.stopPropagation(); presFtSheet(d, m, `${short(m.name)} · ${label}`); };
+          return el('div', { class: `pl-med ${isQ(m) ? 'bq' : ''}` },
+            el('button', { type: 'button', class: 'pl-mmain', title: `Ficha técnica de ${m.name}`, onclick: open },
               el('span', { class: 'pl-mname' }, short(m.name), m.gen ? el('span', { class: 'pl-blab efg' }, 'EFG') : null),
               labPill(m.lab)),
-            el('span', { class: 'pl-mgo' }, icon('file-text')));
+            el('span', { class: 'pl-mside' }, star, el('button', { type: 'button', class: 'pl-mgo', title: `Ficha técnica de ${m.name}`, 'aria-label': `Ficha técnica de ${short(m.name)}`, onclick: open }, icon('file-text'))));
         };
         list.replaceChildren(...[...shown.map(row),
           hidden || (open && ord.some(isLab)) ? el('button', { type: 'button', class: 'pl-more pl-mmore', onclick: (e) => { e.stopPropagation(); keepPos(`r:${gk}|${r.k}`, () => { st[mk] = !open; renderPres(); applyClip(); }); } },
@@ -4450,9 +4453,10 @@ function ftFavBtn(d0, ft) {
   const k = ftFavKey(d, ft.name);
   if (!k) return null;
   let on = (d.brandFav || []).some((f) => norm(f) === norm(k));
-  const b = el('button', { type: 'button', class: `pdx-fav ftq-fav ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: `Favorita: ${k}`,
-    onclick: () => { on = !on; toggleBrandFav(store.drugs.get(d.id) || d, k, on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.lastChild.textContent = on ? ` ${k} · favorita` : ` Marcar ${k} favorita`; if (curId === d.id) { renderPres(); renderBrands(); } } },
-  icon('star'), el('span', {}, on ? ` ${k} · favorita` : ` Marcar ${k} favorita`));
+  // v2.99.4: solo una estrella pequeña encima del icono de la ficha (arriba a la izquierda de la tarjeta)
+  const b = el('button', { type: 'button', class: `ftq-fav ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: on ? `${k}: favorita (tocar para quitar)` : `Marcar ${k} como favorita`, 'aria-label': `Favorita: ${k}`,
+    onclick: () => { on = !on; toggleBrandFav(store.drugs.get(d.id) || d, k, on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.title = on ? `${k}: favorita (tocar para quitar)` : `Marcar ${k} como favorita`; if (curId === d.id) { renderPres(); renderBrands(); } } },
+  icon('star'));
   return b;
 }
 function presFtSheet(d, ft, label, start) {
@@ -4465,12 +4469,11 @@ function presFtSheet(d, ft, label, start) {
   });
   const home = el('div', { class: 'ftq-home' },
     el('div', { class: 'ftq-hero' },
-      el('span', { class: 'ft-box-ic big' }, icon('file-text')),
+      el('span', { class: 'ftq-icol' }, ftFavBtn(d, ft), el('span', { class: 'ft-box-ic big' }, icon('file-text'))),
       el('div', { class: 'ftq-hero-txt' },
         el('span', { class: 'ft-kicker' }, 'Ficha técnica · AEMPS'),
         el('b', { class: 'ftq-name' }, ft.name || 'Ficha técnica'),
         labPill(ft.lab),
-        ftFavBtn(d, ft),
         el('span', { class: 'ft-reg' }, [label, n ? `Nº registro ${n}` : '', ftDateOf(d, n) ? `Versión ${monthYear(ftDateOf(d, n))}` : ''].filter(Boolean).join(' · ')))),
     el('div', { class: 'ftq-acts' },
       cimaBtn(ft, 'btn sm')),

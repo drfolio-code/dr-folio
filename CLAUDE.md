@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.99.3).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.99.4).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1363,3 +1363,7 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Sin saltos**: tocar una presentación la deja a la misma altura (`keepEl('[data-pk=…]')`, cada chip lleva `data-pk`) y `renderPres` guarda y repone `#drug-scroll.scrollTop` al rehacer la lista (al vaciarse un momento, el navegador subía la pantalla; también al llegar la lista de CIMA o al marcar favoritas).
 - **Marcas bajo cada dosis**: se pintan todas (`.pl-bi`) y `fitBrandLines(list)` (tras pintar y al cambiar el tamaño) deja solo las que caben enteras en una línea y pone «+N» con las que faltan. Antes el «…» las escondía sin ofrecer «ver más» si eran ≤ 4 (Zeskoa en tramadol/paracetamol 75/650). Abierto (`.pl-brands.open`) = todas en varias líneas + «ver menos».
 - **Laboratorio** (`.pl-mlab`, en todas partes): el nombre entero en una o dos líneas, sin «…».
+
+### Favorita con una sola estrella pequeña (v2.99.4, drugs.js + styles.css)
+- Lista de medicamentos de una presentación: la estrella va a la derecha, encima del icono de la ficha técnica (`.pl-mside` = `.pl-mstar` + `button.pl-mgo`); el nombre y el laboratorio ocupan el resto. La de la presentación (`.pl-pstar`) es solo la estrella, sin «Marcar favorita».
+- Hoja de la ficha técnica (`presFtSheet`): la estrella (`ftFavBtn`, solo icono, `.ftq-fav` dentro de `.ftq-icol`) va encima del icono del folio, arriba a la izquierda de la tarjeta; fuera la píldora «Marcar X favorita».
