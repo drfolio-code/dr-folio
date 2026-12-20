@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.106.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.107.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1390,3 +1390,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### «Online» junto a la estrella y el folio (v2.105.0)
 - En la cabecera de la hoja de la ficha técnica, «Online» pasa a un botón cuadrado a la derecha (`.ftq-rcol`: icono de enlace externo + «Online» debajo), alineado arriba con la estrella y el icono del folio de la izquierda; el nombre y el laboratorio ocupan el centro.
 - **v2.106.0**: «Online» es una baldosa igual que la del folio (44×44, mismo radio) y a la misma altura (hueco del tamaño de la estrella encima, `.ftq-rcol::before`): estrella+folio a la izquierda, nombre y laboratorio centrados, Online a la derecha.
+
+### Cabecera de la ficha técnica simétrica (v2.107.0, drugs.js `presFtSheet` + styles.css)
+- `.ftq-top` (sustituye a `.ftq-hero`): rejilla 58 px · centro · 58 px sobre un degradado suave del color de la ficha técnica. Izquierda «Favorita» (estrella, `ftFavBtn`) y derecha «Online» (`cimaBtn`): dos botones iguales de 54×54 con icono y texto debajo. En el centro, el icono del folio (52 px, con halo), el nombre del medicamento centrado (17 px) y la píldora del laboratorio.
