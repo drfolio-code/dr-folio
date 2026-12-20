@@ -713,11 +713,29 @@ export function presTidy(p) {
     [/\bsoluci[oó]n\s+oral\b/gi, 'sol. oral'], [/\bsuspensi[oó]n\s+oral\b/gi, 'susp. oral'], [/\bsoluci[oó]n\s+inyectable\b/gi, 'sol. inyectable'],
     [/\bliberaci[oó]n\s+prolongada\b/gi, 'lib. prolongada'], [/\bliberaci[oó]n\s+modificada\b/gi, 'lib. modificada'],
     [/\bgastrorresistentes?\b/gi, 'gastrorresist.'], [/\befervescentes?\b/gi, 'eferv.'], [/\bbucodispersables?\b/gi, 'bucodisp.'], [/\bdispersables?\b/gi, 'dispers.'], [/\bmasticables?\b/gi, 'mastic.'], [/\bmicrogramos?\b/gi, 'µg'], [/\bmcg\b/gi, 'µg'],
-    [/\bplumas?\s+precargadas?\b/gi, 'pluma'], [/\bpolvo\s+para\s+inhalaci[oó]n(\s*\((unidosis|c[aá]psula dura)\))?/gi, 'polvo inhal.'],
+    [/\bplumas?\s+precargadas?\b/gi, 'pluma'],
+    // v2.97.0: sinónimos de forma (la misma cosa escrita distinto en la plantilla, la guía y CIMA)
+    [/\bc[aá]ps\b\.?/gi, 'cáps.'], [/\b(comp\.|cáps\.)\s*retard\b/gi, '$1 lib. prolongada'], [/\bretard\b/gi, 'lib. prolongada'], [/\blib\.\s*modificada\b/gi, 'lib. prolongada'],
+    [/\bliotabs?\b/gi, 'comp. bucodisp.'], [/\b(comp\.?|comprimidos?)\s+(SL|sublingual(es)?)\b/gi, 'comp. sublinguales'], [/\bspray\s+SL\b/gi, 'spray sublingual'],
+    [/\b(comp\.?|comprimidos?)\s+vaginal\b/gi, 'comp. vaginales'], [/\bsupositorios?\b/gi, 'sup.'], [/\bchicles?(\s+medicamentosos?)?\b/gi, 'chicles'],
+    [/\bpulverizaci[oó]n\s+nasal\b/gi, 'spray nasal'],
+    [/\b(?:soluci[oó]n|sol\.?|amp(?:ollas?)?\.?)\s+(?:para\s+)?(?:inhalaci[oó]n\s+(?:por|para)\s+)?nebuliz(?:ar|ador|aci[oó]n)\b/gi, 'sol. para nebulizar'],
+    [/\b(?:suspensi[oó]n|susp\.?)\s+(?:para\s+)?(?:inhalaci[oó]n\s+(?:por|para)\s+)?nebuliz(?:ar|ador|aci[oó]n)\b/gi, 'susp. para nebulizar'],
+    [/\bsusp\b(?![.\s]*(?:oral|inyect|para|nebul|rectal|oft|[oó]t|nasal|vaginal|cut|t[oó]p))/gi, 'susp. oral'],
+    [/\bc[aá]ps\.?\s+(?:para\s+)?inhalaci[oó]n\b/gi, 'polvo inhal.'], [/\b(?:sol(?:uci[oó]n)?\.?\s+(?:para\s+inhalaci[oó]n\s+)?)?respimat\b/gi, 'sol. para inhalación'],
+    // «200 mg/5 ml suspensión», «1 mg/ml solución», «2 mg/ml gotas» (sin vía) son orales; «1% solución» es tópica y no se toca
+    [/(\/\s*(?:\d+(?:[.,]\d+)?\s*)?ml)\s+suspensi[oó]n\s*$/gi, '$1 susp. oral'], [/(\/\s*(?:\d+(?:[.,]\d+)?\s*)?ml)\s+soluci[oó]n\s*$/gi, '$1 sol. oral'], [/(\/\s*(?:\d+(?:[.,]\d+)?\s*)?ml)\s+gotas\s*$/gi, '$1 gotas orales'],
+    [/\bjer(?:ingas?)?\.?(\s+precargadas?)?(?=\s|$|\))/gi, 'jeringa precargada'],
+    // insulinas: «300 UI/3 ml pluma SoloStar (100 UI/ml)» → «100 UI/ml pluma»; FlexPen, KwikPen, SoloStar… = pluma; autoinyector = pluma
+    [/\d+(?:[.,]\d+)?\s*UI\s*\/\s*\d+(?:[.,]\d+)?\s*ml\b([^()]*)\(\s*(\d+(?:[.,]\d+)?\s*UI\s*\/\s*ml)\s*\)/gi, '$2$1'],
+    [/\b(pluma\s+)?(?:junior\s+)?(solostar|flexpen|kwikpen|flextouch|innolet|tempo\s*pen)\b/gi, 'pluma'], [/\bautoinyectore?s?\b/gi, 'pluma'], [/\bpluma(\s*(?:\/|y|,)\s*pluma)+\b/gi, 'pluma'],
+    // «100 µg/inhalación», «/pulsación», «/dosis»: lo que sale en cada inhalación o pulsación; no cambia la presentación
+    [/(\d\s*(?:µg|μg|mcg|microgramos?|mg|g|UI))\s*\/\s*(?:inh(?:alaci[oó]n)?|pulsaci[oó]n|puls|dosis)\b\.?/gi, '$1'],
+    [/\bpolvo\s+para\s+inhalaci[oó]n(\s*\((unidosis|c[aá]psula dura)\))?/gi, 'polvo inhal.'],
     // v2.96.0: inhaladores. Turbuhaler, Easyhaler, Spiromax… son dispositivos de polvo seco (= polvo inhal.); el cartucho presurizado (pMDI) = «inhal. presurizado»
     [/\b(suspensi[oó]n|soluci[oó]n)\s+para\s+inhalaci[oó]n\s+en\s+envase\s+a\s+presi[oó]n\b/gi, 'inhal. presurizado'],
     [/\b(polvo inhal\.\s*)?(turbuhaler|easyhaler|spiromax|novolizer|nexthaler|genuair|accuhaler|diskus|ellipta|breezhaler|handihaler|aerolizer|forspiro|twisthaler|zonda)\b(\s*polvo inhal\.)?/gi, 'polvo inhal.'],
-    [/\b(inhalador(es)?|aerosol)(\s+presurizados?)?\b(?!\s*de\s+polvo)/gi, 'inhal. presurizado'], [/\binh\b\.?(?=\s*$)/gi, 'inhal. presurizado'], [/\bsoluci[oó]n\s+para\s+pulverizaci[oó]n\s+sublingual\b/gi, 'spray sublingual'], [/\bsistema\s+de\s+liberaci[oó]n\s+intrauterino\b/gi, 'DIU'], [/\bpel[ií]cula\s+bucal(\s*\(oromucosal film\))?/gi, 'película bucal'], [/(\d)\s*ml\b/gi, '$1 mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
+    [/\b(inhalador(es)?|aerosol)(\s+presurizados?)?\b(?!\s*de\s+polvo)/gi, 'inhal. presurizado'], [/\binh\b\.?(?=\s*$)/gi, 'inhal. presurizado'], [/\bsoluci[oó]n\s+para\s+pulverizaci[oó]n\s+sublingual\b/gi, 'spray sublingual'], [/\bsistema\s+de\s+liberaci[oó]n\s+intrauterino\b/gi, 'DIU'], [/\bpel[ií]cula\s+bucal(\s*\(oromucosal film\))?/gi, 'película bucal'], [/(\d)\s*ml\b/gi, '$1 mL'], [/\/\s*ml\b/gi, '/mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
   ];
   for (const [a, b] of R) t = t.replace(a, b);
   return t.replace(/\s+/g, ' ').trim();
@@ -725,7 +743,23 @@ export function presTidy(p) {
 /** Clave para saber si dos presentaciones son la misma */
 const unitOnce = (t) => { let x = t, y; do { y = x; x = x.replace(/(\d+(?:p\d+)?) ?(µg|μg|mcg|mg|g|ui)\b ?\/ ?(\d+(?:p\d+)?(?: ?\/ ?\d+(?:p\d+)?)*) ?\2\b/i, '$1/$3 $2'); } while (x !== y); return x; };
 // v2.96.0: «160 µg/4,5 µg» = «160/4,5 µg»
-export const presCanon = (p) => unitOnce(presCanonRaw(p));
+// v2.97.0: en sprays, «0,4 mg/0,05 ml» = «0,4 mg» (el volumen es el de cada pulsación)
+const sprayOnce = (t) => (/\bspray\b/.test(t) ? t.replace(/(\d(?:p\d+)? ?(?:µg|μg|mg|g|ui)) ?\/ ?\d+(?:p\d+)? ?ml\b/, '$1') : t);
+// v2.97.0: en plumas de dosis fija, «0,3 mg/0,3 ml pluma» = «0,3 mg pluma» (lo que importa es la dosis)
+const penOnce = (t) => (/\bpluma\b/.test(t) ? t.replace(/(\d(?:p\d+)? ?(?:µg|μg|mg)) ?\/ ?(0p\d+|1) ?ml\b/, '$1') : t);
+// v2.97.0: líquidos orales de la misma concentración escrita distinto: «10 g/15 ml» = «3,33 g/5 ml» = «667 mg/ml» (lactulosa)
+const LIQ_RE = /^(\d[\d.,]*)\s*(g|mg|µg|μg|UI)\s*\/\s*(\d[\d.,]*)?\s*mL\s+(sol\. oral|susp\. oral|jarabe|gotas orales|emulsión oral)\b(.*)$/i;
+const toN = (x) => Number(String(x).replace(/\.(?=\d{3}(?!\d))/g, '').replace(',', '.'));
+function liqCanon(p) {
+  const m = LIQ_RE.exec(presTidy(p));
+  if (!m) return '';
+  const f = { g: 1000, mg: 1, 'µg': 0.001, 'μg': 0.001, ui: 1 }[m[2].toLowerCase()];
+  const v = (toN(m[1]) * f) / (m[3] ? toN(m[3]) : 1);
+  if (!isFinite(v) || v <= 0) return '';
+  const c = Number(v.toPrecision(2)); // 2 cifras: 666,7 y 666 (3,33 g/5 ml) son lo mismo
+  return `liq ${c} ${m[2].toLowerCase() === 'ui' ? 'ui' : 'mg'}/ml ${norm(m[4])}${norm(m[5]).replace(/[.,;:()]/g, ' ').replace(/\s+/g, ' ')}`.trim();
+}
+export const presCanon = (p) => liqCanon(p) || penOnce(sprayOnce(unitOnce(presCanonRaw(p))));
 const presCanonRaw = (p) => norm(presTidy(p)).replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d)[.,](?=\d)/g, '$1p').replace(/[.,;:()]/g, ' ').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\s+/g, ' ').trim();
 /** Una presentación repetida (mismo texto corto) se junta con la primera: marcas, vía/forma, «las que uso», ficha técnica,
  *  y lo que apuntaba a ella (pautas, presentación preferida, dilución). → parche o null */
@@ -768,6 +802,18 @@ export function dedupePres(d) {
   const list = orig.flatMap(xs);
   const keep = new Map(), map = new Map();
   for (const p of list) { const k = presCanon(p); if (!k) continue; if (keep.has(k)) { if (keep.get(k) !== p) map.set(p, keep.get(k)); } else keep.set(k, p); }
+  // v2.97.0: una presentación sin dosis («sol. para perfusión», «gas medicinal») junto a las de esa vía con dosis («500 mL»,
+  // «99,5 % gas medicinal») es la misma: se junta con la primera. Oxígeno: «bala», «gafas nasales», «mascarilla» no son presentaciones.
+  const uniq0 = [...keep.values()];
+  const hasNum = (p) => /\d/.test(presTidy(p));
+  for (const p of uniq0) {
+    if (hasNum(p) || map.has(p)) continue;
+    const tp = norm(presTidy(p)).replace(/[.\s]+/g, ' ').trim();
+    const junk = /^(bala|gafas nasales|mascarilla|concentrador)/.test(tp);
+    const g = presGroupView(presGroup(d, p));
+    const t = uniq0.find((q) => q !== p && hasNum(q) && !map.has(q) && (junk ? /gas medicinal/i.test(q) : presGroupView(presGroup(d, q)) === g && (norm(presTidy(q)).replace(/[.\s]+/g, ' ').includes(tp) || !/[a-z]{3,}/i.test(presTidy(q).replace(/\bmL\b/g, '')))));
+    if (t) { map.set(p, t); for (const [k, v] of keep) if (v === p) keep.delete(k); }
+  }
   if (!map.size && !exp.size) return null;
   const to = (p) => map.get(p) || p;
   const all = (p) => [...new Set(xs(p).map(to))];

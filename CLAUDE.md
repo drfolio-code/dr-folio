@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.96.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.97.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1334,3 +1334,11 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `presTidy`: los dispositivos de polvo seco (Turbuhaler, Easyhaler, Spiromax, Novolizer, Nexthaler, Genuair, Accuhaler, Diskus, Ellipta, Breezhaler, Handihaler, Aerolizer, Forspiro, Twisthaler, Zonda) = «polvo inhal.»; «inhalador», «aerosol» y «suspensión/solución para inhalación en envase a presión» (pMDI) = «inhal. presurizado». Antes salían tres formas para lo mismo (budesonida/formoterol: «polvo inhal.», «Turbuhaler» de la plantilla e «inhalador»).
 - `presCanon` (`unitOnce`): «160 µg/4,5 µg» = «160/4,5 µg», así `migrateDupPres` junta la presentación de la plantilla con la de CIMA (marcas, favoritas, ficha técnica). `presAmount`: «80/4,5 µg» = 80 µg (antes 80 mg y el orden salía 80 · 160 · 80).
 - Budesonida/formoterol según CIMA: polvo 80/4,5 · 160/4,5 · 320/9; presurizado 80/2,25 · 160/4,5.
+
+### Revisión general de formas de presentación (v2.97.0, drugbody.js + drugsync.js)
+- Auditoría de todas las presentaciones (plantilla + CIMA, script de un solo uso en /tmp): la misma forma escrita de varias maneras salía como chips distintos o como presentaciones repetidas.
+- `presTidy` (vista y `presCanon`) unifica: «cáps» = «cáps.» · «retard» y «lib. modificada» = «lib. prolongada» · «liotabs» = «comp. bucodisp.» · «SL» = sublingual · «comp. vaginal» = «vaginales» · «supositorios» = «sup.» · «chicle medicamentoso» = «chicles» · «pulverización nasal» = «spray nasal» · «amp/solución nebulizar», «para nebulizador» = «sol. para nebulizar» (susp. igual) · «jer» = «jeringa precargada» · FlexPen, KwikPen, SoloStar, FlexTouch, autoinyector = «pluma» («300 UI/3 ml pluma SoloStar (100 UI/ml)» → «100 UI/ml pluma») · «cáps. inhalación» = «polvo inhal.» · Respimat = «sol. para inhalación» · «/inhalación», «/pulsación», «/dosis» fuera · «mg/ml suspensión|solución|gotas» sin vía = oral («1 % solución» tópica no cambia) · «/ml» → «/mL».
+- `presCanon`: líquidos orales por concentración a 2 cifras («10 g/15 ml» = «3,33 g/5 ml» = «667 mg/ml»); sprays sin el volumen de la pulsación («0,4 mg/0,05 ml» = «0,4 mg»); plumas de dosis fija sin volumen ≤ 1 ml («0,3 mg/0,3 ml» = «0,3 mg»).
+- `dedupePres`: una presentación sin dosis («sol. para perfusión», «gas medicinal») se junta con la primera con dosis de su vía; en oxígeno «bala», «gafas nasales», «mascarilla» no son presentaciones (se juntan con «99,5 % gas medicinal»). `migrateDupPres` lo aplica solo al cargar.
+- `cimaPres`: «pluma precargada» → «pluma»; Anapen, Emerade y EpiPen son plumas aunque CIMA diga «jeringa precargada».
+- Plantilla: enoxaparina con volumen («40 mg/0,4 ml jeringa precargada»), oxígeno «99,5 % gas medicinal».

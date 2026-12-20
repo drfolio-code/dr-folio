@@ -950,15 +950,15 @@
    ],
    "folder": "Sangre y anticoagulación",
    "presentations": [
-    "40 mg jer",
-    "60 mg jer",
-    "80 mg jer",
-    "100 mg jer"
+    "40 mg/0,4 ml jeringa precargada",
+    "60 mg/0,6 ml jeringa precargada",
+    "80 mg/0,8 ml jeringa precargada",
+    "100 mg/1 ml jeringa precargada"
    ],
    "regimens": [
     {
      "indication": "Profilaxis de ETV",
-     "presentation": "40 mg jer",
+     "presentation": "40 mg/0,4 ml jeringa precargada",
      "route": "SC",
      "dose": "40 mg",
      "frequency": "cada 24 h",
@@ -5972,14 +5972,12 @@
    ],
    "folder": "Respiratorio",
    "presentations": [
-    "bala o concentrador",
-    "gafas nasales",
-    "mascarilla con reservorio"
+    "99,5 % gas medicinal"
    ],
    "regimens": [
     {
      "indication": "Hipoxemia",
-     "presentation": "gafas nasales",
+     "presentation": "99,5 % gas medicinal",
      "route": "Inhalado",
      "dose": "1-4 l/min",
      "frequency": "objetivo SatO2 94-98% (88-92% en EPOC)",
@@ -5989,7 +5987,7 @@
     },
     {
      "indication": "Hipoxemia grave / intoxicación por CO",
-     "presentation": "mascarilla con reservorio",
+     "presentation": "99,5 % gas medicinal",
      "route": "Inhalado",
      "dose": "10-15 l/min",
      "frequency": "",

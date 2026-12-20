@@ -80,7 +80,7 @@ const FORMS = [
   [/polvo para suspension oral|suspension oral/, 'susp. oral', 'Jarabe, solución y suspensión'], [/polvo para solucion oral|solucion oral$|^solucion oral/, 'sol. oral', 'Jarabe, solución y suspensión'],
   [/emulsion oral/, 'emulsión oral', 'Jarabe, solución y suspensión'], [/solucion bucal|pulverizacion bucal/, 'sol. bucal', 'Lociones, sprays y otros'],
   [/supositorio/, 'sup.', 'Supositorios'], [/rectal/, 'sol. rectal', 'Enemas'],
-  [/jeringa precargada/, 'jeringa precargada', 'Jeringas precargadas'], [/pluma precargada/, 'autoinyector', 'Plumas y autoinyectores'], [/cartucho/, 'cartucho', 'Plumas y autoinyectores'],
+  [/jeringa precargada/, 'jeringa precargada', 'Jeringas precargadas'], [/pluma precargada/, 'pluma', 'Plumas y autoinyectores'], [/cartucho/, 'cartucho', 'Plumas y autoinyectores'],
   [/polvo .*inyectable|liofilizado .*inyectable|polvo .*perfusion|liofilizado .*perfusion/, 'vial', 'Viales'],
   [/concentrado para solucion para perfusion/, 'concentrado para perfusión', 'Ampollas'],
   [/inyectable y para perfusion/, 'sol. inyectable', 'Ampollas'], [/(solucion|emulsion) para perfusion/, 'sol. para perfusión', 'Sueros y bolsas'],
@@ -101,10 +101,12 @@ const FORMS = [
 function formOf(x) {
   const f = nrm(x.formaFarmaceutica?.nombre);
   const n = nrm(x.nombre);
+  if (/\b(anapen|emerade|epipen)\b/.test(n)) return ['pluma', 'Plumas y autoinyectores']; // v2.97.0: autoinyectores de adrenalina
   for (const [re, short, label] of FORMS) if (re.test(f)) {
     if (/^(sol|susp)\. inyectable$/.test(short) || short === 'vial') {
+      // v2.97.0: Anapen, Emerade, EpiPen son autoinyectores aunque CIMA diga «jeringa precargada»
+      if (/anapen|emerade|epipen|autoinyect|pluma/.test(n)) return ['pluma', 'Plumas y autoinyectores'];
       if (/jeringa/.test(n)) return ['jeringa precargada', 'Jeringas precargadas'];
-      if (/pluma/.test(n)) return ['autoinyector', 'Plumas y autoinyectores'];
       if (/\bvial/.test(n)) return ['vial', 'Viales'];
       if (/cartucho|penfill|pumpcart/.test(n)) return ['cartucho', 'Plumas y autoinyectores'];
       if (/ampolla/.test(n)) return ['amp.', 'Ampollas'];
