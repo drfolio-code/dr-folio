@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.92.1"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.92.2"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5788,3 +5788,16 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .bs-sec:first-child { margin-top: 2px; }
 .bs-sec .bs-n { font-weight: 600; opacity: .7; }
 .pdx-sub { margin: 10px 0 4px; font-weight: 600; }
+/* v2.92.2 · marcas y genéricos compactos: icono/«EFG» en vez de palabra, nombres en hasta 2 líneas */
+#drug-pres-list .pl-bwrap { gap: 2px; margin-top: 3px; }
+#drug-pres-list .pl-bwrap .pl-brands { align-items: flex-start; gap: 6px; font-size: 13px; line-height: 1.35; flex-wrap: nowrap; }
+#drug-pres-list .pl-bwrap .pl-brands > .i { flex: none; width: 13px; height: 13px; margin-top: 2px; opacity: .7; }
+#drug-pres-list .pl-blab.efg { flex: none; min-width: 0; margin-top: 1px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; font-size: 9.5px; line-height: 15px; letter-spacing: .03em; text-transform: none; opacity: 1; color: var(--muted); }
+#drug-pres-list .pl-bwrap .pl-bnames { flex: 0 1 auto; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; opacity: 1; }
+#drug-pres-list .pl-brands.com .pl-bnames { color: var(--ink, inherit); }
+#drug-pres-list .pl-brands.gen .pl-bnames { color: var(--muted); }
+#drug-pres-list .pl-bwrap .pl-brands:has(.pl-more[aria-expanded="true"]) .pl-bnames { -webkit-line-clamp: unset; line-clamp: none; display: block; }
+#drug-pres-list .pl-bwrap .pl-more { margin-top: 0; white-space: nowrap; }
+#drug-pres-list .pl-bwrap .pl-brands:not(:has(.pl-more[aria-expanded="true"])) > .pl-bnames { white-space: normal; text-overflow: clip; }
+#drug-pres-list .pl-bwrap .pl-brands:not(:has(.pl-more[aria-expanded="true"])) > .pl-blab { white-space: nowrap; overflow: visible; }
+#drug-pres-list .pl-bwrap .pl-brands { min-width: 0; }

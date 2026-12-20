@@ -1424,11 +1424,13 @@ function renderPres() {
         if (!arr.length) return null;
         const l = mode === 'all' ? Math.max(lim, arr.filter((b) => bFav.has(b)).length) : arr.length;
         const sh = open ? arr : arr.slice(0, l);
-        return el('div', { class: 'pl-brands' }, label ? el('span', { class: 'pl-blab' }, label) : icon('tag'),
+        // v2.92.2: etiqueta como icono (marca) o «EFG» (genéricos), sin texto largo que quite sitio a los nombres
+        return el('div', { class: `pl-brands ${label === 'Genéricos' ? 'gen' : 'com'}`, title: label || 'Marcas' },
+          label === 'Genéricos' ? el('span', { class: 'pl-blab efg' }, 'EFG') : icon('tag'),
           el('span', { class: 'pl-bnames' }, sh.map((b) => (bFav.has(b) ? `★ ${b}` : b)).join(' · ')),
           arr.length > l ? more(arr.length - l) : (open && arr.length > lim && mode === 'all' ? more(0) : null));
       };
-      return el('div', { class: 'pl-bwrap' }, line(both || gen.length ? 'Marcas' : '', com, 3), line(gen.length ? 'Genéricos' : '', gen, 2));
+      return el('div', { class: 'pl-bwrap' }, line(both || gen.length ? 'Marcas' : '', com, 4), line(gen.length ? 'Genéricos' : '', gen, 4));
     };
     // v2.59.0: en cada grupo, las favoritas primero; si hay muchas dosis, solo las primeras y «Ver N más»
     const favRow = (r) => r.xs.some((x) => x.full.some(isFav));

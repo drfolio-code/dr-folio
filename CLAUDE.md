@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.92.1).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.92.2).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1301,3 +1301,4 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Vista**: etiqueta pequeña gris «EFG» (`efg(d, b)`, `.efg`) junto a cada marca genérica (cabecera, bajo cada dosis, hoja de la presentación, «Marcas», ficha de la marca: «Genérico (EFG) de …»). Orden: comerciales antes que genéricos (`byType`).
 - **Filtros sin botones nuevos**: el botón de deslizadores de la cabecera de Presentaciones abre un panel (`brandOptions`, `peekPopover`, fondo sin desenfocar para ver el cambio al momento): «Marcas bajo cada dosis» ★ Favoritas · Todas · Ninguna (`drfolio.presBrandMode`) · «Tipo» Todas · Comerciales · Genéricos con su nº (`drfolio.presBrandType`, solo si la ficha tiene de los dos; apagado con «Ninguna») · «Elegir presentaciones y marcas favoritas». La hoja «Marcas (N)» lleva el mismo filtro de tipo arriba (compartido). Por dispositivo.
 - **v2.92.1** (Adrián: «EFG» en cada nombre se leía mal): sin etiqueta en cada marca. Bajo cada dosis, dos líneas: «MARCAS Eliquis» y «GENÉRICOS Akadasay · Apicassa +4» (`.pl-bwrap`, una línea cada una; «+N» despliega las dos). La hoja «Marcas (N)» y la de la presentación separan los dos apartados con un título («Marcas», «Genéricos»).
+- **v2.92.2** (las palabras «MARCAS»/«GENÉRICOS» quitaban sitio y los nombres se cortaban): delante de cada línea solo un icono de etiqueta (marcas) o una píldora pequeña «EFG» (genéricos); los nombres caben en hasta 2 líneas (`line-clamp`), se ven hasta 4 de cada tipo + «+N»; marcas en color normal, genéricos en gris.
