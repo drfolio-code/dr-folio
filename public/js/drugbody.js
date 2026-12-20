@@ -649,7 +649,9 @@ export function presKind(p) {
 }
 /** Dosis de una presentación en mg (o en su unidad) para ordenar: «1 g comp» → 1000 · «100 mg/ml» → 100 · «250 mg/5 ml» → 50 */
 export function presAmount(p) {
-  const t = str(p).replace(/(\d)\.(\d{3})\b/g, '$1$2');
+  // v2.96.0: «80/4,5 µg» (unidad al final) = 80 µg, igual que «80 µg/4,5 µg»
+  const t = str(p).replace(/(\d)\.(\d{3})\b/g, '$1$2').replace(/\bmicrogramos?\b/gi, 'µg').replace(/\bmiligramos?\b/gi, 'mg')
+    .replace(/^(\D*?)(\d+(?:[.,]\d+)?)((?:\s*\/\s*\d+(?:[.,]\d+)?)+)\s*(mg|mcg|µg|μg|g)\b/i, '$1$2 $4$3 $4');
   const m = t.match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|µg|μg|g|ui|mEq|mmol|%)?(?:\s*\/\s*(\d+(?:[.,]\d+)?)?\s*ml)?/i);
   if (!m) return Infinity;
   let v = Number(m[1].replace(',', '.'));
@@ -711,13 +713,20 @@ export function presTidy(p) {
     [/\bsoluci[oó]n\s+oral\b/gi, 'sol. oral'], [/\bsuspensi[oó]n\s+oral\b/gi, 'susp. oral'], [/\bsoluci[oó]n\s+inyectable\b/gi, 'sol. inyectable'],
     [/\bliberaci[oó]n\s+prolongada\b/gi, 'lib. prolongada'], [/\bliberaci[oó]n\s+modificada\b/gi, 'lib. modificada'],
     [/\bgastrorresistentes?\b/gi, 'gastrorresist.'], [/\befervescentes?\b/gi, 'eferv.'], [/\bbucodispersables?\b/gi, 'bucodisp.'], [/\bdispersables?\b/gi, 'dispers.'], [/\bmasticables?\b/gi, 'mastic.'], [/\bmicrogramos?\b/gi, 'µg'], [/\bmcg\b/gi, 'µg'],
-    [/\bplumas?\s+precargadas?\b/gi, 'pluma'], [/\bpolvo\s+para\s+inhalaci[oó]n\b/gi, 'polvo inhal.'], [/\bsoluci[oó]n\s+para\s+pulverizaci[oó]n\s+sublingual\b/gi, 'spray sublingual'], [/\bsistema\s+de\s+liberaci[oó]n\s+intrauterino\b/gi, 'DIU'], [/\bpel[ií]cula\s+bucal(\s*\(oromucosal film\))?/gi, 'película bucal'], [/(\d)\s*ml\b/gi, '$1 mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
+    [/\bplumas?\s+precargadas?\b/gi, 'pluma'], [/\bpolvo\s+para\s+inhalaci[oó]n(\s*\((unidosis|c[aá]psula dura)\))?/gi, 'polvo inhal.'],
+    // v2.96.0: inhaladores. Turbuhaler, Easyhaler, Spiromax… son dispositivos de polvo seco (= polvo inhal.); el cartucho presurizado (pMDI) = «inhal. presurizado»
+    [/\b(suspensi[oó]n|soluci[oó]n)\s+para\s+inhalaci[oó]n\s+en\s+envase\s+a\s+presi[oó]n\b/gi, 'inhal. presurizado'],
+    [/\b(polvo inhal\.\s*)?(turbuhaler|easyhaler|spiromax|novolizer|nexthaler|genuair|accuhaler|diskus|ellipta|breezhaler|handihaler|aerolizer|forspiro|twisthaler|zonda)\b(\s*polvo inhal\.)?/gi, 'polvo inhal.'],
+    [/\b(inhalador(es)?|aerosol)(\s+presurizados?)?\b(?!\s*de\s+polvo)/gi, 'inhal. presurizado'], [/\binh\b\.?(?=\s*$)/gi, 'inhal. presurizado'], [/\bsoluci[oó]n\s+para\s+pulverizaci[oó]n\s+sublingual\b/gi, 'spray sublingual'], [/\bsistema\s+de\s+liberaci[oó]n\s+intrauterino\b/gi, 'DIU'], [/\bpel[ií]cula\s+bucal(\s*\(oromucosal film\))?/gi, 'película bucal'], [/(\d)\s*ml\b/gi, '$1 mL'], [/\s+,/g, ','], [/(comp\.|cáps\.)\./g, '$1']
   ];
   for (const [a, b] of R) t = t.replace(a, b);
   return t.replace(/\s+/g, ' ').trim();
 }
 /** Clave para saber si dos presentaciones son la misma */
-export const presCanon = (p) => norm(presTidy(p)).replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d)[.,](?=\d)/g, '$1p').replace(/[.,;:()]/g, ' ').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\s+/g, ' ').trim();
+const unitOnce = (t) => { let x = t, y; do { y = x; x = x.replace(/(\d+(?:p\d+)?) ?(µg|μg|mcg|mg|g|ui)\b ?\/ ?(\d+(?:p\d+)?(?: ?\/ ?\d+(?:p\d+)?)*) ?\2\b/i, '$1/$3 $2'); } while (x !== y); return x; };
+// v2.96.0: «160 µg/4,5 µg» = «160/4,5 µg»
+export const presCanon = (p) => unitOnce(presCanonRaw(p));
+const presCanonRaw = (p) => norm(presTidy(p)).replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d)[.,](?=\d)/g, '$1p').replace(/[.,;:()]/g, ' ').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\s+/g, ' ').trim();
 /** Una presentación repetida (mismo texto corto) se junta con la primera: marcas, vía/forma, «las que uso», ficha técnica,
  *  y lo que apuntaba a ella (pautas, presentación preferida, dilución). → parche o null */
 /** «0,25-0,5 mg pluma», «3, 7 y 14 mg comp» → una presentación por dosis (v2.84.0). Null si no es una lista de dosis */

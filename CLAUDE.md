@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.95.3).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.96.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1329,3 +1329,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **v2.95.2**: el laboratorio va en la etiqueta violeta con icono (`labPill`, nombre corto `labShort`) también en la cabecera de la ficha técnica (`presFtSheet`), en la ficha de una marca (`brandDetail`) y en «Todos los laboratorios»; antes solo en la lista que sale al tocar una presentación.
 
 - **v2.95.3** (Adrián): fuera el recuadro ámbar de la marca buscada (`bqBox` ya no se pinta: apuntaba a una presentación cuando podía ser otra). Al buscar una marca solo se tiñen sus presentaciones y su nombre en las líneas ® / EFG. Laboratorio (`.pl-mlab`) en tono teja (claro `#b4532a`, oscuro `#f0a77e`) y con estilo global (antes solo dentro de `#drug-pres-list`, por eso en la ficha técnica salía sin color).
+
+### Inhaladores: polvo seco o presurizado (v2.96.0, drugbody.js)
+- `presTidy`: los dispositivos de polvo seco (Turbuhaler, Easyhaler, Spiromax, Novolizer, Nexthaler, Genuair, Accuhaler, Diskus, Ellipta, Breezhaler, Handihaler, Aerolizer, Forspiro, Twisthaler, Zonda) = «polvo inhal.»; «inhalador», «aerosol» y «suspensión/solución para inhalación en envase a presión» (pMDI) = «inhal. presurizado». Antes salían tres formas para lo mismo (budesonida/formoterol: «polvo inhal.», «Turbuhaler» de la plantilla e «inhalador»).
+- `presCanon` (`unitOnce`): «160 µg/4,5 µg» = «160/4,5 µg», así `migrateDupPres` junta la presentación de la plantilla con la de CIMA (marcas, favoritas, ficha técnica). `presAmount`: «80/4,5 µg» = 80 µg (antes 80 mg y el orden salía 80 · 160 · 80).
+- Budesonida/formoterol según CIMA: polvo 80/4,5 · 160/4,5 · 320/9; presurizado 80/2,25 · 160/4,5.
