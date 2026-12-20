@@ -133,6 +133,8 @@ function markText(text, search) {
   return frag;
 }
 
+/** v2.95.1: laboratorio sin la forma jurídica («Adamed Laboratorios S.L.U.» → «Adamed Laboratorios») */
+const labShort = (l) => String(l || '').replace(/[,\s]+(S\.?\s?L\.?\s?U\.?|S\.?\s?A\.?\s?U?\.?|S\.?\s?L\.?|S\.?\s?p\.?\s?A\.?|GmbH|Ltd\.?|B\.?V\.?|N\.?V\.?|Inc\.?|AG|A\/S|Limited|Pharma\s+GmbH)\s*$/i, '').trim();
 /** v2.95.0: presentaciones de una marca y texto corto para la tarjeta de búsqueda */
 const bqPres = (d, b) => (d.presentations || []).filter((p) => presBrandsOf(d, p).includes(b));
 const bqPresCount = (d, b) => { const n = bqPres(d, b).length; return n ? `${n} ${n > 1 ? 'presentaciones' : 'presentación'}` : 'tu favorita'; };
@@ -888,7 +890,7 @@ export function openDrug(id, { push = false, focusTitle = false, fromHash = fals
 /** v2.95.0: la ficha se abre con la marca buscada: sus presentaciones marcadas y a la vista, la marca resaltada */
 function brandFocus(d, b) {
   const st = secState();
-  Object.assign(st, { bq: b, all: true, route: '', pick: false, selp: bqPres(d, b)[0] || '' });
+  Object.assign(st, { bq: b, all: true, route: '', pick: false, selp: '' }); // v2.95.1: sin elegir ninguna: solo se tiñen las suyas
 }
 function scrollToBrand() {
   const sc = $('#drug-scroll');
@@ -1456,7 +1458,7 @@ function renderPres() {
           return el('div', { class: `pl-med ${isQ(m) ? 'bq' : ''}` }, star,
             el('button', { type: 'button', class: 'pl-mmain', title: `Ficha técnica de ${m.name}`, onclick: (e) => { e.stopPropagation(); presFtSheet(d, m, `${short(m.name)} · ${label}`); } },
               el('span', { class: 'pl-mname' }, short(m.name), m.gen ? el('span', { class: 'pl-blab efg' }, 'EFG') : null),
-              el('span', { class: 'pl-mlab' }, m.lab || '')),
+              m.lab ? el('span', { class: 'pl-mlab', title: 'Laboratorio que lo comercializa' }, icon('building-2'), el('span', {}, labShort(m.lab))) : null),
             el('span', { class: 'pl-mgo' }, icon('file-text')));
         };
         list.replaceChildren(...[...shown.map(row),
