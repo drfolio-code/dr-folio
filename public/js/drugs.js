@@ -2,7 +2,7 @@
 // Cada ficha = un principio activo con nombres comerciales, presentaciones, pautas (con su línea para el informe,
 // que se copia de un toque) y «Mis notas» con el MISMO editor de las notas (lectura / edición).
 // Datos y reglas: ver drugbody.js. Carpetas: el mismo explorador de Notas (TREES.drugs en app.js).
-import { writeBatch } from '../vendor/libs.js';
+import { writeBatch, getDoc } from '../vendor/libs.js';
 import { db } from './db.js';
 import { store, put, patch, newId, folderPath, childFolders, flatFolders, commitBatch, ref, liveNotes } from './store.js';
 import { el, $, debounce, norm, shortDate, longDate, download } from './util.js';
@@ -140,9 +140,22 @@ function ftNameParts(name, title) {
   const s = String(name || '').trim();
   const i = s.search(/\s\d/);
   const head = i > 2 ? s.slice(0, i).trim() : s;
-  const tail = i > 2 ? presTidy(s.slice(i).trim()) : '';
+  const tail = i > 2 ? s.slice(i).trim() : ''; // v2.110.0: el texto oficial entero (sin abreviar), que no se pierda nada
   return [el('b', { class: 'ftq-name', title: [s, title].filter(Boolean).join(' · ') }, head),
     tail ? el('span', { class: 'ftq-name-sub' }, tail) : null].filter(Boolean);
+}
+/** v2.110.0: laboratorio corto en una línea; tocarlo enseña el nombre completo (y vuelve a tocarlo, el corto) */
+function labTapPill(l) {
+  const p = labPill(l);
+  if (!p) return p;
+  const full = labLegal(l), short = labShort(l);
+  if (full === short) return p;
+  p.classList.add('lab-tap');
+  p.setAttribute('role', 'button'); p.tabIndex = 0;
+  const flip = () => { const on = !p.classList.contains('lab-full'); p.classList.toggle('lab-full', on); p.lastChild.textContent = on ? full : short; };
+  p.addEventListener('click', flip);
+  p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+  return p;
 }
 const labPill = (l) => (l ? el('span', { class: 'pl-mlab', title: `Laboratorio: ${labLegal(l)}` }, icon('building-2'), el('span', {}, labShort(l))) : null);
 const labLegal = (l) => String(l || '').replace(/[,\s]+(S\.?\s?L\.?\s?U\.?|S\.?\s?A\.?\s?U?\.?|S\.?\s?L\.?|S\.?\s?p\.?\s?A\.?|GmbH|Ltd\.?|B\.?V\.?|N\.?V\.?|Inc\.?|AG|A\/S|Limited|Pharma\s+GmbH)\s*$/i, '').trim();
@@ -255,10 +268,81 @@ export function drugItemMenu(anchor, d, { inList = true } = {}) {
   ].filter(Boolean));
 }
 
+/** v2.110.0: nombre del principio activo en lectura: las combinaciones se parten por «/» (nunca a mitad de palabra)
+ *  y, si son largas, con la letra algo más pequeña. Editando se ve el campo de siempre. */
+function renderTitleView(name) {
+  const v = $('#drug-title-view');
+  if (!v) return;
+  const parts = String(name || '').split(/\s*\/\s*/).filter(Boolean);
+  const nodes = [];
+  parts.forEach((p, i) => { if (i) nodes.push(el('span', { class: 'dtv-sl' }, '/'), document.createElement('wbr')); nodes.push(el('span', { class: 'dtv-p' }, p)); });
+  v.replaceChildren(...(nodes.length ? nodes : [el('span', { class: 'muted' }, 'Sin nombre')]));
+  const len = String(name || '').length;
+  v.classList.toggle('long', len > 22);
+  v.classList.toggle('xlong', len > 34);
+  v.title = name || '';
+}
+/** v2.110.0: revisar las fichas una a una: aviso visible también en lectura, «✓ Revisada», «Siguiente ›» (salta a la
+ *  siguiente pendiente por orden alfabético del perfil abierto) y cuántas quedan. Tras «✓ Revisada» el aviso pasa a verde
+ *  con «Siguiente pendiente ›» para seguir sin volver a la lista. */
+let justReviewed = '';
+const pendingDrugs = () => liveDrugs().filter((x) => x.reviewed === false).sort(byName);
+function nextPending(id) {
+  const list = pendingDrugs().filter((x) => x.id !== id);
+  if (!list.length) return null;
+  const cur = store.drugs.get(id);
+  return list.find((x) => byName(x, cur || {}) > 0) || list[0];
+}
+function renderReviewBar(d, trashed) {
+  const bar = $('#drug-review');
+  const left = pendingDrugs().filter((x) => x.id !== d.id).length;
+  const pend = d.reviewed === false;
+  const done = !pend && justReviewed === d.id;
+  bar.classList.toggle('hidden', trashed || (!pend && !done));
+  bar.classList.toggle('rv-done', done);
+  $('#drug-review-txt').replaceChildren(...(done
+    ? [el('b', {}, '✓ Revisada'), el('span', { class: 'rv-left' }, left ? ` · quedan ${left}` : ' · no queda ninguna pendiente')]
+    : [el('b', {}, '⚠ Pendiente de revisar'), el('span', { class: 'rv-left' }, left ? ` · quedan ${left + 1}` : ''), el('span', { class: 'rv-more' }, ' · comprueba las dosis antes de usarla')]));
+  $('#drug-reviewed').classList.toggle('hidden', done);
+  const nx = $('#drug-review-next');
+  nx.classList.toggle('hidden', !left);
+  nx.textContent = done ? 'Siguiente pendiente ›' : 'Siguiente ›';
+  nx.classList.toggle('primary', done);
+}
+function goNextPending() {
+  if (!curId) return;
+  const n = nextPending(curId);
+  if (!n) { toast('No quedan fichas pendientes de revisar ✓', 'ok'); return; }
+  flushDrug(); openDrug(n.id);
+}
+/** v2.110.0: una sola vez (decisión de Adrián): todas las fichas vuelven a «Pendiente de revisar» para revisarlas a mano */
+let pendMigrating = false;
+export async function migrateAllPending() {
+  if (pendMigrating || !store.loaded.drugs || store.fromCache.drugs || !store.loaded.settings || store.fromCache.settings || !navigator.onLine) return;
+  if (store.settings?.get('vademecum')?.allPending1) return;
+  const todo = [...store.drugs.values()].filter((d) => !d.trashed && d.reviewed !== false);
+  if (budget().w < todo.length + 10) return;
+  pendMigrating = true;
+  try {
+    let batch = writeBatch(db), n = 0;
+    for (const d of todo) {
+      batch.set(ref('drugs', d.id), { reviewed: false, reviewedAt: null }, { merge: true }); // sin updatedAt
+      d.reviewed = false;
+      if (++n >= 400) { await commitBatch(batch); batch = writeBatch(db); n = 0; }
+    }
+    if (n) await commitBatch(batch);
+    addQuota(todo.length + 1, 0);
+    await put('settings', 'vademecum', { allPending1: Date.now(), updatedAt: Date.now() });
+    if (todo.length) toast(`${todo.length} fichas marcadas «Pendiente de revisar» para revisarlas una a una`, 'ok');
+    if (curId) renderChrome();
+    ctx.renderList?.(); ctx.renderSidebar?.();
+  } catch (e) { console.warn('migrateAllPending', e); } finally { pendMigrating = false; }
+}
 function setReviewed(id, on) {
   const d = store.drugs.get(id);
   if (!d) return;
   d.reviewed = on;
+  justReviewed = on ? id : '';
   patch('drugs', id, { reviewed: on, reviewedAt: on ? Date.now() : null });
   toast(on ? 'Ficha revisada ✓' : 'Marcada como pendiente de revisar', 'ok');
   if (curId === id) renderChrome();
@@ -940,7 +1024,7 @@ function fillForm(d) {
   if (!d) return;
   form = formOf(d);
   fillLists(d);
-  $('#drug-title').value = d.name || '';
+  $('#drug-title').value = d.name || ''; renderTitleView(d.name);
   requestAnimationFrame(() => fitTitle($('#drug-title')));
   const id = d.id;
   const b = drugBodyOf(id);
@@ -1043,7 +1127,7 @@ function refreshDrug(id) {
     if (!d) return;
     form = formOf(d);
     fillLists(d);
-    if ($('#drug-title').value !== (d.name || '')) { $('#drug-title').value = d.name || ''; fitTitle($('#drug-title')); }
+    if ($('#drug-title').value !== (d.name || '')) { $('#drug-title').value = d.name || ''; renderTitleView(d.name); fitTitle($('#drug-title')); }
     renderChrome();
     renderInfo(d);
   }
@@ -1118,7 +1202,7 @@ function renderChrome() {
   fav.classList.toggle('on', !!d.favorite);
   fav.classList.toggle('hidden', trashed);
   fav.title = d.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos';
-  $('#drug-review').classList.toggle('hidden', d.reviewed !== false || trashed);
+  renderReviewBar(d, trashed);
   $('#drug-trash').classList.toggle('hidden', !trashed);
   renderBrands();
   renderScopes();
@@ -3427,7 +3511,7 @@ export function onDrugsChange(changed) {
   if (!b || b.html !== loadedHtml) { const sc = $('#drug-scroll').scrollTop; fillForm(d); $('#drug-scroll').scrollTop = sc; return; }
   form = formOf(d);
   fillLists(d);
-  if ($('#drug-title').value !== (d.name || '')) { $('#drug-title').value = d.name || ''; fitTitle($('#drug-title')); }
+  if ($('#drug-title').value !== (d.name || '')) { $('#drug-title').value = d.name || ''; renderTitleView(d.name); fitTitle($('#drug-title')); }
   renderChrome();
 }
 
@@ -3579,6 +3663,7 @@ export function initDrugs(appCtx) {
   $('#drug-folder').addEventListener('click', () => { saveSoon.flush(); if (curId) moveDrug(curId); });
   $('#drug-menu').addEventListener('click', (e) => { const d = store.drugs.get(curId); if (d) drugItemMenu(e.currentTarget, d, { inList: false }); });
   $('#drug-reviewed').addEventListener('click', () => { if (curId) { saveSoon.flush(); setReviewed(curId, true); } });
+  $('#drug-review-next').addEventListener('click', goNextPending);
   $('#drug-restore').addEventListener('click', () => { if (curId) restoreDrug(curId); });
   $('#drug-delete-forever').addEventListener('click', () => { if (curId) deleteForever(curId); });
   // Móvil: la barra de formato solo se ve mientras escribes en «Mis notas»
@@ -3845,6 +3930,71 @@ const ftFluidTried = new Set();
  * guarda (ftInfo.chk), así que sigue donde lo dejó la próxima vez.
  */
 let bgRunning = false;
+/**
+ * v2.110.0: copia de los apartados de la ficha técnica en Dr.Folio (`ftCache/{nº registro}` = {secs: {sección: html limpio}, at, date}).
+ * En algunos ordenadores (red del centro) el navegador no puede conectar con CIMA, pero sí con Firebase: cuando un dispositivo
+ * lee una ficha técnica de CIMA guarda sus 11 apartados (1 escritura) y los demás la leen de aquí si CIMA no responde.
+ * El segundo plano (`ftPrefill`) va guardando las del Vademécum poco a poco. No va en la copia de seguridad (se rehace sola).
+ */
+const ftCacheMem = new Map();
+const FT_KNOWN_KEY = 'drfolio.ftCached';
+const ftKnown = (() => { try { return new Set(JSON.parse(localStorage.getItem(FT_KNOWN_KEY) || '[]')); } catch { return new Set(); } })();
+const ftKnownAdd = (n) => { ftKnown.add(String(n)); try { localStorage.setItem(FT_KNOWN_KEY, JSON.stringify([...ftKnown])); } catch { /* lleno */ } };
+async function ftCacheDoc(n) {
+  n = String(n || '');
+  if (!n) return null;
+  if (!ftCacheMem.has(n)) ftCacheMem.set(n, getDoc(ref('ftCache', n)).then((x) => (x.exists() ? x.data() : null)).catch(() => undefined));
+  const v = await ftCacheMem.get(n);
+  if (v === undefined) ftCacheMem.delete(n);
+  return v || null;
+}
+/** HTML de CIMA sin estilos de Word (ocupa ~3 veces menos; la lectura los quita igualmente) */
+function slimFt(html) {
+  const b = new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body;
+  b.querySelectorAll('span, font').forEach((x) => x.replaceWith(...x.childNodes));
+  b.querySelectorAll('a:not([href])').forEach((x) => x.replaceWith(...x.childNodes));
+  b.querySelectorAll('*').forEach((x) => ['style', 'class', 'align', 'width', 'height', 'valign', 'lang', 'id', 'name', 'cellspacing', 'cellpadding', 'border'].forEach((a) => x.removeAttribute(a)));
+  b.querySelectorAll('p').forEach((p) => { if (!p.textContent.replace(/\u00a0/g, ' ').trim() && !p.querySelector('img, table')) p.remove(); });
+  return b.innerHTML.replace(/\s+/g, ' ').trim();
+}
+const ftSaving = new Set();
+async function ftCacheSave(n, date = 0) {
+  n = String(n || '');
+  if (!n || ftSaving.has(n) || !navigator.onLine) return false;
+  ftSaving.add(n);
+  try {
+    const ex = await ftCacheDoc(n);
+    if (ex && Object.keys(ex.secs || {}).length >= FT_SECTIONS.length && (!date || (ex.date || 0) >= date)) { ftKnownAdd(n); return true; }
+    const secs = {};
+    for (const [sec] of FT_SECTIONS) secs[sec] = slimFt(await ftSection(n, sec, fetch, { titles: true })); // si uno falla, no se guarda
+    // Un documento de Firestore admite 1 MB: si no cabe, fuera los apartados más largos (se leerán de CIMA)
+    while (JSON.stringify(secs).length > 900000) { const big = Object.keys(secs).sort((a, b) => secs[b].length - secs[a].length)[0]; delete secs[big]; }
+    if (budget().w < 50) return false;
+    const data = { secs, at: Date.now(), date: Number(date) || 0 };
+    await put('ftCache', n, data);
+    addQuota(1, 0);
+    ftCacheMem.set(n, Promise.resolve(data));
+    ftKnownAdd(n);
+    return true;
+  } catch (e) { console.warn('ftCacheSave', n, e); return false; } finally { ftSaving.delete(n); }
+}
+/** v2.110.0: en segundo plano, guarda en Dr.Folio las fichas técnicas del Vademécum que aún no tienen copia (máx. 25 por sesión) */
+let prefillDone = false;
+async function ftPrefill() {
+  if (prefillDone) return;
+  prefillDone = true;
+  const todo = [];
+  for (const d of [...store.drugs.values()].filter((x) => !x.trashed).sort(byName)) for (const n of ftNregs(d)) if (!ftKnown.has(String(n)) && !todo.some((t) => t.n === String(n))) todo.push({ n: String(n), date: ftDateOf(d, n) });
+  let done = 0;
+  for (const t of todo) {
+    if (done >= 25 || !navigator.onLine) break;
+    while (document.visibilityState !== 'visible') await new Promise((r) => setTimeout(r, 5000));
+    const ok = await ftCacheSave(t.n, t.date);
+    if (!ok) break; // CIMA no responde desde aquí: lo intentará otra sesión u otro dispositivo
+    done++;
+    await new Promise((r) => setTimeout(r, 6000));
+  }
+}
 export async function startFtAutoUpdate({ isPublic = false } = {}) {
   if (bgRunning || isPublic || !store.loaded.drugs || store.fromCache.drugs) return;
   bgRunning = true;
@@ -3869,6 +4019,7 @@ export async function startFtAutoUpdate({ isPublic = false } = {}) {
     bgRunning = false;
     if (chP) toast(`Vademécum al día con CIMA: presentaciones actualizadas en ${chP} ficha(s)`, 'ok', 5000);
   }
+  ftPrefill(); // v2.110.0
   return n;
 }
 function autoFtCheck(id) {
@@ -4560,7 +4711,7 @@ function presFtSheet(d, ft, label, start) {
           ...ftNameParts(ft.name || label || 'Ficha técnica', [label, n ? `Nº registro ${n}` : ''].filter(Boolean).join(' · '))),
         ftFavBtn(d, ft)),
       el('div', { class: 'ftq-top-foot' },
-        ft.lab ? labPill(ft.lab) : el('span', { class: 'muted small ftq-top-nolab' }, n ? `Nº registro ${n}` : ''),
+        ft.lab ? labTapPill(ft.lab) : el('span', { class: 'muted small ftq-top-nolab' }, n ? `Nº registro ${n}` : ''),
         cimaBtn(ft, 'ft-act ftq-online'))),
     el('div', { class: 'ftq-grid' }, ...tiles),
     el('p', { class: 'muted small ftq-note' }, `Ficha técnica autorizada (AEMPS)${n ? ` · Nº registro ${n}` : ''}. Se lee de CIMA al abrir cada apartado.`));
@@ -4625,43 +4776,63 @@ function presFtSheet(d, ft, label, start) {
     home.classList.add('hidden');
     read.classList.remove('hidden');
     scrollTop();
+    // v2.110.0: 1) CIMA; si no responde, 2) la copia guardada en Dr.Folio; un fallo al ordenar el texto ya no se confunde con uno de conexión
+    let html = null, copy = null, netErr = null;
     try {
-      const html = await ftSection(n, sec, fetch, { titles: true });
-      if (cur !== i) return;
-      const doc = new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body;
-      if (!doc.textContent.trim()) { body.replaceChildren(el('p', { class: 'muted small' }, 'Este apartado está vacío en la ficha técnica.')); return; }
-      const subs = ftPretty(doc, name, (s) => { const j = FT_SECTIONS.findIndex((x) => x[0] === s); if (j >= 0) show(j); else openExt(ft.url); }, sec);
-      body.replaceChildren(...doc.childNodes);
-      if (subs.length >= 2) {
-        const scroller = wrap.closest('.modal-body') || wrap.parentElement;
-        const target = (h) => h.closest('.ftq-blk') || h;
-        const chips = subs.map((h) => el('button', { type: 'button', class: `ftq-tocb${h.dataset.tone ? ` t-${h.dataset.tone}` : ''}`,
-          onclick: () => { const t = target(h); scroller.scrollTo({ top: t.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - stick.offsetHeight - 6, behavior: 'smooth' }); } }, h.textContent));
-        tocRow.replaceChildren(...chips);
-        tocRow.classList.remove('hidden');
-        // Marca en el índice el subapartado que se está leyendo
-        const spy = () => {
-          if (!read.isConnected || read.classList.contains('hidden')) { scroller.removeEventListener('scroll', spy); return; }
-          const lim = stick.getBoundingClientRect().bottom + 12;
-          let k = -1;
-          subs.forEach((h, j) => { if (target(h).getBoundingClientRect().top <= lim) k = j; });
-          chips.forEach((c, j) => c.classList.toggle('on', j === k));
-          if (k >= 0) { const c = chips[k]; const r = c.getBoundingClientRect(), b = tocRow.getBoundingClientRect(); if (r.left < b.left || r.right > b.right) tocRow.scrollTo({ left: c.offsetLeft - 20, behavior: 'smooth' }); }
-        };
-        scroller.addEventListener('scroll', spy, { passive: true });
-      }
+      html = await ftSection(n, sec, fetch, { titles: true });
+      ftCacheSave(n, ftDateOf(d, n)); // la primera vez: guarda los 11 apartados para los dispositivos que no llegan a CIMA
     } catch (e) {
-      console.warn('CIMA', e);
-      // v2.56.0: en algunos ordenadores (red del centro) la app no puede leer CIMA por dentro: se ofrece abrirla en CIMA
+      netErr = e;
+      const c = await ftCacheDoc(n);
+      if (c?.secs && typeof c.secs[sec] === 'string') { html = c.secs[sec]; copy = c; }
+    }
+    if (cur !== i) return;
+    if (html == null) {
+      console.warn('CIMA', netErr);
       const pdf = n ? `https://cima.aemps.es/cima/pdfs/ft/${n}/FT_${n}.pdf` : '';
-      body.replaceChildren(el('div', { class: 'ftq-err' }, icon(navigator.onLine ? 'circle-alert' : 'wifi-off'),
+      const on = navigator.onLine;
+      body.replaceChildren(el('div', { class: 'ftq-err' }, icon(on ? 'circle-alert' : 'wifi-off'),
         el('div', {},
-          el('b', {}, navigator.onLine ? 'Este ordenador no deja leer la ficha técnica dentro de la app' : 'Sin conexión'),
-          el('p', { class: 'small' }, navigator.onLine ? 'Suele pasar con la red o el navegador de algunos centros. Ábrela directamente en CIMA:' : 'Conéctate y vuelve a intentarlo.'),
+          el('b', {}, on ? 'No se ha podido conectar con CIMA desde aquí' : 'Sin conexión'),
+          el('p', { class: 'small' }, on
+            ? 'Y aún no hay copia guardada de esta ficha técnica. Se guarda sola en cuanto la abras en un dispositivo que sí conecte (por ejemplo, el móvil); después se leerá aquí. Mientras, ábrela en CIMA:'
+            : 'Conéctate y vuelve a intentarlo.'),
           el('div', { class: 'ftq-err-acts' },
-            navigator.onLine ? el('button', { type: 'button', class: 'btn sm', onclick: () => show(i) }, icon('rotate-ccw'), ' Reintentar') : null,
+            on ? el('button', { type: 'button', class: 'btn sm', onclick: () => show(i) }, icon('rotate-ccw'), ' Reintentar') : null,
             ft.url ? el('a', { class: 'btn sm primary', href: ft.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external-link'), ' Ficha técnica (web)') : null,
             pdf ? el('a', { class: 'btn sm', href: pdf, target: '_blank', rel: 'noopener noreferrer' }, icon('file-text'), ' En PDF') : null))));
+      return;
+    }
+    const doc = new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body;
+    if (!doc.textContent.trim()) { body.replaceChildren(el('p', { class: 'muted small' }, 'Este apartado está vacío en la ficha técnica.')); return; }
+    let subs = [];
+    try {
+      subs = ftPretty(doc, name, (s) => { const j = FT_SECTIONS.findIndex((x) => x[0] === s); if (j >= 0) show(j); else openExt(ft.url); }, sec);
+    } catch (e) {
+      console.warn('ftPretty', n, sec, e); // se enseña el texto tal cual
+      doc.replaceChildren(...new DOMParser().parseFromString(sanitize(html || ''), 'text/html').body.childNodes);
+      doc.querySelectorAll('[style]').forEach((x) => x.removeAttribute('style'));
+      subs = [];
+    }
+    const note = copy ? el('p', { class: 'ftq-copy small' }, icon('hard-drive'), ` Copia guardada en Dr.Folio (leída de CIMA el ${new Date(copy.at).toLocaleDateString('es-ES')}): desde aquí no se puede conectar con CIMA.`) : null;
+    body.replaceChildren(...[note, ...doc.childNodes].filter(Boolean));
+    if (subs.length >= 2) {
+      const scroller = wrap.closest('.modal-body') || wrap.parentElement;
+      const target = (h) => h.closest('.ftq-blk') || h;
+      const chips = subs.map((h) => el('button', { type: 'button', class: `ftq-tocb${h.dataset.tone ? ` t-${h.dataset.tone}` : ''}`,
+        onclick: () => { const t = target(h); scroller.scrollTo({ top: t.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - stick.offsetHeight - 6, behavior: 'smooth' }); } }, h.textContent));
+      tocRow.replaceChildren(...chips);
+      tocRow.classList.remove('hidden');
+      // Marca en el índice el subapartado que se está leyendo
+      const spy = () => {
+        if (!read.isConnected || read.classList.contains('hidden')) { scroller.removeEventListener('scroll', spy); return; }
+        const lim = stick.getBoundingClientRect().bottom + 12;
+        let k = -1;
+        subs.forEach((h, j) => { if (target(h).getBoundingClientRect().top <= lim) k = j; });
+        chips.forEach((c, j) => c.classList.toggle('on', j === k));
+        if (k >= 0) { const c = chips[k]; const r = c.getBoundingClientRect(), b = tocRow.getBoundingClientRect(); if (r.left < b.left || r.right > b.right) tocRow.scrollTo({ left: c.offsetLeft - 20, behavior: 'smooth' }); }
+      };
+      scroller.addEventListener('scroll', spy, { passive: true });
     }
   }
   const done = modal({

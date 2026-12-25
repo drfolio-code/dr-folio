@@ -286,8 +286,9 @@
           <button class="icon-btn" id="drug-menu" title="Más opciones" aria-label="Más opciones"><svg class="i" aria-hidden="true"><use href="#i-ellipsis"/></svg></button>
         </div>
         <div id="drug-review" class="review-banner hidden" role="status">
-          <span><b>⚠ Pendiente de revisar</b><span class="rv-more"> · comprueba las dosis antes de usarla</span></span>
+          <span id="drug-review-txt"><b>⚠ Pendiente de revisar</b><span class="rv-more"> · comprueba las dosis antes de usarla</span></span>
           <button class="btn sm" id="drug-reviewed" type="button">✓ Revisada</button>
+          <button class="btn sm" id="drug-review-next" type="button" title="Ir al siguiente fármaco pendiente de revisar">Siguiente ›</button>
         </div>
         <div id="drug-trash" class="trash-banner hidden">
           <span>Esta ficha está en la papelera del Vademécum.</span>
@@ -297,7 +298,7 @@
         <div class="ed-scroll" id="drug-scroll">
           <div class="ed-inner drug-inner">
             <nav id="drug-tree" class="drug-tree" aria-label="Grupo farmacológico"></nav>
-            <div class="drug-titlerow"><textarea rows="1" enterkeyhint="next" spellcheck="false" id="drug-title" class="ed-title" placeholder="Principio activo (p. ej. Dexketoprofeno)" autocomplete="off" maxlength="150"></textarea><button class="icon-btn sec-ed" type="button" data-ed="head" title="Editar el nombre y los nombres comerciales" aria-label="Editar el nombre y los nombres comerciales"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+            <div class="drug-titlerow"><h1 id="drug-title-view" class="ed-title drug-title-view"></h1><textarea rows="1" enterkeyhint="next" spellcheck="false" id="drug-title" class="ed-title" placeholder="Principio activo (p. ej. Dexketoprofeno)" autocomplete="off" maxlength="150"></textarea><button class="icon-btn sec-ed" type="button" data-ed="head" title="Editar el nombre y los nombres comerciales" aria-label="Editar el nombre y los nombres comerciales"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
             <div class="ed-tags drug-brands">
               <span class="drug-lbl">Nombres comerciales</span>
               <div id="drug-brand-chips" class="chips"></div>

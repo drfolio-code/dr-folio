@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.109.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.110.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -5576,7 +5576,7 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-pres-list .pl-more, #drug-pres-list .pres-chip { white-space: nowrap; flex: none; }
 #drug-pres-list .pl-vars { flex-wrap: wrap; }
 #drug-wrap details.dsec > summary h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
-#drug-wrap.reading #drug-review, #drug-wrap.reading #drug-source { display: none !important; }
+#drug-wrap.reading #drug-source { display: none !important; }
 #drug-wrap #drug-info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px) {
   #drug-wrap details.dsec > summary { padding: 8px 12px; gap: 6px; }
@@ -6097,3 +6097,23 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .ftq-modal .ftq-top-foot .ftq-online[disabled] { opacity: .45; cursor: default; }
 .ftq-modal .ftq-top button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) { .ftq-modal .ftq-top .ftq-fav:hover, .ftq-modal .ftq-top-foot .ftq-online:not([disabled]):hover { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); } }
+
+/* v2.110.0 · Revisar fichas una a una */
+#drug-review { gap: 6px; }
+#drug-review .btn { flex: none; white-space: nowrap; }
+#drug-review .rv-left { font-weight: 500; opacity: .85; }
+#drug-review.rv-done { background: color-mix(in srgb, var(--ok, #16a34a) 14%, var(--panel)); color: var(--ok, #15803d); border-bottom-color: color-mix(in srgb, var(--ok, #16a34a) 55%, transparent); }
+#drug-review .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+#drug-title-view { margin: 0; line-height: 1.2; overflow-wrap: break-word; word-break: normal; hyphens: manual; }
+#drug-title-view .dtv-sl { color: var(--muted); font-weight: 500; padding: 0 .08em; }
+#drug-title-view.long { font-size: .86em; }
+#drug-title-view.xlong { font-size: .76em; }
+#drug-wrap.reading #drug-title { display: none; }
+#drug-wrap:not(.reading) #drug-title-view { display: none; }
+.ftq-modal .ftq-err { align-items: flex-start; }
+.ftq-modal .ftq-err > .i { margin-top: 3px; flex: none; }
+.ftq-copy { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; color: var(--muted); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.ftq-copy .i { flex: none; margin-top: 2px; }
+.ftq-modal .ftq-top-foot .pl-mlab.lab-tap { cursor: pointer; }
+.ftq-modal .ftq-top-foot .pl-mlab.lab-full { white-space: normal; max-width: none; }
+.ftq-modal .ftq-top-foot .pl-mlab.lab-full > span { white-space: normal; overflow: visible; }

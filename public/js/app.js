@@ -44,7 +44,7 @@ import { initKits, kitsShown, clearKits, kitsChanged, kitHomeAlert, kitAlertCoun
 import {
   initDrugs, newDrug, openDrug, closeDrug, currentDrug, flushDrug, onDrugsChange, refreshDrugBacklinks, drugCard, drugNote, drugItemMenu,
   drugsForView, moveDrugTo, addManyDrugs, importDrugs, emptyDrugTrash, mergeDuplicates, duplicateCount,
-  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, hasSystemic, migrateDrugCalc, migrateDupPres, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openFtAudit, openFtFill, openFtSyncAll,
+  scopeOk, pickDrug, onDrugEditorChange, drugImageOwner, isDrugReading, editFolderResources, TEMPLATE_URL, fetchAtcFor, hasSystemic, migrateDrugCalc, migrateDupPres, migrateAllPending, startFtAutoUpdate, resetDrugCalc, setDrugKg, openUnify, openFtAudit, openFtFill, openFtSyncAll,
   drugPopover, closeDrugPopover, detectIndex, drugDetectOn, setDrugDetect, peekPopover, drugPathText } from './drugs.js';
 import { scaleIndex, findScaleMentions } from './scalelinks.js';
 import { mergeResources, resFileIds } from './drugres.js';
@@ -640,6 +640,7 @@ function onData(name, changed) {
   } else if (name === 'drugs') {
     migrateDrugTags();
     migrateDupPres(); // v2.55.0: presentaciones repetidas
+    migrateAllPending(); // v2.110.0: todas a «Pendiente de revisar» (una vez)
     migrateDrugCalc(); // v1.36.0: cálculo por peso desde el texto (solo si se entiende sin duda)
     autoAtcSoon(); // v2.70.0: cada fármaco en la carpeta de su grupo farmacológico
     setTimeout(() => startFtAutoUpdate({ isPublic: getMode() === 'public' }).then(() => autoAtc()), 8000); // v2.50.0: ficha técnica y presentaciones de CIMA, cada 30 días; v2.65.0: y las nuevas a su carpeta
@@ -662,6 +663,7 @@ function onData(name, changed) {
     settingsChanged(); // caducidad del chat
     scalesSettingsChanged(); // favoritas de Escalas
     migrateDrugTags();
+    migrateAllPending();
     if (isDrugView()) renderListSoon(); // aviso de la reorganización del Vademécum
   }
 }
