@@ -545,7 +545,7 @@ const FORM_RULES = [
   [/inh\b|aerosol|turbuhaler|accuhaler|ellipta|respimat|nexthaler|breezhaler|inhalacion|inhalador/, 'Inhalada'],
   [/bala|gas medicinal|\bgas\b|concentrador|gafas nasales|mascarilla/, 'Gas medicinal'],
   [/crema|pomada|\bgel\b|locion|champu|laca|polvo|unguento|\d% solucion|solucion acuosa|colutorio|para chupar|spray|apli/, 'Tópica'],
-  [/\bcomp|caps|capsula|sobre|jarabe|suspension|\bsusp\b|\boral\b|grageas|liotab|bucodispers|chicle|gotas|solucion|bebible|masticable|granulado|frasco|\bvo\b/, 'Oral']
+  [/\bcomp|caps|capsula|sobre|jarabe|suspension|\bsusp\b|\boral\b|grageas|liotab|bucodisp|chicle|gotas|solucion|bebible|masticable|granulado|frasco|\bvo\b/, 'Oral']
 ];
 const INJ_RE = /\bamp\b|ampolla(?! bebible)|vial|\bjer\b|jeringa|pluma|flexpen|kwikpen|solostar|flextouch|autoinyector|bolsa|^[\d.,]+\s*ml$|\d% [\d.,]+ ml$/;
 function routeKinds(r) {
@@ -597,7 +597,7 @@ export function presGroup(d, pres) {
 const FORM_KINDS = [
   ['Gotas', /\bgotas\b/],
   ['Jarabe, solución y suspensión', /jarabe|\bsol\b|solucion|\bsusp\b|suspension|elixir|ampollas? bebibles?|viales? bebibles?|bebible/],
-  ['Comprimidos', /\bcomp\b|comprimid|tableta|gragea|liotab|\bbucodispers/],
+  ['Comprimidos', /\bcomp\b|comprimid|tableta|gragea|liotab|\bbucodisp/],
   ['Cápsulas', /\bcaps\b|capsula|perla/],
   ['Sobres y granulado', /\bsobres?\b|granulado|polvo para|\bstick/],
   ['Supositorios', /\bsup\b|supositorio/],
@@ -613,7 +613,7 @@ const FORM_KINDS = [
   ['Lociones, sprays y otros', /locion|champu|spray|solucion cutanea|colutorio|laca|apositos?|parche/],
   ['Colirios', /colirio/]
 ];
-const VARIANTS = [/bucodispers|liotab|flas/, /eferves/, /mastica/, /liberaci|retard|\bprolongad|\bmodificad|\bretardad/, /gastrorresist|recubiert/];
+const VARIANTS = [/bucodisp|orodisp|en la boca|liotab|\bflas\b/, /eferv/, /mastic/, /liberaci|retard|\bprolongad|\bmodificad|\bretardad/, /gastrorresist|recubiert/];
 export const FORM_LABELS = FORM_KINDS.map(([l]) => l);
 /** v1.39.2: vía y forma elegidas a mano para una presentación: drugs.presInfo = [{ p, g (vía de PRES_GROUPS), f (forma de FORM_LABELS) }] */
 export function presInfoOf(d, pres) {
@@ -714,7 +714,7 @@ export function presTidy(p) {
     [/\bc[aá]psulas?\s+(duras|blandas)\b/gi, 'cáps.'], [/\bc[aá]psulas?\b\.?/gi, 'cáps.'], [/\bcaps\b\.?/gi, 'cáps.'],
     [/\bsoluci[oó]n\s+oral\b/gi, 'sol. oral'], [/\bsuspensi[oó]n\s+oral\b/gi, 'susp. oral'], [/\bsoluci[oó]n\s+inyectable\b/gi, 'sol. inyectable'],
     [/\bliberaci[oó]n\s+prolongada\b/gi, 'lib. prolongada'], [/\bliberaci[oó]n\s+modificada\b/gi, 'lib. modificada'],
-    [/\bgastrorresistentes?\b/gi, 'gastrorresist.'], [/\befervescentes?\b/gi, 'eferv.'], [/\bbucodispersables?\b/gi, 'bucodisp.'], [/\bdispersables?\b/gi, 'dispers.'], [/\bmasticables?\b/gi, 'mastic.'], [/\bmicrogramos?\b/gi, 'µg'], [/\bmcg\b/gi, 'µg'],
+    [/\bgastrorresistentes?\b/gi, 'gastrorresist.'], [/\befervescentes?\b/gi, 'eferv.'], [/\b(?:bucodispersables?|orodispersables?|dispersables? en la boca)\b/gi, 'bucodisp.'], [/\bdispersables?\b/gi, 'dispers.'], [/\bmasticables?\b/gi, 'mastic.'], [/\bmicrogramos?\b/gi, 'µg'], [/\bmcg\b/gi, 'µg'],
     [/\bplumas?\s+precargadas?\b/gi, 'pluma'],
     // v2.97.0: sinónimos de forma (la misma cosa escrita distinto en la plantilla, la guía y CIMA)
     [/\bc[aá]ps\b\.?/gi, 'cáps.'], [/\b(comp\.|cáps\.)\s*retard\b/gi, '$1 lib. prolongada'], [/\bretard\b/gi, 'lib. prolongada'], [/\blib\.\s*modificada\b/gi, 'lib. prolongada'],

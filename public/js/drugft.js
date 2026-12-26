@@ -224,7 +224,7 @@ export function ftDates(results) {
 /** Cada cuánto se comprueba sola (al abrir la ficha) */
 export const FT_CHECK_MS = 30 * 864e5;
 /** ¿Toca comprobar? */
-export const FT_INFO_V = 8; // v2.92.7: cápsulas con la ficha técnica de unas cápsulas, no de comprimidos · // v2.92.0: saber qué marcas son genéricos · // v2.91.0: genéricos con nombre propio como marcas · v2.87.0: comprobar otra vez todas (insulinas, sueros, pomadas oftálmicas, nombres de CIMA distintos)
+export const FT_INFO_V = 9; // v2.111.0: bucodispersable, efervescente, masticable, liberación prolongada… con la ficha técnica de su misma forma · // v2.92.7: cápsulas con la ficha técnica de unas cápsulas, no de comprimidos · // v2.92.0: saber qué marcas son genéricos · // v2.91.0: genéricos con nombre propio como marcas · v2.87.0: comprobar otra vez todas (insulinas, sueros, pomadas oftálmicas, nombres de CIMA distintos)
 export const ftCheckDue = (d, now = Date.now()) => !d?.ftInfo?.chk || (d.ftInfo.v || 0) < FT_INFO_V || now - d.ftInfo.chk > FT_CHECK_MS;
 /**
  * Compara lo guardado con lo nuevo: { renewed: [n con fecha más nueva], gone: [n que ya no están comercializados] }.
@@ -299,6 +299,18 @@ function sameStrength(a, b) {
  */
 const LIQ = new Set(['sachet', 'liq']);
 // v2.92.7: dentro de «sólido oral», cápsula ≠ comprimido (cada uno su medicamento y su ficha técnica)
+// v2.111.0: bucodispersable, efervescente, masticable, liberación prolongada, sublingual, dispersable, vaginal = otra presentación
+export function presVariant(t) {
+  const x = norm(t);
+  if (/bucodisp|orodisp|en la boca|liotab|\bflas\b|liofilizado oral|\bodt\b/.test(x)) return 'buco';
+  if (/eferv/.test(x)) return 'eferv';
+  if (/mastic/.test(x)) return 'mastic';
+  if (/prolongad|retard|lib\.? ?mod|modificad|retardad|\blp\b|\bxl\b/.test(x)) return 'lp';
+  if (/sublingual|\bsl\b/.test(x)) return 'sl';
+  if (/vaginal/.test(x)) return 'vag';
+  if (/dispers|soluble/.test(x)) return 'disp';
+  return '';
+}
 const solidKind = (t) => { const x = norm(t), c = /c[aá]psul|\bcaps?\b/.test(x), k = /comprim|\bcomp\b|\bcpr\b|gragea/.test(x); return c === k ? '' : c ? 'caps' : 'comp'; };
 function presCands(results, d, term) {
   return (results || []).filter((m) => m && m.comerc !== false && /^\d+$/.test(String(m.nregistro || '')) && ftDoc(m) && single(m, term, comboParts(d?.name), d?.name || ''));
@@ -315,6 +327,7 @@ function presFit(m, pt, d, term, pb = [], ctx = null) {
   const famOk = !fam || !mf || mf === fam || (LIQ.has(fam) && LIQ.has(mf)) || (both && ['liq', 'inj'].includes(fam)); // v2.51.0: sobre ↔ suspensión oral
   if (!famOk) return -1;
   if (fam === 'solid') { const a = solidKind(pt), b = solidKind(mtxt); if (a && b && a !== b) return -1; } // v2.92.7
+  if (fam === 'solid' && presVariant(pt) !== presVariant(mtxt)) return -1; // v2.111.0: comp. ≠ comp. bucodispersable
   const ms = strengthOf(m.nombre) || strengthOf(m.dosis);
   const sm = sameStrength(st, ms);
   if (st && ms && !sm) return -1;
