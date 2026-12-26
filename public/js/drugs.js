@@ -1704,7 +1704,7 @@ function renderPres() {
     return [...shownRows.map((r) => el('div', { class: `pres-line ${favRow(r) ? 'fav' : ''} ${bqRow(r) ? 'bq' : ''}`, 'data-k': `r:${gk}|${r.k}` },
       // v2.67.1: combinaciones como las simples, sin repetir los principios activos (ya están en el título): «160/4,5 µg»
       r.combo ? el('span', { class: 'pl-dose', title: r.combo.parts.map((q) => `${q.n} ${q.a}`.trim()).join(' · ') }, comboShort(r.combo))
-        : r.dose ? el('span', { class: 'pl-dose' }, r.dose) : null,
+        : r.dose ? el('span', { class: 'pl-dose' }, ...doseParts(r.dose)) : null,
       el('div', { class: 'pl-main' },
         el('div', { class: 'pl-vars' }, ...r.xs.map((x) => (r.dose ? chip({ ...x, show: x.rest || x.sub || 'ver', sub: x.rest ? x.sub : '' }) : chip(x)))),
         brandLine(r), selBar(r)))), moreBtn].filter(Boolean);
@@ -2164,9 +2164,16 @@ function togglePresUse(d, full, on) {
 }
 /** v1.53.0: nombre simple de una presentación: ampollas, viales y jeringas «15 mg/3 mL» + concentración «5 mg/mL» aparte
  *  (sin «1 ampolla = …»); el resto como presShort. { main, sub } */
+/** v2.114.0: «1 mg/mL» → «1 mg» + «/mL» pequeño (concentración) para distinguirla de lo que lleva un envase («15 mg») */
+function doseParts(dose) {
+  const m = /^(.*?\d[^/]*?)(\s*\/\s*(?:mL|ml|g|5 mL|5 ml|24 h|h|inh\w*|puls\w*))$/.exec(dose);
+  return m ? [m[1], el('span', { class: 'pl-per' }, m[2].replace(/\s+/g, '').replace(/ml$/, 'mL'))] : [dose];
+}
 function presLabel(p, name = '', brands = []) {
   const x = presParse(p);
-  if (x?.liquid && x.container && x.container !== 'frasco' && x.ml > 0 && x.amount > 0) {
+  // v2.114.0: también «40 mg/2 ml sol. inyectable» de CIMA (sin la palabra ampolla: una solución inyectable que no es vial es una ampolla)
+  const injTxt = !x?.container && /inyect/.test(norm(str(p)));
+  if (x?.liquid && (x.container || injTxt) && x.container !== 'frasco' && x.ml > 0 && x.amount > 0) {
     const u = showUnit(x.unit);
     const pc0 = /(\d+(?:[.,]\d+)?)\s*%/.exec(str(p)); // solo si es la concentración de esta presentación (no «con lidocaína 1%»)
     const pct = pc0 && x.unit === 'mg' && Math.abs(Number(pc0[1].replace(',', '.')) * 10 - x.perMl) < 0.01 * x.perMl + 1e-9 ? pc0 : null;

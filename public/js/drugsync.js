@@ -190,11 +190,25 @@ export function cimaPres(list, name) {
     const alt = /\((\d+(?:[.,]\d+)?)\s*mg\)\s*\/\s*(\d+(?:[.,]\d+)?)\s*ml/i.exec(x.nombre);
     if (alt && /^\S+ UI/.test(d.text)) d = { text: `${fmtN(num(alt[1]))} mg/${fmtN(num(alt[2]))} ml`, key: `m:${num(alt[1])}` };
     const [form, label] = formOf(x);
+    // v2.114.0: inyectables cuyo nombre solo dice la concentración («20 mg/ml solución inyectable») pero el campo «dosis» de CIMA da
+    // lo que lleva el envase («40 mg») → «40 mg/2 ml»: el volumen sale de CIMA, no se inventa
+    let vk = '';
+    if (/inyect|perfus|ampolla/.test(nrm(x.formaFarmaceutica?.nombre) + ' ' + nrm(x.nombre))) {
+      const c = /^(\d+(?:[.,]\d+)?)\s*(mg|g|mcg|µg|ui)\s*\/\s*ml$/i.exec(d.text || '');
+      const t = /^(\d+(?:[.,]\d+)?)\s*(mg|g|mcg|µg|ui)\s*$/i.exec(str(x.dosis).trim());
+      if (c && t && c[2].toLowerCase() === t[2].toLowerCase()) {
+        const vol = num(t[1]) / num(c[1]);
+        if (vol >= 0.1 && vol <= 100 && Math.abs(vol * 100 - Math.round(vol * 100)) < 1e-6) {
+          const nd = parseDose(`${t[1]} ${c[2]}/${fmtN(vol)} ml`);
+          if (nd) { d = nd; vk = `@${vol}`; }
+        }
+      }
+    }
     // v2.87.0: parches de nitroglicerina: «10 mg» = 10 mg/24 h (así se llaman todos)
     if (form === 'parche' && /nitroglicerina/.test(nrm(x.vtm?.nombre)) && /^[\d,]+ mg$/.test(d.text)) d = parseDose(`${d.text}/24 h`);
     const group = viaOf(x, nrm(x.formaFarmaceutica?.nombre));
     const inj = INJ_FLAGS[group]; // v2.47.0: la misma ampolla IV en un medicamento e IM en otro = una sola presentación «IV / IM»
-    const k = `${inj ? 'iny' : group}|${form}|${d.key}`;
+    const k = `${inj ? 'iny' : group}|${form}|${d.key}${vk}`;
     if (!m.has(k)) m.set(k, { text: `${d.text} ${form}`.trim(), key: d.key, keys: new Set(), form, label, group, brands: [], n: 0, inj: new Set() });
     const e = m.get(k); e.n++;
     if (inj) { inj.forEach((f) => e.inj.add(f)); e.group = injGroup(e.inj); }
