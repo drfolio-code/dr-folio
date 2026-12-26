@@ -69,7 +69,7 @@ const FORMS = [
   [/pelicula bucodispersable|pelicula bucal|pelicula orodispersable/, 'película bucodispersable', ''], [/bucodispersable|orodispersable|dispersables? en la boca|liofilizado oral|\bflas\b/, 'comp. bucodispersables', 'Comprimidos'], [/comprimido efervescente/, 'comp. efervescentes', 'Comprimidos'],
   [/masticable/, 'comp. masticables', 'Comprimidos'], [/comprimido.*(liberacion prolongada|liberacion modificada)/, 'comp. liberación prolongada', 'Comprimidos'],
   [/comprimido gastrorresistente/, 'comp. gastrorresistentes', 'Comprimidos'], [/comprimido sublingual/, 'comp. sublinguales', 'Comprimidos'],
-  [/para chupar|pastilla/, 'comp. para chupar', 'Comprimidos'], [/comprimido vaginal/, 'comp. vaginales', 'Comprimidos'],
+  [/para chupar|pastilla/, 'comp. para chupar', 'Comprimidos'], [/comprimido bucal/, 'comp. bucales', 'Comprimidos'], [/comprimido vaginal/, 'comp. vaginales', 'Comprimidos'],
   [/comprimido dispersable/, 'comp. dispersables', 'Comprimidos'], [/comprimido y disolvente para suspension rectal/, 'enema', 'Enemas'],
   [/^comprimido/, 'comp.', 'Comprimidos'],
   [/capsula.*(liberacion prolongada|liberacion modificada)/, 'cáps. liberación prolongada', 'Cápsulas'], [/capsula.*gastrorresistente/, 'cáps. gastrorresistentes', 'Cápsulas'],
@@ -258,7 +258,7 @@ function exKeys(p, dd = parseDose(p)) {
 }
 const FAM = { 'Gotas': 'liq', 'Jarabe, solución y suspensión': 'liq', 'Ampollas': 'iny', 'Viales': 'iny', 'Sueros y bolsas': 'iny', 'Jeringas y plumas': 'iny', 'Jeringas precargadas': 'iny', 'Plumas y autoinyectores': 'iny' };
 const sameFam = (a, b) => a === b || (FAM[a] && FAM[a] === FAM[b]);
-const variant = (s) => { const x = nrm(s); return (x.replace(/dispersables? en la boca/g, 'bucodisp').match(/bucodisp|eferv|mastic|prolongad|retard|gastrorres|sublingual|chupar|vaginal/) || [''])[0].replace(/^bucodisp.*/, 'bucodisp').replace(/^eferv.*/, 'eferv').replace(/^mastic.*/, 'mastic').replace(/^retard$/, 'prolongad') || (/\bflas\b|liotab|liofilizado oral|orodisp|en la boca/.test(x) ? 'bucodisp' : /dispers/.test(x) ? 'dispers' : ''); };
+const variant = (s) => { const x = nrm(s); return (x.replace(/dispersables? en la boca/g, 'bucodisp').match(/bucodisp|eferv|mastic|prolongad|retard|gastrorres|sublingual|chupar|\bbucal|vaginal/) || [''])[0].replace(/^bucodisp.*/, 'bucodisp').replace(/^eferv.*/, 'eferv').replace(/^mastic.*/, 'mastic').replace(/^retard$/, 'prolongad') || (/\bflas\b|liotab|liofilizado oral|orodisp|en la boca/.test(x) ? 'bucodisp' : /dispers/.test(x) ? 'dispers' : ''); };
 
 /**
  * v2.91.0: a qué presentación va cada marca escrita a mano. cimaList = medicamentos de CIMA de esas marcas.
