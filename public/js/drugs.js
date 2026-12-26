@@ -1482,7 +1482,8 @@ function renderPres() {
     return el('button', { type: 'button', class: `pres-chip ${used ? 'used' : ''} ${ft ? 'has-ft' : ''} ${pick ? 'picking' : ''} ${selOn ? 'sel' : ''} ${bqOn ? 'bq' : ''}`, title: x.full.join('\n'), 'aria-pressed': pick ? String(used) : String(selOn),
       'data-pk': sk, onclick: () => { if (pick) return togglePresUse(store.drugs.get(d.id) || d, x.full, !used); const st = secState(); st.selp = selOn ? '' : sk; st[`mf:${sk}`] = ''; keepEl(`[data-pk="${CSS.escape(sk)}"]`, () => { renderPres(); applyClip(); }); } },
       pick ? el('span', { class: `pc-pick ${used ? 'on' : ''}`, 'aria-hidden': 'true' }, icon('star')) : used ? el('span', { class: 'pc-use', 'aria-label': 'Favorita' }, icon('star')) : null,
-      el('span', {}, shownTxt, x.sub && x.show !== x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
+      x.amp && x.show === x.amp.rest ? el('span', { class: 'pc-amp' }, shownTxt, el('span', { class: 'pc-cc' }, x.amp.conc))
+        : el('span', {}, shownTxt, x.sub && x.show !== x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
       ft ? el('span', { class: 'pc-ft', title: 'Con su ficha técnica', 'aria-hidden': 'true' }, icon('file-text')) : null);
   };
   /** v1.34.2: «Apiretal 100 mg/ml sol. oral» con la marca Apiretal → «100 mg/ml sol. oral» + Apiretal debajo; las iguales se juntan */
@@ -1519,14 +1520,14 @@ function renderPres() {
       // v2.92.4: comprimidos y cápsulas son formas distintas: cada una su chip (antes se juntaban en «comp./cáps.» y no siempre)
       const prev = out.find((x) => x.k === k);
       if (prev) { for (const x of b) if (!prev.b.includes(x)) prev.b.push(x); if (!prev.full.includes(o)) prev.full.push(o); continue; }
-      out.push({ k, p: shown, sub: lbl.sub, b: [...b], full: [o] });
+      out.push({ k, p: shown, sub: lbl.sub, amp: lbl.amp || null, b: [...b], full: [o] });
     }
     // v2.55.0: una fila por dosis, de menor a mayor (como vienen), con sus formas al lado: «500 mg · comp. · bucodisp. · efervesc.»
     const rows = [];
     for (const x of out) {
       // v2.67.0: combinaciones (Trixeo, Symbicort, amoxicilina-clavulánico…): la dosis de cada principio activo por separado
-      const cd = comboDose(x.p, d.name);
-      const m0 = cd ? null : doseSplit(x.p);
+      const cd = x.amp ? null : comboDose(x.p, d.name);
+      const m0 = x.amp ? [x.p, x.amp.dose, x.amp.rest] : cd ? null : doseSplit(x.p);
       const m = m0 && m0[2] ? m0 : null; // v2.103.0: sin forma («colirio 10 ml» sin el nombre) → chip con el texto entero
       const dose = cd ? cd.label : m ? m[1].trim() : '';
       const rest = cd ? tidyRest(cd.rest) : m ? m[2].trim() : x.p;
@@ -2173,7 +2174,9 @@ function presLabel(p, name = '', brands = []) {
     // v2.54.0: «15 mg en 3 mL · 5 mg/mL» (contenido de la ampolla y concentración)
     const main = `${fmt(x.amount)} ${u} en ${fmt(x.ml)} mL`;
     const sub = [pct ? `${pct[1]} %` : '', `${per}/mL`, /reconstitu/i.test(str(p)) ? 'reconstituido' : ''].filter(Boolean).join(' · ');
-    return { main, sub };
+    // v2.113.0: para la fila de dosis: «15 mg» a la izquierda, como el resto; en el chip el envase y su volumen («amp. 3 mL») y la concentración aparte
+    const box = { ampolla: 'amp.', vial: 'vial', jeringa: 'jeringa', pluma: 'pluma', cartucho: 'cartucho', bolsa: 'bolsa', 'ampolla bebible': 'amp. bebible' }[x.container] || (/bebible/i.test(str(p)) ? 'amp. bebible' : /\bvial/i.test(str(p)) ? 'vial' : /jer/i.test(str(p)) ? 'jeringa' : /pluma|autoiny/i.test(str(p)) ? 'pluma' : /bolsa/i.test(str(p)) ? 'bolsa' : /cartucho/i.test(str(p)) ? 'cartucho' : 'amp.');
+    return { main, sub, amp: { dose: `${fmt(x.amount)} ${u}`, rest: `${box} ${fmt(x.ml)} mL`, conc: sub } };
   }
   // v2.88.0: sin «volumen sin indicar»: casi siempre son polvos para reconstituir (el volumen depende de cómo se prepare) y la
   // calculadora ya pide la concentración cuando falta.
