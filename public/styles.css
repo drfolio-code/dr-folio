@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.114.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.115.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6118,9 +6118,13 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .ftq-modal .ftq-top-foot .pl-mlab.lab-full { white-space: normal; max-width: none; }
 .ftq-modal .ftq-top-foot .pl-mlab.lab-full > span { white-space: normal; overflow: visible; }
 
-/* v2.113.0 · ampollas, viales y jeringas: «15 mg | amp. 3 mL  5 mg/mL» como el resto de filas de dosis */
-.pres-chip .pc-amp { display: inline-flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
-.pres-chip .pc-cc { font-size: .84em; font-weight: 600; color: var(--muted); padding-left: 7px; border-left: 1px solid var(--border, rgba(127,127,127,.35)); white-space: nowrap; }
-#drug-pres-list .pres-chip.sel .pc-cc { color: inherit; opacity: .85; border-left-color: currentColor; }
+/* v2.115.0 · ampollas: «amp. 3 mL [5 mg/mL] 1 %» (envase gris, volumen en negrita, concentración en píldora) */
+.pres-chip .pc-amp { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pres-chip .pc-box { color: var(--muted); font-weight: 500; }
+.pres-chip .pc-vol { font-weight: 700; }
+.pres-chip .pc-cc { font-size: .84em; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft, rgba(20,140,170,.14)); color: var(--accent); white-space: nowrap; }
+.pres-chip .pc-pct { font-size: .8em; color: var(--muted); white-space: nowrap; }
+#drug-pres-list .pres-chip.sel .pc-box, #drug-pres-list .pres-chip.sel .pc-pct { color: inherit; opacity: .8; }
+#drug-pres-list .pres-chip.sel .pc-cc { background: rgba(255,255,255,.22); color: inherit; }
 /* v2.114.0 · concentración en la columna de dosis: «1 mg» + «/mL» pequeño */
 .pres-line .pl-dose .pl-per { font-size: .72em; font-weight: 600; color: var(--muted); margin-left: 1px; }

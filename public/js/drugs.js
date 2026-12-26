@@ -1482,7 +1482,11 @@ function renderPres() {
     return el('button', { type: 'button', class: `pres-chip ${used ? 'used' : ''} ${ft ? 'has-ft' : ''} ${pick ? 'picking' : ''} ${selOn ? 'sel' : ''} ${bqOn ? 'bq' : ''}`, title: x.full.join('\n'), 'aria-pressed': pick ? String(used) : String(selOn),
       'data-pk': sk, onclick: () => { if (pick) return togglePresUse(store.drugs.get(d.id) || d, x.full, !used); const st = secState(); st.selp = selOn ? '' : sk; st[`mf:${sk}`] = ''; keepEl(`[data-pk="${CSS.escape(sk)}"]`, () => { renderPres(); applyClip(); }); } },
       pick ? el('span', { class: `pc-pick ${used ? 'on' : ''}`, 'aria-hidden': 'true' }, icon('star')) : used ? el('span', { class: 'pc-use', 'aria-label': 'Favorita' }, icon('star')) : null,
-      x.amp && x.show === x.amp.rest ? el('span', { class: 'pc-amp' }, shownTxt, el('span', { class: 'pc-cc' }, x.amp.conc))
+      // v2.115.0: «amp. │ 3 mL │ 5 mg/mL»: envase en gris, volumen en negrita y concentración en píldora
+      x.amp && x.show === x.amp.rest ? el('span', { class: 'pc-amp', title: `${x.amp.box} de ${x.amp.vol} · ${x.amp.per}` },
+        el('span', { class: 'pc-box' }, x.amp.box), el('span', { class: 'pc-vol' }, x.amp.vol),
+        el('span', { class: 'pc-cc' }, x.amp.per), x.amp.pct ? el('span', { class: 'pc-pct' }, x.amp.pct) : null,
+        x.amp.rec ? el('span', { class: 'pc-pct' }, 'reconst.') : null)
         : el('span', {}, shownTxt, x.sub && x.show !== x.sub ? el('span', { class: 'pc-conc' }, ` · ${x.sub}`) : null),
       ft ? el('span', { class: 'pc-ft', title: 'Con su ficha técnica', 'aria-hidden': 'true' }, icon('file-text')) : null);
   };
@@ -2183,7 +2187,7 @@ function presLabel(p, name = '', brands = []) {
     const sub = [pct ? `${pct[1]} %` : '', `${per}/mL`, /reconstitu/i.test(str(p)) ? 'reconstituido' : ''].filter(Boolean).join(' · ');
     // v2.113.0: para la fila de dosis: «15 mg» a la izquierda, como el resto; en el chip el envase y su volumen («amp. 3 mL») y la concentración aparte
     const box = { ampolla: 'amp.', vial: 'vial', jeringa: 'jeringa', pluma: 'pluma', cartucho: 'cartucho', bolsa: 'bolsa', 'ampolla bebible': 'amp. bebible' }[x.container] || (/bebible/i.test(str(p)) ? 'amp. bebible' : /\bvial/i.test(str(p)) ? 'vial' : /jer/i.test(str(p)) ? 'jeringa' : /pluma|autoiny/i.test(str(p)) ? 'pluma' : /bolsa/i.test(str(p)) ? 'bolsa' : /cartucho/i.test(str(p)) ? 'cartucho' : 'amp.');
-    return { main, sub, amp: { dose: `${fmt(x.amount)} ${u}`, rest: `${box} ${fmt(x.ml)} mL`, conc: sub } };
+    return { main, sub, amp: { dose: `${fmt(x.amount)} ${u}`, rest: `${box} ${fmt(x.ml)} mL`, box, vol: `${fmt(x.ml)} mL`, per: `${per}/mL`, pct: pct ? `${pct[1]} %` : '', rec: /reconstitu/i.test(str(p)), conc: sub } };
   }
   // v2.88.0: sin «volumen sin indicar»: casi siempre son polvos para reconstituir (el volumen depende de cómo se prepare) y la
   // calculadora ya pide la concentración cuando falta.

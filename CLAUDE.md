@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.114.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.115.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1421,3 +1421,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - `cimaPres` (drugsync.js): inyectables cuyo nombre solo dice la concentración («MORFINA B. BRAUN 20 mg/ml SOLUCION INYECTABLE») pero cuyo campo `dosis` de CIMA da el contenido del envase («40 mg») → «40 mg/2 ml sol. inyectable» (volumen = dosis ÷ concentración, solo si sale exacto y entre 0,1 y 100 mL; nunca se inventa). Agrupa aparte por volumen (`vk`). `FT_INFO_V = 11`: el segundo plano rehace las presentaciones (morfina recupera la ampolla de 40 mg/2 mL).
 - `presLabel`: una «sol. inyectable» con volumen y sin envase escrito se muestra como ampolla («40 mg | amp. 2 mL · 20 mg/mL»); las de perfusión no.
 - Columna de la dosis (`doseParts`): si es una concentración («1 mg/mL», «250 mg/5 mL») el «/mL» va pequeño y gris (`.pl-per`), para distinguirla de lo que lleva un envase («15 mg»).
+
+### Chip de ampolla más claro (v2.115.0, drugs.js `presLabel`/`chip` + styles.css)
+- En la fila de dosis («15 mg»), el chip de una ampolla/vial/jeringa con volumen tiene tres partes: envase en gris («amp.»), volumen en negrita («3 mL») y la concentración en una píldora del color de acento («5 mg/mL»); el % y «reconst.» pequeños detrás. `presLabel(...).amp` = `{dose, rest, box, vol, per, pct, rec}`. Clases `.pc-box`, `.pc-vol`, `.pc-cc` (píldora), `.pc-pct`.
