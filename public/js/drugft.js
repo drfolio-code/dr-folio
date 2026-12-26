@@ -224,7 +224,7 @@ export function ftDates(results) {
 /** Cada cuánto se comprueba sola (al abrir la ficha) */
 export const FT_CHECK_MS = 30 * 864e5;
 /** ¿Toca comprobar? */
-export const FT_INFO_V = 9; // v2.111.0: bucodispersable, efervescente, masticable, liberación prolongada… con la ficha técnica de su misma forma · // v2.92.7: cápsulas con la ficha técnica de unas cápsulas, no de comprimidos · // v2.92.0: saber qué marcas son genéricos · // v2.91.0: genéricos con nombre propio como marcas · v2.87.0: comprobar otra vez todas (insulinas, sueros, pomadas oftálmicas, nombres de CIMA distintos)
+export const FT_INFO_V = 10; // v2.112.0: presentaciones casadas por forma, no solo por vía · // v2.111.0: bucodispersable, efervescente, masticable, liberación prolongada… con la ficha técnica de su misma forma · // v2.92.7: cápsulas con la ficha técnica de unas cápsulas, no de comprimidos · // v2.92.0: saber qué marcas son genéricos · // v2.91.0: genéricos con nombre propio como marcas · v2.87.0: comprobar otra vez todas (insulinas, sueros, pomadas oftálmicas, nombres de CIMA distintos)
 export const ftCheckDue = (d, now = Date.now()) => !d?.ftInfo?.chk || (d.ftInfo.v || 0) < FT_INFO_V || now - d.ftInfo.chk > FT_CHECK_MS;
 /**
  * Compara lo guardado con lo nuevo: { renewed: [n con fecha más nueva], gone: [n que ya no están comercializados] }.

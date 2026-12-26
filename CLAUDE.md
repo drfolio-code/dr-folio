@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.111.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.112.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1406,3 +1406,10 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 ### Bucodispersable ≠ comprimido normal (v2.111.0, drugft.js + drugsync.js + drugbody.js)
 - `presVariant(t)` (drugft.js): buco (bucodispersable, orodispersable, «dispersable en la boca», Flas, liotab), eferv, mastic, lp (liberación prolongada/modificada, retard), sl, vag, disp. En `presFit` (sólidos) la variante de la presentación tiene que ser la misma que la del medicamento de CIMA: «15 mg comp.» ya no se enlaza con Rexer Flas ni salen los bucodispersables en su lista de medicamentos ni bajo su dosis (y al revés). Gastrorresistente y «recubierto» no cuentan como variante (CIMA casi siempre lo dice y la ficha no).
 - `variant` de drugsync.js, `VARIANTS`/`FORM_KINDS` de drugbody.js y `FORMS` de cimaPres reconocen también las abreviaturas («bucodisp.», «eferv.», «mastic.») y «orodispersable»/«dispersable en la boca»/«Flas» → «comp. bucodisp.». `FT_INFO_V = 9`: el segundo plano vuelve a enlazar la ficha técnica de cada presentación.
+
+### Presentaciones en su forma · ampollas repetidas · miles con punto (v2.112.0)
+- **Casar con CIMA por forma, no por vía** (drugsync.js `syncDrug`): una presentación tuya solo se casa con un medicamento de CIMA de su misma forma (`sameFam`), envase, cantidad (`sameAmt`) y variante (gastrorresistente no cuenta); la misma vía solo vale si el texto no dice forma. Antes «25.000 UI/2,5 ml ampolla bebible» (clave UI:25000) se casaba con las cápsulas de 25.000 UI: se quedaba con sus marcas y con la forma «Cápsulas» (salía en «Comprimidos y cápsulas») y no se añadían las cápsulas. Lo mismo al añadir las de CIMA. `FT_INFO_V = 10`: el segundo plano rehace las presentaciones de todas las fichas.
+- **Manda el texto** (drugbody.js `presKindExplicit`, en `presSubgroups`): si el texto dice su forma («sobres», «gotas», «cáps.») y la forma guardada (`presInfo.f`) es otra (salvo dentro de inyectables), se agrupa por el texto.
+- **Ampolla repetida** (`dedupePres`): «2 mg/ml sol. inyectable» (sin envase ni volumen) se junta con la única presentación inyectable con envase o volumen de la misma concentración («20 mg/10 ml amp»); con dos o más candidatas (adrenalina ampolla y jeringa) no se toca. Lo hace `migrateDupPres` solo al cargar.
+- **Genérico + laboratorio** (`isLabMed` en drugs.js): bajo cada dosis, «Vitamina D3 Kern Pharma», «Vitamina D3 Fresenius Kabi» (principio activo + laboratorio según `brandClean`, sea EFG o no) cuentan como laboratorios, no como marcas. Las marcas con guion («Etomidato-Lipuro») se quedan.
+- `presTidy`: miles siempre con punto («10.000 UI/mL», «25.000 UI»). Película bucodispersable (Ditralia) = «película bucodispersable», no «comp.».

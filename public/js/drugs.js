@@ -50,6 +50,13 @@ import { isInjectablePres } from './drugperf.js';
 import { bestAtc, isTopicalAtc, atcNote } from './drugatc.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew } from './drugsyncui.js';
 import { atcFolderFor, atcOf } from './drugreorg.js';
+import { brandClean } from './drugcanon.js';
+// v2.112.0: «principio activo + laboratorio» (genérico sin nombre propio), sea EFG o no: «Vitamina D3 Kern Pharma», «Apixabán Cinfa»
+function isLabMed(m, d, tn) {
+  const sn = String(m?.name || '').replace(/\s+EFG\b/i, '').replace(/\s+\d.*$/, '').trim();
+  if (m?.gen && norm(m.name).startsWith(tn)) return true;
+  return !!sn && !/\s-\S/.test(sn) && brandClean(sn, d?.name || '') === '';
+}
 import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids, brandPlan, brandGenOf, mergeBrandGen } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
@@ -1533,7 +1540,7 @@ function renderPres() {
     const live = cimaLive.get(d.id);
     const shortN = (n) => String(n || '').replace(/\s+EFG\b/i, '').replace(/\s+\d.*$/, '').trim();
     const tnL = norm(ftTerm(d.name) || d.name);
-    const isLabM = (m) => m.gen && norm(m.name).startsWith(tnL);
+    const isLabM = (m) => isLabMed(m, d, tnL);
     if (live) for (const r of rows) for (const x of r.xs) {
       const st = secState(), mk = `mc:${x.full[0]}`;
       const meds = st[mk] || (st[mk] = presMeds(live, d, x.full[0]));
@@ -1560,7 +1567,7 @@ function renderPres() {
       const list = el('div', { class: 'pl-meds' }, el('div', { class: 'pl-meds-load muted small' }, icon('search'), ' Buscando en CIMA…'));
       const short = (n) => String(n || '').replace(/\s+EFG\b/i, '').replace(/\s+\d.*$/, '').trim();
       const tn = norm(ftTerm(d.name) || d.name);
-      const isLab = (m) => m.gen && norm(m.name).startsWith(tn);
+      const isLab = (m) => isLabMed(m, d, tn);
       const paint = (meds) => {
         if (meds.length) tt.textContent = `${meds.length} ${meds.length === 1 ? 'medicamento' : 'medicamentos'} · toca uno para su ficha técnica`;
         if (!meds.length) { list.replaceChildren(el('div', { class: 'muted small' }, 'CIMA no tiene medicamentos comercializados de esta presentación.')); return; }

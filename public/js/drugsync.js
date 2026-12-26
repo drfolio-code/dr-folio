@@ -66,7 +66,7 @@ export function parseDose(s) {
   return { text, key: k };
 }
 const FORMS = [
-  [/bucodispersable|orodispersable|dispersables? en la boca|liofilizado oral|\bflas\b/, 'comp. bucodispersables', 'Comprimidos'], [/comprimido efervescente/, 'comp. efervescentes', 'Comprimidos'],
+  [/pelicula bucodispersable|pelicula bucal|pelicula orodispersable/, 'película bucodispersable', ''], [/bucodispersable|orodispersable|dispersables? en la boca|liofilizado oral|\bflas\b/, 'comp. bucodispersables', 'Comprimidos'], [/comprimido efervescente/, 'comp. efervescentes', 'Comprimidos'],
   [/masticable/, 'comp. masticables', 'Comprimidos'], [/comprimido.*(liberacion prolongada|liberacion modificada)/, 'comp. liberación prolongada', 'Comprimidos'],
   [/comprimido gastrorresistente/, 'comp. gastrorresistentes', 'Comprimidos'], [/comprimido sublingual/, 'comp. sublinguales', 'Comprimidos'],
   [/para chupar|pastilla/, 'comp. para chupar', 'Comprimidos'], [/comprimido vaginal/, 'comp. vaginales', 'Comprimidos'],
@@ -1052,9 +1052,11 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
         const ks = exKeys(p, dd);
         const cands = dd ? cima.filter((c) => [...ks].some((k) => c.key === k || c.keys.has(k))) : [];
         const g0 = presGroup(view, p);
-        const sameForm = cands.filter((c) => (sameFam(c.label, f0) || !c.label || f0 === 'Otras' || g0 === c.group) && sameBox(p, c.text));
+        // v2.112.0: misma forma de verdad (antes bastaba la misma vía: «25.000 UI/2,5 ml ampolla bebible» se casaba con «25000 UI cáps.»)
+        const vk = (x) => (x === 'gastrorres' ? '' : x);
+        const sameForm = cands.filter((c) => (sameFam(c.label, f0) || !c.label || (f0 === 'Otras' && g0 === c.group)) && sameBox(p, c.text) && sameAmt(p, c) && vk(variant(c.form)) === vk(variant(p)));
         const free = [...sameForm.filter((c) => !used.has(c)), ...sameForm.filter((c) => used.has(c))]; // cada presentación con su medicamento
-        const best = free.find((c) => variant(c.form) === variant(p) && key(c.text) === key(p)) || free.find((c) => variant(c.form) === variant(p)) || free[0] || null;
+        const best = free.find((c) => key(c.text) === key(p)) || free.find((c) => variant(c.form) === variant(p)) || free[0] || null;
         if (best) {
           used.add(best);
           final.push(p); autoPres.push(p);
@@ -1080,7 +1082,7 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
         if (used.has(c) || hide.has(hideKey('pres', c.text))) continue;
         // v2.48.0: todas las vías comercializadas (clasificadas por vía y forma)
         // ya está con otro texto (misma dosis y forma)
-        if (final.some((p) => key(p) === key(c.text) || ([...exKeys(p)].some((k) => k === c.key || c.keys.has(k)) && (sameFam(presKind(p).label, c.label) || presGroup(view, p) === c.group) && variant(p) === variant(c.form) && sameBox(p, c.text) && sameAmt(p, c)))) continue;
+        if (final.some((p) => key(p) === key(c.text) || ([...exKeys(p)].some((k) => k === c.key || c.keys.has(k)) && (sameFam(presKind(p).label, c.label) || (presKind(p).label === 'Otras' && presGroup(view, p) === c.group)) && variant(p) === variant(c.form) && sameBox(p, c.text) && sameAmt(p, c)))) continue;
         final.push(c.text); autoPres.push(c.text); info.pres.add++;
         if (c.brands.length) presBrands.push({ p: c.text, b: c.brands.slice(0, 20) });
         const a2 = { g: presGroup({ presentations: [c.text] }, c.text), f: presKind(c.text).label };

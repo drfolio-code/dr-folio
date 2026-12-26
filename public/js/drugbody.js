@@ -647,6 +647,14 @@ export function presKind(p) {
   if (/\d\s*(mg|mcg|µg|g|ui)\s*\/\s*\d*\s*ml/.test(t)) return { label: FORM_KINDS[1][0], order: 1 };
   return { label: 'Otras', order: 99 };
 }
+/** v2.112.0: forma que dice el propio texto (sin deducirla de una concentración sola), o '' */
+export function presKindExplicit(p) {
+  const t = norm(str(p));
+  let best = null;
+  for (const [label, re] of FORM_KINDS) { const m = t.match(re); if (m && (!best || m.index < best.at)) best = { label, at: m.index }; }
+  return best ? best.label : '';
+}
+const FAMV = { 'Ampollas': 'iny', 'Viales': 'iny', 'Jeringas precargadas': 'iny', 'Plumas y autoinyectores': 'iny', 'Sueros y bolsas': 'iny' };
 /** Dosis de una presentación en mg (o en su unidad) para ordenar: «1 g comp» → 1000 · «100 mg/ml» → 100 · «250 mg/5 ml» → 50 */
 export function presAmount(p) {
   // v2.96.0: «80/4,5 µg» (unidad al final) = 80 µg, igual que «80 µg/4,5 µg»
@@ -668,6 +676,8 @@ export function presSubgroups(items, d = null) {
   for (const p of arr(items)) {
     let f = presInfoOf(d, p).f;
     if (f === 'Jeringas y plumas') f = ''; // v2.53.0: etiqueta antigua → se decide por el texto
+    // v2.112.0: si el texto dice su forma («sobres», «gotas», «cáps.») manda el texto (una forma guardada mal no la cambia de apartado)
+    { const tk = presKindExplicit(p); if (tk && f && f !== 'Otras' && tk !== f && !(FAMV[tk] && FAMV[tk] === FAMV[f])) f = ''; }
     const k0 = f ? { label: f, order: f === 'Otras' ? 99 : FORM_LABELS.indexOf(f) } : presKind(p);
     const k = { ...k0 };
     // v2.54.0: «1 mg/ml sol. inyectable» sin envase → con las ampollas (no con los jarabes)
@@ -708,6 +718,8 @@ export function presTidy(p) {
   let t = str(p).replace(/\s*®\s*/g, ' ').replace(/\bEFG\b/gi, '').replace(/\s+/g, ' ').trim();
   // v2.103.0: «200 mg, sobres» = «200 mg sobres» (la coma tras la dosis salía como «, sobres»)
   t = t.replace(/(\d\s*(?:mg|g|µg|μg|mcg|ui|mL|ml|%|mEq|mmol))\s*[,;]\s+(?=[a-záéíóúñ])/gi, '$1 ').replace(/\s+[,;]/g, ',');
+  // v2.112.0: miles siempre con punto («10000 UI/mL» → «10.000 UI/mL», igual que «2.000 UI/mL»)
+  t = t.replace(/(^|[^\d.,])(\d{4,7})(?![\d]|[.,]\d)/g, (m0, a, n) => a + n.replace(/\B(?=(\d{3})+$)/g, '.'));
   const R = [
     [/\bcomprimidos?\s+recubiertos?(\s+con\s+pel[ií]cula)?\b/gi, 'comp.'], [/\bcomprimidos?\s+con\s+cubierta\s+pelicular\b/gi, 'comp.'],
     [/\bcomprimidos?\b\.?/gi, 'comp.'], [/\bcomp\b\.?/gi, 'comp.'],
@@ -815,6 +827,24 @@ export function dedupePres(d) {
     const g = presGroupView(presGroup(d, p));
     const t = uniq0.find((q) => q !== p && hasNum(q) && !map.has(q) && (junk ? /gas medicinal/i.test(q) : presGroupView(presGroup(d, q)) === g && (norm(presTidy(q)).replace(/[.\s]+/g, ' ').includes(tp) || !/[a-z]{3,}/i.test(presTidy(q).replace(/\bmL\b/g, '')))));
     if (t) { map.set(p, t); for (const [k, v] of keep) if (v === p) keep.delete(k); }
+  }
+  // v2.112.0: «2 mg/ml sol. inyectable» (sin envase ni volumen) junto a «20 mg/10 ml amp» (misma concentración) es la misma ampolla
+  const uniq1 = [...keep.values()].filter((p) => !map.has(p));
+  const INJ = /inyect|perfus|\biny\b|\bamp\b|ampolla|\bvial|\bjer\b|jeringa|pluma|autoiny|cartucho|bolsa/i;
+  const BOX = /\bamp\b|ampolla|\bvial|\bjer\b|jeringa|pluma|autoiny|cartucho|bolsa/i;
+  const concOfP = (p) => {
+    const t = str(p).replace(/(\d)\.(\d{3})\b/g, '$1$2').replace(/,/g, '.');
+    const u = { g: 1000, mg: 1, mcg: 0.001, 'µg': 0.001, 'μg': 0.001, ui: 1, meq: 1, mmol: 1 };
+    const m = t.match(/(\d+(?:\.\d+)?)\s*(g|mg|mcg|µg|μg|ui|meq|mmol)\s*\/\s*(\d+(?:\.\d+)?)?\s*ml\b/i);
+    if (m) { const k = m[2].toLowerCase(); return `${['ui', 'meq', 'mmol'].includes(k) ? k : 'mg'}:${Math.round((Number(m[1]) * u[k]) / (Number(m[3] || 1)) * 1e4) / 1e4}`; }
+    const q = t.match(/(\d+(?:\.\d+)?)\s*%/); return q ? `mg:${Number(q[1]) * 10}` : '';
+  };
+  const bare = (p) => INJ.test(str(p)) && !BOX.test(str(p)) && !/\/\s*\d+(?:[.,]\d+)?\s*ml\b/i.test(str(p)) && !/\d\s*ml\b(?!\s*\))/i.test(str(p).replace(/\/\s*ml\b/gi, ''));
+  for (const p of uniq1) {
+    if (!bare(p)) continue;
+    const c = concOfP(p); if (!c) continue;
+    const t = uniq1.filter((q) => q !== p && !map.has(q) && INJ.test(str(q)) && !bare(q) && concOfP(q) === c && variantOf(q) === variantOf(p));
+    if (t.length === 1) { map.set(p, t[0]); for (const [k, v] of keep) if (v === p) keep.delete(k); }
   }
   if (!map.size && !exp.size) return null;
   const to = (p) => map.get(p) || p;
