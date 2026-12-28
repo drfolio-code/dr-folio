@@ -12,7 +12,7 @@
 // v2.47.0: solo ficha técnica (CIMA) en indicaciones, presentaciones y listas, también en el pediátrico (sus indicaciones
 // salen de la posología pediátrica de la ficha técnica; las del adulto, de la de adultos). Las tablas por peso no se tocan.
 // Del Chuletario solo queda «Mis notas» (adulto).
-import { calcFromText } from './drugped.js';
+import { calcFromText, kgNotation } from './drugped.js';
 import { htmlBlocks, decode, proposeFromFt, typeOfGroup } from './drugftfill.js';
 import { syncPresFt, pickFt, ftTerm, ftDates, matchPresFt, firstPres, pedDocs, PED_FORM } from './drugft.js';
 import { presGroup, presKind, presSplit, presBrandsOf, presInfoOf } from './drugbody.js';
@@ -27,7 +27,7 @@ const key = (s) => nrm(s).replace(/[^a-z0-9%]+/g, ' ').trim();
 const num = (s) => Number(String(s).replace(/(?<!(?:^|\D)0)\.(?=\d{3}\b)/g, '').replace(',', '.'));
 const fmtN = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',');
 export const LIST_FIELDS = ['contraindications', 'observations', 'fluids', 'compat'];
-export const SYNC_V = 7; // v2.120.0: errores de lectura (0,025; /min; ml/kg) y, sin posología en la ficha técnica, la de la plantilla
+export const SYNC_V = 8; // v2.122.0: dosis con palabras, mg.kg-1, apartados pediátricos sin dosis, tablas de equivalencias (antes 7: v2.120.0)
 export const SYNC_V_OLD = 6; // v2.118.0: indicaciones solo de la ficha técnica (adulto); pediatría: FT y, si no trae dosis de niños, Guía de Aragón
 /** v2.48.0: ámbito de una pauta del adulto: 'urg' (Chuletario y vías parenterales) o 'ap' (consulta) */
 export const PAREN_T = new Set(['Bolo', 'IV', 'IO', 'IM', 'SC', 'Intranasal', 'Perfusión', 'Nebulizado']);
@@ -542,12 +542,12 @@ export function briefItem(s0, max = 85) {
   return cap(trimEnd(s).replace(/\s+/g, ' '));
 }
 const NUMR = '\\d[\\d.,]*(?:\\s*(?:-|–|a)\\s*\\d[\\d.,]*)?';
-const UNITR = '(?:(?:µg|mcg|microgramos?|mg)\\/(?:h|hora|min(?:uto)?)|UI\\/kg(?:\\/(?:d[ií]a|h(?:ora)?|min(?:uto)?))?|mg\\/kg(?:\\/(?:d[ií]a|h(?:ora)?|min(?:uto)?|dosis))?|(?:µg|mcg|microgramos?)\\/kg(?:\\/(?:h(?:ora)?|min(?:uto)?|d[ií]a))?|ml\\/kg(?:\\/(?:h(?:ora)?|d[ií]a))?|mg|g|µg|mcg|microgramos?|UI|unidades|ml|mmol|mEq|gotas|comprimidos?|c[aá]psulas?|sobres?|inhalaciones|pulsaciones|aplicaciones|supositorios?)';
+const UNITR = '(?:(?:µg|mcg|microgramos?|mg)\\/(?:h|hora|min(?:uto)?)|UI\\/kg(?:\\/(?:d[ií]a|h(?:ora)?|min(?:uto)?))?|mg\\/kg(?:\\/(?:d[ií]a|h(?:ora)?|min(?:uto)?|dosis))?|(?:µg|mcg|microgramos?)\\/kg(?:\\/(?:h(?:ora)?|min(?:uto)?|d[ií]a))?|ml\\/kg(?:\\/(?:h(?:ora)?|d[ií]a))?|mg|g|µg|mcg|microgramos?|UI|unidades|ml|mmol|mEq|gotas|comprimidos?|c[aá]psulas?|sobres?|inhalaci(?:[oó]n|ones)|pulsaci(?:[oó]n|ones)|aplicaci(?:[oó]n|ones)|supositorios?)';
 const fixRange = (x) => sp(x).replace(/(\d)\s*(?:-|–|a)\s*(?=\d)/, '$1-').replace(/\/minuto\b/i, '/min').replace(/\/hora\b/i, '/h').replace(/microgramos?/i, 'µg').replace(/mcg/i, 'µg').replace(/c[aá]psulas?/i, 'cáps').replace(/comprimidos?/i, 'comp');
 const FREQ_WORDS2 = [[/\b(?:una|1) vez al d[ií]a|cada 24 h/i, 'c/24 h'], [/\b(?:dos|2) veces al d[ií]a/i, 'c/12 h'], [/\b(?:tres|3) veces al d[ií]a/i, 'c/8 h'], [/\b(?:cuatro|4) veces al d[ií]a/i, 'c/6 h']];
 /** Texto de una pauta de la ficha técnica → «400 mg c/6-8 h · máx 1.200 mg/día» (si no se entiende, recortado) */
 export function briefDose(t0) {
-  const t = abbr(sp(str(t0)).replace(REFS, '').replace(/(\d) (\d{3})(?!\d)/g, '$1$2')
+  const t = abbr(sp(kgNotation(str(t0))).replace(REFS, '').replace(/(\d) (\d{3})(?!\d)/g, '$1$2')
     .replace(/\/\s*kg\s+de\s+peso(?:\s+corporal)?/gi, '/kg').replace(/\s+(mg|g|µg|mcg|microgramos?|UI|ml)\s+por\s+kg(?:\s+de\s+peso(?:\s+corporal)?)?/gi, ' $1/kg')
     .replace(/\/kg\s*(?:\/\s*24\s*h(?:oras)?|al d[ií]a|diari[oa]s?|por d[ií]a)/gi, '/kg/día').replace(/\/kg\s*(?:\/\s*|por\s+)(?:dosis|toma)/gi, '/kg')).replace(/(\d[\d.,]*)\s*(mg|g|µg|mcg|UI|ml)\s*(?:-|–|a)\s*(\d[\d.,]*)\s*\2\b/g, '$1-$3 $2');
   let dm = new RegExp(`(?:^|[\\s(:])(${NUMR})\\s*(${UNITR})(?![a-z])`, 'i').exec(t);
@@ -573,10 +573,12 @@ export function briefDose(t0) {
   else { const w = FREQ_WORDS2.find(([re]) => re.test(tf)); if (w && !perDay) parts.push(w[1]); }
   const W2N = { dos: 2, tres: 3, cuatro: 4, seis: 6 };
   const tm = /(?:en|repartid[oa]s? en|dividid[oa]s? en|administrad[oa]s? en)\s+((?:\d+|dos|tres|cuatro|seis)(?:\s*(?:-|–|a|o|ó)\s*(?:\d+|dos|tres|cuatro|seis))?|varias)\s+(?:tomas|dosis)/i.exec(tf);
+  const oneOr = /dosis [uú]nica o (?:en )?(?:dos|2) (?:tomas|dosis)/i.test(tf); // «en dosis única o en dos tomas» → «en 1-2 tomas»
   const perDayNow = perDay || /\/kg\/d[ií]a/i.test(dose);
-  if (perDayNow && tm) parts[0] += ` en ${tm[1].replace(/\b(dos|tres|cuatro|seis)\b/gi, (w) => W2N[w.toLowerCase()]).replace(/(\d)\s*(?:-|–|a|o|ó)\s*(\d)/, '$1-$2')} tomas`;
+  if (perDayNow && oneOr) parts[0] += ' en 1-2 tomas';
+  if (perDayNow && tm && !oneOr) parts[0] += ` en ${tm[1].replace(/\b(dos|tres|cuatro|seis)\b/gi, (w) => W2N[w.toLowerCase()]).replace(/(\d)\s*(?:-|–|a|o|ó)\s*(\d)/, '$1-$2')} tomas`;
   const vm = /\b(dosis única|en bolo|bolo lento|lentamente|en perfusi[oó]n|perfusi[oó]n continua)\b/i.exec(tf);
-  if (vm && !(fm && /única/i.test(vm[1]))) parts.push(vm[1].toLowerCase());
+  if (vm && !(fm && /única/i.test(vm[1])) && !(oneOr && /única/i.test(vm[1]))) parts.push(vm[1].toLowerCase());
   const du = /durante\s+(\d+(?:\s*(?:-|–|a)\s*\d+)?\s*(?:d[ií]as|semanas|meses))/i.exec(tf);
   const out = [parts.join(' ')];
   if (du) out.push(fixRange(du[1]));
@@ -607,18 +609,25 @@ export function simplifyFt(list) {
   const out = [];
   for (const r0 of list) {
     let t = str(r0.indication || 'General').replace(/^[-–•·\s]+/, '').replace(/[.:;,\s…]+$/, '').trim();
+    if (/^\([^)]*\)$/.test(t)) t = 'General'; // v2.122.0: «(incluidos los de edad avanzada)» no es una indicación
     t = t.replace(/^.*?\b(est[aá]n?\s+)?indicad[oa]s?\s+(en|para)\s+(el\s+)?(tratamiento\s+(sintom[aá]tico\s+)?(de|del)\s+)?(la|el|los|las)?\s*/i, '').trim();
     t = t ? cap(t) : 'General';
     if (/^(este|esta) medicamento/i.test(t)) t = 'General';
     const r = { ...r0, indication: t };
-    if (!/\d/.test(r.text || '') || /:\s*$/.test(r.text) || str(r.text).length < 12) continue;
+    // v2.122.0: si la dosis no está al principio, se empieza en la frase que la dice (sin las de «máximo»)
+    { const DR = /\d[\d.,]*\s*(?:-|–|a)?\s*[\d.,]*\s*(?:mg|g|mcg|µg|microgramos?|ui|unidades|ml|mmol|meq|gotas?|comprimidos?|c[aá]psulas?|sobres?|inhalaci(?:[oó]n|ones)|pulsaci(?:[oó]n|ones)|aplicaci(?:[oó]n|ones)|pulverizaci(?:[oó]n|ones)|parches?|supositorios?)(?![a-záéíóú])/i;
+      const tx = str(r.text);
+      if (!DR.test(tx.slice(0, 110))) { const ss = tx.split(/(?<=[.;])\s+/); const k = ss.findIndex((x) => DR.test(x.slice(0, 45)) && !/m[aá]xim|no (?:debe|deber[aá]|se debe)|superar|exceder|deben? tratarse|equival|corresponde|contiene|\s=\s/i.test(x)); if (k > 0) r.text = ss.slice(k).join(' '); } }
+    // v2.122.0: «5 g (2 viales). Se puede considerar una segunda dosis en:» → sin la última frase que acaba en «:»
+    r.text = str(r.text).replace(/(?<=[.;])\s+[^.;]*:\s*$/, '').replace(/\s*(?:\(|,)?\s*(?:al menos|con(?: un vaso de)?|en)?\s*(?:\d+[\d.,]*\s*ml|un vaso) de (?:agua|l[ií]quido|zumo)\)?/gi, '');
+    if (!/\d/.test(r.text || '') || /:\s*$/.test(r.text) || str(r.text).trim().length < 4) continue;
     // la dosis tiene que estar al principio («Pueden requerirse dosis superiores pero… máx. 2.400 mg/día» no es una pauta)
-    if (/^(?:pueden?|en algunos|si (?:es|fuera) necesario|en caso|en casos|no se debe|no debe)/i.test(str(r.text).trim())) continue;
+    if (/^(?:pueden?|en algunos|algunos pacientes|si (?:es|fuera) necesario|si no se obtiene|en caso|en casos|no se debe|no debe)/i.test(str(r.text).trim())) continue;
     if (/\bno (?:es|est[aá]) (?:adecuad|indicad|recomendad)|\bno debe (?:ser )?(?:usad|utilizad|administrad)/i.test(str(r.text).slice(0, 140))) continue; // v2.120.0: avisos, no dosis
-    if (!/\d[\d.,]*\s*(?:-|–|a)?\s*[\d.,]*\s*(?:mg|g|mcg|µg|microgramos?|ui|unidades|ml|mmol|meq|gotas|comprimidos?|c[aá]psulas?|sobres?|inhalaciones|pulsaciones)\b/i.test(str(r.text).slice(0, 110))) continue;
+    if (!/\d[\d.,]*\s*(?:-|–|a)?\s*[\d.,]*\s*(?:mg|g|mcg|µg|microgramos?|ui|unidades|ml|mmol|meq|gotas?|comprimidos?|c[aá]psulas?|sobres?|inhalaci(?:[oó]n|ones)|pulsaci(?:[oó]n|ones)|aplicaci(?:[oó]n|ones)|pulverizaci(?:[oó]n|ones)|parches?|supositorios?)(?![a-záéíóú])/i.test(str(r.text).slice(0, 110))) continue;
     if (out.some((x) => x.type === r.type && key(x.indication) === key(r.indication))) continue;
     if (/ml\/min|insuficiencia|renal|hep[aá]tic|ancian|edad avanzada|di[aá]lisis|alcoholismo|desnutri|deshidrat|hemodi/i.test(r.indication.replace(/(\w) (\w{1,3})\b/g, '$1$2'))) continue;
-    if (/alcoh[oó]lic|insuficiencia (?:renal|hep)|ancian|edad avanzada|di[aá]lisis/i.test(str(r.text).slice(0, 50))) continue;
+    if (/alcoh[oó]lic|insuficiencia (?:renal|hep)|ancian|edad avanzada|di[aá]lisis/i.test(str(r.text).slice(0, 50)) || /ml\/min|\bTFG|aclaramiento de creatinina|incrementa la actividad|actividad plasm/i.test(str(r.text).slice(0, 140))) continue;
     if (r.indication.length > 70 || /^principios generales|^posolog/i.test(r.indication) || /^\(|\bpeso\b|\bkg\b|^\d|\d\s*(?:mg|ml|g|%|microgramos)\b/i.test(r.indication)) r.indication = 'General';
     r.indication = r.indication === 'General' ? 'General' : briefTitle(shortInd(r.indication));
     if (out.some((x) => x.type === r.type && key(x.indication) === key(r.indication))) continue; // una por indicación y vía
@@ -627,7 +636,7 @@ export function simplifyFt(list) {
       const u = /^(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))? (comp|cáps|sobres?)\b/.exec(r.text);
       const pd = u && (parseDose(str(r0.pres || '')) || parseDose(str(r0._nm || '')));
       const mg = pd && /^m:/.test(pd.key) ? Number(pd.key.slice(2)) : 0;
-      if (mg) { const f = (x) => fmtN(num(x) * mg >= 1000 && (num(x) * mg) % 1000 === 0 ? num(x) * mg / 1000 : num(x) * mg); const g = num(u[1]) * mg >= 1000 && (num(u[1]) * mg) % 1000 === 0; r.text = r.text.replace(u[0], `${f(u[1])}${u[2] ? `-${f(u[2])}` : ''} ${g ? 'g' : 'mg'}`); }
+      if (mg) { const gOk = (x) => num(x) * mg >= 1000 && (num(x) * mg) % 1000 === 0; const g = gOk(u[1]) && (!u[2] || gOk(u[2])); const f = (x) => fmtN(g ? num(x) * mg / 1000 : num(x) * mg); r.text = r.text.replace(u[0], `${f(u[1])}${u[2] ? `-${f(u[2])}` : ''} ${g ? 'g' : 'mg'}`); }
     }
     { const m = /^([\d.,-]+ \S+)(?:\/día)? · máx ([\d.,-]+ \S+?)(?:\/día)?$/.exec(r.text); if (m && key(m[1]) === key(m[2])) continue; } // «1500 mg · máx 1500 mg»: es el máximo, no una dosis
     delete r.dose; delete r.freq; delete r.duration; delete r.max;
@@ -644,7 +653,7 @@ export function simplifyFt(list) {
   }
   for (let i = out.length - 1; i > 0; i--) if (out.slice(0, i).some((x) => x.type === out[i].type && key(x.indication) === key(out[i].indication) && x.indication === 'General' && key(x.text) === key(out[i].text))) out.splice(i, 1);
   const res = [...out.filter((r) => r.indication === 'General'), ...out.filter((r) => r.indication !== 'General')];
-  return res.slice(0, 10).map(({ _k, _nm, pres, ...r }) => r); // sin la presentación: así no se repiten sus marcas debajo
+  return res.slice(0, 10).map(({ _k, _nm, pres, ...r }) => r); // (_liq sigue: ftRegs lo usa y lo quita) // sin la presentación: así no se repiten sus marcas debajo
 }
 /** v2.47.0: indicaciones parecidas juntas (una tarjeta «Infecciones respiratorias» con Neumonía, Otitis… como detalle) */
 const IND_GROUPS = [
@@ -704,14 +713,17 @@ export function ftRegs(d, docs) {
   let ds = docs.map((x) => ({ ...x, type: typeOf(x) }));
   const isP = (x) => PED_FORM.test(nrm(x.name));
   ds = ped ? [...ds.filter(isP), ...ds.filter((x) => !isP(x))] : [...ds.filter((x) => !isP(x)), ...ds.filter(isP)];
-  const ft = proposeFromFt({ ...d, regimens: [] }, ds, { profile: ped ? 'ped' : 'adult', regs: [] }).map((p) => ({ ...p.r, _nm: ds.find((x) => x.n === p.r.ftN)?.name || '' }));
+  const LIQ = /jarabe|soluci[oó]n oral|suspensi[oó]n oral|gotas orales|polvo para (?:soluci[oó]n|suspensi[oó]n) oral|\bsusp\b|sol\. oral|elixir|enema|rectal/i;
+  const hasLiq = (d.presentations || []).some((p) => LIQ.test(str(p)));
+  const ft = proposeFromFt({ ...d, regimens: [] }, ds, { profile: ped ? 'ped' : 'adult', regs: [] }).map((p) => { const nm = ds.find((x) => x.n === p.r.ftN)?.name || ''; return { ...p.r, _nm: nm, _liq: hasLiq || LIQ.test(`${nm} ${p.r.pres || ''}`) }; });
   const nk = key(d.name);
   let list = simplifyFt(ft).map((r) => {
     const parts = r.indication.split(/\s*·\s*/).filter((x) => key(x) !== nk && !key(x).startsWith(`${nk} `) && !/envase a presi|est[aá]\s*…?$/i.test(x));
     return { ...r, indication: parts.join(' · ') || 'General' };
   });
   // «6,2 ml» suelto no es una dosis que se entienda (salvo ml/kg)
-  list = list.filter((r) => !/^[\d.,-]+ ml\b(?!\/kg)/.test(r.text));
+  // (v2.122.0: en jarabes, soluciones orales y enemas sí: «15 ml c/6 h»)
+  list = list.filter((r) => (r._liq && /c\/\d|veces|\/d[ií]a/.test(r.text)) || !/^[\d.,-]+ ml\b(?!\/kg)/.test(r.text)).map(({ _liq, ...r }) => r);
   // pediátrico: solo las dosis por peso (las fijas suelen ser de adolescentes o de adultos)
   if (ped) list = list.filter((r) => /\/kg|\bkg\b/.test(r.text));
   return groupInds(list).slice(0, 8);

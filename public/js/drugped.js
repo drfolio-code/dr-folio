@@ -267,8 +267,12 @@ const UNIT = '(microgramos?|miligramos?|mg|mcg|µg|ug|ng|g|UI|U|mEq|mmol|ml|gota
 const KG_RE = new RegExp(`(\\d+(?:[.,]\\d+)?)((?:\\s*(?:-|–|a)\\s*\\d+(?:[.,]\\d+)?)*)\\s*${UNIT}\\s*(?:\\/|por|x)\\s*kg\\b` +
   `(?:\\s*(?:\\/|al|y|por|cada|de|a la)?\\s*(d[ií]as?\\b|d\\b|24\\s*h(?:oras)?\\b|dosis\\b|toma\\b|(\\d+(?:[.,]\\d+)?)\\s*h(?:oras)?\\b|h(?:ora)?\\b|min(?:uto)?\\b|%))?`, 'gi');
 /** Dosis por kg del texto, con su posición: [{lo, hi, unit, per, freq, index, end, src}] (sin las que son máximas) */
+// v2.122.0: notación de las fichas técnicas «2 mg.kg-1», «0,6 mg kg⁻¹», «µg.kg-1.min-1», «50 UI anti-Xa por kg» → «/kg», «/min»
+export const kgNotation = (t) => str(t).replace(/μ/g, 'µ')
+  .replace(/\s*[.·]?\s*kg\s*(?:-|−|⁻)\s*(?:1|¹)(?!\d)/gi, '/kg').replace(/\s*[.·]?\s*(min|h)\s*(?:-|−|⁻)\s*(?:1|¹)(?!\d)/gi, '/$1')
+  .replace(/\b(UI|U)\s+anti-?\s*Xa\b/gi, '$1');
 function kgMatches(text) {
-  const t = str(text).replace(/μ/g, 'µ');
+  const t = kgNotation(text);
   const out = [];
   for (const m of t.matchAll(KG_RE)) {
     const nums = [m[1], ...(m[2].match(/\d+(?:[.,]\d+)?/g) || [])].map(parseNum).filter((n) => n > 0);

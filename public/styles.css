@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.121.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.122.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6179,3 +6179,11 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .dc-pseg .dc-pg, .dc-plist .chip.hab small { margin-left: 5px; padding: 0 5px; border-radius: 6px; font-size: 10px; font-weight: 600; background: var(--accent-soft, #e0f2f7); color: var(--accent, #0e7490); }
 .dc-plist { flex-wrap: wrap !important; overflow: visible !important; }
 .dc-pseg .chip { display: inline-flex; flex-direction: row; align-items: center; gap: 2px; }
+
+/* v2.122.0 · Buscar otro fármaco desde la ficha */
+.modal.qds-modal { width: min(100%, 620px); height: min(100%, 760px); display: flex; flex-direction: column; }
+.modal.qds-modal .modal-body { flex: 1; overflow-y: auto; }
+.qds input[type=search] { width: 100%; }
+.qds-opt { display: flex; justify-content: flex-end; margin: 4px 2px 8px; }
+.qds-list { display: flex; flex-direction: column; gap: 8px; }
+.qds-h { margin: 2px 4px; }

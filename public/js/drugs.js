@@ -41,7 +41,7 @@ import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
-import { dedupePres, dedupeBrands, presTidy, matchedBrand, presGroupView, PRES_GROUPS, FORM_LABELS } from './drugbody.js';
+import { dedupePres, dedupeBrands, presTidy, matchedBrand, presGroupView, PRES_GROUPS, FORM_LABELS, rankDrugs } from './drugbody.js';
 import { CIMA_API, matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget, cimaSuggest, comboDose, fetchCima, presMeds, brandMeds } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
@@ -395,6 +395,35 @@ export function pickDrug(query = '') {
   const items = liveDrugs('all').sort(byName).map((d) => ({ id: d.id, label: `${d.name || 'Sin nombre'}${isPed(d) ? ' (pediátrico)' : ''}`, sub: [(d.brands || []).join(', '), drugPathText(d.folderId)].filter(Boolean).join(' · ') }));
   return picker(query ? 'Enlazar a fármaco' : 'Insertar fármaco', items, { query, placeholder: 'Principio activo o nombre comercial…', emptyText: 'No hay fármacos que coincidan (créalos en el Vademécum)' })
     .then((id) => (id ? { id, name: store.drugs.get(id)?.name || 'Fármaco' } : null));
+}
+
+// ---------- v2.122.0: buscar otro fármaco desde la ficha, sin volver a la portada ----------
+/** Ventana con buscador (principio activo o marca, como Buscar): tocar un resultado abre su ficha («atrás» vuelve a la de antes). */
+export function quickDrugSearch() {
+  let both = false;
+  const input = el('input', { type: 'search', placeholder: 'Busca un fármaco o una marca', autocomplete: 'off', enterkeyhint: 'search', 'data-own-enter': '1' });
+  const list = el('div', { class: 'qds-list' });
+  const tg = el('button', { type: 'button', class: 'linkbtn small' });
+  let close = () => {};
+  const go = (id, o = {}) => { close(); openDrug(id, { push: true, brand: o.brand || '' }); };
+  const render = () => {
+    const q = input.value.trim();
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    tg.textContent = both ? `Solo ${drugProfile() === 'ped' ? 'pediátrico' : 'adulto'}` : `Incluir ${drugProfile() === 'ped' ? 'adulto' : 'pediátrico'}`;
+    if (!words.length) {
+      const rec = liveDrugs(both ? 'all' : drugProfile()).filter((d) => d.id !== curId && d.lastViewedAt).sort((a, b) => b.lastViewedAt - a.lastViewedAt).slice(0, 8);
+      list.replaceChildren(...(rec.length ? [el('div', { class: 'qds-h muted small' }, 'Recientes'), ...rec.map((d) => drugCard(d, { showPath: true, onOpen: go }))]
+        : [el('div', { class: 'list-empty' }, 'Escribe el principio activo o una marca')]));
+      return;
+    }
+    const res = rankDrugs(liveDrugs(both ? 'all' : drugProfile()).filter((d) => drugMatches(d, words)), words).slice(0, 60);
+    list.replaceChildren(...(res.length ? res.map((d) => drugCard(d, { search: q, showPath: true, onOpen: go })) : [el('div', { class: 'list-empty' }, 'No hay fármacos que coincidan')]));
+  };
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.drug-card')?.click(); } });
+  tg.addEventListener('click', () => { both = !both; render(); input.focus(); });
+  render();
+  modal({ title: 'Buscar fármaco', cls: 'qds-modal', body: el('div', { class: 'qds' }, input, el('div', { class: 'qds-opt' }, tg), list), actions: [], onOpen: (_b, c) => { close = c; } });
 }
 
 // ---------- Ventanita de un fármaco enlazado o mencionado en una nota (v1.58.0) ----------
@@ -3802,6 +3831,7 @@ export function initDrugs(appCtx) {
   $('#drug-font-down').addEventListener('click', () => ctx.fontStep(-1));
   $('#drug-font-up').addEventListener('click', () => ctx.fontStep(1));
   $('#drug-fav').addEventListener('click', () => { if (curId) toggleFavorite(curId); });
+  $('#drug-search')?.addEventListener('click', () => quickDrugSearch());
   $('#drug-folder').addEventListener('click', () => { saveSoon.flush(); if (curId) moveDrug(curId); });
   $('#drug-menu').addEventListener('click', (e) => { const d = store.drugs.get(curId); if (d) drugItemMenu(e.currentTarget, d, { inList: false }); });
   $('#drug-reviewed').addEventListener('click', () => { if (curId) { saveSoon.flush(); setReviewed(curId, true); } });

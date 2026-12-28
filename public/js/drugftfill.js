@@ -19,7 +19,12 @@ export function decode(s) {
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&([a-z0-9]+);/gi, (m, n) => (n in ENT ? ENT[n] : m));
 }
-const DOSE_RE = /\d[\d.,]*\s*(?:-|–|a|y)?\s*\d*[\d.,]*\s*(?:mg|g|mcg|µg|μg|microgramos?|ui|unidades|mmol|meq|ml|gotas|comprimidos?|c[aá]psulas?|sobres?|puffs?|pulsaciones|inhalaciones|aplicaciones|supositorios?|ampollas?|viales?)\b/i;
+const DOSE_RE = /\d[\d.,]*\s*(?:-|–|a|y)?\s*\d*[\d.,]*\s*(?:mg|g|mcg|µg|μg|microgramos?|ui|unidades|mmol|meq|ml|gotas|comprimidos?|c[aá]psulas?|sobres?|puffs?|pulsaci(?:[oó]n|ones)|inhalaci(?:[oó]n|ones)|aplicaci(?:[oó]n|ones)|pulverizaci(?:[oó]n|ones)|parches?|gotas?|supositorios?|ampollas?|viales?)(?![a-záéíóú])/i;
+// v2.122.0: dosis escritas con palabras («Una cápsula al día», «dos inhalaciones»): se pasan a cifras antes de leerlas
+const W_UNITS = 'comprimidos?|c[aá]psulas?|sobres?|inhalaci(?:[oó]n|ones)|pulsaci(?:[oó]n|ones)|aplicaci(?:[oó]n|ones)|supositorios?|parches?|pulverizaci(?:[oó]n|ones)|ampollas?|pastillas?|dosis|viales?|jeringas?|plumas?';
+const W_NUM = { un: '1', una: '1', uno: '1', dos: '2', tres: '3', cuatro: '4', media: '0,5', medio: '0,5' };
+const W_RE = new RegExp(`\\b(un[ao]?|dos|tres|cuatro|media|medio)\\s+(${W_UNITS})\\b`, 'gi');
+export const wordDoses = (t) => String(t || '').replace(W_RE, (m, n, u) => (/^dosis$/i.test(u) ? m : `${W_NUM[n.toLowerCase()]} ${u}`));
 const text = (h) => sp(decode(str(h).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ')));
 
 const BLOCK_RE = /<(h[1-6]|p|li|div)\b[^>]*>([\s\S]*?)(?=<\/?(?:h[1-6]|p|li|div|ul|ol|table)\b|$)/gi;
@@ -128,7 +133,7 @@ const FILLER = [
 ];
 /** Texto de una dosis más corto: sin «dependiendo de…», «(ver sección…)», «de <principio activo>» tras la cantidad */
 export function condense(t, name = '') {
-  let s = sp(t);
+  let s = wordDoses(sp(t));
   const sentences = s.split(/(?<=[.;])\s+(?=[A-ZÁÉÍÓÚ])/);
   const keep = sentences.filter((x) => DOSE_RE.test(x) || /cada \d|veces al d[ií]a|\bal d[ií]a\b|m[aá]xim/i.test(x));
   s = (keep.length ? keep : sentences).join(' ');
@@ -167,10 +172,13 @@ export function routeInText(t) {
  */
 export function ftPosology(html, name = '') {
   const out = [];
-  let pop = 'adult', ind = '', mode = 'dose';
-  for (const b of htmlBlocks(html)) {
+  let pop = 'adult', ind = '', mode = 'dose', pedDose = false, pedNo = false;
+  for (const b0 of htmlBlocks(html)) {
+    const b = { ...b0, text: wordDoses(b0.text), full: wordDoses(b0.full) };
     if (b.tr && !b.head) {
       if (mode !== 'dose' || !DOSE_RE.test(b.text)) continue;
+      if (/^[\d.,]+\s*(?:mg|g|µg|mcg|microgramos?|ui|ml|mmol|meq)\.?$/i.test(sp(b.label))) continue; // v2.122.0: tabla de equivalencias «0,1 mg | 1 gota»
+      if (/^(?:semanas?|d[ií]as?|mes(?:es)?)\s+\d/i.test(sp(b.label))) continue; // tablas de ajuste semana a semana
       const pp = POP_PED.test(b.full) && !POP_ADULT.test(b.full) ? 'ped' : pop;
       out.push({ pop: pp, label: b.label ? indFromLabel(b.label) || b.label : ind, text: condense(b.text, name), route: routeInText(b.text) });
       continue;
@@ -180,16 +188,23 @@ export function ftPosology(html, name = '') {
     if (head) {
       if (MODE_SKIP.test(head)) { mode = 'skip'; ind = ''; if (whole) continue; }
       else if (/^posolog[ií]a\b/i.test(head)) { mode = 'dose'; if (whole) continue; }
-      if (POP_SKIP.test(head) && !MODE_SKIP.test(head)) { mode = 'pop-skip'; ind = ''; if (whole) continue; }
-      else if (POP_PED.test(head) && !POP_ADULT.test(head)) { pop = 'ped'; mode = 'dose'; ind = indFromLabel(head); if (whole) continue; }
+      if (POP_SKIP.test(head) && !MODE_SKIP.test(head) && !POP_ADULT.test(head)) { mode = 'pop-skip'; ind = ''; if (whole) continue; }
+      else if (POP_PED.test(head) && !POP_ADULT.test(head)) { pop = 'ped'; pedDose = false; pedNo = false; mode = 'dose'; ind = indFromLabel(head); if (whole) continue; }
       else if (POP_ADULT.test(head) && !/\b(?:en|para) (?:el|la|los|las) (?!adultos)/i.test(head)) { pop = 'adult'; mode = 'dose'; ind = indFromLabel(head); if (whole) continue; }
-      else if (mode !== 'skip' && !MODE_SKIP.test(head)) { if (mode === 'pop-skip') mode = 'dose'; ind = indFromLabel(head); if (whole) continue; }
+      else if (mode !== 'skip' && !MODE_SKIP.test(head)) {
+        if (mode === 'pop-skip') mode = 'dose';
+        // v2.122.0: un apartado pediátrico sin dosis («experiencia limitada en niños») no hace pediátrico lo que viene después
+        if (pop === 'ped' && !pedDose && pedNo && whole) pop = 'adult';
+        ind = indFromLabel(head); if (whole) continue;
+      }
     }
     if (mode !== 'dose') continue;
     const body = b.label ? b.text : b.full || b.text;
+    if (pop === 'ped' && /experiencia (?:es )?limitada|no se ha(?:n)? establecido|no hay (?:datos|experiencia|ninguna indicaci)|no se recomienda|no est[aá] indicad|no debe (?:usarse|utilizarse|administrarse)/i.test(body)) pedNo = true;
     if (!DOSE_RE.test(body)) continue;
     if (/^no se (?:recomienda|debe)|no est[aá] (?:indicad|recomendad)|no se ha (?:establecido|estudiado)/i.test(body) && !/(?:mg|ml|ui)\s*\/\s*kg/i.test(body)) continue;
     const p = POP_PED.test(body.slice(0, 80)) && !POP_ADULT.test(body.slice(0, 80)) ? 'ped' : pop;
+    if (p === 'ped' && pop === 'ped') pedDose = true;
     const lead = !b.label && !ind ? /^(?:en|para) (?:el |la |los |las )?([^,.;:]{4,60})(?<!\d),(?!\d)/i.exec(body) : null;
     out.push({ pop: p, label: lead ? indFromLabel(lead[1]) : ind, text: condense(body, name), route: routeInText(body) });
   }
