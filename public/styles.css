@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.120.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.121.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6168,3 +6168,14 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 
 #drug-calc .dc-out .dc-res { max-height: 58vh; overflow-y: auto; }
 .dc-src.tpl { color: #b45309; background: color-mix(in srgb, #d97706 12%, transparent); }
+
+/* v2.121.0 · Calculadora: presentación por vía y por tipo */
+.dc-pres-ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dc-pseg { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.dc-pseg::-webkit-scrollbar { display: none; }
+.dc-pseg .chip { flex: none; padding: 4px 10px; font-size: 13px; }
+.dc-pseg + .dc-pseg { padding-left: 10px; border-left: 2px solid var(--line, #ddd); }
+.dc-pseg .dc-pn { opacity: .6; margin-left: 4px; font-size: 11px; }
+.dc-pseg .dc-pg, .dc-plist .chip.hab small { margin-left: 5px; padding: 0 5px; border-radius: 6px; font-size: 10px; font-weight: 600; background: var(--accent-soft, #e0f2f7); color: var(--accent, #0e7490); }
+.dc-plist { flex-wrap: wrap !important; overflow: visible !important; }
+.dc-pseg .chip { display: inline-flex; flex-direction: row; align-items: center; gap: 2px; }

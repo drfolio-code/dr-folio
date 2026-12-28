@@ -41,7 +41,7 @@ import { formatBytes } from './util.js';
 import { buildNameIndex, findDrugMentions, markDrugMentions } from './druglinks.js';
 import { htmlOf } from './snipbody.js';
 import { proposeFromFt, typeOfGroup } from './drugftfill.js';
-import { dedupePres, dedupeBrands, presTidy, matchedBrand } from './drugbody.js';
+import { dedupePres, dedupeBrands, presTidy, matchedBrand, presGroupView, PRES_GROUPS, FORM_LABELS } from './drugbody.js';
 import { CIMA_API, matchPresFt, ftTerm, FT_INFO_V, findFtAll, ftResource, ftOf, hasFt, ftSearchable, isAutoFt, CIMA_HOME, presFtOf, nregOf, FT_SECTIONS, FT_SEC_STYLE, ftSection, ftTokens, ftLabelTone, ftFreqTone, ftCheckDue, ftDiff, ftForget, cimaSuggest, comboDose, fetchCima, presMeds, brandMeds } from './drugft.js';
 import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
@@ -2596,6 +2596,8 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
   const own = r.pres ? opts.find((o) => o.p === r.pres) : null;
   opts = rankPres(c, opts, { kg, level, freq });
   if (own && !c.presPref) opts = [own, ...opts.filter((o) => o !== own)];
+  // v2.121.0: en pediatría, las presentaciones que usa la Guía de Aragón van delante (si la indicación no dice la suya)
+  if (!c.presPref && !own) { const gs = guidePres(d); if (gs.size) opts = [...opts.filter((o) => gs.has(norm(o.p))), ...opts.filter((o) => !gs.has(norm(o.p)))]; }
   const pres = opts.find((o) => o.p === sel.pres) || (pick?.p ? opts.find((o) => o.p === pick.p) : null) || opts[0] || null;
   // v1.46.0: concentración (unidades por mL) del bolo: la de la presentación o la escrita a mano
   const conc = bolus && sel.conc > 0 ? { p: pres?.kind === 'liq' && Math.abs(pres.perMl - sel.conc) < 1e-9 && (sel.concU || pres.unit) === pres.unit ? pres.p : `${fmt(sel.conc)} ${showUnit(sel.concU || c.unit)}/ml`, kind: 'liq', perMl: sel.conc, unit: sel.concU || c.unit, own: true } : null;
@@ -2845,29 +2847,59 @@ function renderCalc(d) {
   box.querySelector('.dc-steps-box').replaceChildren(...rows);
   renderOut(d, cur);
 }
-/** v1.53.0: paso «Presentación»: chips (o desplegable) con el nombre simple («15 mg/3 mL»), y debajo la marca y la
- *  concentración («Dormicum · 5 mg/mL»). En bolos, «Otra concentración» abre el campo para escribirla. */
+/** v2.121.0: presentaciones que usa la Guía de Aragón en la ficha (presentación preferida de sus pautas), sin tildes */
+function guidePres(d) {
+  if (!isPed(d)) return new Set();
+  return new Set((d?.regimens || []).filter((r) => r?.src === 'aragon' || r?.calc?.presPref && d.guideUpdate)
+    .flatMap((r) => [r.calc?.presPref, r.src === 'aragon' ? r.pres : '']).filter(Boolean).map((p) => norm(p)));
+}
+/**
+ * v2.121.0: paso «Presentación» por vía y por tipo, como en la ficha: 1.ª fila la vía (Oral · Rectal · Inyect.…),
+ * 2.ª el tipo (Gotas · Jarabe/sol. · Comp. · Sup.…) y debajo solo las presentaciones de ese tipo. Cada fila sale
+ * solo si hay más de una opción. Tocar una vía o un tipo elige la mejor presentación de ahí (la de la guía primero).
+ * En pediatría, lo de la Guía de Aragón va marcado «Guía». Debajo, la marca y la concentración.
+ */
 function presStep(d, st, onPick, pref, n, stepRow) {
   const opts = st.opts, pres = st.pres;
   if (!opts.length) return null;
   const lab = (o) => presLabel(o.p, d.name, presBrandsOf(d, o.p)).main;
-  let ctl = null;
-  if (opts.length > 1 && opts.length <= 4) ctl = el('div', { class: 'dc-chips' }, ...opts.map((o) => el('button', {
-    type: 'button', class: `chip toggle ${o.p === pres?.p ? 'on' : ''} ${pref && norm(o.p) === norm(pref) ? 'hab' : ''}`, 'aria-pressed': String(o.p === pres?.p), title: o.p, onclick: () => onPick(o.p)
-  }, el('span', { class: 'dc-cl' }, lab(o)), pref && norm(o.p) === norm(pref) ? el('small', {}, 'preferida') : null)));
-  else if (opts.length > 4) {
-    ctl = el('select', { class: 'dc-select', 'aria-label': 'Presentación' }, ...opts.map((o, i) => el('option', { value: String(i) }, lab(o))));
-    ctl.value = String(Math.max(0, opts.findIndex((o) => o.p === pres?.p)));
-    ctl.addEventListener('change', () => onPick(opts[Number(ctl.value)].p));
-  }
+  const gs = guidePres(d);
+  const isG = (o) => gs.has(norm(o.p)) || (pref && norm(o.p) === norm(pref));
+  const guideTxt = gs.size ? 'Guía' : 'preferida';
+  // vía y tipo de cada opción (en el orden de la calculadora: la mejor primero)
+  const info = opts.map((o) => {
+    const g = presGroupView(presGroup(d, o.p));
+    const f = presSubgroups([o.p], d)[0]?.label || 'Otras';
+    return { o, g, f };
+  });
+  const cur = info.find((x) => x.o === pres) || info[0];
+  const uniq = (xs) => [...new Set(xs)];
+  const vias = uniq(info.map((x) => x.g)).sort((a, b) => PRES_GROUPS.indexOf(a) - PRES_GROUPS.indexOf(b));
+  const inVia = info.filter((x) => x.g === cur.g);
+  const forms = uniq(inVia.map((x) => x.f)).sort((a, b) => (a === 'Otras') - (b === 'Otras') || FORM_LABELS.indexOf(a) - FORM_LABELS.indexOf(b));
+  const inForm = inVia.filter((x) => x.f === cur.f);
+  const best = (xs) => (xs.find((x) => isG(x.o)) || xs[0]).o.p;
+  const segRow = (label, items, on, pick) => el('div', { class: 'dc-pseg', role: 'group', 'aria-label': label },
+    ...items.map((it) => {
+      const xs = it.xs, hasG = xs.some((x) => isG(x.o));
+      return el('button', { type: 'button', class: `chip toggle ${it.k === on ? 'on' : ''} ${hasG ? 'hab' : ''}`, 'aria-pressed': String(it.k === on), onclick: () => pick(xs) },
+        el('span', { class: 'dc-cl' }, it.t), el('small', { class: 'dc-pn' }, String(xs.length)), hasG && gs.size ? el('small', { class: 'dc-pg' }, 'Guía') : null);
+    }));
+  const rows = [];
+  if (vias.length > 1) rows.push(segRow('Vía', vias.map((g) => ({ k: g, t: routeShort(g), xs: info.filter((x) => x.g === g) })), cur.g, (xs) => onPick(best(xs))));
+  if (forms.length > 1) rows.push(segRow('Tipo', forms.map((f) => ({ k: f, t: formShort(f), xs: inVia.filter((x) => x.f === f) })), cur.f, (xs) => onPick(best(xs))));
+  if (inForm.length > 1) rows.push(el('div', { class: 'dc-chips dc-plist' }, ...inForm.map(({ o }) => el('button', {
+    type: 'button', class: `chip toggle ${o === pres ? 'on' : ''} ${isG(o) ? 'hab' : ''}`, 'aria-pressed': String(o === pres), title: o.p, onclick: () => onPick(o.p)
+  }, el('span', { class: 'dc-cl' }, lab(o)), isG(o) ? el('small', {}, guideTxt) : null))));
   const brands = pres ? presBrandsOf(d, pres.p) : [];
   const l = pres ? presLabel(pres.p, d.name, brands) : null;
   const conc = pres?.kind === 'liq' && pres.perMl > 0 ? (l?.sub || `${fmt(pres.perMl)} ${showUnit(pres.unit)}/mL`) : '';
-  const info = [brands.join(', '), conc].filter(Boolean).join(' · ');
+  const txt = [brands.slice(0, 3).join(', '), conc].filter(Boolean).join(' · ');
   const other = st.bolus && conc && !calcSel.showConc && !(calcSel.conc > 0)
     ? el('button', { class: 'linkbtn small', type: 'button', onclick: () => { calcSel.showConc = true; refreshCalc(d); } }, 'Otra concentración') : null;
-  return stepRow(n, 'Presentación', opts.length === 1 ? lab(opts[0]) : '',
-    el('div', { class: 'dc-dose-ctl' }, ctl, info || other ? el('div', { class: 'dc-guide small muted' }, info, info && other ? ' · ' : '', other) : null),
+  const sum = pres ? `${vias.length > 1 ? `${routeShort(cur.g)} · ` : ''}${lab(pres)}${isG(pres) && gs.size ? ' · Guía' : ''}` : '';
+  return stepRow(n, 'Presentación', opts.length === 1 ? lab(opts[0]) : sum,
+    el('div', { class: 'dc-dose-ctl dc-pres-ctl' }, ...rows, txt || other ? el('div', { class: 'dc-guide small muted' }, txt, txt && other ? ' · ' : '', other) : null),
     opts.length === 1 ? 'dc-fixed' : '');
 }
 const CONC_UNITS = ['g', 'mg', 'mcg', 'UI', 'mEq'];
