@@ -20,3 +20,4 @@ tools/package-lock.json
 tools/telefonos/*.json
 tools/regupdate/cache/
 tools/regupdate/*.json
+tools/regupdate/perfusiones-data.mjs

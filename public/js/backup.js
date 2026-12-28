@@ -31,6 +31,7 @@ import { cleanDoc, DOC_TYPES, docLine, isOld, libKind, cleanSheet } from './docs
 import { cleanContact, cleanPlace, groupContacts, placeKind, fmtNum, telHref } from './phones.js';
 import { cleanPresFt, cleanFtInfo } from './drugft.js';
 import { cleanAuto, cleanChu } from './drugsync.js';
+import { cleanPerfProto } from './drugproto.js';
 import { SCOPES, STATUSES, PEND_KINDS, VITALS, validDay, statusOf, pendKind, vitalText, patientLine, cleanListIds, cleanLists } from './patients.js';
 
 export const BACKUP_FORMAT = 'drfolio-backup';
@@ -775,6 +776,7 @@ function fixDoc(c, d) {
     if ('ftInfo' in x) x.ftInfo = cleanFtInfo(x.ftInfo); // v2.38.0
     if ('auto' in x) x.auto = cleanAuto(x.auto); // v2.45.0: qué vino de la ficha técnica
     if ('chu' in x) x.chu = cleanChu(x.chu); // v2.45.0: lo del Chuletario
+    if ('perfProto' in x) x.perfProto = cleanPerfProto(x.perfProto); // v2.124.0: diluciones estándar de perfusión
     if ('presUse' in x) x.presUse = strs(x.presUse); // v2.54.0: las presentaciones que uso (v2.57.0: favoritas)
     if ('brandFav' in x) x.brandFav = strs(x.brandFav); // v2.57.0: marcas favoritas
     if ('brandGen' in x) x.brandGen = strs(x.brandGen); // v2.92.0: marcas genéricas (EFG)

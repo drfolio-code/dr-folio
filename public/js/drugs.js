@@ -47,6 +47,7 @@ import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isInjectablePres } from './drugperf.js';
+import { protoTable, protoLoad, protoMlh, roundMlh, isDil, dilConc, cleanPerfProto } from './drugproto.js';
 import { bestAtc, isTopicalAtc, atcNote } from './drugatc.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew, resyncQuiet } from './drugsyncui.js';
 import { atcFolderFor, atcOf } from './drugreorg.js';
@@ -694,10 +695,41 @@ export async function fillFromCima(id, { autoFolder = true } = {}) {
   finally { t.remove(); }
 }
 export const openFtSyncAll = (profile) => { flushDrug(); openSyncAll({ templateUrl: TEMPLATE_URL, onDone: syncDone, profile }); };
+/** v2.124.0: «perfusiones.json»: diluciones estándar de perfusión de cada fármaco (drugs.perfProto). Las que faltan, se crean. */
+async function runPerfStore(raw) {
+  const all = [...store.drugs.values()].filter((d) => !d.trashed && profOf(d) !== 'ped');
+  const find = (it) => { for (const n of [it.name, ...(it.alias || [])]) { const d = all.find((x) => drugKey(x.name) === drugKey(n)) || all.find((x) => baseKey(x.name) && baseKey(x.name) === baseKey(n)); if (d) return d; } return null; };
+  const have = [], miss = [];
+  for (const it of raw.drugs) { const pp = cleanPerfProto(it?.perfProto); if (!it?.name || !pp) continue; const d = find(it); if (d) { if (!have.some((x) => x.d === d)) have.push({ d, pp }); } else miss.push({ name: it.name, pp }); }
+  if (!have.length && !miss.length) { toast('El archivo no trae diluciones', 'error', 4000); return; }
+  const cb = el('input', { type: 'checkbox', checked: true });
+  const ok = await modal({ title: 'Diluciones de perfusión', cls: 'dsheet sy-modal',
+    body: [el('p', {}, `${have.length} fichas tendrán sus diluciones estándar en la calculadora (pestaña Perfusiones): preparación, tabla de mL/h por peso y dosis de carga.`),
+      miss.length ? el('label', { class: 'chk-line' }, cb, ` Crear las ${miss.length} que no tienes (${miss.map((x) => x.name).join(', ')}): se rellenan solas desde CIMA`) : null,
+      el('p', { class: 'muted small' }, raw.source || '')].filter(Boolean),
+    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: true }] });
+  if (!ok) return;
+  const make = miss.length && cb.checked ? miss : [];
+  if (budget().w < have.length + make.length + 20) { toast('Hoy no quedan escrituras suficientes: inténtalo mañana', 'error', 5000); return; }
+  const b = writeBatch(db), now = Date.now();
+  for (const { d, pp } of have) { b.update(ref('drugs', d.id), { perfProto: pp }); d.perfProto = pp; }
+  for (const { name, pp } of make) {
+    const id = newId('drugs');
+    const data = { ...blankDrug({ name, now, reviewed: false }), perfProto: pp };
+    delete data.profile; // siempre en el adulto
+    b.set(ref('drugs', id), data); store.drugs.set(id, { id, ...data });
+  }
+  await commitBatch(b);
+  addQuota(have.length + make.length, 0);
+  toast(`Diluciones guardadas en ${have.length + make.length} fichas`, 'ok', 5000);
+  if (curId) { const d = store.drugs.get(curId); if (d) fillForm(d); }
+  ctx.renderList(); ctx.renderSidebar();
+}
 async function runImport(text, fileName, folderId, { template = false } = {}) {
   // v1.41.0: archivo «Actualizar presentaciones» (CIMA): solo presentaciones, marcas, vía y forma
   if (!template) { let raw = null; try { raw = JSON.parse(text); } catch { /* lo dice parseDrugImport */ } if (isPresUpdate(raw)) { await runPresUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) fillForm(store.drugs.get(curId)); ctx.renderList(); } }); return; }
     // v2.45.0: «Actualizar desde la ficha técnica» (Chuletario + CIMA)
+    if (Number(raw?.perfStore) >= 1 && Array.isArray(raw.drugs)) { await runPerfStore(raw); return; }
     if (isSyncFile(raw)) { await runSyncFile(raw, { templateUrl: TEMPLATE_URL, onDone: syncDone, onResync: () => { resyncTried.clear(); resyncAll(); } }); return; }
     if (isRegUpdate(raw)) { await runRegUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) setTimeout(() => { const d = store.drugs.get(curId); if (d) fillForm(d); }, 300); ctx.renderList(); } }); return; } }
   {
@@ -2737,7 +2769,13 @@ function askWeight(key) {
   toast('Escribe el peso para copiar la dosis', '', 3000);
 }
 /** Pautas de perfusión con velocidad conocida: [{ r, rate }] */
-const perfRegs = (d) => (d?.regimens || []).filter((r) => isPerf(r)).map((r) => ({ r, rate: perfRateOf(r) })).filter((x) => x.rate);
+const perfRegs = (d) => {
+  const regs = (d?.regimens || []).filter((r) => isPerf(r)).map((r) => ({ r, rate: perfRateOf(r) })).filter((x) => x.rate);
+  // v2.124.0: diluciones estándar (protocolo de perfusiones revisado con la ficha técnica) → primera opción
+  const pp = d?.perfProto;
+  if (pp?.dils?.length) regs.unshift({ r: { id: 'proto', indication: 'Diluciones estándar' }, rate: pp.rate ? { lo: pp.rate.lo, hi: pp.rate.hi, usual: null, unit: pp.rate.unit, max: '' } : null, proto: pp });
+  return regs;
+};
 function renderCalc(d) {
   const box = $('#drug-calc');
   const live = !d.trashed && isRd();
@@ -2759,7 +2797,7 @@ function renderCalc(d) {
   if (doseMode === 'perf' && !perfs.length) doseMode = '';
   if (doseMode === 'bolo' && !list.length) doseMode = '';
   if (!doseMode) doseMode = list.length ? 'bolo' : 'perf';
-  const anyKg = list.some((x) => needsKg(x.c)) || perfs.some((x) => /\/kg\//.test(x.rate.unit));
+  const anyKg = list.some((x) => needsKg(x.c)) || perfs.some((x) => /\/kg\//.test(x.rate?.unit || '') || (x.proto?.loads || []).some((l) => /\/kg$/.test(l.unit)));
   queueMicrotask(() => renderWeightPick(d, anyKg));
   if (!box.querySelector('.dc-weight')) {
     const inp = el('input', { type: 'text', inputmode: 'decimal', enterkeyhint: 'done', placeholder: '—', maxlength: 6, autocomplete: 'off', 'aria-label': 'Peso en kg' });
@@ -3229,8 +3267,11 @@ function renderPerf(d, perfs) {
   const box = $('#drug-calc .dc-perf');
   const cur = perfs.find((x) => x.r.id === perfSel.key) || perfs[0];
   if (perfSel.key !== cur.r.id) perfSel = { key: cur.r.id };
-  const { r, rate } = cur;
+  const { r } = cur;
+  const proto = cur.proto || null;
   const S = perfSel;
+  if (proto) return renderProto(d, perfs, cur);
+  const rate = cur.rate;
   let opts = presOptions(d.presentations || []).filter((o) => o.kind === 'liq');
   const byRoute = opts.filter((o) => routeFits(d, o, r, r.calc || {}));
   if (byRoute.length) opts = byRoute;
@@ -3325,6 +3366,99 @@ function renderPerf(d, perfs) {
     out));
   presBox(box.closest('#drug-calc').querySelector('.dc-pres-box'), d, opts, pres, (p) => { S.want = p; refreshCalc(d); }, inf.pres || r.pres || '');
   update();
+}
+/** v2.124.0: diluciones estándar de perfusión (protocolo revisado con la ficha técnica): un toque = cargar la dilución,
+ *  velocidad, resultado y tabla dosis × peso → mL/h; dosis de carga en perfusión corta; notas y fuente. */
+function renderProto(d, perfs, cur) {
+  const box = $('#drug-calc .dc-perf');
+  const P = cur.proto, rate = cur.rate, S = perfSel;
+  box.closest('#drug-calc').querySelector('.dc-pres-box')?.replaceChildren();
+  // sin elegir: la primera en la que caben todas las cargas con este peso
+  const fitsAll = (x) => (P.loads || []).every((l) => { const y = protoLoad(l, x, validKg(kg) ? kg : 0); return !y || y.needKg || y.fits; });
+  const dil = P.dils.find((x) => x.id === S.dil) || P.dils.find(fitsAll) || P.dils[0];
+  if (S.dil !== dil.id) { S.dil = dil.id; S.amount = dil.amount; S.amountUnit = dil.unit; S.vol = dil.vol; }
+  if (rate && !S.rateUnit) { const st = P.rate.steps || []; S.rateUnit = rate.unit; S.rate = st.length ? st[Math.floor((st.length - 1) / 2)] : rate.lo; }
+  const nf = (v) => { const r = Math.round(v * 100) / 100; return Math.abs(r) >= 1000 ? String(Math.round(r)).replace(/\B(?=(\d{3})+$)/g, '.') : fmt(r); };
+  const dName = (x) => (/^sin diluir/i.test(x.label) ? x.label : `${nf(x.amount)} ${showUnit(x.unit)} en ${nf(x.vol > 100 ? Math.round(x.vol) : x.vol)} mL`);
+  const u = (x) => rateLabel(x);
+  const concTxt = (x) => { const c = dilConc(x); return c == null ? '' : `${fmt(Math.round(c * (c < 1 ? 1000 : 100)) / (c < 1 ? 1000 : 100))} ${showUnit(x.unit)}/mL`; };
+  const indRow = perfs.length > 1 ? el('div', { class: 'dc-step' },
+    el('div', { class: 'dc-sh' }, el('span', { class: 'dc-lbl' }, 'Pauta')),
+    el('div', { class: 'dc-chips' }, ...perfs.map((y) => el('button', {
+      type: 'button', class: `chip toggle ${y === cur ? 'on' : ''}`, 'aria-pressed': String(y === cur), onclick: () => { perfSel = { key: y.r.id }; refreshCalc(d); }
+    }, el('span', { class: 'dc-cl' }, [str(y.r.indication).trim() || 'Perfusión', y.r.note].filter(Boolean).join(' · ')),
+      y.rate ? el('small', {}, `${fmt(y.rate.lo)}${y.rate.hi > y.rate.lo ? `–${fmt(y.rate.hi)}` : ''} ${u(y.rate.unit)}`) : null)))) : null;
+  // diluciones
+  const dilRow = el('div', { class: 'dc-step pp-dils' },
+    el('div', { class: 'dc-sh' }, el('span', { class: 'dc-lbl' }, 'Dilución')),
+    el('div', { class: 'pp-dlist' }, ...P.dils.map((x) => el('button', {
+      type: 'button', class: `pp-dil ${x === dil ? 'on' : ''}`, 'aria-pressed': String(x === dil),
+      onclick: () => { dropCalcFocus(); S.dil = x.id; S.amount = x.amount; S.amountUnit = x.unit; S.vol = x.vol; refreshCalc(d); }
+    }, el('span', { class: 'pp-dl' }, dName(x)),
+      el('span', { class: 'pp-ds' }, [concTxt(x), x.pump === 'jeringa' ? 'bomba de jeringa' : 'bomba de perfusión'].filter(Boolean).join(' · ')),
+      el('span', { class: `pp-src ${x.src}` }, x.src === 'ft' ? 'Ficha técnica' : 'Protocolo')))),
+    el('div', { class: 'pp-prep' }, icon('droplet'), el('span', {}, dil.prep || `${fmt(dil.amount)} ${showUnit(dil.unit)} en ${fmt(dil.vol)} mL`, el('b', {}, ` = ${fmt(dil.vol)} mL · ${concTxt(dil)}`))),
+    dil.warn ? el('div', { class: 'pf-warn small' }, dil.warn) : null);
+  const out = el('div', { class: 'pf-out' });
+  let rateBox = null, tbl = null;
+  if (rate) {
+    const inp = el('input', { type: 'text', inputmode: 'decimal', class: 'pf-num', value: S.rate === '' || S.rate == null ? '' : fmt(S.rate), maxlength: 9, autocomplete: 'off', 'aria-label': 'Velocidad de perfusión' });
+    const hi = rate.hi;
+    const step = (() => { const raw = hi / 80; const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= raw) || raw; })();
+    const slider = el('input', { type: 'range', class: 'dc-range pf-range', min: '0', max: String(hi), step: String(step), value: String(Math.min(hi, S.rate || 0)), 'aria-label': 'Velocidad de perfusión' });
+    const warn = el('div', { class: 'pf-warn small hidden' });
+    const upd = () => {
+      const outR = S.rate > 0 && (S.rate < rate.lo * 0.999 || S.rate > rate.hi * 1.001);
+      warn.textContent = outR ? `Fuera del rango (${fmt(rate.lo)}–${fmt(rate.hi)} ${u(rate.unit)})` : ''; warn.classList.toggle('hidden', !outR);
+      const res = perfCalc({ amount: S.amount, amountUnit: S.amountUnit, vol: S.vol, rate: S.rate, rateUnit: rate.unit, kg });
+      if (!res) { out.replaceChildren(el('div', { class: 'dc-res empty' }, 'Escribe la velocidad.')); return; }
+      if (res.needKg) { out.replaceChildren(el('div', { class: 'dc-res empty' }, 'Escribe el peso (la velocidad es por kg).')); return; }
+      const mlh = roundMlh(res.mlh);
+      out.replaceChildren(resultCard({
+        big: `${fmt(mlh)} mL/h`, when: 'IV · bomba', label: 'Programar',
+        sub: `${fmt(S.rate)} ${u(rate.unit)}${/\/kg\//.test(rate.unit) && kg ? ` · ${kgFmt(kg)} kg` : ''} · ${dName(dil)}`,
+        line: `${d.name} ${nf(S.amount)} ${S.amountUnit} en ${nf(Math.round(S.vol))} ml: ${fmt(mlh)} ml/h IV`,
+        steps: [`Concentración: ${nf(S.amount)} ${showUnit(S.amountUnit)} ÷ ${nf(S.vol)} mL = ${concTxt(dil)}`,
+          `Necesidades: ${fmt(Math.round(res.need * 100) / 100)} ${u(res.needUnit)} → ${fmt(mlh)} mL/h`,
+          `Goteo: ${fmt(res.gtt)} gotas/min · ${fmt(res.ugtt)} µgotas/min`, `Dura: ${fmtHours(res.hours) || '—'}`] }));
+      for (const c of tblBox.querySelectorAll('[data-rate]')) c.classList.toggle('on', Number(c.dataset.rate) === S.rate);
+    };
+    inp.addEventListener('input', () => { const v = parseNum(inp.value); S.rate = v >= 0 ? v : ''; slider.value = String(Math.min(hi, S.rate || 0)); upd(); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
+    slider.addEventListener('input', () => { S.rate = Number(slider.value); inp.value = fmt(S.rate); upd(); });
+    rateBox = el('div', {},
+      el('div', { class: 'pf-field' }, el('div', { class: 'pf-lbl' }, 'Velocidad de perfusión'), el('div', { class: 'pf-ctl' }, el('span', { class: 'pf-in' }, inp), el('span', { class: 'small' }, u(rate.unit)))),
+      el('div', { class: 'pf-slider' }, slider),
+      el('div', { class: 'pf-hint small muted' }, `Rango: ${fmt(rate.lo)}–${fmt(rate.hi)} ${u(rate.unit)}`), warn);
+    // tabla dosis × peso
+    const tb = protoTable(P, dil, validKg(kg) ? kg : 0);
+    const tblBox = el('div', { class: 'pp-tbl' });
+    if (tb) {
+      const head = el('tr', {}, el('th', {}, u(rate.unit)), ...tb.weights.map((w) => el('th', { class: w && w === tb.kg ? 'me' : '' }, tb.perKg ? `${kgFmt(w)} kg` : 'mL/h')));
+      const rows = tb.rows.map((row) => el('tr', { class: 'pp-r', 'data-rate': String(row.rate), onclick: () => { dropCalcFocus(); S.rate = row.rate; inp.value = fmt(S.rate); slider.value = String(Math.min(hi, S.rate)); upd(); } },
+        el('th', {}, fmt(row.rate)), ...row.cells.map((v, i) => el('td', { class: tb.weights[i] && tb.weights[i] === tb.kg ? 'me' : '' }, v == null ? '—' : fmt(v)))));
+      tblBox.append(el('div', { class: 'pp-th' }, icon('table'), el('b', {}, 'Tabla en mL/h'), el('span', { class: 'muted small' }, ` · ${dName(dil)}${tb.perKg ? ' · toca una fila' : ''}`)),
+        el('div', { class: 'pp-scroll' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows))));
+    }
+    tbl = tblBox;
+    queueMicrotask(upd);
+  }
+  // cargas
+  const loads = (P.loads || []).length ? el('div', { class: 'pp-loads' }, el('div', { class: 'pp-th' }, icon('hourglass'), el('b', {}, 'Dosis de carga / perfusión corta')),
+    ...P.loads.map((l) => {
+      const x = protoLoad(l, dil, validKg(kg) ? kg : 0);
+      const det = !x ? '—' : x.needKg ? 'Escribe el peso' : [
+        `${nf(x.dose)} ${showUnit(x.mass)}${x.capped ? ' (máx.)' : ''}`,
+        `${nf(Math.round(x.ml * 10) / 10)} mL de la dilución`,
+        x.min && x.min <= 3 ? `IV en ${fmt(x.min)} min` : x.mlh ? `${nf(roundMlh(x.mlh))} mL/h en ${fmtHours(x.min / 60)}` : ''].filter(Boolean).join(' · ');
+      return el('div', { class: 'pp-load' }, el('div', { class: 'pp-ll' }, l.label),
+        el('div', { class: `pp-lv ${x?.needKg ? 'muted' : ''}` }, det),
+        x && !x.needKg && !x.fits ? el('div', { class: 'pf-warn small' }, `No cabe en esta dilución (${nf(dil.amount)} ${showUnit(dil.unit)}): elige otra o prepara más cantidad.`) : null);
+    })) : null;
+  const notes = (P.notes || []).length ? el('ul', { class: 'pp-notes' }, ...P.notes.map((n) => el('li', {}, n))) : null;
+  box.replaceChildren(el('div', { class: 'pf pp' }, indRow, dilRow, rateBox, loads, out, tbl, notes,
+    el('div', { class: 'pp-srcline muted small' }, icon('book-open'), ` ${P.src || 'Protocolo de perfusiones'}`),
+    el('details', { class: 'pf-eq' }, el('summary', {}, icon('list'), ' Equivalencias'), el('ul', { class: 'pf-eqref' }, ...PERF_EQ.map((t) => el('li', {}, t))))));
 }
 /** «1 comp y medio» · «½ comp» · «2 cáps» */
 function unitsLong(un) {

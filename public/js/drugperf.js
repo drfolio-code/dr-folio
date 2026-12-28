@@ -42,7 +42,7 @@ export function presEquiv(p) {
 export { presParse, showUnit };
 
 // ---------- Perfusiones ----------
-export const RATE_UNITS = ['mg/kg/h', 'mcg/kg/min', 'mcg/kg/h', 'mg/kg/min', 'mg/h', 'mg/min', 'mcg/min', 'mcg/h', 'UI/kg/h', 'UI/h', 'UI/min'];
+export const RATE_UNITS = ['mg/kg/h', 'mcg/kg/min', 'mcg/kg/h', 'mg/kg/min', 'mg/h', 'mg/min', 'mcg/min', 'mcg/h', 'g/h', 'UI/kg/h', 'UI/h', 'UI/min'];
 const parseRateUnit = (u) => { const m = str(u).match(/^(mg|mcg|UI|g)(\/kg)?\/(h|min)$/); return m ? { mass: m[1], perKg: !!m[2], time: m[3] } : null; };
 const RATE_RE = /(\d+(?:[.,]\d+)?)(?:\s*[-–a]\s*(\d+(?:[.,]\d+)?))?\s*(mg|mcg|µg|μg|ug|UI|g)\s*\/\s*(kg\s*\/\s*)?(h|hora|min)\b/i;
 /** ¿Es una perfusión? (tipo o vía «Perfusión», o dosis por hora / por minuto) */

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.123.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.124.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6187,3 +6187,35 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .qds-opt { display: flex; justify-content: flex-end; margin: 4px 2px 8px; }
 .qds-list { display: flex; flex-direction: column; gap: 8px; }
 .qds-h { margin: 2px 4px; }
+
+/* v2.124.0 · Diluciones estándar de perfusión (pestaña Perfusiones de la calculadora) */
+#drug-calc .pp-dlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+#drug-calc .pp-dil { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 11px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card, var(--bg)); color: inherit; font: inherit; cursor: pointer; }
+#drug-calc .pp-dil.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+#drug-calc .pp-dl { font-weight: 650; font-size: .95em; }
+#drug-calc .pp-ds { font-size: .8em; color: var(--muted); }
+#drug-calc .pp-src { margin-top: 3px; font-size: .68em; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
+#drug-calc .pp-src.ft { background: color-mix(in srgb, #0d9488 16%, transparent); color: #0f766e; }
+#drug-calc .pp-prep { display: flex; gap: 7px; align-items: flex-start; margin-top: 8px; font-size: .88em; line-height: 1.35; }
+#drug-calc .pp-prep .i { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--accent); }
+#drug-calc .pp-th { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
+#drug-calc .pp-th .i { width: 16px; height: 16px; color: var(--accent); }
+#drug-calc .pp-tbl { margin-top: 12px; }
+#drug-calc .pp-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+#drug-calc .pp-scroll table { border-collapse: collapse; width: 100%; font-size: .86em; font-variant-numeric: tabular-nums; }
+#drug-calc .pp-scroll th, #drug-calc .pp-scroll td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#drug-calc .pp-scroll thead th { background: color-mix(in srgb, var(--accent) 8%, transparent); font-weight: 650; }
+#drug-calc .pp-scroll tbody th { text-align: left; font-weight: 650; }
+#drug-calc .pp-scroll tr:last-child > * { border-bottom: 0; }
+#drug-calc .pp-r { cursor: pointer; }
+#drug-calc .pp-r.on > * { background: var(--accent-soft); }
+#drug-calc .pp-scroll .me { background: color-mix(in srgb, #d97706 14%, transparent); font-weight: 700; }
+#drug-calc .pp-loads { margin: 12px 0 4px; }
+#drug-calc .pp-load { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
+#drug-calc .pp-ll { font-weight: 650; font-size: .9em; }
+#drug-calc .pp-lv { font-size: .9em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#drug-calc .pp-notes { margin: 12px 0 6px; padding-left: 18px; font-size: .86em; line-height: 1.4; }
+#drug-calc .pp-notes li { margin-bottom: 3px; }
+#drug-calc .pp-srcline { display: flex; align-items: center; gap: 4px; margin: 6px 0; }
+#drug-calc .pp-srcline .i { width: 14px; height: 14px; }
+@media (prefers-color-scheme: dark) { #drug-calc .pp-src.ft { color: #5eead4; } }
