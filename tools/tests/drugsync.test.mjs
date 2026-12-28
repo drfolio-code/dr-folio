@@ -98,16 +98,14 @@ assert.equal(gi.filter((r) => r.indication === 'Infecciones').length, 2);
 assert.equal(gi.find((r) => r.indication === 'Infecciones').note, 'Neumonía, Otitis media aguda');
 console.log('agrupar OK');
 
-// ---- v2.46.0: «Mis notas» con el Chuletario solo si están vacías o las puso la actualización
+// ---- v2.118.0/v2.123.0: «Mis anotaciones» no las escribe la actualización; el Chuletario guardado da las pautas de urgencias (adulto)
 {
   const chu = { regs: [{ indication: 'Sedación', type: 'Bolo', text: '0,1 mg/kg' }], ci: [], obs: [], fluids: [], notes: [{ h: '', items: ['Antídoto: flumazenilo'] }] };
   const a = S.syncDrug({ id: 'm', name: 'Farmacox', presentations: [], regimens: [] }, { pre, chu, now: 5000 });
-  assert.ok(a.body && /flumazenilo/.test(a.body.html) && a.patch.auto.notesAt === 5000);
-  const b = S.syncDrug({ id: 'm', name: 'Farmacox', presentations: [], regimens: [], bodyAt: 4000 }, { pre, chu, now: 5000 });
-  assert.equal(b.body, null); assert.equal(b.info.notes, 'mine');
-  const c = S.syncDrug({ id: 'm', name: 'Farmacox', presentations: [], regimens: [], bodyAt: 5100, ...{ auto: a.patch.auto } }, { pre, chu: { ...chu, notes: [{ h: '', items: ['Otra'] }] }, now: 9000 });
-  assert.ok(c.body && /Otra/.test(c.body.html));
-  console.log('Mis notas OK');
+  assert.equal(a.body, null);
+  const rg = a.patch.regimens || [];
+  assert.ok(rg.some((r) => r.src === 'chu' && r.scope === 'urg' && /0,1 mg\/kg/.test(r.text)), 'pauta de urgencias del Chuletario');
+  console.log('Chuletario OK');
 }
 
 // v2.87.0: dosis que antes no se leían (insulinas, molar, miligramos/mililitro)

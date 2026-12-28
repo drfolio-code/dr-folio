@@ -35,7 +35,9 @@ function typeOfText(t, base) {
   const s = ` ${t} `;
   const iv = /\b(IV|EV|intraven|endoven|IO)\b/i.test(s), im = /\b(IM|ims|intramusc)/i.test(s), sc = /\b(SC|SBC|subcut)/i.test(s);
   if (base === 'Perfusión') return 'Perfusión';
-  if (!iv && im && !sc) return 'IM';
+  if (/^[^.;]*?\d\s*(?:mg|µg|mcg|UI|g)\s*\/\s*(?:kg\s*\/\s*)?(?:min|h)\b/i.test(t)) return 'Perfusión'; // v2.123.0: «2-10 µg/min IV» es una perfusión
+  if (/sublingual|bajo la lengua/i.test(s)) return 'SL';
+  if (!iv && im) return 'IM'; // v2.123.0: «IM/SBC» → IM
   if (!iv && sc && !im) return 'SC';
   if (!iv && /\b(IN|intranasal)\b/.test(s)) return 'Intranasal';
   if (!iv && /nebuliz/i.test(s)) return 'Nebulizado';

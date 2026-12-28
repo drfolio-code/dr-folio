@@ -698,7 +698,7 @@ async function runImport(text, fileName, folderId, { template = false } = {}) {
   // v1.41.0: archivo «Actualizar presentaciones» (CIMA): solo presentaciones, marcas, vía y forma
   if (!template) { let raw = null; try { raw = JSON.parse(text); } catch { /* lo dice parseDrugImport */ } if (isPresUpdate(raw)) { await runPresUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) fillForm(store.drugs.get(curId)); ctx.renderList(); } }); return; }
     // v2.45.0: «Actualizar desde la ficha técnica» (Chuletario + CIMA)
-    if (isSyncFile(raw)) { await runSyncFile(raw, { templateUrl: TEMPLATE_URL, onDone: syncDone }); return; }
+    if (isSyncFile(raw)) { await runSyncFile(raw, { templateUrl: TEMPLATE_URL, onDone: syncDone, onResync: () => { resyncTried.clear(); resyncAll(); } }); return; }
     if (isRegUpdate(raw)) { await runRegUpdate(raw, { onDone: (ids) => { if (curId && ids.includes(curId)) setTimeout(() => { const d = store.drugs.get(curId); if (d) fillForm(d); }, 300); ctx.renderList(); } }); return; } }
   {
     let items;
@@ -2586,7 +2586,14 @@ function routeFits(d, o, r, c) {
   if (!v.trim()) return true;
   const g = norm(presGroup(d, o.p));
   if (/\bvo\b|oral/.test(v)) return g === 'oral';
-  if (/\b(iv|im|sc|io)\b|bolo|perfus|intraven|intramus|subcut/.test(v)) return /iv|im|sc|inyect|intraven|intramus|subcut/.test(g);
+  if (/\b(iv|im|sc|io)\b|bolo|perfus|intraven|intramus|subcut/.test(v)) {
+    if (!/iv|im|sc|inyect|intraven|intramus|subcut/.test(g)) return false;
+    // v2.123.0: una pluma o autoinyector solo es IM/SC (nunca IV ni perfusión)
+    if (/pluma|autoinyect|\bpen\b/i.test(o.p) && !/\b(im|sc)\b|intramus|subcut/.test(v)) return false;
+    // y lo que es solo IV (vial para perfusión, «IV») no es para IM/SC
+    if (/\b(im|sc)\b|intramus|subcut/.test(v) && !/\b(iv|io)\b|bolo|perfus|intraven/.test(v) && /\bIV\b|perfusi/i.test(o.p) && !/\bIM\b|\bSC\b|intramus|subcut/i.test(o.p)) return false;
+    return true;
+  }
   if (/rectal|\bvr\b/.test(v)) return g === 'rectal';
   if (/nebul/.test(v)) return g === 'nebulizada';
   if (/nasal/.test(v)) return g === 'intranasal';
@@ -2607,10 +2614,17 @@ function freqOptions(c) {
 const isShot = (r) => { const k = regCat(r); return k.cat === 'bolo' || ['IM', 'SC', 'IN'].includes(k.via); };
 const isBolus = (r, c) => isShot(r) && c.per !== 'kg/día' && !isRate(c) && !/\b(vo|oral)\b/i.test(`${str(r.route)} ${str(c.route)}`);
 const bolusCalc = (c) => ({ ...c, freqs: [], freq: null, once: false, maxDay: '' });
+/** v2.123.0: enoxaparina: la ficha técnica da la dosis en UI y las jeringas en mg (1 mg = 100 UI anti-Xa) */
+function enoxMg(d, c) {
+  if (!c || norm(c.unit) !== 'ui' || !/enoxaparin/i.test(norm(d?.name))) return c;
+  const k = (n) => Math.round((n / 100) * 1000) / 1000;
+  const mx = (t) => { const m = str(t).match(/([\d.,]+)\s*UI/i); return m ? `${fmt(parseNum(m[1]) / 100)} mg` : t; };
+  return { ...c, unit: 'mg', amount: { ...c.amount, lo: k(c.amount.lo), hi: k(c.amount.hi), ...(c.amount.usual ? { usual: k(c.amount.usual) } : {}) }, maxDose: mx(c.maxDose), maxDay: mx(c.maxDay) };
+}
 function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
   const { r } = e;
   const bolus = isBolus(r, e.c);
-  const c = bolus ? bolusCalc(e.c) : e.c;
+  const c = enoxMg(d, bolus ? bolusCalc(e.c) : e.c);
   const fo = freqOptions(c);
   // v2.119.0: la frecuencia hay que elegirla siempre, salvo que la fuente dé una sola (o la pauta sea tuya, con su habitual)
   const pick = r.calcPick?.[calcIdx(e.key)] || null; // v2.120.0: tu pauta recordada (frecuencia y presentación)
@@ -2619,12 +2633,40 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
     : fo.length === 1 ? fo[0] : (free && Number(pick?.f) > 0 ? Number(pick.f) : (!r.src && fo.includes(c.freq) ? c.freq : null));
   const level = sel.level ?? defaultLevel(c);
   let opts = presOptions(d?.presentations || []).filter((o) => unitOk(o, c));
-  const byRoute = opts.filter((o) => routeFits(d, o, r, c));
-  if (byRoute.length) opts = byRoute;
+  // v2.123.0: solo presentaciones de la vía de la indicación (antes, si no había, salían las de otra vía: midazolam rectal → comprimido)
+  const all0 = opts;
+  opts = opts.filter((o) => routeFits(d, o, r, c));
+  // rectal o intranasal sin presentación propia: la ampolla por esa vía (midazolam rectal o intranasal); nunca comprimidos
+  if (!opts.length && /rectal|\bvr\b|nasal|\bin\b/i.test(`${routeOf(r, c)} ${r.type || ''}`)) opts = all0.filter((o) => o.kind === 'liq' && /iv|im|sc|inyect/.test(norm(presGroup(d, o.p))) && !/pluma|autoinyect/i.test(o.p));
   // la de la pauta va delante (salvo que la indicación tenga presentación preferida); luego la más fácil de medir
   const own = r.pres ? opts.find((o) => o.p === r.pres) : null;
   opts = rankPres(c, opts, { kg, level, freq });
+  // v2.123.0: en un niño, primero lo que se mide en mL o gotas (suspensión, solución) y no los comprimidos de adulto
+  if (isPed(d) && !c.presPref && !own) opts = [...opts.filter((o) => o.kind === 'liq'), ...opts.filter((o) => o.kind !== 'liq')];
   if (own && !c.presPref) opts = [own, ...opts.filter((o) => o !== own)];
+  // v2.123.0: nunca un volumen imposible de medir (< 0,05 mL: p. ej. la dosis de un producto en µg con el vial de otro en g)
+  if (validKg(kg) || !needsKg(c)) {
+    const tiny = (o) => { if (o.kind !== 'liq' || isRate(c)) return false; try { const y = doseCalc(c, { kg, level, freq, pres: o }); return y?.vol > 0 && y.vol < 0.05; } catch { return false; } };
+    opts = opts.filter((o) => !tiny(o));
+  }
+  // v2.123.0: IM o SC: lo que cabe en una inyección (≤ 5 mL) primero (adrenalina IM: 1 mg/mL, no la jeringa de 0,1 mg/mL para IV)
+  if (['IM', 'SC'].includes(regCat(r).via) && validKg(kg)) {
+    const vol = (o) => { try { const y = doseCalc(c, { kg, level, freq, pres: o }); return y?.ml ?? y?.vol ?? null; } catch { return null; } };
+    // la de menos volumen que se pueda medir (≥ 0,1 mL): adrenalina IM 0,4 mL de 1 mg/mL, no 4 mL de 0,1 mg/mL
+    const v = new Map(opts.map((o) => [o, o.kind === 'liq' ? vol(o) : null]));
+    const ok = (o) => v.get(o) == null || (v.get(o) >= 0.1 && v.get(o) <= 5);
+    opts = [...opts.filter(ok).sort((a, b) => (v.get(a) ?? 99) - (v.get(b) ?? 99)), ...opts.filter((o) => !ok(o))];
+  }
+  // v2.123.0: jeringas precargadas (heparinas): la más pequeña que tenga la dosis entera (enoxaparina 75 mg → la de 80 mg)
+  if (validKg(kg) || !needsKg(c)) {
+    const jer = opts.filter((o) => /jeringa|pluma/i.test(o.p) && o.kind === 'liq');
+    if (jer.length > 1) {
+      const need = (() => { try { return doseCalc(c, { kg, level, freq, pres: jer[0] })?.perDose || 0; } catch { return 0; } })();
+      const amt = (o) => presParse(o.p)?.amount || 0;
+      const best = jer.filter((o) => amt(o) >= need - 1e-9).sort((a, b) => amt(a) - amt(b))[0];
+      if (best && need > 0) opts = [best, ...opts.filter((o) => o !== best)];
+    }
+  }
   // v2.121.0: en pediatría, las presentaciones que usa la Guía de Aragón van delante (si la indicación no dice la suya)
   if (!c.presPref && !own) { const gs = guidePres(d); if (gs.size) opts = [...opts.filter((o) => gs.has(norm(o.p))), ...opts.filter((o) => !gs.has(norm(o.p)))]; }
   const pres = opts.find((o) => o.p === sel.pres) || (pick?.p ? opts.find((o) => o.p === pick.p) : null) || opts[0] || null;
@@ -2796,12 +2838,12 @@ function renderCalc(d) {
       calcSel = { key: same.key }; refreshCalc(d);
     }, 'Indicación') : null));
   // 2 · Vía / tipo (las pautas de esa indicación)
-  if (oneVia) { rows[rows.length - 1].querySelector('.dc-sh').append(viaPill(cur)); const sb = viaSub(cur); if (sb) rows[rows.length - 1].querySelector('.dc-sh').append(el('span', { class: 'dc-vsub small muted' }, sb)); }
+  if (oneVia) rows[rows.length - 1].querySelector('.dc-sh').append(viaPill(cur)); // v2.123.0: junto a la indicación, solo la vía
   // v2.90.0: editar la pauta que se está calculando sin salir de la calculadora
   rows[rows.length - 1].querySelector('.dc-sh').append(el('button', { class: 'chip sm dc-addind', type: 'button', 'data-add': 'regs', title: 'Añadir una indicación tuya (dosis, frecuencia, máximos)', 'aria-label': 'Añadir una indicación tuya' }, icon('plus'), 'Añadir'));
   rows[rows.length - 1].querySelector('.dc-sh').append(el('button', { class: 'icon-btn sm dc-edit', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta pauta (dosis, frecuencia, máximos…)', 'aria-label': 'Editar esta pauta' }, icon('pencil')));
   if (!oneVia) rows.push(stepRow(++n, 'Vía', '',
-    choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: [viaSub(y), defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : '')].filter(Boolean).join(' · '), on: y.key === cur.key})), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía')));
+    choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: [curG.items.filter((z) => viaOf(z) === viaOf(y)).length > 1 ? viaSub(y) : '', defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : '')].filter(Boolean).join(' · '), on: y.key === cur.key})), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía')));
   // 2 · Dosis (v1.39.7): editable como en el Chuletario. Viene la de la guía (o tu predeterminada); se puede escribir
   // otra, usar Mín · Habitual · Máx o el deslizador si hay rango, guardarla como tu predeterminada para esta indicación
   // (★) o volver a la de la guía (↺). Tramos de peso: el tramo; sin edición.
@@ -4207,7 +4249,7 @@ async function resyncAll() {
     for (;;) {
       if (!navigator.onLine) break;
       if (document.visibilityState !== 'visible' || curId) { await new Promise((r) => setTimeout(r, 5000)); continue; }
-      const d = [...store.drugs.values()].filter((x) => !x.trashed && !x.mergedInto && ftSearchable(x.name) && (x.auto?.v || 0) < SYNC_V && !resyncTried.has(x.id))
+      const d = [...store.drugs.values()].filter((x) => !x.trashed && !x.mergedInto && (ftSearchable(x.name) || (x.chu?.regs || []).length) && (x.auto?.v || 0) < SYNC_V && !resyncTried.has(x.id))
         .sort((a, b) => (a.auto?.at || 0) - (b.auto?.at || 0))[0];
       if (!d) break;
       resyncTried.add(d.id);

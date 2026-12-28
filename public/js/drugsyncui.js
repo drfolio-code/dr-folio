@@ -7,7 +7,7 @@
 // enlaces (v2.46.0: «Mis notas» solo si está vacía o la puso la actualización). Las fichas cambiadas quedan «Pendiente de revisar». Sin updatedAt (no cuenta como editada). «Deshacer».
 import { writeBatch } from '../vendor/libs.js';
 import { db } from './db.js';
-import { store, newId, commitBatch } from './store.js';
+import { store, newId, commitBatch, ref } from './store.js';
 import { el, download } from './util.js';
 import { toast, modal, undoToast } from './ui.js';
 import { icon } from './icons.js';
@@ -17,7 +17,35 @@ import { fetchCima, ftSection, ftResource, ftOf, isAutoFt, nregOf, ftDiff, ftSea
 import { syncDrug, prepareFt, fetchSyncData } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
-export const isSyncFile = (raw) => !!raw && typeof raw === 'object' && Number(raw.ftSync) >= 1 && Array.isArray(raw.drugs);
+export const isSyncFile = (raw) => !!raw && typeof raw === 'object' && (Number(raw.ftSync) >= 1 || Number(raw.chuStore) >= 1) && Array.isArray(raw.drugs);
+
+/** v2.123.0: «chuletario-urgencias.json»: guarda en cada ficha adulta lo del Chuletario de Urgencias (d.chu); después,
+ *  la actualización en segundo plano rehace sus indicaciones (urgencias del Chuletario + consulta de la ficha técnica). */
+async function runChuStore(raw, { onResync } = {}) {
+  const all = [...store.drugs.values()].filter((d) => !d.trashed && profOf(d) !== 'ped');
+  const find = (n) => all.find((d) => drugKey(d.name) === drugKey(n)) || all.find((d) => baseKey(d.name) && baseKey(d.name) === baseKey(n));
+  const todo = [];
+  for (const it of raw.drugs) { const d = it?.name && it.chu ? find(it.name) : null; if (d && !todo.some((x) => x.d === d)) todo.push({ d, chu: it.chu }); }
+  if (!todo.length) { toast('Ninguna ficha del archivo está en tu Vademécum adulto', 'error', 5000); return; }
+  const ok = await modal({ title: 'Urgencias del Chuletario', cls: 'dsheet sy-modal',
+    body: [el('p', {}, `${todo.length} fichas tendrán las dosis de urgencias (bolos, perfusiones, IM…) del Chuletario de Urgencias. Las de consulta (vía oral…) siguen saliendo de la ficha técnica.`),
+      el('p', { class: 'muted small' }, 'Se hace solo, en segundo plano, ficha a ficha (con la app abierta y sin ninguna ficha abierta). Lo que hayas cambiado a mano se queda.')],
+    actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, value: true }] });
+  if (!ok) return;
+  if (budget().w < todo.length + 50) { toast('Hoy no quedan escrituras suficientes: inténtalo mañana', 'error', 5000); return; }
+  for (let i = 0; i < todo.length; i += 400) {
+    const b = writeBatch(db);
+    for (const { d, chu } of todo.slice(i, i + 400)) {
+      const patch = { chu: { ...chu, at: chu.at || Date.now() }, auto: { ...(d.auto || {}), v: 0 } };
+      b.update(ref('drugs', d.id), patch);
+      Object.assign(d, patch);
+    }
+    await commitBatch(b);
+  }
+  addQuota(todo.length, 0);
+  toast(`Guardado en ${todo.length} fichas: se actualizan solas en unos minutos`, 'ok', 6000);
+  onResync?.();
+}
 const FIELD_NAME = { contraindications: 'Contraindicaciones', observations: 'Observaciones', fluids: 'Sueros', compat: 'Compatibilidad', reg: 'Indicación', pres: 'Presentación' };
 
 // ---------- La plantilla (para saber, la primera vez, qué era de la plantilla y qué es tuyo) ----------
@@ -152,11 +180,11 @@ export async function fillNew(d, { templateUrl, onDone } = {}) {
 // ---------- v2.118.0: rehacer en segundo plano (indicaciones solo de la ficha técnica) ----------
 /** Sin preguntar: pautas de la ficha técnica (pediatría: FT o Guía de Aragón), listas y presentaciones. Lo tuyo se queda. Sin «Mis notas». */
 export async function resyncQuiet(d, { templateUrl } = {}) {
-  if (!d || !navigator.onLine || !ftSearchable(d.name)) return null;
-  const ped = profOf(d) === 'ped';
-  const [map, ft] = await Promise.all([tplMap(templateUrl), fetchSyncData(d, liveFetchers(d))]);
-  if (!ft?.main && !(ft?.all || []).length) return null;
-  const chu = ped ? (d.chu || null) : null; // adulto: nada del Chuletario; pediatría: la Guía de Aragón guardada
+  if (!d || !navigator.onLine || (!ftSearchable(d.name) && !(d.chu?.regs || []).length)) return null;
+  const [map, ft] = await Promise.all([tplMap(templateUrl), ftSearchable(d.name) ? fetchSyncData(d, liveFetchers(d)) : null]);
+  if (!ft?.main && !(ft?.all || []).length && !(d.chu?.regs || []).length) return null;
+  // v2.123.0: adulto: urgencias del Chuletario guardado (d.chu) + consulta de la ficha técnica; pediatría: la Guía de Aragón guardada
+  const chu = d.chu || null;
   const pre = prepareFt(d, ft, chu);
   const p = makePlan(d, pre, chu, tplFor(map, d), Date.now(), { reset: true });
   delete p.light.chu; // lo guardado de Aragón no se toca
@@ -250,7 +278,8 @@ async function review(plans, { title, intro, onDone }) {
 }
 
 /** Importar «ficha-tecnica-actualizada.json» (Chuletario + CIMA ya calculados) */
-export async function runSyncFile(raw, { templateUrl, onDone } = {}) {
+export async function runSyncFile(raw, { templateUrl, onDone, onResync } = {}) {
+  if (Number(raw.chuStore) >= 1) return runChuStore(raw, { onResync });
   const map = await tplMap(templateUrl);
   const all = [...store.drugs.values()].filter((d) => !d.trashed);
   const find = (it) => {

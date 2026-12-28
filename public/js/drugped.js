@@ -206,7 +206,7 @@ export function freqHours(text) {
     for (const h of COMMON_FREQS) if (h >= lo && h <= hi) out.add(h);
     for (const h of [lo, hi]) if (h > 0 && h <= 48) out.add(h);
   }
-  const times = (a, b) => { const x = numw(a), y = b ? numw(b) : x; for (let n = Math.min(x, y); n <= Math.max(x, y); n++) if (n >= 1 && n <= 12) out.add(24 / n); };
+  const times = (a, b) => { const x = numw(a), y = b ? numw(b) : x; for (let n = Math.min(x, y); n <= Math.max(x, y); n++) if (n >= 1 && n <= 12 && Number.isInteger(24 / n)) out.add(24 / n); }; // v2.123.0: sin «cada 4,8 h»
   for (const m of t.matchAll(new RegExp(`(?<![\\d.,])${W}(?:\\s*(?:-|–|a|o|y)\\s*${W})?\\s*(?:veces|vez|tomas?|dosis)\\s*(?:al|\\/|por|cada|a|en el)\\s*dia`, 'g'))) times(m[1], m[2]);
   for (const m of t.matchAll(new RegExp(`\\b(?:en|repartid[oa]s?\\s+en|dividid[oa]s?\\s+en|administrad[oa]s?\\s+en)\\s+${W}(?:\\s*(?:-|–|a|o|y)\\s*${W})?\\s*(?:veces|tomas?|dosis)\\b`, 'g'))) times(m[1], m[2]);
   if (/\b(una vez al dia|cada dia|al dia en una|diari[oa]s?)\b/.test(t)) out.add(24);
@@ -270,7 +270,10 @@ const KG_RE = new RegExp(`(\\d+(?:[.,]\\d+)?)((?:\\s*(?:-|–|a)\\s*\\d+(?:[.,]\
 // v2.122.0: notación de las fichas técnicas «2 mg.kg-1», «0,6 mg kg⁻¹», «µg.kg-1.min-1», «50 UI anti-Xa por kg» → «/kg», «/min»
 export const kgNotation = (t) => str(t).replace(/μ/g, 'µ')
   .replace(/\s*[.·]?\s*kg\s*(?:-|−|⁻)\s*(?:1|¹)(?!\d)/gi, '/kg').replace(/\s*[.·]?\s*(min|h)\s*(?:-|−|⁻)\s*(?:1|¹)(?!\d)/gi, '/$1')
-  .replace(/\b(UI|U)\s+anti-?\s*Xa\b/gi, '$1');
+  .replace(/\b(UI|U)\s+anti-?\s*Xa\b/gi, '$1')
+  .replace(/(\/\s*kg|por\s+kg)\s+de\s+peso(?:\s+corporal)?/gi, '$1') // «mg/kg de peso corporal por hora» → «mg/kg por hora»
+  .replace(/(\/\s*kg)\s+(?:por|a la|cada)\s+hora\b/gi, '$1/h').replace(/(\/\s*kg)\s+(?:por|al|cada)\s+minuto\b/gi, '$1/min')
+  .replace(/(\/\s*kg)(\s+como\s+dosis\s+(?:individual|[uú]nica)|\s+por\s+(?:dosis|toma))/gi, '$1/dosis$2'); // «7-10 mg/kg como dosis individual»
 function kgMatches(text) {
   const t = kgNotation(text);
   const out = [];
@@ -370,7 +373,7 @@ export function calcsFromText(text, { freqText = '', max = '', duration = '' } =
   const extraF = freqHours(freqText);
   if (!list.length) {
     const br = bracketsIn(`${t} ${str(freqText)}`);
-    if (!br.length) return [];
+    if (!br.length) return fixedFromText(t, { freqText, max, duration });
     const freqs = [...new Set([...br.map((b) => b.freq).filter(Boolean), ...extraF])].sort((a, b) => a - b);
     const calc = normCalc({ per: 'tramos', brackets: br, unit: br[0].unit, freqs, freq: freqs.length === 1 ? freqs[0] : null, duration: duration || durationIn(t), once: onceIn(t) });
     return calc ? [{ label: '', calc, sure: false }] : [];
@@ -403,6 +406,25 @@ export function calcsFromText(text, { freqText = '', max = '', duration = '' } =
   // sin repetir (misma dosis, unidad, por y frecuencias)
   const seen = new Set();
   return out.filter((o) => { const k = JSON.stringify([o.calc.amount, o.calc.unit, o.calc.per, o.calc.freqs]); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+/** v2.123.0: dosis fija al principio del texto («6 mg», «0,4-0,8 mg», «1 g c/6-8 h · máx 4 g/día», «300 µg»): la calculadora
+ *  la pasa a mL o a comprimidos. No: dosis al día o por hora (el reparto lo decide quien prescribe), en mL o gotas (dependen
+ *  de la presentación), ni textos que no empiezan por la dosis. */
+const FIX_RE = new RegExp(`^\\s*(?:(?:dosis(?:\\s+(?:de carga|inicial|recomendada|habitual))?|de carga|inicial|1\\s*(?:º|er|\\.er)\\s*bolo|bolo(?:\\s+iv)?(?:\\s+de)?|perfusi[oó]n intravenosa(?:\\s+de)?|la dosis recomendada es(?:\\s+de)?|ataque agudo)\\s*:?\\s*)?(\\d+(?:[.,]\\d+)*)(?:\\s*(?:-|–|a)\\s*(\\d+(?:[.,]\\d+)*))?\\s*${UNIT}(?![a-zñ])`, 'i');
+function fixedFromText(t, { freqText = '', max = '', duration = '' } = {}) {
+  const m = t.match(FIX_RE);
+  if (!m) return [];
+  const unit = cleanUnit(m[3]);
+  if (!unit || unit === 'ml' || unit === 'gotas') return [];
+  const after = deacc(t.slice(m[0].length, m[0].length + 40));
+  if (/^\s*(\/\s*(dia|d\b|24|h\b|hora|min\b|minuto|kg|m2|ml|l\b|bolo)|por\s+(dia|kg|hora|minuto|m2)|al\s+dia|diari|cada\s+24|en\s+\d+\s*(tomas|dosis|veces)|x\s*kg)/.test(after)) return []; // «1 mg/3-5 min» sí (repetir)
+  const lo = parseNum(m[1]), hi = m[2] ? parseNum(m[2]) : lo;
+  if (!(lo > 0) || !(hi >= lo) || hi > lo * 20) return [];
+  let freqs = freqHours(t); if (!freqs.length) freqs = freqHours(freqText);
+  const mx = { ...maxField(max, 'dosis fija'), ...maxesInText(t.slice(m[0].length), 'dosis fija') };
+  const calc = normCalc({ amount: { lo, hi }, unit, per: 'dosis fija', freqs, freq: freqs.length === 1 ? freqs[0] : null,
+    maxDose: mx.maxDose, maxDay: mx.maxDay, duration: duration || durationIn(t), once: !freqs.length && onceIn(t) });
+  return calc ? [{ label: '', calc, sure: false }] : [];
 }
 /** `calc` a partir del texto (migración y «Rellenar desde el texto»): el primero. { calc, sure } | null */
 export function calcFromText(text, opts = {}) {
