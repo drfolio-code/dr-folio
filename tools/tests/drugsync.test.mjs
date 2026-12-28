@@ -123,3 +123,9 @@ console.log('agrupar OK');
   assert.equal(t('EPINITRIL 5 mg/24h PARCHE'), '5 mg/24 h');
   console.log('dosis v2.87.0 OK');
 }
+{ // v2.120.0
+  const S = await import('../../public/js/drugsync.js');
+  assert.equal(S.briefDose('La dosis habitual es de 2,5 a 10 microgramos/kg/minuto, ésta debe ajustarse'), '2,5-10 µg/kg/min');
+  assert.match(S.briefDose('Vía intravenosa o intraósea: 0,1 ml/kg de solución 1:10.000 (10 microgramos/kg) hasta 1 mg'), /^10 µg\/kg/);
+  console.log('✓ v2.120.0: /min y dosis en masa antes que ml/kg');
+}

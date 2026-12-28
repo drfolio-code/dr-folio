@@ -279,3 +279,13 @@ console.log(`\n${n} pruebas correctas`);
   assert.equal(P.dropsPerMl('Gotas 1 ml = 25 gotas'), 25);
   console.log('✓ v2.47.0: gotas');
 }
+{ // v2.120.0: errores de lectura que daban dosis 10-1000 veces mayores
+  const P = await import('../../public/js/drugped.js');
+  assert.equal(P.parseNum(0.025), 0.025); assert.equal(P.parseNum('2.500'), 2500); assert.equal(P.parseNum('0.025'), 0.025);
+  assert.deepEqual(P.normCalc({ amount: { lo: 0.025, hi: 0.05 }, unit: 'mg', per: 'kg/dosis' }).amount, { lo: 0.025, hi: 0.05 });
+  assert.deepEqual(P.calcsFromText('0,025-0,05 mg/kg')[0].calc.amount, { lo: 0.025, hi: 0.05 });
+  const ad = P.calcsFromText('0,1 ml/kg de solución 1:10.000 (10 microgramos/kg)')[0].calc;
+  assert.equal(ad.unit, 'mcg'); assert.equal(ad.amount.lo, 10);
+  assert.equal(P.calcsFromText('2,5-10 µg/kg/min')[0].calc.per, 'kg/min');
+  console.log('✓ v2.120.0: 0,025 mg/kg · ml/kg de una dilución · µg/kg/min');
+}

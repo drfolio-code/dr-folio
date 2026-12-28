@@ -23,7 +23,7 @@ const R = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url)));
 const tpl = R('../../public/plantillas/vademecum-ap-urgencias-montana.json');
 const list = (tpl.drugs || tpl).map((d) => ({ ...d, presentations: (d.presentations || []).map((p) => (typeof p === 'string' ? p : p.text)) }));
 const names = new Set(list.map((d) => d.name));
-const pedNames = [...new Set([...Object.keys(R('./ped.json')), ...fs.readFileSync(new URL('../guia_aragon/pautas.txt', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('@')).map((l) => l.slice(1).trim())])];
+const pedNames = [...new Set([...(fs.existsSync(new URL('./ped.json', import.meta.url)) ? Object.keys(R('./ped.json')) : []), ...fs.readFileSync(new URL('../guia_aragon/pautas.txt', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('@')).map((l) => l.slice(1).trim())])];
 const pedSet = new Set(pedNames);
 for (const n of pedNames) if (!names.has(n)) { names.add(n); list.push({ name: n, presentations: [] }); }
 const SECS = ['4.3', '4.4', '4.5', '4.6', '4.8', '4.9', '6.2', '6.6'];
@@ -48,10 +48,10 @@ for (const d of list) {
       doc.s42 = await ftSection(doc.n, '4.2', cfetch).catch(() => '');
     }
     const sec = {};
-    if (r.main) for (const s of SECS) sec[s] = await ftSection(r.main.nregistro, s, cfetch).catch(() => '');
+    if (r.main && !process.env.NOSEC) for (const s of SECS) sec[s] = await ftSection(r.main.nregistro, s, cfetch).catch(() => '');
     out[d.name] = { main: r.main, presFt: r.pres, dates: r.dates, docs, sec, all: all.map(slim) };
   } catch (e) { out[d.name] = { error: String(e) }; }
   if (i % 25 === 0) console.log(i, '/', list.length);
 }
-fs.writeFileSync(new URL('./cima-full.json', import.meta.url), JSON.stringify(out));
+fs.writeFileSync(new URL(process.env.OUT || './cima-full.json', import.meta.url), JSON.stringify(out));
 console.log('ok', Object.keys(out).length);

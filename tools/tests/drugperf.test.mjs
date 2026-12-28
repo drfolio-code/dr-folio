@@ -1,7 +1,7 @@
 // Pruebas de la pestaña «Dosis» (v1.45.0): equivalencias de las presentaciones y calculadora de perfusiones.
 // Ejecutar: node tools/tests/drugperf.test.mjs
 import assert from 'node:assert/strict';
-import { presEquiv, presParse, perfCalc, rateIn, fmtHours, perfRateOf, isPerf, presIssues } from '../../public/js/drugperf.js';
+import { presEquiv, presParse, perfCalc, rateIn, fmtHours, perfRateOf, isPerf, presIssues, easyDilution, diluentOf } from '../../public/js/drugperf.js';
 import { concOf, doseCalc, normCalc } from '../../public/js/drugped.js';
 
 let n = 0;
@@ -71,5 +71,18 @@ t('v1.46.0: volumen del bolo (como el Chuletario)', () => {
   assert.equal(doseCalc(f, { kg: 75, pres: { p: '50 µg/mL', kind: 'liq', perMl: 50, unit: 'mcg' } }).volR, 1.5); // fentanilo
   const a = normCalc({ amount: { lo: 5, hi: 5 }, unit: 'mg', per: 'kg/dosis' });
   assert.equal(doseCalc(a, { kg: 75, pres: 'ampolla 3 ml 150 mg' }).volR, 7.5); // amiodarona 375 mg
+});
+t('v2.120.0: preparación más fácil (diluir la ampolla)', () => {
+  const ad = easyDilution({ amount: 1, ml: 1 }, 0.18); // adrenalina PCR, 18 kg
+  assert.deepEqual([ad.total, ad.add, ad.conc, ad.give], [10, 9, 0.1, 1.8]);
+  const mz = easyDilution({ amount: 15, ml: 3 }, 1.8); // midazolam 0,1 mg/kg
+  assert.deepEqual([mz.whole, mz.total, mz.conc, mz.give], [true, 15, 1, 1.8]);
+  const nx = easyDilution({ amount: 0.4, ml: 1 }, 0.18); // naloxona
+  assert.deepEqual([nx.total, nx.conc], [4, 0.1]);
+  const kt = easyDilution({ amount: 500, ml: 10 }, 18); // ketamina: solo una parte de la ampolla
+  assert.equal(kt.whole, false); assert.equal(kt.conc, 10);
+  assert.equal(easyDilution({ amount: 150, ml: 3 }, 90), null); // ya se mide bien sin diluir
+  assert.equal(easyDilution({ amount: 1, ml: 1 }, 2), null); // no cabe en una ampolla
+  assert.equal(diluentOf(['SG 5%']), 'SG 5 %'); assert.equal(diluentOf([]), 'SSF 0,9 %');
 });
 console.log(`\n${n} pruebas OK`);

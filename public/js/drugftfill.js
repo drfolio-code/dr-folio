@@ -37,6 +37,8 @@ function flowBlocks(h, out) {
     if (lm) {
       const l = text(lm[1]);
       if (l && l.length <= 140) label = l.replace(/[:,.]\s*$/, '').trim();
+      // v2.120.0: una negrita que corta un número («… es de 0» + «,01 mg/kg») no es una etiqueta
+      if (label && /\d$/.test(l.trim()) && /^\s*[.,]\d/.test(t.slice(t.indexOf(l.trim()) + l.trim().length))) label = '';
     }
     const rest = label && t.startsWith(label) ? sp(t.slice(label.length)).replace(/^[:,.;\s]+/, '') : label ? sp(t.replace(label, '')).replace(/^[:,.;\s]+/, '') : t;
     out.push({ li: tag === 'li', label, text: rest, full: t });
@@ -119,7 +121,7 @@ const MODE_SKIP = /forma de administraci|modo de administraci|instrucciones|prec
 const FILLER = [
   /\s*,?\s*dependiendo de(?:l)? (?:la |el |los |las )?(?:intensidad|gravedad|severidad|respuesta|edad|peso)[^.;]*/gi,
   /\s*\((?:ver|véase|v[eé]ase) (?:secci[oó]n|apartado)[^)]*\)/gi,
-  /^(?:en (?:los |las )?)?(?:adultos?|ni[nñ]os|pacientes)[^.:]{0,40}?,\s*/i,
+  /^(?:en (?:los |las )?)?(?:adultos?|ni[nñ]os|pacientes)[^.:]{0,40}?(?<!\d),(?!\d)\s*/i,
   [/\b(?:la )?dosis diaria (?:habitual |usual )?recomendada(?: (?:en|para) [^.]{0,60}?)? es(?: de)?\s+/gi, 'Dosis diaria: '],
   /\b(?:la )?dosis (?:inicial |habitual |usual )?recomendada(?: (?:en|para) [^.]{0,60}?)? es(?: de)?\s+/gi,
   /\bse recomienda(?: (?:administrar|una dosis de|una dosis|la administraci[oó]n de))?\s+/gi
@@ -188,7 +190,7 @@ export function ftPosology(html, name = '') {
     if (!DOSE_RE.test(body)) continue;
     if (/^no se (?:recomienda|debe)|no est[aá] (?:indicad|recomendad)|no se ha (?:establecido|estudiado)/i.test(body) && !/(?:mg|ml|ui)\s*\/\s*kg/i.test(body)) continue;
     const p = POP_PED.test(body.slice(0, 80)) && !POP_ADULT.test(body.slice(0, 80)) ? 'ped' : pop;
-    const lead = !b.label && !ind ? /^(?:en|para) (?:el |la |los |las )?([^,.;:]{4,60}),/i.exec(body) : null;
+    const lead = !b.label && !ind ? /^(?:en|para) (?:el |la |los |las )?([^,.;:]{4,60})(?<!\d),(?!\d)/i.exec(body) : null;
     out.push({ pop: p, label: lead ? indFromLabel(lead[1]) : ind, text: condense(body, name), route: routeInText(body) });
   }
   return out;

@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.119.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.120.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6151,3 +6151,20 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .dc-ochip.on { border-color: var(--accent); background: var(--accent-soft); }
 .dc-ofreq { width: 3.2em; padding: 2px 6px; border: 1px solid var(--line); border-radius: 8px; font: inherit; text-align: center; background: var(--bg); color: var(--text); }
 .dc-step.need { outline: 2px solid #f59e0b55; outline-offset: 2px; border-radius: 12px; }
+
+/* v2.120.0 · Vía homogénea y preparación más fácil */
+.dc-vsub { margin-left: 2px; }
+.dc-dil { margin: 6px 0 2px; padding: 6px 10px; border-radius: 12px; border: 1.5px dashed #0e7490; background: color-mix(in srgb, #0e7490 7%, transparent); font-size: 14px; line-height: 1.4; }
+.dc-dil-h { display: inline-flex; align-items: center; gap: 4px; font-weight: 750; color: #0e7490; }
+.dc-dil-h .i { width: 16px; height: 16px; }
+.dc-dil-g { margin-top: 2px; }
+.dc-dil-g b { font-size: 1.15em; }
+.dc-dil-n { margin-top: 3px; font-size: 12px; }
+@media (prefers-color-scheme: dark) { .dc-dil { border-color: #22a6c4; background: color-mix(in srgb, #22a6c4 12%, transparent); } .dc-dil-h { color: #5fd0e8; } }
+.dc-addind { margin-left: auto; padding: 2px 8px; font-size: 12px; gap: 3px; }
+.dc-addind .i { width: 13px; height: 13px; }
+.dc-addind + .dc-edit { margin-left: 4px; }
+.dc-step.dc-mine { padding-top: 6px; }
+
+#drug-calc .dc-out .dc-res { max-height: 58vh; overflow-y: auto; }
+.dc-src.tpl { color: #b45309; background: color-mix(in srgb, #d97706 12%, transparent); }

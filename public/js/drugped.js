@@ -5,13 +5,14 @@
 export const PERKG_UNITS = ['mg', 'mcg', 'g', 'UI', 'mEq', 'mmol', 'ml', 'gotas'];
 const str = (x) => (x == null ? '' : String(x));
 const FACT = { g: 1000, mg: 1, mcg: 0.001, 'µg': 0.001, ug: 0.001, ng: 0.000001 };
-const unitKey = (u) => { const k = str(u).trim().toLowerCase().replace('μ', 'µ'); return k === 'µg' || k === 'ug' ? 'mcg' : k; };
+const unitKey = (u) => { const k = str(u).trim().toLowerCase().replace('μ', 'µ'); return k === 'µg' || k === 'ug' || /^microgramos?$/.test(k) ? 'mcg' : /^miligramos?$/.test(k) ? 'mg' : k; };
 
 /** «1,5» → 1.5 · «1.000» → 1000 (punto de miles si hay 3 cifras detrás) · nada → NaN */
 export function parseNum(s) {
+  if (typeof s === 'number') return s; // v2.120.0: un número ya es un número (0.025 no son «25» con punto de miles)
   let t = str(s).trim().replace(/\s+/g, '');
   if (!t) return NaN;
-  if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
   return Number(t.replace(',', '.'));
 }
 /** Cambia de unidad (solo mg / mcg / g entre sí). null si no se puede. */
@@ -261,7 +262,7 @@ export function bracketFor(c, kg) {
 export const bracketTxt = (b) => `${b.toKg == null ? `${b.gt ? '>' : '≥'} ${fmt(b.fromKg)}` : b.fromKg > 0 ? `${fmt(b.fromKg)}–${fmt(b.toKg)}` : `${b.lt ? '<' : '≤'} ${fmt(b.toKg)}`} kg`;
 
 // ---------- Lector del texto de la dosis ----------
-const UNIT = '(mg|mcg|µg|ug|ng|g|UI|U|mEq|mmol|ml|gotas?)';
+const UNIT = '(microgramos?|miligramos?|mg|mcg|µg|ug|ng|g|UI|U|mEq|mmol|ml|gotas?)';
 // «40-90 mg/kg/día» · «40 a 50 mg por kg y día» · «10 mg/kg/8 h» · «0,1 UI/kg/h» · «5-20 µg/kg/min» · «1,5 mg/kg/toma» · «200 μg/kg»
 const KG_RE = new RegExp(`(\\d+(?:[.,]\\d+)?)((?:\\s*(?:-|–|a)\\s*\\d+(?:[.,]\\d+)?)*)\\s*${UNIT}\\s*(?:\\/|por|x)\\s*kg\\b` +
   `(?:\\s*(?:\\/|al|y|por|cada|de|a la)?\\s*(d[ií]as?\\b|d\\b|24\\s*h(?:oras)?\\b|dosis\\b|toma\\b|(\\d+(?:[.,]\\d+)?)\\s*h(?:oras)?\\b|h(?:ora)?\\b|min(?:uto)?\\b|%))?`, 'gi');
@@ -283,6 +284,8 @@ function kgMatches(text) {
     else if (/^min/.test(sfx)) per = 'min';
     out.push({ lo: Math.min(...nums), hi: Math.max(...nums), unit: cleanUnit(m[3]), per, freq, index: m.index, end: m.index + m[0].length, src: m[0].trim() });
   }
+  // v2.120.0: «0,1 ml/kg de solución 1:10.000 (10 µg/kg)»: los ml dependen de la dilución; si el texto da la dosis en masa, manda esa
+  if (out.some((x) => x.unit !== 'ml' && x.unit !== 'gotas') && out.some((x) => x.unit === 'ml') && /\d\s*:\s*\d|soluci[oó]n|diluid|\(/i.test(t)) return out.filter((x) => x.unit !== 'ml');
   return out;
 }
 /** Dosis por kg que aparecen en un texto (v1.34.2): [{lo, hi, unit, per: 'día'|'dosis'|'h'|'min', src}] */

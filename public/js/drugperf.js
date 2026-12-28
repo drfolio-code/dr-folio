@@ -112,3 +112,45 @@ export const rateUnitsFor = (unit) => (/^UI/.test(unit) ? RATE_UNITS.filter((u) 
 export const rateLabel = (u) => String(u).replace(/mcg/g, 'µg');
 /** Volúmenes de dilución habituales */
 export const DIL_VOLS = [20, 50, 100, 250, 500];
+
+// ---------- v2.120.0: preparación más fácil de un bolo ----------
+const niceMant = (v) => { if (!(v > 0)) return 0; const p = 10 ** Math.floor(Math.log10(v) + 1e-9); const m = Math.round((v / p) * 1000) / 1000; return [1, 2, 2.5, 5].includes(m) ? m : 0; };
+/**
+ * Diluir una ampolla para medir mejor una dosis pequeña: { amount, ml, unit } de la ampolla y la dosis (misma unidad).
+ * Solo si sin diluir harían falta < 1 mL y la dosis cabe en una ampolla. Busca un volumen total (hasta 20 mL) que deje
+ * una concentración redonda (1, 2, 2,5 o 5 × 10ⁿ por mL), mejor cerca de 10 mL y con 1–10 mL que administrar.
+ * → { total, add, conc, give, raw } (give redondeado a 0,1 mL) o null.
+ */
+export function easyDilution(amp, dose) {
+  const A = Number(amp?.amount), m = Number(amp?.ml), D = Number(dose);
+  if (!(A > 0 && m > 0 && D > 0) || D > A + 1e-9) return null;
+  const raw = D / (A / m);
+  if (raw >= 1) return null;
+  let best = null;
+  // se puede cargar la ampolla entera o solo una parte (1, 2 o 5 mL), p. ej. ketamina 50 mg/mL: 1 mL + 9 mL = 5 mg/mL
+  const parts = [...new Set([m, 1, 2, 5].filter((k) => k <= m + 1e-9))];
+  for (const k of parts) {
+    const Ak = (A / m) * k;
+    if (Ak < D - 1e-9) continue;
+    for (let T = Math.ceil(k + 0.5); T <= 20; T++) {
+      const add = Math.round((T - k) * 10) / 10;
+      if (!(add > 0) || Math.abs(add * 2 - Math.round(add * 2)) > 1e-9) continue; // un volumen entero o de medio en medio
+      const conc = Ak / T, mt = niceMant(conc);
+      if (!mt) continue;
+      const give = Math.round((D / conc) * 10) / 10;
+      if (give < 0.5) continue;
+      const score = Math.abs(T - 10) * 0.5 + (mt === 1 ? 0 : 4) + (give >= 1 && give <= 10 ? 0 : 6) + (add % 1 ? 1 : 0) + (k < m - 1e-9 ? 3 : 0);
+      if (!best || score < best.score) best = { take: k, whole: k >= m - 1e-9, takeAmt: Math.round(Ak * 1e6) / 1e6, total: T, add, conc: Math.round(conc * 1e6) / 1e6, give, raw: Math.round(raw * 1000) / 1000, score };
+    }
+  }
+  if (!best) return null;
+  delete best.score;
+  return best;
+}
+/** Suero para diluir: el de la ficha (SSF antes que SG 5 %), o SSF si la ficha no dice ninguno */
+export function diluentOf(fluids = []) {
+  const t = fluids.map((f) => nrm(str(f)));
+  if (!t.length || t.some((f) => /ssf|fisiol|0[,.]9|cloruro/.test(f))) return 'SSF 0,9 %';
+  if (t.some((f) => /sg ?5|glucos/.test(f))) return 'SG 5 %';
+  return 'SSF 0,9 %';
+}

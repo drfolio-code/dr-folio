@@ -28,7 +28,7 @@ import {
 import { saveFile } from './files.js';
 import { initDrugEdit, editHead, editTags, editPres, editReg, editRegs, editList, editRes, editTables, saveFields, renameInd } from './drugedit.js';
 import { indGroups, indKey, isGeneralInd, regCat, catOrder, VIA_NAMES, ROUTES as RT } from './drugind.js';
-import { presEquiv, presParse, showUnit, rateLabel, presIssues, ISSUE_TXT, isPerf, perfRateOf, perfCalc, rateIn, rateUnitsFor, fmtHours, DIL_VOLS } from './drugperf.js';
+import { presEquiv, presParse, showUnit, rateLabel, presIssues, ISSUE_TXT, isPerf, perfRateOf, perfCalc, rateIn, rateUnitsFor, fmtHours, DIL_VOLS, easyDilution, diluentOf } from './drugperf.js';
 import { openUnify, unifyWanted, dismissUnify, initUnify } from './drugunify.js';
 import { fileUrl } from './files.js';
 import { runFill, fillPending } from './drugfill.js';
@@ -2504,6 +2504,21 @@ function renderTables(d) {
 // filtra el siguiente. Igual en adulto y pediátrico. El peso es del paciente: se comparte entre fichas (chip en la
 // cabecera) y se borra con la × o al volver al inicio (v1.38.0). Cálculo: drugped.js (sin DOM).
 /** v2.118.0: origen de la pauta en la calculadora */
+/** v2.120.0: vía de una pauta para la calculadora, siempre una etiqueta corta: la de la pauta (tipo o vía), si no la
+ *  de la presentación preferida (Oral → VO, Rectal…), si no la de la única vía de las presentaciones de la ficha */
+const GROUP_RK = { Oral: 'VO', Sublingual: 'SL', IV: 'IV', 'IV / IM': 'IV', 'IV / SC': 'IV', Inyectable: 'IV', IM: 'IM', SC: 'SC', Intranasal: 'IN', Rectal: 'REC', Inhalada: 'INH', Nebulizada: 'NEB', 'Tópica': 'TOP', 'Oftálmica': 'OFT', 'Ótica': 'OT', Vaginal: 'VAG', 'Transdérmica': 'TD' };
+function calcViaTag(d, r, c) {
+  const rr = { ...r, route: str(r.route).trim() || routeOf(r, c) };
+  let tg = routeTag(regCat(rr), { dose: true });
+  if (!tg || tg.k === 'OTRA') {
+    const p = (d?.presentations || []).find((x) => norm(x) === norm(r.pres || c?.presPref || '')) || '';
+    let g = p ? presGroup(d, p) : '';
+    if (!GROUP_RK[g]) { const gs = [...new Set((d?.presentations || []).map((x) => presGroup(d, x)).filter((x) => GROUP_RK[x]))]; if (gs.length === 1) g = gs[0]; }
+    const rk = GROUP_RK[g];
+    if (rk) tg = routeTag({ rk, cat: rk === 'IV' ? 'bolo' : 'other', label: '' }, { dose: true });
+  }
+  return tg || { t: 'Vía', n: 'Vía no indicada', k: 'OTRA' };
+}
 function calcSrcPill(d, r) {
   if (r.src === 'aragon') {
     const tb = tablesOf(d);
@@ -2511,7 +2526,9 @@ function calcSrcPill(d, r) {
     return el('button', { type: 'button', class: 'dc-src aragon', title: t ? 'Ver la tabla de la Guía de Aragón' : 'Guía de dosificación pediátrica de Aragón', onclick: t ? () => ctx.openImage(t.fileId, t.title) : null },
       icon(t ? 'table' : 'book-open'), t ? 'Guía de Aragón · ver tabla' : 'Guía de Aragón');
   }
-  if (r.src === 'ft' || r.src === 'chu') return el('span', { class: 'dc-src ft', title: 'Dosis leída de la ficha técnica (CIMA, AEMPS)' }, icon('file-text'), r.src === 'ft' ? 'Ficha técnica' : 'Chuletario');
+  if (r.src === 'chu') return el('span', { class: 'dc-src ft', title: 'Dosis del Chuletario de Urgencias' }, icon('file-text'), 'Chuletario');
+  if (r.src === 'tpl') return el('span', { class: 'dc-src tpl', title: 'La ficha técnica no da una posología que la app entienda: es la pauta de la plantilla. Revísala con el lápiz.' }, icon('triangle-alert'), 'Plantilla · revisar');
+  if (r.src === 'ft') return el('span', { class: 'dc-src ft', title: 'Dosis leída de la ficha técnica (CIMA, AEMPS)' }, icon('file-text'), 'Ficha técnica');
   return el('span', { class: 'dc-src mine', title: 'Pauta tuya' }, icon('pencil'), 'Mía');
 }
 const regTitle = (d, id) => { const r = (d?.regimens || []).find((x) => x.id === id); return r ? (r.indication || '') : ''; };
@@ -2567,8 +2584,10 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
   const c = bolus ? bolusCalc(e.c) : e.c;
   const fo = freqOptions(c);
   // v2.119.0: la frecuencia hay que elegirla siempre, salvo que la fuente dé una sola (o la pauta sea tuya, con su habitual)
-  const freq = Number(sel.freq) > 0 && !c.once && !isRate(c) && !bolus ? Number(sel.freq)
-    : fo.length === 1 ? fo[0] : (!r.src && fo.includes(c.freq) ? c.freq : null);
+  const pick = r.calcPick?.[calcIdx(e.key)] || null; // v2.120.0: tu pauta recordada (frecuencia y presentación)
+  const free = !c.once && !isRate(c) && !bolus;
+  const freq = Number(sel.freq) > 0 && free ? Number(sel.freq)
+    : fo.length === 1 ? fo[0] : (free && Number(pick?.f) > 0 ? Number(pick.f) : (!r.src && fo.includes(c.freq) ? c.freq : null));
   const level = sel.level ?? defaultLevel(c);
   let opts = presOptions(d?.presentations || []).filter((o) => unitOk(o, c));
   const byRoute = opts.filter((o) => routeFits(d, o, r, c));
@@ -2577,7 +2596,7 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
   const own = r.pres ? opts.find((o) => o.p === r.pres) : null;
   opts = rankPres(c, opts, { kg, level, freq });
   if (own && !c.presPref) opts = [own, ...opts.filter((o) => o !== own)];
-  const pres = opts.find((o) => o.p === sel.pres) || opts[0] || null;
+  const pres = opts.find((o) => o.p === sel.pres) || (pick?.p ? opts.find((o) => o.p === pick.p) : null) || opts[0] || null;
   // v1.46.0: concentración (unidades por mL) del bolo: la de la presentación o la escrita a mano
   const conc = bolus && sel.conc > 0 ? { p: pres?.kind === 'liq' && Math.abs(pres.perMl - sel.conc) < 1e-9 && (sel.concU || pres.unit) === pres.unit ? pres.p : `${fmt(sel.conc)} ${showUnit(sel.concU || c.unit)}/ml`, kind: 'liq', perMl: sel.conc, unit: sel.concU || c.unit, own: true } : null;
   const use = conc || pres;
@@ -2731,10 +2750,14 @@ function renderCalc(d) {
     g.items.push(y);
   }
   const curG = groups.find((g) => g.items.includes(cur));
-  const viaOf = (y) => [routeTag(regCat(y.r), { dose: true })?.t || viaLabel(y.r), routeTag(regCat(y.r), { dose: true }) ? str(y.r.note).trim() : '', calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ') || 'Pauta';
+  // v2.120.0: la etiqueta de vía es siempre solo la vía (VO, Bolo IV, IM, Rectal…), igual en todas las indicaciones;
+  // el detalle («NAC», «< 2 años») va aparte, en gris, y la fuente (ficha técnica / Guía de Aragón) en el paso «Dosis»
+  const viaTag = (y) => calcViaTag(d, y.r, y.c);
+  const viaSub = (y) => [str(y.r.note).trim(), calcListOf(y.r).length > 1 ? (y.label.split(' · ').slice(1).join(' · ')) : ''].filter(Boolean).join(' · ');
+  const viaOf = (y) => viaTag(y).t;
   // 1 · Indicación (v1.53.0: con una sola vía, la vía va aquí con su color y no hay paso «Vía»)
   const oneVia = curG.items.length === 1;
-  const viaPill = (y) => { const tg = routeTag(regCat(y.r), { dose: true }); return el('span', { class: `reg-rt rt-${tg?.k || 'OTRA'}` }, viaOf(y)); };
+  const viaPill = (y) => { const tg = viaTag(y); return el('span', { class: `reg-rt rt-${tg.k}`, title: tg.n }, tg.t); };
   rows.push(stepRow(++n, 'Indicación', groups.length > 1 ? '' : curG.title,
     groups.length > 1 ? choose(groups.map((g) => ({ v: g.k, label: g.title, on: g === curG })), (k) => {
       const g = groups.find((x) => x.k === k);
@@ -2742,13 +2765,12 @@ function renderCalc(d) {
       calcSel = { key: same.key }; refreshCalc(d);
     }, 'Indicación') : null));
   // 2 · Vía / tipo (las pautas de esa indicación)
-  if (oneVia) rows[rows.length - 1].querySelector('.dc-sh').append(viaPill(cur));
-  // v2.118.0: de dónde sale la dosis (ficha técnica, Guía de Aragón —con su tabla— o tuya)
-  rows[rows.length - 1].querySelector('.dc-sh').append(calcSrcPill(d, r));
+  if (oneVia) { rows[rows.length - 1].querySelector('.dc-sh').append(viaPill(cur)); const sb = viaSub(cur); if (sb) rows[rows.length - 1].querySelector('.dc-sh').append(el('span', { class: 'dc-vsub small muted' }, sb)); }
   // v2.90.0: editar la pauta que se está calculando sin salir de la calculadora
+  rows[rows.length - 1].querySelector('.dc-sh').append(el('button', { class: 'chip sm dc-addind', type: 'button', 'data-add': 'regs', title: 'Añadir una indicación tuya (dosis, frecuencia, máximos)', 'aria-label': 'Añadir una indicación tuya' }, icon('plus'), 'Añadir'));
   rows[rows.length - 1].querySelector('.dc-sh').append(el('button', { class: 'icon-btn sm dc-edit', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta pauta (dosis, frecuencia, máximos…)', 'aria-label': 'Editar esta pauta' }, icon('pencil')));
   if (!oneVia) rows.push(stepRow(++n, 'Vía', '',
-    choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : ''), on: y.key === cur.key})), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía')));
+    choose(curG.items.map((y) => ({ v: y.key, label: viaOf(y), sub: [viaSub(y), defDose(y.c) || (y.c.per === 'tramos' ? 'tramos' : '')].filter(Boolean).join(' · '), on: y.key === cur.key})), (k) => { calcSel = { key: k }; refreshCalc(d); }, 'Vía')));
   // 2 · Dosis (v1.39.7): editable como en el Chuletario. Viene la de la guía (o tu predeterminada); se puede escribir
   // otra, usar Mín · Habitual · Máx o el deslizador si hay rango, guardarla como tu predeterminada para esta indicación
   // (★) o volver a la de la guía (↺). Tramos de peso: el tramo; sin edición.
@@ -2765,7 +2787,7 @@ function renderCalc(d) {
     const inp = el('input', { type: 'text', inputmode: 'decimal', class: 'dc-amt', value: fmt(now), maxlength: 8, autocomplete: 'off', 'aria-label': `Dosis en ${perU}` });
     const note = el('span', { class: 'dc-amt-note small' });
     const slider = range ? el('input', { type: 'range', class: 'dc-range', min: String(lo), max: String(hi), step: String((() => { const raw = (hi - lo) / 40; const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= raw) || raw; })()), value: String(Math.min(hi, Math.max(lo, now))), 'aria-label': `Dosis en ${perU}` }) : null;
-    const outTxt = (v) => (v < lo - 1e-9 || v > hi + 1e-9 ? `fuera de la ficha (${guideTxt})` : '');
+    const outTxt = (v) => (v < lo - 1e-9 || v > hi + 1e-9 ? `fuera de ${r.src === 'aragon' ? 'la guía' : r.src === 'tpl' ? 'la pauta' : r.src ? 'la ficha' : 'tu pauta'} (${guideTxt})` : '');
     const live = (v, from) => {
       calcSel.level = v;
       val.textContent = `${fmt(v)} ${perU}`;
@@ -2783,17 +2805,16 @@ function renderCalc(d) {
     note.textContent = outTxt(now); note.classList.toggle('warn', !!outTxt(now));
     const isDef = c.amount.usual && Math.abs(now - c.amount.usual) < 1e-9;
     const tools = el('div', { class: 'dc-amt-row' }, el('span', { class: 'dc-amt-box' }, inp, el('span', { class: 'small' }, perU)), note);
-    // v1.52.0: «Recordar esta dosis» = la calculadora se abrirá con ella en esta indicación
-    const remember = rememberRow({
-      saved: c.userDef ? `${fmt(c.amount.usual)} ${perU}` : '', same: !!(c.userDef && isDef),
-      what: 'esta dosis', onSave: () => saveDoseDefault(cur, pickAmount(c, calcSel.level ?? st.level)), onForget: () => saveDoseDefault(cur, null) });
+    void isDef; const remember = null; // v2.120.0: «Recordar como mi pauta» va al final de los pasos
     const ctl = el('div', { class: 'dc-dose-ctl' },
       range ? choose([['min', 'Mín.'], ['usual', c.amount.usual ? (c.userDef ? 'Tuya' : 'Habitual') : 'Media'], ['max', 'Máx.']].map(([k, l]) => ({ v: k === 'usual' && !c.amount.usual ? 'mid' : k, label: l, sub: fmt(pickAmount(c, k === 'usual' && !c.amount.usual ? 'mid' : k)),
         on: st.level === k || (k === 'usual' && st.level === 'mid' && !c.amount.usual), title: `${fmt(pickAmount(c, k))} ${perU}` })), (k) => set('level', k), 'Dosis') : null,
       slider, tools,
-      range ? null : el('div', { class: 'dc-guide small muted' }, `Ficha: ${guideTxt}`), remember); // v2.90.0: con rango, los chips ya dicen mín · habitual · máx
+      range ? null : el('div', { class: 'dc-guide small muted' }, `${r.src === 'aragon' ? 'Guía' : r.src ? 'Ficha' : 'Tuya'}: ${guideTxt}`), remember); // v2.90.0: con rango, los chips ya dicen mín · habitual · máx
     rows.push(stepRow(++n, 'Dosis', '', ctl)); // v1.53.0: el valor ya está en el campo (no se repite en el título)
   }
+  // v2.118.0 → v2.120.0: de dónde sale la dosis (ficha técnica, Guía de Aragón —con su tabla— o tuya), en el paso «Dosis»
+  rows[rows.length - 1].querySelector('.dc-sh').append(calcSrcPill(d, r));
   // 3 · Frecuencia (solo las permitidas; la habitual marcada; si la pauta no dice ninguna, se ofrecen todas sin marcar)
   const fo = freqOptions(c);
   // v1.53.0: la presentación es un paso más (después de la dosis), con nombre simple y su concentración
@@ -2818,6 +2839,8 @@ function renderCalc(d) {
     rows.push(stepRow(++n, 'Frecuencia', val, chips, st.freq ? '' : 'need'));
   } else if (c.once) rows.push(stepRow(++n, 'Frecuencia', 'dosis única', null, 'dc-fixed'));
   else if (isRate(c)) rows.push(stepRow(++n, 'Frecuencia', 'perfusión continua', null, 'dc-fixed'));
+  // v2.120.0: «Recordar como mi pauta» = la próxima vez esta indicación se abre con esta dosis, frecuencia y presentación
+  if (c.per !== 'tramos') rows.push(myPlanRow(d, cur, st, c, perU));
   box.querySelector('.dc-pres-box').replaceChildren();
   box.querySelector('.dc-steps-box').replaceChildren(...rows);
   renderOut(d, cur);
@@ -2899,28 +2922,46 @@ export async function openPresAudit() {
     actions: [{ label: 'Cerrar', value: 'ok' }]
   });
 }
-/** v1.39.7: guarda (o quita, con null) tu dosis predeterminada de una indicación: r.calcDef[nº de cálculo] */
-function saveDoseDefault(cur, v) {
+const calcIdx = (key) => (String(key).includes('~') ? Number(String(key).split('~')[1]) : 0);
+/** v1.39.7: guarda (o quita, con null) tu dosis predeterminada de una indicación: r.calcDef[nº de cálculo];
+ *  v2.120.0: con pick = { f, p } también la frecuencia y la presentación (r.calcPick[nº]) = «mi pauta» */
+function saveDoseDefault(cur, v, pick = null) {
   const d = store.drugs.get(curId);
   if (!d) return;
-  const i = cur.key.includes('~') ? Number(cur.key.split('~')[1]) : 0;
+  const i = calcIdx(cur.key);
   const regs = (d.regimens || []).map((r) => {
     if (r.id !== cur.r.id) return r;
     const def = { ...(r.calcDef || {}) };
     if (v > 0) def[i] = Math.round(v * 1000) / 1000; else delete def[i];
-    const out = { ...r, calcDef: def };
+    const pk = { ...(r.calcPick || {}) };
+    if (v > 0 && pick && (pick.f || pick.p)) pk[i] = { ...(pick.f ? { f: pick.f } : {}), ...(pick.p ? { p: pick.p } : {}) }; else delete pk[i];
+    const out = { ...r, calcDef: def, calcPick: pk };
     if (!Object.keys(def).length) delete out.calcDef;
+    if (!Object.keys(pk).length) delete out.calcPick;
     return out;
   });
+  if (v > 0) { delete calcSel.freq; delete calcSel.pres; }
   calcSel.level = v > 0 ? 'usual' : undefined;
   if (calcSel.level === undefined) delete calcSel.level;
-  saveFields(d.id, { regimens: regs }, v > 0 ? 'Dosis recordada ✓' : 'Dosis olvidada: vuelve la de la guía ✓');
+  saveFields(d.id, { regimens: regs }, v > 0 ? 'Tu pauta recordada ✓' : 'Olvidada: vuelve la de la ficha ✓');
+}
+/** v2.120.0: fila «Recordar como mi pauta»: dosis + frecuencia + presentación de esta indicación */
+function myPlanRow(d, cur, st, c, perU) {
+  const r = cur.r, i = calcIdx(cur.key);
+  const now = pickAmount(c, st.level);
+  const pk = r.calcPick?.[i] || null;
+  const lab = (p) => (p ? presLabel(p, d.name, presBrandsOf(d, p)).main : '');
+  const txt = (v, f, p) => [`${fmt(v)} ${perU}`, f ? `c/${fmt(f)} h` : '', lab(p)].filter(Boolean).join(' · ');
+  const saved = c.userDef ? txt(c.amount.usual, pk?.f, pk?.p) : '';
+  const same = !!(c.userDef && Math.abs(now - c.amount.usual) < 1e-9 && (pk?.f || null) === (st.freq || null) && (pk?.p || null) === (st.pres?.p || null));
+  return el('div', { class: 'dc-step dc-mine' }, rememberRow({ saved, same, what: 'como mi pauta',
+    onSave: () => saveDoseDefault(cur, now, { f: st.freq || null, p: st.pres?.p || null }), onForget: () => saveDoseDefault(cur, null) }));
 }
 /** v1.52.0: «Recordar …» sencillo: sin guardar → botón; guardado y es lo que hay → «✓ Se abrirá con … · Olvidar»;
  *  guardado pero distinto → botón + «Recordada: … · Olvidar» */
 function rememberRow({ saved, same, what, onSave, onForget }) {
   const forget = el('button', { class: 'linkbtn', type: 'button', onclick: onForget }, 'Olvidar');
-  if (same) return el('div', { class: 'dc-remember on' }, icon('check'), el('span', {}, `La próxima vez se abrirá con ${what === 'esta dosis' ? saved : 'esta dilución'}`), forget);
+  if (same) return el('div', { class: 'dc-remember on' }, icon('check'), el('span', {}, `La próxima vez se abrirá con ${what === 'esta dilución' ? 'esta dilución' : saved}`), forget);
   return el('div', { class: 'dc-remember' },
     el('button', { class: 'btn sm', type: 'button', onclick: onSave }, icon('pin'), ` Recordar ${what}`),
     saved ? el('span', { class: 'small muted' }, `Recordada: ${saved} · `, forget) : el('span', { class: 'small muted' }, 'para la próxima vez'));
@@ -2930,7 +2971,7 @@ function rememberRow({ saved, same, what, onSave, onForget }) {
  * debajo lo que equivale (mg, ampollas, total al día…), Copiar, los avisos y el cálculo paso a paso (sin plegar).
  * Tablas por peso y «leído del texto» van aparte, encima.
  */
-function resultCard({ big, when = '', sub = '', line = '', warns = [], steps = [], cls = '', label = 'Administrar' }) {
+function resultCard({ big, when = '', sub = '', line = '', warns = [], steps = [], cls = '', label = 'Administrar', extra = null }) {
   return el('div', { class: `dc-res ${cls}`, role: 'status', 'aria-live': 'polite' },
     el('div', { class: 'dc-res-top' },
       el('div', { class: 'dc-res-main' },
@@ -2938,6 +2979,7 @@ function resultCard({ big, when = '', sub = '', line = '', warns = [], steps = [
         el('div', { class: 'dc-res-v' }, el('span', { class: 'dc-big' }, big), when ? el('span', { class: 'dc-when' }, when) : null),
         sub ? el('div', { class: 'dc-res-sub' }, sub) : null),
       line ? el('button', { class: 'reg-copy big dc-copy', type: 'button', title: `Copiar: ${line}`, 'aria-label': `Copiar: ${line}`, onclick: (e) => copyLine(line, e.currentTarget) }, icon('copy'), el('span', {}, 'Copiar')) : null),
+    extra,
     ...warns,
     steps.length ? el('ol', { class: 'dc-calc' }, ...steps.map((t) => el('li', { class: /^(≈|Sin dosis|Con jeringa)/.test(t) ? 'aux' : '' }, t))) : null,
     el('div', { class: 'dc-check' }, icon('triangle-alert'), ' Comprueba la dosis calculada'));
@@ -3019,10 +3061,28 @@ function bolusOut(d, r, c, x, conc, pr) {
   if (capped) warns.push(el('div', { class: 'dc-cap' }, icon('triangle-alert'), ` Limitado a la dosis máxima (sin tope: ${fmt(x.perDoseRaw)} ${u})`));
   if (x.noMax) steps.push('Sin dosis máxima en la ficha');
   const vol = x.vol != null ? `${fmt(x.volR)} mL` : null;
-  return resultCard({
+  const extra = regCat(r).cat === 'bolo' ? dilutionBox(d, x, conc, eqp) : null;
+  return resultCard({ extra,
     big: vol || `${fmt(x.perDose)} ${u}`, when: route,
     sub: [vol ? `${fmt(x.perDose)} ${u}` : '', amps != null ? `= ${fmt(amps)} ${plural(eqp.container, amps)}` : ''].filter(Boolean).join(' · '),
     line: vol ? calcLine(d.name, r, c, x, kg) : '', warns, steps, cls: capped ? 'capped' : '' });
+}
+/** v2.120.0: «Preparación más fácil» de un bolo IV pequeño: diluir la ampolla hasta una concentración redonda
+ *  (adrenalina 1 mg en 1 mL + 9 mL de SSF = 10 mL a 0,1 mg/mL → 1,8 mL). Solo con la concentración de la presentación. */
+const U_FACT = { g: 1e6, mg: 1e3, mcg: 1, 'µg': 1, ug: 1 };
+function dilutionBox(d, x, conc, eqp) {
+  if (!eqp?.container || !(eqp.ml > 0) || !conc || conc.own || x.vol == null || false) return null;
+  const cu = conc.unit, xu = x.unit;
+  const f = cu === xu ? 1 : U_FACT[cu] && U_FACT[xu] ? U_FACT[cu] / U_FACT[xu] : 0;
+  if (!f) return null;
+  const dz = easyDilution({ amount: conc.perMl * f * eqp.ml, ml: eqp.ml }, x.perDose);
+  if (!dz) return null;
+  const u = showUnit(xu), suero = diluentOf(d.fluids || []);
+  const what = dz.whole ? `1 ${eqp.container} (${fmt(dz.takeAmt)} ${u} en ${fmt(eqp.ml)} mL)` : `${fmt(dz.take)} mL de la ${eqp.container} (${fmt(dz.takeAmt)} ${u})`;
+  const prep = `${dz.whole ? '' : `${fmt(dz.take)} mL de la `}${dz.whole ? `1 ${eqp.container}` : eqp.container} + ${fmt(dz.add)} mL de ${suero} = ${fmt(dz.total)} mL`;
+  return el('div', { class: 'dc-dil', title: `${what}. Sin diluir serían ${fmt(dz.raw)} mL. Comprueba en la ficha técnica (6.6) cómo se puede diluir.` },
+    el('div', { class: 'dc-dil-t' }, el('span', { class: 'dc-dil-h' }, icon('syringe'), 'Más fácil:'), ` ${prep} → `, el('b', {}, `${fmt(dz.conc)} ${u}/mL`)),
+    el('div', { class: 'dc-dil-g' }, 'Dar ', el('b', {}, `${fmt(dz.give)} mL`), ` de la dilución (cada mL = ${fmt(dz.conc)} ${u})`));
 }
 const plural = (w, n = 2) => (n === 1 ? w : /l$/.test(w) ? `${w}es` : `${w}s`);
 const cap1 = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
