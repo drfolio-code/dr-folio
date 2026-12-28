@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.118.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.119.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6140,3 +6140,14 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 .dc-src.mine { background: rgba(100,116,139,.14); color: var(--muted); }
 @media (prefers-color-scheme: dark) { .dc-src.aragon { color: #f9a8d4; } }
 #drug-wrap details[data-sec="tables"] .notes-imgs { margin-top: 0; }
+
+/* v2.119.0 · Frecuencia obligatoria y en grande */
+.dc-res .dc-when { font-size: calc(var(--dtxt, 16px) * 1.25); font-weight: 800; color: var(--text); }
+.dc-res.need .dc-when { color: #b45309; }
+@media (prefers-color-scheme: dark) { .dc-res.need .dc-when { color: #fbbf24; } }
+.dc-freqs { flex-wrap: wrap; }
+.dc-freqs .chip.hab:not(.on) { border-style: dashed; }
+.dc-ochip { display: inline-flex; align-items: center; gap: 4px; cursor: text; }
+.dc-ochip.on { border-color: var(--accent); background: var(--accent-soft); }
+.dc-ofreq { width: 3.2em; padding: 2px 6px; border: 1px solid var(--line); border-radius: 8px; font: inherit; text-align: center; background: var(--bg); color: var(--text); }
+.dc-step.need { outline: 2px solid #f59e0b55; outline-offset: 2px; border-radius: 12px; }

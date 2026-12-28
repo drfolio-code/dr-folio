@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.118.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.119.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1436,3 +1436,8 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 - **Indicaciones** (`syncDrug`, `SYNC_V = 6`, `V6`): adulto = solo la ficha técnica (hasta 3 de consulta `scope: 'ap'` + 3 parenterales `urg`); fuera las del Chuletario (`src: 'chu'`) y las de la plantilla (`tplK`, también después de la primera vez). Pediatría = ficha técnica con dosis por kg; si no trae, la Guía de Aragón (`d.chu.regs` o las `src: 'aragon'` guardadas, conserva sus ids → sus tablas). Con la ficha técnica leída, lo que no viene de ella se quita aunque no haya pautas nuevas. Lo tuyo (sin `src`, ficha tocada después de lo automático) se queda. El Chuletario ya no escribe «Mis anotaciones».
 - **Automático** (`resyncAll` en drugs.js tras `startFtAutoUpdate`; `resyncQuiet` en drugsyncui.js): fichas con `auto.v < SYNC_V`, una cada 6 s, sin ficha abierta y con la app a la vista, sin preguntar (`reset: true`); sin updatedAt; «Pendiente de revisar» si cambian las indicaciones.
 - **Calculadora**: en el paso «Indicación», el origen de la dosis (`calcSrcPill`): «Ficha técnica» · «Guía de Aragón · ver tabla» (abre su tabla, la de su `regId` o la primera) · «Mía».
+
+### Frecuencia obligatoria en la calculadora (v2.119.0, drugs.js `resolveCalc` + paso «Frecuencia»)
+- Ya no se elige sola la frecuencia «habitual»: solo si la fuente da una sola (`fo.length === 1`) o la pauta es tuya (sin `src`) y tiene su habitual. Si no, `doseCalc` recibe `freq: null` y el resultado dice «⚠ Elige la frecuencia» en ámbar (kg/día: total al día; kg/dosis o fija: «Por toma»; `x.pickFreq`), sin Copiar. El Copiar de la pauta en la ficha usa la línea general (`lineOf`).
+- Paso «Frecuencia» siempre en botones: cada opción con sus tomas/día; la que da la fuente con borde discontinuo y «según ficha / guía / tuya»; «Otra: c/ __ h» (1–168 h, se acepta cualquiera, `calcSel.freq`). Paso pendiente con contorno ámbar.
+- En el resultado, «cada 8 h» va grande (`.dc-res .dc-when`).

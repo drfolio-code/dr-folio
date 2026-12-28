@@ -2346,7 +2346,7 @@ function regView(name, r, cat = regCat(r)) {
   const copyTxt = () => {
     const e = calcs[0];
     const x = e && (!needsKg(e.c) || validKg(kg)) ? resolveCalc(dd, { r, key: e.key, c: e.c }).x : null;
-    return (x && !x.needFreq && !x.noBracket && calcLine(dd?.name, r, e.c, x, kg)) || lineOf(dd?.name, r);
+    return (x && !x.needFreq && !x.pickFreq && !x.noBracket && calcLine(dd?.name, r, e.c, x, kg)) || lineOf(dd?.name, r);
   };
   const line = copyTxt();
   // pediátrico: una pauta por peso solo se copia con el peso (la dosis que hay que dar)
@@ -2566,7 +2566,9 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
   const bolus = isBolus(r, e.c);
   const c = bolus ? bolusCalc(e.c) : e.c;
   const fo = freqOptions(c);
-  const freq = fo.includes(sel.freq) ? sel.freq : (c.freq ?? (fo.length === 1 ? fo[0] : null));
+  // v2.119.0: la frecuencia hay que elegirla siempre, salvo que la fuente dé una sola (o la pauta sea tuya, con su habitual)
+  const freq = Number(sel.freq) > 0 && !c.once && !isRate(c) && !bolus ? Number(sel.freq)
+    : fo.length === 1 ? fo[0] : (!r.src && fo.includes(c.freq) ? c.freq : null);
   const level = sel.level ?? defaultLevel(c);
   let opts = presOptions(d?.presentations || []).filter((o) => unitOk(o, c));
   const byRoute = opts.filter((o) => routeFits(d, o, r, c));
@@ -2579,8 +2581,11 @@ function resolveCalc(d, e, sel = calcSel.key === e.key ? calcSel : {}) {
   // v1.46.0: concentración (unidades por mL) del bolo: la de la presentación o la escrita a mano
   const conc = bolus && sel.conc > 0 ? { p: pres?.kind === 'liq' && Math.abs(pres.perMl - sel.conc) < 1e-9 && (sel.concU || pres.unit) === pres.unit ? pres.p : `${fmt(sel.conc)} ${showUnit(sel.concU || c.unit)}/ml`, kind: 'liq', perMl: sel.conc, unit: sel.concU || c.unit, own: true } : null;
   const use = conc || pres;
-  const x = !needsKg(c) || validKg(kg) ? doseCalc(c, { kg, level, freq, pres: use }) : null;
-  return { freq, level, pres, opts, x, bolus, c, conc: use?.kind === 'liq' ? use : null };
+  // sin frecuencia elegida no se usa la «habitual» de la ficha: el resultado pide elegirla
+  const cx = !freq && fo.length > 1 ? { ...c, freq: null } : c;
+  const x = !needsKg(c) || validKg(kg) ? doseCalc(cx, { kg, level, freq, pres: use }) : null;
+  if (x && !freq && fo.length > 1 && !x.bracket?.freq) x.pickFreq = true;
+  return { freq, level, pres, opts, x, bolus, c, fo, conc: use?.kind === 'liq' ? use : null };
 }
 /** Acciones del asistente: 'toggle' (botón de la sección), 'open' (chip del peso), 'reg:KEY' (icono de una pauta), 'kg-clear' */
 function calcAction(a) {
@@ -2797,9 +2802,20 @@ function renderCalc(d) {
   if (st.bolus) { if (calcSel.showConc || calcSel.conc > 0 || !(st.pres?.kind === 'liq' && st.pres.perMl > 0)) rows.push(concRow(d, cur, st, ++n, stepRow)); }
   else if (fo.length === 1) rows.push(stepRow(++n, 'Frecuencia', `cada ${fmt(fo[0])} h${c.per === 'kg/día' ? ` · ${fmt(24 / fo[0])} ${24 / fo[0] === 1 ? 'toma' : 'tomas'}/día` : ''}`, null, 'dc-fixed'));
   else if (fo.length) {
-    const val = st.freq ? `cada ${fmt(st.freq)} h${c.per === 'kg/día' ? ` · ${fmt(24 / st.freq)} ${24 / st.freq === 1 ? 'toma' : 'tomas'}/día` : ''}` : 'elige';
-    rows.push(stepRow(++n, 'Frecuencia', val, choose(fo.map((h) => ({ v: h, label: `c/${fmt(h)} h`, on: h === st.freq, cls: h === c.freq && fo.length > 1 ? 'hab' : '', sub: h === c.freq && fo.length > 1 ? 'habitual' : '' })), (h) => set('freq', h), 'Frecuencia'),
-      st.freq ? '' : 'need'));
+    // v2.119.0: siempre en botones (también «Otra»); la que dice la ficha marcada, pero sin elegir
+    const tomas = (h) => `${fmt(24 / h)} ${24 / h === 1 ? 'toma' : 'tomas'}/día`;
+    const val = st.freq ? `cada ${fmt(st.freq)} h · ${tomas(st.freq)}` : 'elige una';
+    const other = !fo.includes(st.freq) && st.freq;
+    const src = r.src === 'aragon' ? 'guía' : r.src ? 'ficha' : 'tuya';
+    const chips = el('div', { class: 'dc-chips dc-freqs' }, ...fo.map((h) => el('button', {
+      type: 'button', class: `chip toggle ${h === st.freq ? 'on' : ''} ${h === c.freq ? 'hab' : ''}`, 'aria-pressed': String(h === st.freq), onclick: () => set('freq', h)
+    }, el('span', { class: 'dc-cl' }, `c/${fmt(h)} h`), el('small', {}, h === c.freq ? `según ${src}` : tomas(h)))));
+    const oin = el('input', { type: 'text', inputmode: 'decimal', class: 'dc-ofreq', placeholder: 'h', 'aria-label': 'Otra frecuencia en horas', value: other ? fmt(st.freq) : '' });
+    const apply = () => { const h = parseNum(oin.value); if (h > 0 && h <= 168) set('freq', h); else if (!oin.value.trim() && other) set('freq', null); };
+    oin.addEventListener('change', apply);
+    oin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    chips.append(el('label', { class: `chip dc-ochip ${other ? 'on' : ''}` }, el('span', { class: 'dc-cl' }, 'Otra: c/'), oin, el('span', { class: 'dc-cl' }, 'h')));
+    rows.push(stepRow(++n, 'Frecuencia', val, chips, st.freq ? '' : 'need'));
   } else if (c.once) rows.push(stepRow(++n, 'Frecuencia', 'dosis única', null, 'dc-fixed'));
   else if (isRate(c)) rows.push(stepRow(++n, 'Frecuencia', 'perfusión continua', null, 'dc-fixed'));
   box.querySelector('.dc-pres-box').replaceChildren();
@@ -2953,12 +2969,12 @@ function renderOut(d, cur) {
   let big, when;
   if (x.needFreq) {
     big = `${fmt(x.perDay)} ${u}/día`;
-    when = 'elige la frecuencia';
+    when = '⚠ Elige la frecuencia';
     subs.push(dur ? `durante ${dur}` : '', route);
   } else {
     const hu = x.per === 'kg/h' ? '/h' : x.per === 'kg/min' ? '/min' : '';
     big = x.drops ? `${x.drops} gotas` : x.vol != null ? `${fmt(x.volR)} mL${rate ? '/h' : ''}` : x.units?.ok ? unitsLong(x.units) : `${fmt(x.perDose)} ${u}${hu}`;
-    when = [rate ? 'en perfusión' : x.freq ? `cada ${fmt(x.freq)} h` : c.once ? 'dosis única' : '', route].filter(Boolean).join(' · ');
+    when = [rate ? 'en perfusión' : x.freq ? `cada ${fmt(x.freq)} h` : c.once ? 'dosis única' : x.pickFreq ? '⚠ Elige la frecuencia' : '', route].filter(Boolean).join(' · ');
     // lo que equivale (sin repetir lo de arriba)
     if (x.drops && norm(u) === 'gotas') subs.push([x.dropMl ? `${fmt(x.dropMl)} mL` : '', x.dropMg ? `${fmt(x.dropMg)} ${x.dropUnit}` : ''].filter(Boolean).join(' = '));
     else if (rate) subs.push(`${fmt(x.perDose)} ${u}${hu}${x.per === 'kg/min' ? ` = ${fmt(x.perHour)} ${u}/h` : ''}`);
@@ -2983,9 +2999,9 @@ function renderOut(d, cur) {
   if (x.noMax) steps.push(`Sin dosis máxima en la ficha${tablesOf(d).length ? ': mira la tabla por peso' : ''}`);
   box.replaceChildren(resultCard({
     big, when, sub: subs.filter(Boolean).join(' · '), warns, steps,
-    line: x.needFreq ? '' : calcLine(d.name, r, c, x, kg),
-    label: x.needFreq ? 'Total al día' : 'Administrar',
-    cls: `${capped ? 'capped' : ''} ${x.needFreq ? 'need' : ''}` }));
+    line: x.needFreq || x.pickFreq ? '' : calcLine(d.name, r, c, x, kg),
+    label: x.needFreq ? 'Total al día' : x.pickFreq ? 'Por toma' : 'Administrar',
+    cls: `${capped ? 'capped' : ''} ${x.needFreq || x.pickFreq ? 'need' : ''}` }));
 }
 /** v1.46.0 → v2.90.0: bolo: el volumen es lo grande; la dosis y las ampollas debajo */
 function bolusOut(d, r, c, x, conc, pr) {
