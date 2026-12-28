@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.116.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.117.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6128,3 +6128,7 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-pres-list .pres-chip.sel .pc-cc { background: rgba(255,255,255,.22); color: inherit; }
 /* v2.114.0 · concentración en la columna de dosis: «1 mg» + «/mL» pequeño */
 .pres-line .pl-dose .pl-per { font-size: .72em; font-weight: 600; color: var(--muted); margin-left: 1px; }
+
+/* v2.117.0 · «Aparece en» plegable */
+.bl-fold { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; }
+.bl-fold .i { width: 14px; height: 14px; }

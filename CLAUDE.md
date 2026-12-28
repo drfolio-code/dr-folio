@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.116.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.117.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1427,3 +1427,6 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### Comprimido ≠ comprimido para chupar ≠ comprimido bucal (v2.116.0, drugft.js + drugsync.js)
 - `presVariant` distingue además `chupar` (para chupar: Actiq, Abfentiq), `bucal` (comprimidos bucales: Effentora) y `film` (película bucal/bucodispersable). En `presFit` la variante del medicamento de CIMA se lee del nombre + `formaFarmaceutica` (no de la simplificada, que junta «BUCAL/PARA CHUPAR»). `cimaPres`: «comprimido bucal» → «comp. bucales» (antes «comp.»); `variant` de drugsync.js reconoce «bucal». `FT_INFO_V = 12`: el segundo plano rehace presentaciones y fichas técnicas.
+
+### «Aparece en» plegado en todas partes (v2.117.0, app.js)
+- Apuntes (`renderBacklinks`, `blOpen`) y prerredactados (`renderSnipHosts`, `hostOpen`): «Aparece en · N» como botón plegable (`.bl-fold`), siempre plegado al abrir otro documento; estado en memoria. La ficha del Vademécum (v2.62.0) y las escalas ya lo estaban.

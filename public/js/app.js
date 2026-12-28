@@ -3412,12 +3412,21 @@ function renderToc() {
 }
 
 // ---------- Enlaces entre notas ----------
+const blOpen = { id: null, on: false };
+const hostOpen = { id: null, on: false };
 function renderBacklinks() {
   const id = S.noteId;
   const back = liveNotes().filter((n) => n.id !== id && (n.links ? n.links.includes(id) : (n.html || '').includes(`data-note="${id}"`)));
   // v2.11.0: también los prerredactados que lo enlazan
   const snips = allSnippets().filter((x) => snipHtml(x).includes(`data-note="${id}"`));
   $('#backlinks').classList.toggle('hidden', !back.length && !snips.length);
+  // v2.117.0: «Aparece en» siempre plegado al abrir; se despliega tocando el título
+  if (blOpen.id !== id) blOpen.id = id, blOpen.on = false;
+  const n = back.length + snips.length;
+  const h4 = $('#backlinks h4');
+  h4.replaceChildren(el('button', { type: 'button', class: 'bl-fold', 'aria-expanded': String(blOpen.on), onclick: () => { blOpen.on = !blOpen.on; renderBacklinks(); } },
+    icon(blOpen.on ? 'chevron-down' : 'chevron-right'), el('span', {}, 'Aparece en'), el('span', { class: 'muted' }, ` · ${n}`)));
+  $('#backlink-list').classList.toggle('hidden', !blOpen.on);
   $('#backlink-list').replaceChildren(
     ...back.map((n) => el('button', { class: 'bl-chip', type: 'button', onclick: () => openNote(n.id, { push: true, read: true }) }, icon(n.quick ? 'zap' : 'notebook-text'), el('span', {}, n.title || 'Sin título'))),
     ...snips.map((x) => el('button', { class: 'bl-chip', type: 'button', onclick: () => { saveSoon.flush(); openSnippetFromSearch(x.id, { read: true }); } }, icon('clipboard-list'), el('span', {}, x.title || 'Sin título'))));
@@ -4021,8 +4030,11 @@ function renderSnipHosts(sn) {
   if (!box) return;
   const hosts = sn ? embedHosts(sn.id) : [];
   box.classList.toggle('hidden', !hosts.length);
-  box.replaceChildren(...(hosts.length ? [el('span', { class: 'muted small' }, icon('link'), ' Aparece en:'),
-    ...hosts.map((h) => el('button', { class: 'bl-chip', type: 'button', onclick: () => openNote(h.id, { push: true, full: true }) }, icon(h.quick ? 'zap' : 'notebook-text'), el('span', {}, h.title || 'Sin título')))] : []));
+  if (hostOpen.id !== sn?.id) hostOpen.id = sn?.id, hostOpen.on = false; // v2.117.0: plegado al abrir
+  const tog = el('button', { type: 'button', class: 'bl-fold muted small', 'aria-expanded': String(hostOpen.on), onclick: () => { hostOpen.on = !hostOpen.on; renderSnipHosts(sn); } },
+    icon(hostOpen.on ? 'chevron-down' : 'chevron-right'), icon('link'), ` Aparece en · ${hosts.length}`);
+  box.replaceChildren(...(!hosts.length ? [] : !hostOpen.on ? [tog] : [tog,
+    ...hosts.map((h) => el('button', { class: 'bl-chip', type: 'button', onclick: () => openNote(h.id, { push: true, full: true }) }, icon(h.quick ? 'zap' : 'notebook-text'), el('span', {}, h.title || 'Sin título')))]));
 }
 
 function suggestSnipFolders() {
