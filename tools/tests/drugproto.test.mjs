@@ -1,6 +1,6 @@
 // Pruebas de las diluciones estándar de perfusión (v2.124.0). Ejecutar: node tools/tests/drugproto.test.mjs
 import assert from 'node:assert/strict';
-import { cleanPerfProto, protoTable, protoLoad, protoMlh, roundMlh, isDil } from '../../public/js/drugproto.js';
+import { cleanPerfProto, protoTable, protoLoad, protoMlh, roundMlh, isDil, offFt } from '../../public/js/drugproto.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('✓', name); };
@@ -46,6 +46,13 @@ t('cargas con tope', () => {
   assert.equal(Math.round(g.ml), 249); assert.equal(Math.round(g.mlh), 1493);
   const m = protoLoad({ dose: 50, unit: 'mcg/kg', min: 10 }, { amount: 50, unit: 'mg', vol: 50 }, 70);
   assert.equal(m.ml, 3.5); assert.equal(m.mlh, 21); // milrinona: 21 mL/h en 10 min, como el protocolo
+});
+t('dosis del protocolo fuera de la ficha técnica', () => {
+  const p = cleanPerfProto({ rate: { lo: 0.05, hi: 0.4, unit: 'mg/kg/h', steps: [0.1, 0.4], ft: { lo: 0.03, hi: 0.2 } }, dils: [{ amount: 75, unit: 'mg', vol: 115, src: 'guia' }] });
+  assert.equal(p.dils[0].src, 'guia');
+  const tb = protoTable(p, p.dils[0], 0);
+  assert.deepEqual(tb.rows.map((r) => r.off), [false, true]);
+  assert.equal(offFt({ lo: 1, hi: 2, ft: null }, 9), false);
 });
 t('¿es esta dilución?', () => {
   assert.equal(isDil(mida.dils[0], { amount: 75, vol: 115, amountUnit: 'mg' }), true);

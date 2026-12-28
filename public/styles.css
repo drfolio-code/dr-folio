@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.124.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.125.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6219,3 +6219,10 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 #drug-calc .pp-srcline { display: flex; align-items: center; gap: 4px; margin: 6px 0; }
 #drug-calc .pp-srcline .i { width: 14px; height: 14px; }
 @media (prefers-color-scheme: dark) { #drug-calc .pp-src.ft { color: #5eead4; } }
+#drug-calc .pp-src.guia { background: color-mix(in srgb, #7c3aed 14%, transparent); color: #6d28d9; }
+#drug-calc .pp-r.off > th, #drug-calc .pp-r.off > td:not(.me) { color: var(--muted); background: color-mix(in srgb, #d97706 6%, transparent); }
+#drug-calc .pp-off { color: #b45309; font-weight: 800; margin-left: 2px; }
+#drug-calc .pp-offnote { margin-top: 5px; }
+@media (prefers-color-scheme: dark) { #drug-calc .pp-src.guia { color: #c4b5fd; } }
+#drug-calc .dc-step.pp-dils { display: block; }
+#drug-calc .pp-dils > .dc-sh { margin-bottom: 6px; }

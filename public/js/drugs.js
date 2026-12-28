@@ -47,7 +47,7 @@ import { bodyOf } from './bodies.js';
 import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isInjectablePres } from './drugperf.js';
-import { protoTable, protoLoad, protoMlh, roundMlh, isDil, dilConc, cleanPerfProto } from './drugproto.js';
+import { protoTable, protoLoad, protoMlh, roundMlh, isDil, dilConc, cleanPerfProto, offFt, SRC_NAME } from './drugproto.js';
 import { bestAtc, isTopicalAtc, atcNote } from './drugatc.js';
 import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew, resyncQuiet } from './drugsyncui.js';
 import { atcFolderFor, atcOf } from './drugreorg.js';
@@ -3396,9 +3396,9 @@ function renderProto(d, perfs, cur) {
       onclick: () => { dropCalcFocus(); S.dil = x.id; S.amount = x.amount; S.amountUnit = x.unit; S.vol = x.vol; refreshCalc(d); }
     }, el('span', { class: 'pp-dl' }, dName(x)),
       el('span', { class: 'pp-ds' }, [concTxt(x), x.pump === 'jeringa' ? 'bomba de jeringa' : 'bomba de perfusión'].filter(Boolean).join(' · ')),
-      el('span', { class: `pp-src ${x.src}` }, x.src === 'ft' ? 'Ficha técnica' : 'Protocolo')))),
+      el('span', { class: `pp-src ${x.src}` }, SRC_NAME[x.src] || 'Protocolo')))),
     el('div', { class: 'pp-prep' }, icon('droplet'), el('span', {}, dil.prep || `${fmt(dil.amount)} ${showUnit(dil.unit)} en ${fmt(dil.vol)} mL`, el('b', {}, ` = ${fmt(dil.vol)} mL · ${concTxt(dil)}`))),
-    dil.warn ? el('div', { class: 'pf-warn small' }, dil.warn) : null);
+    dil.warn ? el('div', { class: 'pf-warn small' }, icon('triangle-alert'), ' ', dil.warn) : null);
   const out = el('div', { class: 'pf-out' });
   let rateBox = null, tbl = null;
   if (rate) {
@@ -3409,7 +3409,9 @@ function renderProto(d, perfs, cur) {
     const warn = el('div', { class: 'pf-warn small hidden' });
     const upd = () => {
       const outR = S.rate > 0 && (S.rate < rate.lo * 0.999 || S.rate > rate.hi * 1.001);
-      warn.textContent = outR ? `Fuera del rango (${fmt(rate.lo)}–${fmt(rate.hi)} ${u(rate.unit)})` : ''; warn.classList.toggle('hidden', !outR);
+      const outF = !outR && offFt(P.rate, S.rate);
+      warn.textContent = outR ? `Fuera del rango del protocolo (${fmt(rate.lo)}–${fmt(rate.hi)} ${u(rate.unit)})` : outF ? `Fuera de la ficha técnica (${fmt(P.rate.ft.lo)}–${fmt(P.rate.ft.hi)} ${u(rate.unit)}): dosis del protocolo` : '';
+      warn.classList.toggle('hidden', !(outR || outF));
       const res = perfCalc({ amount: S.amount, amountUnit: S.amountUnit, vol: S.vol, rate: S.rate, rateUnit: rate.unit, kg });
       if (!res) { out.replaceChildren(el('div', { class: 'dc-res empty' }, 'Escribe la velocidad.')); return; }
       if (res.needKg) { out.replaceChildren(el('div', { class: 'dc-res empty' }, 'Escribe el peso (la velocidad es por kg).')); return; }
@@ -3429,16 +3431,18 @@ function renderProto(d, perfs, cur) {
     rateBox = el('div', {},
       el('div', { class: 'pf-field' }, el('div', { class: 'pf-lbl' }, 'Velocidad de perfusión'), el('div', { class: 'pf-ctl' }, el('span', { class: 'pf-in' }, inp), el('span', { class: 'small' }, u(rate.unit)))),
       el('div', { class: 'pf-slider' }, slider),
-      el('div', { class: 'pf-hint small muted' }, `Rango: ${fmt(rate.lo)}–${fmt(rate.hi)} ${u(rate.unit)}`), warn);
+      el('div', { class: 'pf-hint small muted' }, `Protocolo: ${fmt(rate.lo)}–${fmt(rate.hi)} ${u(rate.unit)}`,
+        P.rate.ft ? ` · Ficha técnica: ${fmt(P.rate.ft.lo)}–${fmt(P.rate.ft.hi)}` : ' · La ficha técnica no da rango', P.rate.note ? el('br') : null, P.rate.note || null), warn);
     // tabla dosis × peso
     const tb = protoTable(P, dil, validKg(kg) ? kg : 0);
     const tblBox = el('div', { class: 'pp-tbl' });
     if (tb) {
       const head = el('tr', {}, el('th', {}, u(rate.unit)), ...tb.weights.map((w) => el('th', { class: w && w === tb.kg ? 'me' : '' }, tb.perKg ? `${kgFmt(w)} kg` : 'mL/h')));
-      const rows = tb.rows.map((row) => el('tr', { class: 'pp-r', 'data-rate': String(row.rate), onclick: () => { dropCalcFocus(); S.rate = row.rate; inp.value = fmt(S.rate); slider.value = String(Math.min(hi, S.rate)); upd(); } },
-        el('th', {}, fmt(row.rate)), ...row.cells.map((v, i) => el('td', { class: tb.weights[i] && tb.weights[i] === tb.kg ? 'me' : '' }, v == null ? '—' : fmt(v)))));
+      const rows = tb.rows.map((row) => el('tr', { class: `pp-r ${row.off ? 'off' : ''}`, title: row.off ? 'Fuera del rango de la ficha técnica' : null, 'data-rate': String(row.rate), onclick: () => { dropCalcFocus(); S.rate = row.rate; inp.value = fmt(S.rate); slider.value = String(Math.min(hi, S.rate)); upd(); } },
+        el('th', {}, fmt(row.rate), row.off ? el('span', { class: 'pp-off' }, '*') : null), ...row.cells.map((v, i) => el('td', { class: tb.weights[i] && tb.weights[i] === tb.kg ? 'me' : '' }, v == null ? '—' : fmt(v)))));
       tblBox.append(el('div', { class: 'pp-th' }, icon('table'), el('b', {}, 'Tabla en mL/h'), el('span', { class: 'muted small' }, ` · ${dName(dil)}${tb.perKg ? ' · toca una fila' : ''}`)),
-        el('div', { class: 'pp-scroll' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows))));
+        el('div', { class: 'pp-scroll' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows))),
+        tb.rows.some((r) => r.off) ? el('div', { class: 'small muted pp-offnote' }, '* Fuera del rango de la ficha técnica (dosis del protocolo)') : null);
     }
     tbl = tblBox;
     queueMicrotask(upd);
@@ -3457,7 +3461,7 @@ function renderProto(d, perfs, cur) {
     })) : null;
   const notes = (P.notes || []).length ? el('ul', { class: 'pp-notes' }, ...P.notes.map((n) => el('li', {}, n))) : null;
   box.replaceChildren(el('div', { class: 'pf pp' }, indRow, dilRow, rateBox, loads, out, tbl, notes,
-    el('div', { class: 'pp-srcline muted small' }, icon('book-open'), ` ${P.src || 'Protocolo de perfusiones'}`),
+    el('div', { class: 'pp-srcline muted small' }, icon('book-open'), ' Protocolo = libro de perfusiones (H. Juan Ramón Jiménez) · Ficha técnica = CIMA · Guías = práctica clínica habitual'),
     el('details', { class: 'pf-eq' }, el('summary', {}, icon('list'), ' Equivalencias'), el('ul', { class: 'pf-eqref' }, ...PERF_EQ.map((t) => el('li', {}, t))))));
 }
 /** «1 comp y medio» · «½ comp» · «2 cáps» */
