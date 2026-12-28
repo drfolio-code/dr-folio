@@ -27,7 +27,7 @@ const key = (s) => nrm(s).replace(/[^a-z0-9%]+/g, ' ').trim();
 const num = (s) => Number(String(s).replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
 const fmtN = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',');
 export const LIST_FIELDS = ['contraindications', 'observations', 'fluids', 'compat'];
-export const SYNC_V = 5;
+export const SYNC_V = 6; // v2.118.0: indicaciones solo de la ficha técnica (adulto); pediatría: FT y, si no trae dosis de niños, Guía de Aragón
 /** v2.48.0: ámbito de una pauta del adulto: 'urg' (Chuletario y vías parenterales) o 'ap' (consulta) */
 export const PAREN_T = new Set(['Bolo', 'IV', 'IO', 'IM', 'SC', 'Intranasal', 'Perfusión', 'Nebulizado']);
 export const regScope = (r) => r?.scope || (r?.src === 'chu' ? 'urg' : '');
@@ -914,6 +914,7 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
   if (!pre) pre = prepareFt(d, ft, chu);
   ft = { main: pre.main };
   const ped = d.profile === 'ped';
+  const V6 = true; // v2.118.0
   const first = !d.auto;
   const untouched = untouchedDrug(d);
   const fromGuide = ped && first && !!d.guideUpdate; // v2.47.0: lo del pediátrico venía de la Guía de Aragón
@@ -976,8 +977,15 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
     // v2.48.0: urgencias = Chuletario; AP = la pauta habitual de la ficha técnica (pocas); pediátrico = Guía de Aragón
     let ftR;
     if (ped) {
-      const g = (chu?.regs || []).map((r) => { const { id, src, scope, ...x } = r; const par = (str(x.indication).match(/\(([^)]{1,30})\)/) || [])[1]; return { ...x, indication: tinyTitle(x.indication), ...(!x.note && par ? { note: par } : {}), src: 'aragon' }; });
-      ftR = g.length ? g : (pre.ftRegs || []).slice(0, 4).map((r) => withCalc(tinyReg({ ...r, src: 'ft' })));
+      // v2.118.0: primero la ficha técnica (dosis por kg de niños); si no trae, la Guía de Aragón (referida a sus tablas)
+      const fp = (pre.ftRegs || []).slice(0, 6).map((r) => withCalc(tinyReg({ ...r, src: 'ft' })));
+      const gsrc = (chu?.regs || []).length ? chu.regs : regs0.filter((r) => r.src === 'aragon');
+      const g = gsrc.map((r) => { const { id, src, scope, ...x } = r; const par = (str(x.indication).match(/\(([^)]{1,30})\)/) || [])[1]; return { ...x, indication: tinyTitle(x.indication), ...(!x.note && par ? { note: par } : {}), src: 'aragon', ...(id ? { _oid: id } : {}) }; });
+      ftR = fp.length ? fp : g;
+    } else if (V6) {
+      // v2.118.0: adulto solo de la ficha técnica: hasta 3 de consulta y 3 parenterales
+      const fr = (pre.ftRegs || []).map((r) => tinyReg({ ...r, src: 'ft', scope: PAREN_T.has(r.type) ? 'urg' : 'ap' }));
+      ftR = [...fr.filter((r) => r.scope === 'ap').slice(0, 3), ...fr.filter((r) => r.scope === 'urg').slice(0, 3)].map(withCalc);
     } else {
       // v2.49.0: cada pauta en una línea; como mucho 4 de urgencias y 2 de consulta
       // v2.52.0: indicación con nombre corto y común (las que son lo mismo, en una tarjeta); máx. 4 indicaciones, 2 vías cada una, 7 pautas
@@ -1005,13 +1013,14 @@ export function syncDrug(d, { pre = null, ft = null, chu = null, tpl = null, now
     }
     let fresh = ftR.filter((r) => !hide.has(hideKey('reg', regSig(r))));
     const tplK = new Set((tpl?.regimens || []).map(regSig));
-    const isOld = (r) => !!r.src || untouchedNow || (first && (untouched || fromGuide || tplK.has(regSig(r)) || /^u[a-z0-9]{6,}/.test(str(r.id))));
-    if (fresh.length) {
+    const isOld = (r) => !!r.src || untouchedNow || (V6 && tplK.has(regSig(r))) || (first && (untouched || fromGuide || tplK.has(regSig(r)) || /^u[a-z0-9]{6,}/.test(str(r.id))));
+    if (fresh.length || (V6 && (pre.main || (pre.ftRegs || []).length))) { // v2.118.0: con la ficha técnica leída, lo que no viene de ella se quita (salvo lo tuyo)
       // se conserva el id (tablas por peso, dosis «recordada») si la pauta es la misma indicación y vía
       const olds = regs0.filter(isOld);
       const used = new Set();
       fresh = fresh.map((r, i) => {
-        const o = olds.find((x) => !used.has(x) && indKey(x.indication) === indKey(r.indication) && key(x.type) === key(r.type));
+        const o = (r._oid && olds.find((x) => x.id === r._oid && !used.has(x))) || olds.find((x) => !used.has(x) && indKey(x.indication) === indKey(r.indication) && key(x.type) === key(r.type));
+        delete r._oid;
         if (o) used.add(o);
         const n = { ...r, id: o?.id || `a${now.toString(36)}${i}` };
         if (o?.calcDef) n.calcDef = o.calcDef;

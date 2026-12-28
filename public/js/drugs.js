@@ -48,7 +48,7 @@ import { isPresUpdate, runPresUpdate } from './drugpresup.js';
 import { isRegUpdate, runRegUpdate } from './drugregup.js';
 import { isInjectablePres } from './drugperf.js';
 import { bestAtc, isTopicalAtc, atcNote } from './drugatc.js';
-import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew } from './drugsyncui.js';
+import { isSyncFile, runSyncFile, syncOne, openSyncAll, fillNew, resyncQuiet } from './drugsyncui.js';
 import { atcFolderFor, atcOf } from './drugreorg.js';
 import { brandClean } from './drugcanon.js';
 // v2.112.0: «principio activo + laboratorio» (genérico sin nombre propio), sea EFG o no: «Vitamina D3 Kern Pharma», «Apixabán Cinfa»
@@ -57,7 +57,7 @@ function isLabMed(m, d, tn) {
   if (m?.gen && norm(m.name).startsWith(tn)) return true;
   return !!sn && !/\s-\S/.test(sn) && brandClean(sn, d?.name || '') === '';
 }
-import { isAutoItem, regScope, syncDrug, cimaPres, ftFluids, brandPlan, brandGenOf, mergeBrandGen } from './drugsync.js';
+import { SYNC_V, isAutoItem, regScope, syncDrug, cimaPres, ftFluids, brandPlan, brandGenOf, mergeBrandGen } from './drugsync.js';
 
 const str = (x) => (x == null ? '' : String(x));
 let ctx = null;          // ayudas de app.js
@@ -1123,7 +1123,7 @@ function sectionEdit(ed, add, btn = null) {
   if (ed === 'pres') return editPres(id);
   if (['obs', 'observations', 'contraindications', 'compat'].includes(ed)) return editList(id, ed);
   if (ed === 'res') return editRes(id);
-  if (ed === 'tables') return editTables(id);
+  if (ed === 'tables' || add === 'tables') return editTables(id);
   if (ed === 'notes') return setNotesEdit(true);
   return null;
 }
@@ -1364,9 +1364,9 @@ function applySections() {
 }
 // v2.30.0: lo importante abierto de un vistazo (antes, v1.91.0, solo «Indicaciones y dosis» y de una en una).
 // Las secciones largas se recortan con «Ver todo» (applyClip).
-const SEC_OPEN = { pres: true, regs: true, obs: false, compat: true, res: false, notes: false }; // v2.60.0: más plegado // v2.57.0: sueros y compatibilidad siempre abiertos
+const SEC_OPEN = { pres: true, regs: true, obs: false, compat: true, res: false, notes: true, tables: true }; // v2.118.0: tablas y anotaciones siempre abiertas // v2.60.0: más plegado // v2.57.0: sueros y compatibilidad siempre abiertos
 // Alto máximo (px) antes de «Ver todo»
-const SEC_CLIP = { regs: 600, obs: 200, res: 640, notes: 520 }; // v2.60.0: Presentaciones sin recorte (cada grupo tiene su «Ver más»)
+const SEC_CLIP = { regs: 600, obs: 200, res: 640 }; // v2.60.0: Presentaciones sin recorte (cada grupo tiene su «Ver más»)
 /** Recorta las secciones abiertas que pasan de su alto y pone «Ver todo (+N)» / «Ver menos» */
 function applyClip() {
   const st = secState();
@@ -1403,7 +1403,8 @@ function secEmpty(d) {
     obs: !(d.observations || []).length && !(d.contraindications || []).length,
     compat: !(d.fluids || []).length && !(d.compat || []).length,
     res: !(d.resources || []).some((r) => r && r.kind !== 'ft') && !inheritedRes(d).some((g) => g.items.some((r) => r.kind !== 'ft')),
-    notes: !notesEdit && !tablesOf(d).length && (!(d.bodyAt > 0) || (bodyReady && !notesTxt))
+    notes: !notesEdit && (!(d.bodyAt > 0) || (bodyReady && !notesTxt)),
+    tables: !tablesOf(d).length
   };
 }
 /** Nº de elementos junto al título de cada sección (se ve aunque esté plegada) */
@@ -1414,7 +1415,7 @@ function renderCounts(d) {
   const n = {
     regs: (d.regimens || []).length, pres: (d.presentations || []).length,
     obs: (d.observations || []).length + (d.contraindications || []).length,
-    compat: (d.fluids || []).length + (d.compat || []).length, res: own, notes: [d.bodyAt > 0 && notesTxt ? '✎' : '', tablesOf(d).length ? `${tablesOf(d).length} img` : ''].filter(Boolean).join(' · ')
+    compat: (d.fluids || []).length + (d.compat || []).length, res: own, notes: d.bodyAt > 0 && notesTxt ? '✎' : '', tables: tablesOf(d).length
   };
   for (const x of document.querySelectorAll('#drug-wrap .dsec-n')) {
     const v = isRd() ? n[x.dataset.n] : 0;
@@ -2483,8 +2484,7 @@ function addRegimen() {
 function renderTables(d) {
   const list = tablesOf(d);
   const sec = $('#drug-tables-sec');
-  sec.classList.toggle('hidden', !isRd() || !list.length); // v2.57.0: dentro de «Mis anotaciones e imágenes»
-  sec.closest('details')?.classList.toggle('empty-text', isRd() && !!list.length && !notesEdit && (!(d.bodyAt > 0) || (bodyReady && !drugBodyOf(d.id)?.text?.trim())));
+  sec.classList.toggle('hidden', !list.length); // v2.118.0: apartado propio «Tablas»
   const box = $('#drug-tables');
   const id = d.id;
   box.replaceChildren(...list.map((t) => {
@@ -2503,6 +2503,17 @@ function renderTables(d) {
 // (abre con esa indicación). Todo viene elegido con lo habitual: con el peso, el resultado sale al momento. Cada paso
 // filtra el siguiente. Igual en adulto y pediátrico. El peso es del paciente: se comparte entre fichas (chip en la
 // cabecera) y se borra con la × o al volver al inicio (v1.38.0). Cálculo: drugped.js (sin DOM).
+/** v2.118.0: origen de la pauta en la calculadora */
+function calcSrcPill(d, r) {
+  if (r.src === 'aragon') {
+    const tb = tablesOf(d);
+    const t = tb.find((x) => x.regId === r.id) || tb[0];
+    return el('button', { type: 'button', class: 'dc-src aragon', title: t ? 'Ver la tabla de la Guía de Aragón' : 'Guía de dosificación pediátrica de Aragón', onclick: t ? () => ctx.openImage(t.fileId, t.title) : null },
+      icon(t ? 'table' : 'book-open'), t ? 'Guía de Aragón · ver tabla' : 'Guía de Aragón');
+  }
+  if (r.src === 'ft' || r.src === 'chu') return el('span', { class: 'dc-src ft', title: 'Dosis leída de la ficha técnica (CIMA, AEMPS)' }, icon('file-text'), r.src === 'ft' ? 'Ficha técnica' : 'Chuletario');
+  return el('span', { class: 'dc-src mine', title: 'Pauta tuya' }, icon('pencil'), 'Mía');
+}
 const regTitle = (d, id) => { const r = (d?.regimens || []).find((x) => x.id === id); return r ? (r.indication || '') : ''; };
 /** Indicaciones calculables de la ficha: [{ r, key, c, label }] (una pauta con varias dosis por kg en el texto da varias) */
 function calcRegs(d) {
@@ -2727,6 +2738,8 @@ function renderCalc(d) {
     }, 'Indicación') : null));
   // 2 · Vía / tipo (las pautas de esa indicación)
   if (oneVia) rows[rows.length - 1].querySelector('.dc-sh').append(viaPill(cur));
+  // v2.118.0: de dónde sale la dosis (ficha técnica, Guía de Aragón —con su tabla— o tuya)
+  rows[rows.length - 1].querySelector('.dc-sh').append(calcSrcPill(d, r));
   // v2.90.0: editar la pauta que se está calculando sin salir de la calculadora
   rows[rows.length - 1].querySelector('.dc-sh').append(el('button', { class: 'icon-btn sm dc-edit', type: 'button', 'data-ed': `reg:${r.id}`, title: 'Editar esta pauta (dosis, frecuencia, máximos…)', 'aria-label': 'Editar esta pauta' }, icon('pencil')));
   if (!oneVia) rows.push(stepRow(++n, 'Vía', '',
@@ -4040,8 +4053,33 @@ export async function startFtAutoUpdate({ isPublic = false } = {}) {
     bgRunning = false;
     if (chP) toast(`Vademécum al día con CIMA: presentaciones actualizadas en ${chP} ficha(s)`, 'ok', 5000);
   }
+  await resyncAll(); // v2.118.0
   ftPrefill(); // v2.110.0
   return n;
+}
+// v2.118.0: rehace en segundo plano las fichas con lo automático antiguo (indicaciones solo de la ficha técnica; pediatría
+// FT o Guía de Aragón). Una cada 6 s, sin ficha abierta y con la app a la vista; sigue la próxima vez donde lo dejó.
+const resyncTried = new Set();
+let resyncing = false;
+async function resyncAll() {
+  if (resyncing) return;
+  resyncing = true;
+  let n = 0;
+  try {
+    for (;;) {
+      if (!navigator.onLine) break;
+      if (document.visibilityState !== 'visible' || curId) { await new Promise((r) => setTimeout(r, 5000)); continue; }
+      const d = [...store.drugs.values()].filter((x) => !x.trashed && !x.mergedInto && ftSearchable(x.name) && (x.auto?.v || 0) < SYNC_V && !resyncTried.has(x.id))
+        .sort((a, b) => (a.auto?.at || 0) - (b.auto?.at || 0))[0];
+      if (!d) break;
+      resyncTried.add(d.id);
+      try { if (await resyncQuiet(d, { templateUrl: TEMPLATE_URL })) n++; } catch { /* sin conexión o CIMA no responde: la próxima vez */ }
+      await new Promise((r) => setTimeout(r, 6000));
+    }
+  } finally {
+    resyncing = false;
+    if (n) toast(`Indicaciones del Vademécum según la ficha técnica: ${n} ficha(s) al día`, 'ok', 5000);
+  }
 }
 function autoFtCheck(id) {
   return; // v2.51.0: lo hace el segundo plano (startFtAutoUpdate) cuando no hay ninguna ficha abierta; así la pantalla no se mueve

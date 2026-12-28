@@ -1,6 +1,6 @@
 /* ===================== Dr.Folio — estilos ===================== */
 :root {
-  --css-v: "2.117.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
+  --css-v: "2.118.0"; /* = APP_VERSION: si no coincide, app.js recarga la hoja con ?v= */
   --bg: #f6f7f9;
   --panel: #ffffff;
   --panel-2: #f0f2f5;
@@ -6132,3 +6132,11 @@ details.dsec.drug-notes .drug-content:empty::before { color: var(--muted); }
 /* v2.117.0 · «Aparece en» plegable */
 .bl-fold { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; }
 .bl-fold .i { width: 14px; height: 14px; }
+
+/* v2.118.0 · origen de la dosis en la calculadora · Tablas aparte */
+.dc-src { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; border: 0; background: var(--accent-soft, rgba(20,140,170,.14)); color: var(--accent); white-space: nowrap; font-family: inherit; }
+.dc-src .i { width: 13px; height: 13px; }
+.dc-src.aragon { background: rgba(219,39,119,.12); color: #be185d; cursor: pointer; }
+.dc-src.mine { background: rgba(100,116,139,.14); color: var(--muted); }
+@media (prefers-color-scheme: dark) { .dc-src.aragon { color: #f9a8d4; } }
+#drug-wrap details[data-sec="tables"] .notes-imgs { margin-top: 0; }

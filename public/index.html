@@ -330,12 +330,17 @@
                     <button class="btn sm" id="drug-add-pres" type="button">＋ Añadir presentación</button>
                   </div>
                 </details>
-                <!-- v2.57.0: un solo apartado para lo tuyo: texto (con imágenes) e imágenes sueltas (p. ej. tablas por peso) -->
-                <details class="dsec drug-notes" data-sec="notes">
-                  <summary><h3>Mis anotaciones e imágenes</h3><span class="dsec-n" data-n="notes"></span><button class="btn sm sec-add if-empty" type="button" data-add="notes" title="Escribir mis anotaciones" aria-label="Escribir mis anotaciones">＋</button><button class="icon-btn sec-ed keep" type="button" data-ed="tables" title="Añadir o editar imágenes" aria-label="Añadir o editar imágenes"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg></button><button class="icon-btn sec-ed" type="button" data-ed="notes" title="Escribir mis anotaciones" aria-label="Escribir mis anotaciones"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
+                <!-- v2.118.0: dos apartados, siempre abiertos: «Tablas» (imágenes: tablas por peso de la Guía de Aragón, algoritmos…) y «Mis anotaciones» (solo lo tuyo) -->
+                <details class="dsec drug-tablesec" data-sec="tables" open>
+                  <summary><h3>Tablas</h3><span class="dsec-n" data-n="tables"></span><button class="btn sm sec-add if-empty" type="button" data-add="tables" title="Añadir una tabla o imagen" aria-label="Añadir una tabla o imagen">＋</button><button class="icon-btn sec-ed" type="button" data-ed="tables" title="Añadir o editar tablas" aria-label="Añadir o editar tablas"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
+                  <div class="dsec-body">
+                    <div id="drug-tables-sec" class="notes-imgs"><div id="drug-tables" class="drug-tables"></div></div>
+                  </div>
+                </details>
+                <details class="dsec drug-notes" data-sec="notes" open>
+                  <summary><h3>Mis anotaciones</h3><span class="dsec-n" data-n="notes"></span><button class="btn sm sec-add if-empty" type="button" data-add="notes" title="Escribir mis anotaciones" aria-label="Escribir mis anotaciones">＋</button><button class="icon-btn sec-ed" type="button" data-ed="notes" title="Escribir mis anotaciones" aria-label="Escribir mis anotaciones"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button></summary>
                   <div class="dsec-body">
                     <div id="drug-content" class="content drug-content" contenteditable="true" spellcheck="true" data-placeholder="Tus anotaciones: trucos, pautas propias, lo que te enseñaron… (también puedes pegar imágenes)"></div>
-                    <div id="drug-tables-sec" class="notes-imgs"><div class="dsub">Imágenes</div><div id="drug-tables" class="drug-tables"></div></div>
                   </div>
                 </details>
                 <details class="dsec" data-sec="regs">

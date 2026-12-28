@@ -10,7 +10,7 @@ programador: explica los pasos que tenga que hacer él en lenguaje sencillo.
   - **Reglas de Firestore**: `firestore.rules`
 - Proyecto Firebase: `drfolio-6af54` (plan **Spark gratuito**: nunca proponer nada que requiera el plan Blaze ni tarjeta).
 - Secreto de GitHub: `FIREBASE_SERVICE_ACCOUNT` (no tocar, nunca imprimirlo).
-- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.117.0).
+- Tras cada cambio en la app sube `APP_VERSION` en `public/js/config.js`, `VERSION` en `public/sw.js` **y** `--css-v` en `:root` de `public/styles.css` (v2.118.0).
 
 ## Arquitectura (sin compilación)
 | Archivo | Qué hace |
@@ -1430,3 +1430,9 @@ Límites del plan gratuito: 1 GB, 50.000 lecturas y 20.000 escrituras al día.
 
 ### «Aparece en» plegado en todas partes (v2.117.0, app.js)
 - Apuntes (`renderBacklinks`, `blOpen`) y prerredactados (`renderSnipHosts`, `hostOpen`): «Aparece en · N» como botón plegable (`.bl-fold`), siempre plegado al abrir otro documento; estado en memoria. La ficha del Vademécum (v2.62.0) y las escalas ya lo estaban.
+
+### Tablas y Mis anotaciones por separado · indicaciones solo de la ficha técnica (v2.118.0)
+- **Ficha**: dos apartados, siempre abiertos (`SEC_OPEN.tables/notes`): «Tablas» (`data-sec="tables"`, las imágenes de `tables`: tablas por peso de la Guía de Aragón, algoritmos…; lápiz/＋ = `editTables`) y «Mis anotaciones» (`data-sec="notes"`, solo el texto tuyo; sin recorte). Sustituye al apartado único de v2.57.0.
+- **Indicaciones** (`syncDrug`, `SYNC_V = 6`, `V6`): adulto = solo la ficha técnica (hasta 3 de consulta `scope: 'ap'` + 3 parenterales `urg`); fuera las del Chuletario (`src: 'chu'`) y las de la plantilla (`tplK`, también después de la primera vez). Pediatría = ficha técnica con dosis por kg; si no trae, la Guía de Aragón (`d.chu.regs` o las `src: 'aragon'` guardadas, conserva sus ids → sus tablas). Con la ficha técnica leída, lo que no viene de ella se quita aunque no haya pautas nuevas. Lo tuyo (sin `src`, ficha tocada después de lo automático) se queda. El Chuletario ya no escribe «Mis anotaciones».
+- **Automático** (`resyncAll` en drugs.js tras `startFtAutoUpdate`; `resyncQuiet` en drugsyncui.js): fichas con `auto.v < SYNC_V`, una cada 6 s, sin ficha abierta y con la app a la vista, sin preguntar (`reset: true`); sin updatedAt; «Pendiente de revisar» si cambian las indicaciones.
+- **Calculadora**: en el paso «Indicación», el origen de la dosis (`calcSrcPill`): «Ficha técnica» · «Guía de Aragón · ver tabla» (abre su tabla, la de su `regId` o la primera) · «Mía».

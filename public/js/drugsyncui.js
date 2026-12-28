@@ -149,6 +149,27 @@ export async function fillNew(d, { templateUrl, onDone } = {}) {
   return apply([makePlan(d, pre, null, tplFor(map, d), Date.now())], { backup: false, onDone, msg: `«${d.name}» rellenado desde la ficha técnica ✓` });
 }
 
+// ---------- v2.118.0: rehacer en segundo plano (indicaciones solo de la ficha técnica) ----------
+/** Sin preguntar: pautas de la ficha técnica (pediatría: FT o Guía de Aragón), listas y presentaciones. Lo tuyo se queda. Sin «Mis notas». */
+export async function resyncQuiet(d, { templateUrl } = {}) {
+  if (!d || !navigator.onLine || !ftSearchable(d.name)) return null;
+  const ped = profOf(d) === 'ped';
+  const [map, ft] = await Promise.all([tplMap(templateUrl), fetchSyncData(d, liveFetchers(d))]);
+  if (!ft?.main && !(ft?.all || []).length) return null;
+  const chu = ped ? (d.chu || null) : null; // adulto: nada del Chuletario; pediatría: la Guía de Aragón guardada
+  const pre = prepareFt(d, ft, chu);
+  const p = makePlan(d, pre, chu, tplFor(map, d), Date.now(), { reset: true });
+  delete p.light.chu; // lo guardado de Aragón no se toca
+  p.body = null;
+  if (budget().w < 20) return null;
+  const light = { ...p.light };
+  if (light.regimens && p.res.info?.regs && (p.res.info.regs.add || p.res.info.regs.del)) light.reviewed = false;
+  writeDrug(d.id, light, null);
+  const cur = store.drugs.get(d.id); if (cur) Object.assign(cur, light);
+  addQuota(1, 0);
+  return light;
+}
+
 // ---------- Una ficha (en línea) ----------
 const syncing = new Set();
 /** «Actualizar» del apartado «Ficha técnica»: consulta CIMA, enseña lo que cambia y lo guarda */
